@@ -1,0 +1,14 @@
+import Vapor // Provides `Content` so Vapor can encode this DTO into JSON responses
+import Foundation // Provides `UUID`
+
+/// Response DTO for `POST /auth/login`.
+/// This must include the issued session token so the iOS client can authenticate future requests.
+struct LoginResponseDTO: Content, Sendable {
+
+    /// The authenticated user's ID.
+    /// iOS can decode this into a String (UUID string) and convert into its `UserID` domain type.
+    let userId: UUID
+
+    /// Opaque session token stored in the `sessions` table and returned to the client.
+    let token: String
+}

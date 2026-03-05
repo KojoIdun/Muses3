@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:server}",
+            "name": "Debug MusesServer",
+            "target": "MusesServer",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug MusesServer"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:server}",
+            "name": "Release MusesServer",
+            "target": "MusesServer",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release MusesServer"
+        }
+    ]
+}

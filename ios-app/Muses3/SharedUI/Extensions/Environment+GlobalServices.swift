@@ -28,7 +28,10 @@ import SwiftUI
 /// - If missing, architecture is broken.
 private struct SessionManagerKey: EnvironmentKey {
     
-    static let defaultValue: any SessionManaging = SessionManager(initialSession: nil)
+    static let defaultValue: any SessionManaging = SessionManager(
+        tokenStore: AuthTokenStore(),
+        initialSession: nil
+    )
 }
 
 // MARK: - Router Environment Key

@@ -58,7 +58,7 @@ public protocol SessionManaging: AnyObject {
     /// Starts a new session for a given user.
     ///
     /// Creates AuthSession internally.
-    func startSession(for userID: UserID)
+    func startSession(for userID: UserID, token: String)
     
     
     /// Ends the current session.

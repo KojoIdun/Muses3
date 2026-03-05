@@ -175,7 +175,9 @@ public struct AppRootView: View {
             // Dependencies are injected explicitly.
             LoginAssembly.build(
                 sessionManager: rootState.sessionManager,
-                apiClient: VaporAPIClient()
+                apiClient: VaporAPIClient(
+                    tokenStore: AuthTokenStore()
+                )
             )
             
         case .home(let userID):

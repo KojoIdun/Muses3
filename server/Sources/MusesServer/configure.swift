@@ -1,27 +1,76 @@
-import NIOSSL
-import Fluent
-import FluentPostgresDriver
-import Leaf
-import Vapor
+import NIOSSL // Required for TLS support if needed in future production deployments
+import Fluent // Fluent ORM for database models and migrations
+import FluentPostgresDriver // PostgreSQL driver used by Fluent
+import Leaf // Template engine (installed but unused for our API slice)
+import Vapor // Core Vapor framework
 
-// configures your application
+/// This function runs during server startup and configures
+/// databases, migrations, middleware, and routes.
 public func configure(_ app: Application) async throws {
-    // uncomment to serve files from /Public folder
-    // app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
 
-    app.databases.use(DatabaseConfigurationFactory.postgres(configuration: .init(
-        hostname: Environment.get("DATABASE_HOST") ?? "localhost",
-        port: Environment.get("DATABASE_PORT").flatMap(Int.init(_:)) ?? SQLPostgresConfiguration.ianaPortNumber,
-        username: Environment.get("DATABASE_USERNAME") ?? "vapor_username",
-        password: Environment.get("DATABASE_PASSWORD") ?? "vapor_password",
-        database: Environment.get("DATABASE_NAME") ?? "vapor_database",
-        tls: .prefer(try .init(configuration: .clientDefault)))
-    ), as: .psql)
+    // MARK: Database Configuration
 
-    app.migrations.add(CreateTodo())
+    /// Register PostgreSQL as the database driver.
+    /// This connects Vapor to the `muses` database you created earlier.
+    // MARK: - Read environment variables separately
+// These lines isolate the optional logic so the Swift type-checker
+// does not have to resolve everything inside one giant expression.
 
+// Database host (default: localhost for local development)
+let hostname = Environment.get("DATABASE_HOST") ?? "127.0.0.1"
+
+// Database port (default: PostgreSQL standard port 5432)
+let port = Environment.get("DATABASE_PORT")
+    .flatMap { Int($0) } ?? SQLPostgresConfiguration.ianaPortNumber
+
+// Database username (local postgres user)
+let username = Environment.get("DATABASE_USERNAME") ?? "kashk"
+
+// Database password (empty for local development if none set)
+let password = Environment.get("DATABASE_PASSWORD") ?? ""
+
+// Database name
+let database = Environment.get("DATABASE_NAME") ?? "muses"
+
+
+// MARK: - Create Postgres configuration
+// This struct stores all database connection parameters.
+// Creating it separately dramatically reduces compiler type-checking complexity.
+
+let postgresConfig = SQLPostgresConfiguration(
+    hostname: hostname,
+    port: port,
+    username: username,
+    password: password,
+    database: database,
+    tls: .disable // TLS disabled for local development
+)
+
+
+// MARK: - Register database with Vapor
+// Fluent will now use this configuration to open database connections.
+
+app.databases.use(
+    .postgres(configuration: postgresConfig),
+    as: .psql
+)
+
+    // MARK: Migrations
+
+    /// Register migrations that define the database schema
+    /// for the authentication slice.
+    app.migrations.add(CreateUser())
+    app.migrations.add(CreateSession())
+    app.migrations.add(CreateVerificationCode())
+
+    // MARK: Views (Leaf)
+
+    /// Leaf is installed but unused for the API backend.
+    /// Keeping it enabled does not affect API performance.
     app.views.use(.leaf)
 
-    // register routes
+    // MARK: Routes
+
+    /// Registers all HTTP routes (ex: /auth/login).
     try routes(app)
 }

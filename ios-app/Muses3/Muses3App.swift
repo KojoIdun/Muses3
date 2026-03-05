@@ -28,7 +28,7 @@ struct Muses3App: App {
     init() {
         /// Construct the concrete session manager.
         /// This is the runtime auth state engine.
-        let sessionManager = SessionManager(initialSession: nil)
+        let sessionManager = SessionManager(tokenStore: AuthTokenStore(), initialSession: nil)
         /// Construct the concrete router.
         /// This owns the navigation stack path.
         let router = AppRouter()

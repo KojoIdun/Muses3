@@ -5,93 +5,68 @@
 //  Created by Kojo  on 3/2/26.
 //
 //  VIPER Interactor for the Login module.
-//  The interactor owns the login use-case:
 //  validate input -> call API -> start session -> report outcome.
 //
 
+import Foundation // Needed for async/await and general utilities.
+import Combine // Safe for future cancellation; not required right now but fine to keep.
 
-import Foundation // Needed for Date parsing and general utilities used in async flows.
-
-// IMPORTANT:
-// These imports assume your project modules are in the same target.
-// If Xcode complains, keep `import Foundation` only and rely on same-target visibility.
-import Combine // Used if you later add cancellation or publishers; safe to include now for evolution.
-
-/// Contract the Presenter uses to request login work.
-/// Keeping this as a protocol makes the Presenter testable.
-protocol LoginInteracting: AnyObject { // AnyObject ensures reference semantics so we can share one interactor instance.
-
-    /// Performs login using raw user input (untrusted).
-    /// Interactor will sanitize + validate, then call the API, then start the session.
-    func login(rawUsername: String, rawPassword: String) async throws // Async/throws so UI can show loading and errors.
+protocol LoginInteracting: AnyObject { // Presenter depends on this contract for testability.
+    func login(rawUsername: String, rawPassword: String) async throws // Async/throws so presenter can show loading + errors.
 }
 
-/// Concrete login interactor.
-/// Depends on protocols (not concrete types) so we can test and swap implementations.
-final class LoginInteractor: LoginInteracting { // Final for performance and to lock behavior for VIPER boundaries.
+final class LoginInteractor: LoginInteracting { // Final locks behavior and improves performance.
 
     // MARK: - Dependencies
 
-    private let sessionManager: any SessionManaging // Used to start a session on successful login.
-    private let apiClient: any APIClient // Used to talk to the backend through the Infrastructure protocol.
+    private let sessionManager: any SessionManaging // Session manager is the single source of truth for auth state.
+    private let apiClient: any APIClient // API client performs the actual network call to Vapor.
 
     // MARK: - Init
 
-    init( // Dedicated initializer ensures dependencies are always provided.
-        sessionManager: any SessionManaging, // Injected so we don’t directly depend on SessionManager concrete type.
-        apiClient: any APIClient // Injected so we can swap real network for mocks in tests.
+    init( // Dedicated init ensures dependencies are always injected.
+        sessionManager: any SessionManaging, // Injected so interactor doesn’t depend on concrete SessionManager.
+        apiClient: any APIClient // Injected so we can swap real network with mocks in unit tests.
     ) {
-        self.sessionManager = sessionManager // Store dependency needed to mutate global auth state.
-        self.apiClient = apiClient // Store dependency needed to perform the network call.
+        self.sessionManager = sessionManager // Store dependency for mutating global session.
+        self.apiClient = apiClient // Store dependency for performing login request.
     }
 
     // MARK: - Use Case
 
-    func login(rawUsername: String, rawPassword: String) async throws { // Presenter calls this when user taps Login.
+    func login(rawUsername: String, rawPassword: String) async throws { // Presenter calls when user taps login.
 
         // 1) Build raw input snapshot (untrusted).
-        let raw = LoginEntity.RawInput( // Create raw container so validation is centralized in the entity.
-            username: rawUsername, // Pass through what the user typed/pasted.
-            password: rawPassword // Pass through what the user typed/pasted.
+        let raw = LoginEntity.RawInput( // Centralize validation rules in the entity.
+            username: rawUsername, // Direct user input.
+            password: rawPassword // Direct user input.
         )
 
         // 2) Validate + normalize.
-        let validated = try LoginEntity.validate(raw) // Throws a SINGLE Error value (never an array).
+        let validated = try LoginEntity.validate(raw) // Must enforce lowercase username and remove invisible separators.
 
-        // 3) Call backend via DTO boundary.
-        //
-        // We assume AuthDTO.swift defines these types (per your build spec):
-        // - LoginRequestDTO(email/password OR username/password)
-        // - LoginResponseDTO(userId/sessionId/expiresAt)
-        //
-        // If your DTO uses `email` instead of `username`, rename the field in THIS ONE LINE
-        // (do not change validation rules).
-        let requestDTO = LoginRequestDTO( // DTO exists only to cross the process boundary to Vapor.
-            username: validated.username, // Use normalized lowercase username (your app policy).
-            password: validated.password // Use validated password (never lowercased).
+        // 3) Build DTO for backend boundary.
+        let requestDTO = LoginRequestDTO( // DTO exists only for client-server boundary.
+            username: validated.username, // Normalized username (lowercase policy).
+            password: validated.password // Validated password (case preserved).
         )
 
-        let responseDTO = try await apiClient.authenticate(requestDTO) // Execute the call through the protocol.
+        // 4) Call backend.
+        let responseDTO = try await apiClient.authenticate(requestDTO) // Real call to /auth/login.
 
-        // 4) Map DTO -> Domain/Application boundary types.
-        //
-        // Your SessionManaging.startSession(for:) only takes UserID right now,
-        // so we only require a valid userId to complete the vertical slice.
-        guard let userID = UserID(responseDTO.userId) else { // Convert backend string to strong UserID.
-            throw LoginError.invalidServerResponse // Fail safely if server returns malformed IDs.
+        // 5) Map DTO -> Domain/Application boundary types.
+        guard let userID = UserID(responseDTO.userId) else { // Enforce strong typing for IDs.
+            throw LoginError.invalidServerResponse // Fail safely if server returns malformed ID.
         }
 
-        // 5) Start session (this will trigger AppCoordinator to route to home).
-        sessionManager.startSession(for: userID) // Single source of truth: session change drives navigation.
-        print("SESSION STARTED:", userID)
+        // 6) Start session WITH token.
+        //
+        // This is the key missing piece now that backend returns a token.
+        // Your SessionManager must store the token (Keychain/AuthTokenStore) so future API calls can auth.
+        sessionManager.startSession(for: userID, token: responseDTO.token) // This drives AppRoot routing to authenticated UI.
     }
 }
 
-// MARK: - LoginError (Interactor-Level)
-
-// NOTE:
-// This is an interactor-level error, not a UI string.
-// The Presenter decides what to display.
-enum LoginError: Error, Sendable, Equatable { // Conforms to Error so it can be thrown and handled cleanly.
-    case invalidServerResponse // Used when decoding/mapping returns unexpected or invalid values.
+enum LoginError: Error, Sendable, Equatable { // Interactor-level errors (not UI strings).
+    case invalidServerResponse // Used when server data is unusable or malformed.
 }

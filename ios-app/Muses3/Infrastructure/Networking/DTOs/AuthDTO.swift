@@ -2,29 +2,44 @@
 //  AuthDTO.swift
 //  Muses3
 //
-//  Created by Kojo  on 3/2/26.
+//  Created by Kojo on 3/2/26.
 //
 //  Data Transfer Objects for authentication.
 //  DTOs exist ONLY to cross the network boundary.
 //
 
-import Foundation // Needed for Date and Codable.
+import Foundation // Needed for Date and Codable support.
+
 
 // MARK: - LoginRequestDTO
 
 /// DTO sent to the backend when performing login.
-/// This should mirror your Vapor request body.
-struct LoginRequestDTO: Codable, Sendable { // Codable allows encoding to JSON; Sendable future-proofs concurrency.
+/// This must mirror the Vapor login request body exactly.
+/// It represents untrusted network input and should be validated
+/// before being used inside the app domain.
+struct LoginRequestDTO: Codable, Sendable {
 
-    let username: String // Lowercased username from validated input.
-    let password: String // Raw password (validated but not normalized beyond trimming).
+    /// Lowercased username from validated input.
+    let username: String
+
+    /// Raw password from the user.
+    /// This will be transmitted over HTTPS and verified server-side using bcrypt.
+    let password: String
 }
+
 
 // MARK: - LoginResponseDTO
 
 /// DTO returned by the backend on successful authentication.
-/// This mirrors the Vapor login response shape.
-struct LoginResponseDTO: Codable, Sendable { // Codable allows JSON decoding; Sendable for concurrency safety.
+/// This represents the server's confirmation that a session
+/// has been created and a token issued.
+struct LoginResponseDTO: Codable, Sendable {
 
-    let userId: String // Raw user ID from backend (will be converted to UserID domain type).
+    /// Unique identifier for the authenticated user.
+    /// The app converts this into a strongly typed `UserID` value.
+    let userId: String
+
+    /// Opaque session token issued by the server.
+    /// This token must be stored securely and attached to future requests.
+    let token: String
 }
