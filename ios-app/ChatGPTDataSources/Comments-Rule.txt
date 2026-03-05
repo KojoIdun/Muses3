@@ -1,0 +1,1 @@
+Extensive comments on every line is always required and should not be overlooked at all --> comments should explain why a piece of code is there and all the things that depend on that piece of code to work

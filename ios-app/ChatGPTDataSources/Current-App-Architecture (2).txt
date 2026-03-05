@@ -1,0 +1,133 @@
+Muses3
+├── Application
+│   ├── AppLifecycle
+│   │   └── AppLifeCycleManager.swift
+│   ├── AppRootState
+│   │   ├── AppRootState.swift
+│   │   └── AppRootView.swift
+│   ├── DependencyContainer
+│   │   ├── Assembly
+│   │   │   ├── Auth
+│   │   │   │   ├── LoginAssembly.swift
+│   │   │   │   ├── RegisterAssembly.swift
+│   │   │   │   └── SessionGateAssembly.swift
+│   │   │   ├── Feed
+│   │   │   │   └── FeedAssembly.swift
+│   │   │   ├── Profile
+│   │   │   │   └── ProfileAssembly.swift
+│   │   │   ├── Messaging
+│   │   │   ├── Groups
+│   │   │   ├── Store
+│   │   │   ├── Moodboard
+│   │   │   └── Settings
+│   │   └── DependencyContainer.swift
+│   ├── Navigation
+│   │   ├── Models
+│   │   │   └── AppRoute.swift
+│   │   ├── Protocols
+│   │   │   └── Routing.swift
+│   │   └── Services
+│   │       ├── AppCoordinator.swift
+│   │       └── AppRouter.swift
+│   └── Session
+│       ├── Models
+│       │   └── AuthSession.swift
+│       ├── Protocols
+│       │   └── SessionManaging.swift
+│       └── Services
+│           └── SessionManager.swift
+├── Assets.xcassets
+│   ├── AccentColor.colorset
+│   │   └── Contents.json
+│   ├── AppIcon.appiconset
+│   │   └── Contents.json
+│   └── Contents.json
+├── ContentView.swift
+├── Domain
+│   ├── Identifiers
+│   │   ├── GroupID.swift
+│   │   ├── MessageID.swift
+│   │   ├── NotificationID.swift
+│   │   ├── PostID.swift
+│   │   ├── SessonID.swift
+│   │   ├── StoreItemID.swift
+│   │   └── UserID.swift
+│   ├── Models
+│   │   ├── Message .swift
+│   │   ├── Post.swift
+│   │   ├── User.swift
+│   │   └── Group.swift
+│   ├── Permissions
+│   ├── Visibility
+│   ├── Moderation
+│   ├── Relationships
+│   ├── Recommendation
+│   └── Policies
+├── Features
+│   ├── Auth
+│   │   ├── Login
+│   │   │   ├── LoginEntity.swift
+│   │   │   ├── LoginInteractor.swift
+│   │   │   ├── LoginPresenter.swift
+│   │   │   ├── LoginRouter.swift
+│   │   │   └── LoginView.swift
+│   │   ├── Register
+│   │   └── SessionGate
+│   ├── Feed
+│   │   ├── FeedView.swift
+│   │   ├── FeedPresenter.swift
+│   │   ├── FeedInteractor.swift
+│   │   ├── FeedRouter.swift
+│   │   └── FeedEntity.swift
+│   ├── Explore
+│   ├── Profile
+│   ├── Messaging
+│   ├── Groups
+│   ├── Store
+│   ├── Moodboard
+│   └── Settings
+├── Infrastructure
+│   ├── Keychain
+│   │   └── KeychainService.swift
+│   ├── Networking
+│   │   ├── DTOs
+│   │   │   ├── AuthDTO.swift
+│   │   │   ├── PostDTO.swift
+│   │   │   └── UserDTO.swift
+│   │   ├── Protocols
+│   │   │   └── APIClient.swift
+│   │   └── VaporAPIClient.swift
+│   ├── Realtime
+│   │   ├── Protocols
+│   │   │   └── RealtimeClient.swift
+│   │   ├── WebSocketClient.swift
+│   │   └── VaporWebSocketClient.swift
+│   ├── Storage
+│   │   ├── Protocols
+│   │   │   └── DatabaseClient.swift
+│   │   ├── DatabaseClient.swift
+│   │   └── LocalDatabaseClient.swift
+│   ├── OfflineQueue
+│   ├── Caching
+│   └── BackgroundTasks
+├── PlatformSystems
+│   ├── Analytics
+│   ├── RecommendationEngine
+│   ├── NotificationSystem
+│   ├── ModerationSystem
+│   ├── SearchSystem
+│   ├── Concurrency
+│   ├── Performance
+│   ├── LoadShedding
+│   ├── Chaos
+│   └── StructuralClosure
+├── Muses3App.swift
+├── SharedUI
+│   ├── Components
+│   ├── Styles
+│   └── Extensions
+│       └── Environment+GlobalServices.swift
+└── Tests
+    ├── Unit
+    ├── Integration
+    └── UI

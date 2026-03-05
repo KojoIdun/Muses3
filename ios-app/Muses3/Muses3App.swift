@@ -1,0 +1,60 @@
+//
+//  Muses3App.swift
+//  Muses3
+//
+//  Created by Kojo  on 1/8/26.
+//
+
+import SwiftUI
+@main
+struct Muses3App: App {
+    
+    // MARK: - Root Graph
+
+    /// The single, long-lived root state for the entire app.
+    ///
+    /// Stored here so:
+    /// - It is created exactly once.
+    /// - It survives SwiftUI view reloads.
+    /// - SessionManager / Router / Coordinator lifetimes are stable.
+    ///
+    /// This prevents subtle bugs where coordinators deallocate.
+    private let rootState: AppRootState
+
+    // MARK: - Init
+
+    /// Initializes the app and builds the minimal dependency graph
+    /// required for the vertical login slice.
+    init() {
+        /// Construct the concrete session manager.
+        /// This is the runtime auth state engine.
+        let sessionManager = SessionManager(initialSession: nil)
+        /// Construct the concrete router.
+        /// This owns the navigation stack path.
+        let router = AppRouter()
+        /// Set an initial root route.
+        /// Even though coordinator will also set it,
+        /// we initialize deterministically to avoid empty-path edge cases.
+        router.setRoot(.login)
+        /// Construct the global AppRootState.
+        /// This retains the coordinator which bridges session → router.
+        self.rootState = AppRootState(
+            sessionManager: sessionManager,
+            router: router
+        )
+    }
+
+    // MARK: - Scene
+
+    var body: some Scene {
+        WindowGroup {
+
+            /// Inject the already-constructed rootState.
+            /// AppRootView requires this parameter by design.
+            AppRootView(rootState: rootState)
+        }
+    }
+}
+
+
+

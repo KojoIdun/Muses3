@@ -1,0 +1,198 @@
+Minimal Dependency Graph For Login To Work
+
+To complete login end-to-end, we need:
+
+Domain (minimum)
+
+UserID
+
+SessionID
+
+Application Layer
+
+AuthSession
+
+SessionManaging
+
+SessionManager
+
+AppRoute
+
+Routing
+
+AppRouter
+
+AppCoordinator
+
+AppRootState
+
+AppRootView
+
+Infrastructure
+
+APIClient
+
+AuthDTO
+
+VaporAPIClient (minimal implementation)
+
+Feature (VIPER)
+
+LoginEntity
+
+LoginView
+
+LoginInteractor
+
+LoginPresenter
+
+LoginRouter
+
+LoginAssembly
+
+Nothing else.
+
+Not PostID.
+Not Feed module.
+Not GroupID.
+Not Store.
+Not Realtime.
+
+Those are horizontal expansion. We’re doing vertical completion.
+
+✅ Correct Next File (Not More IDs)
+
+We now move to Phase 2 — Application Session Layer.
+
+Next file to implement:
+
+Muses/Application/Session/Models/AuthSession.swift
+
+Because:
+
+LoginInteractor must create session
+
+SessionManager must hold AuthSession
+
+Coordinator must observe session
+
+Router must react to session
+
+Everything depends on this.
+
+📁 AuthSession.swift
+Purpose
+
+Represents a runtime authenticated session.
+
+Not domain.
+
+Application-level runtime state.
+
+From your spec 
+
+UserID Example Code
+
+:
+
+Session belongs in application layer
+
+It is an abstract connection state
+
+Contains expiration logic
+
+✅ FULL FILE — AuthSession.swift
+import Foundation
+import Muses // if using modules; otherwise remove
+
+/// Represents an authenticated runtime session.
+/// Lives in the Application layer.
+public struct AuthSession: Sendable, Equatable {
+
+    // MARK: - Properties
+    
+    public let sessionID: SessionID
+    public let userID: UserID
+    public let issuedAt: Date
+    public let expiresAt: Date
+    
+    // MARK: - Computed
+    
+    /// Returns true if the session has expired.
+    public var isExpired: Bool {
+        Date() >= expiresAt
+    }
+}
+🧠 Why Struct?
+
+Because:
+
+Session is a value snapshot.
+
+Replacing session should trigger full state update.
+
+No internal mutable behavior required.
+
+SessionManager will own it as reference state.
+
+🔥 Now The Real Spine Begins
+
+After this compiles, next:
+
+Muses/Application/Session/Protocols/SessionManaging.swift
+
+Because:
+
+LoginInteractor must depend on protocol.
+
+Not concrete SessionManager.
+
+Dependency inversion.
+
+🏗 Execution Plan (Login Vertical Slice)
+
+We will now build in this order:
+
+AuthSession
+
+SessionManaging protocol
+
+SessionManager implementation
+
+AppRoute enum
+
+Routing protocol
+
+AppRouter
+
+AppCoordinator
+
+AppRootState
+
+AppRootView
+
+Minimal Login VIPER module
+
+LoginAssembly
+
+DependencyContainer wiring
+
+Then the app will:
+
+Launch → show Login → press Login → fake API → create session → auto navigate → Home placeholder.
+
+⚠️ Discipline Reminder
+
+We are not:
+
+Building Feed
+
+Building Profile
+
+Building Post models
+
+Building full networking
+
+Building persistence
+
+Only what is required for login pipeline.

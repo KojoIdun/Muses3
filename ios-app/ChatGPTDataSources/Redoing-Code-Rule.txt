@@ -1,0 +1,1 @@
+When editing or fixing a file that already exists --> you need to review all the things dependent on that file's current structure and systematically make changes all the way down the chain as to not break the system when fixing one file that could've been done incorrectly

@@ -1,0 +1,17 @@
+🚀 Performance Considerations for Muses
+
+Since this is social media-like:
+
+You will need:
+
+Read-heavy optimization
+
+Aggressive caching
+
+Async event processing
+
+Background jobs
+
+Media CDN
+
+Denormalized feed tables

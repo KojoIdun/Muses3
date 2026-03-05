@@ -1,0 +1,253 @@
+While coding you need to never skip over the insights contained in this conversation
+
+Do we need to coordinate what happens at every possible step of the app if lets say the user just turns off their wifi in the middle of the app somewhere —> This is probably he hardest aspect of trying to build everything
+
+Yes.
+
+And the reason it feels like the hardest part is because you're not building screens.
+
+You're building state continuity across unstable environments.
+
+For something at the scale you're aiming for (like Muses), this is not optional — it is the core engineering problem.
+
+1. The Real Problem
+
+When a user turns off Wi-Fi mid-flow, three things can break:
+
+Network request in flight
+
+Local state not yet persisted
+
+UI waiting on async completion
+
+If you don’t coordinate these, your app:
+
+Freezes
+
+Shows stale UI
+
+Corrupts local cache
+
+Creates duplicate objects
+
+Or worse — desynchronizes client/server truth
+
+What you are actually solving is:
+
+How do I maintain a consistent state machine across unreliable network conditions?
+
+2. Every App Is a Distributed System
+
+The moment you have:
+
+Local device state
+
+Remote API
+
+Cache layer
+
+Async calls
+
+You are running a distributed system.
+
+Even Instagram, TikTok, Twitter — they all solve this.
+
+This is not a UI problem.
+This is a consistency architecture problem.
+
+3. The Core Principle
+
+You do NOT coordinate every pixel.
+
+You coordinate:
+
+1️⃣ Data State
+2️⃣ Network State
+3️⃣ UI State
+
+And you make them deterministic.
+
+4. The Correct Mental Model
+
+Instead of:
+
+"What happens if Wi-Fi turns off here?"
+
+Think:
+
+"What is the state machine for this feature?"
+
+Every feature should have something like:
+
+Idle
+Loading
+Loaded
+Error
+Retrying
+Offline
+Syncing
+
+When Wi-Fi turns off, you transition:
+
+Loading → Offline
+
+or
+
+Loaded → Stale (offline mode)
+5. What Mature Apps Actually Do
+
+They implement:
+
+✅ Network Observers
+
+Detect connection state changes.
+
+✅ Request Cancellation
+
+If connection drops, in-flight requests are cancelled cleanly.
+
+✅ Idempotent APIs
+
+Retrying the same request does NOT create duplicates.
+
+✅ Optimistic UI
+
+User sees changes immediately, then sync occurs in background.
+
+✅ Retry Queue
+
+Failed requests get queued and auto-retried when connection returns.
+
+6. Example: User Posts Something
+
+Scenario:
+
+User taps "Post"
+Wi-Fi turns off during upload.
+
+What happens?
+
+Bad architecture:
+
+Spinner forever
+
+UI frozen
+
+User confused
+
+Good architecture:
+
+Post stored locally with temporary ID
+
+Marked .pendingUpload
+
+UI updates immediately
+
+Upload added to retry queue
+
+When network returns → auto sync
+
+The user might never even notice.
+
+7. You Don't Coordinate Everything
+
+You coordinate state transitions.
+
+This is much simpler.
+
+You need:
+
+1️⃣ Central Network Monitor
+
+(using NWPathMonitor in iOS)
+
+2️⃣ Central Request Manager
+
+All API calls go through one pipeline.
+
+3️⃣ Deterministic View States
+
+Every ViewModel has an enum:
+
+enum ViewState {
+    case idle
+    case loading
+    case loaded(Data)
+    case error(Error)
+    case offline
+}
+
+That’s it.
+
+You don’t sprinkle logic everywhere.
+You centralize transitions.
+
+8. The Hardest Part Is Emotional, Not Technical
+
+The overwhelming feeling comes from:
+
+“What about every edge case?”
+
+The trick is:
+
+You don’t handle every edge case manually.
+
+You design a state architecture where edge cases become transitions.
+
+9. For Muses (Specifically)
+
+Given how large you're building:
+
+You will absolutely need:
+
+Offline-first caching strategy
+
+Idempotent API endpoints
+
+Conflict resolution strategy
+
+Background sync engine
+
+Request queue persistence (CoreData / SQLite)
+
+Centralized error handling
+
+Global network state publisher
+
+This is infrastructure.
+
+This is what makes your app “real.”
+
+10. The Engineering Truth
+
+Apps break in 3 situations:
+
+Network instability
+
+Race conditions
+
+State desynchronization
+
+Wi-Fi turning off is just a trigger.
+
+The real issue is:
+
+Does your system tolerate partial failure?
+
+If yes → you're building production software.
+
+If no → you're building demos.
+
+11. The Simplest Rule to Follow
+
+Every async action must answer:
+
+What happens if it succeeds?
+
+What happens if it fails?
+
+What happens if it never returns?
+
+What happens if network disappears mid-call?
+
+If your feature answers those four, you're safe.

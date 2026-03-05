@@ -1,0 +1,617 @@
+Give me a full authentication pipeline for my application for new and existing users include everything like session, screens, email/phone verification, state management, offline response, everything  
+
+Below is a full auth pipeline that fits your folder layout and scales to “real social app” complexity: new user + existing user, session, screens, verification, state management, offline behavior, retry queues, caching, and security boundaries.
+
+I’m going to describe it as:
+
+Domain contracts (truth)
+
+Infrastructure implementations (IO)
+
+PlatformSystems orchestration (cross-cutting)
+
+Application state machine + navigation
+
+Feature screens + view models
+
+Offline + retries + edge cases
+
+Concrete end-to-end flows (new + existing)
+
+ASCII state diagram
+
+1) Domain: what “auth” is in your app
+Core entities (Domain/Models)
+
+UserID, SessionID, DeviceID
+
+AuthMethod: .email, .phone, .apple, .google (optional)
+
+AuthChallenge: what the server asks you to prove
+
+.password
+
+.otp(codeLength, destinationMasked, expiresAt)
+
+.emailLink(tokenPending) (optional)
+
+.mfaTotp (optional)
+
+VerificationStatus
+
+email: .unverified | .pending | .verified
+
+phone: .unverified | .pending | .verified
+
+Session
+
+accessToken, refreshToken, expiresAt
+
+userID
+
+scopes/roles
+
+AuthState (Domain-level “truth state”, not SwiftUI-specific)
+
+.loggedOut
+
+.authenticating(AuthFlowState)
+
+.authenticated(SessionSummary)
+
+.locked(Reason) (banned, suspicious, etc.)
+
+Policies (Domain/Policies)
+
+These are “rules that never touch the network”:
+
+Password rules (min length, entropy, breached password check if you choose)
+
+Rate-limit policy (client-side backoff policy is still a policy)
+
+Session renewal policy (refresh window rules)
+
+“Trust device” policy (when to require verification again)
+
+Visibility/Moderation policies (post-auth gates like “must accept TOS”)
+
+Use-cases (Domain, or Domain + Application boundary)
+
+Think “verbs”:
+
+StartLogin
+
+SubmitPassword
+
+RequestOTP
+
+SubmitOTP
+
+StartSignup
+
+CreateAccount
+
+VerifyEmail
+
+VerifyPhone
+
+RefreshSession
+
+Logout
+
+RestoreSessionOnLaunch
+
+Protocols (Domain interfaces that Infrastructure implements)
+
+AuthRemoteAPI
+
+SessionStore
+
+KeychainStore
+
+DeviceInfoProvider
+
+NetworkMonitor
+
+Clock
+
+CryptoProvider (hashing, nonce, PKCE if needed)
+
+This is the key: Features never talk to URLSession directly. They call use-cases that depend on these protocols.
+
+2) Infrastructure: how it’s actually done (Networking, Storage, Keychain, OfflineQueue)
+Networking (Infrastructure/Networking)
+
+Endpoints your app needs (typical):
+
+POST /auth/login/start
+Input: identifier (email/phone/username), device info
+Output: challenge (password? otp?), maybe loginAttemptID
+
+POST /auth/login/confirm-password
+Input: loginAttemptID, password
+Output: session OR next challenge (MFA/OTP)
+
+POST /auth/otp/request
+Input: destination, loginAttemptID or signupAttemptID
+Output: otpAttemptID, expiresAt
+
+POST /auth/otp/verify
+Input: otpAttemptID, code
+Output: session OR verified flag
+
+POST /auth/signup/start
+Input: email/phone, device info
+Output: signupAttemptID, what fields required
+
+POST /auth/signup/complete
+Input: signupAttemptID, profile fields, password, username
+Output: session + user summary
+
+POST /auth/session/refresh
+Input: refresh token
+Output: new session
+
+POST /auth/logout
+Input: refresh token (optional, best-effort)
+Output: ok
+
+GET /me
+Input: access token
+Output: user profile summary + verification status + flags (banned, requiresTOS, etc.)
+
+Email/phone verification callbacks:
+
+POST /auth/email/verify or deep link token
+
+POST /auth/phone/verify (usually OTP)
+
+Storage + Keychain
+
+Keychain: refresh token, access token (if you store), device private key (if using), last auth userID.
+
+Storage (disk): user profile snapshot, auth flow drafts (signup partially complete), last known verification status.
+
+Caching: session summary + me response cached with TTL.
+
+OfflineQueue (Infrastructure/OfflineQueue)
+
+Auth itself is mostly online-only, but you still need offline behavior:
+
+Queue “best effort” operations:
+
+logout call (optional)
+
+verify email check (poll me later)
+
+resend OTP request (only when online again)
+
+Persist “pending actions” with retry rules.
+
+3) PlatformSystems: auth-adjacent cross-cutting systems
+
+This is where your app becomes “production-grade.”
+
+Concurrency
+
+A single “auth mutex” so you never run two session refreshes at once.
+
+A “token provider” that can suspend requests until refresh completes.
+
+Performance / LoadShedding
+
+If server says 429 or 503, apply exponential backoff and show “Try again in X seconds.”
+
+If network is poor, prefer OTP resend cooldown display to avoid spam.
+
+Analytics
+
+Track (carefully, no sensitive values):
+
+Auth screen viewed
+
+Login start success/failure (reason codes)
+
+OTP requested/verified
+
+Signup completed
+
+Session refreshed
+
+Logout
+
+Drop-off points
+
+NotificationSystem (optional for auth)
+
+If you support “magic links,” notifications/deep links route into verification completion.
+
+ModerationSystem / Policies
+
+After login:
+
+If user is locked/banned → route to .locked screen, never load main app.
+
+4) Application layer: the actual state machine and navigation
+AppRootState (Application/AppRootState)
+
+This is the source of truth for which “world” the user is in.
+
+A robust top-level state model:
+
+AppRootState
+
+bootState: BootState
+
+.launching
+
+.restoringSession
+
+.ready
+
+sessionState: SessionState
+
+.none
+
+.active(Session)
+
+.refreshing(SessionSummary?)
+
+.expired
+
+authGate: AuthGateState
+
+.loggedOut(AuthUIState)
+
+.inProgress(AuthFlowState)
+
+.authenticated(UserContext)
+
+.locked(LockContext)
+
+connectivity: ConnectivityState
+
+.online
+
+.offline
+
+.captivePortal/unknown (optional)
+
+Session (Application/Session)
+
+This is the engine that:
+
+Restores session from keychain on launch
+
+Refreshes tokens
+
+Publishes “session valid / invalid” events
+
+Exposes authorizedRequest() token injection
+
+Rule: Features never manually refresh. They just make authorized calls; the session layer handles refresh.
+
+Navigation (Application/Navigation)
+
+You’ll want an AppRouter that can route between:
+
+AuthFlow stack
+
+MainApp tabs
+
+LockScreen
+
+Onboarding/TOS gates (post-auth)
+
+DependencyContainer
+
+Everything gets injected:
+
+AuthService
+
+SessionManager
+
+AuthCoordinator (or router for auth flow)
+
+API clients, stores, monitors
+
+5) Features/Auth: screens + view models (the user-visible pipeline)
+Screens you need (minimum production set)
+
+Welcome / Choose Method
+
+Continue with Email
+
+Continue with Phone
+
+Continue with Apple/Google (optional)
+
+“Already have an account? Log in” (you can unify login/signup though)
+
+Enter Identifier
+
+Email field or Phone field
+
+Next → calls LoginStart or SignupStart depending on mode
+
+Shows offline banner if offline
+
+Challenge Screen
+
+If password: password entry + “forgot password”
+
+If OTP: “We sent a code to …” + code input + resend countdown
+
+Signup Details
+
+username, display name, password
+
+optional: birthday, etc.
+
+Accept terms
+
+Verification Hub (post signup)
+
+Email verify status
+
+Phone verify status (optional)
+
+“Resend email” / “Send SMS”
+
+“Continue” only if minimum verification satisfied by policy
+
+Loading / Transition
+
+“Setting up your account…”
+
+Locked / Suspended
+
+explains, support link, logout
+
+ViewModel responsibilities (per screen)
+
+Every auth screen VM should have:
+
+input fields
+
+validation state (local)
+
+submit() async action
+
+isLoading
+
+errorBanner
+
+cooldowns (OTP resend)
+
+offlineMode handling (disable actions or queue them)
+
+6) Offline behavior: what happens when there’s no internet
+
+Authentication cannot complete offline, but your UX shouldn’t be dumb.
+
+Offline rules
+
+If no stored session and offline:
+
+Show Auth screens but disable “Next/Submit”
+
+Provide “You’re offline” message + “Try again” when online
+
+If stored session exists:
+
+Allow “offline session mode” only if you trust cached tokens:
+
+If access token still valid: app can start and load cached feed/profile
+
+If access token expired and refresh requires network: you can either:
+
+Lock to “Reconnect to continue”
+
+Or allow limited “read-only cached mode” until online
+
+OTP resend:
+
+If offline when tapping resend → put into OfflineQueue as “request OTP when online,” and show a queued status.
+
+OfflineQueue retry policy (simple and reliable)
+
+Retry when connectivity changes to online.
+
+Exponential backoff: 1s, 2s, 4s, 8s … capped at 60s.
+
+Max attempts: e.g. 10, then mark as failed.
+
+7) End-to-end flows
+A) Existing user login (email/password → maybe OTP)
+
+App launches → RestoreSessionOnLaunch
+
+No session found → AuthGate = loggedOut
+
+User enters email → POST /auth/login/start
+
+Server returns challenge:
+
+If password:
+
+user enters password → POST /auth/login/confirm-password
+
+if success → session returned
+
+If OTP required:
+
+POST /auth/otp/request
+
+user enters code → POST /auth/otp/verify
+
+session returned
+
+Session saved:
+
+refresh token → keychain
+
+session summary → disk cache
+
+App transitions:
+
+AuthGate = authenticated
+
+GET /me to hydrate user context
+
+If /me indicates email unverified and policy requires it:
+
+route to Verification Hub
+
+Done → main app
+
+B) New user signup (email/phone → OTP → profile → verify)
+
+User chooses “Create account”
+
+Enters email/phone → POST /auth/signup/start
+
+Server returns signupAttemptID + required fields
+
+Request OTP / email link:
+
+POST /auth/otp/request (for phone or email OTP)
+
+User submits OTP:
+
+POST /auth/otp/verify → marks destination verified (or partially)
+
+User completes profile:
+
+username, password, displayName
+
+POST /auth/signup/complete
+
+Session returned, stored in keychain
+
+Route to Verification Hub:
+
+Email: may still require link verification
+
+Phone: might already be verified from OTP
+
+When email link opened:
+
+deep link → VerifyEmail use-case → POST /auth/email/verify
+
+refresh /me → update statuses
+
+Once required verification met → main app
+
+C) Session refresh (silent, always)
+
+Triggered when:
+
+access token expired
+
+server returns 401 invalid/expired
+
+app resumes after long background
+
+Flow:
+
+Request hits API with stale token → 401
+
+Networking layer asks SessionManager.refreshIfNeeded()
+
+SessionManager:
+
+takes lock so only one refresh in flight
+
+calls POST /auth/session/refresh
+
+updates keychain + notifies subscribers
+
+Original request retries once with new token
+
+If refresh fails:
+
+clear session
+
+route to loggedOut
+
+optionally show “Session expired, please sign in again”
+
+D) Logout (online/offline)
+
+User taps logout
+
+Immediately:
+
+clear local session + caches (privacy)
+
+route to loggedOut
+
+Best-effort network call:
+
+if online: POST /auth/logout
+
+if offline: enqueue “logout revoke” (optional), but local logout is complete
+
+8) Auth state diagram (the actual state machine)
+[App Launch]
+    |
+    v
+(Restoring Session)
+    |-- no tokens --> [LoggedOut]
+    |-- tokens found --> (Validate/Refresh) --fail--> [LoggedOut]
+    |                                 |
+    |                               success
+    v                                 v
+[Authenticated] <--- refresh ok --- (Refreshing)
+    |
+    |-- /me says locked/banned --> [Locked]
+    |
+    |-- requires verification --> [VerificationHub]
+    |
+    v
+[Main App]
+
+Inside LoggedOut:
+
+[Welcome]
+   |
+   v
+[Enter Email/Phone]
+   |
+   v
+[Challenge]
+ (password) ----> submit ----> session
+ (otp) ------> request ----> verify ----> session
+   |
+   v
+[Authenticated]
+What you should implement first (so the rest doesn’t break)
+
+If you build these in this order, everything else becomes easy:
+
+Domain contracts: Session, VerificationStatus, AuthChallenge, protocol interfaces
+
+Keychain SessionStore + disk snapshot cache
+
+SessionManager (restore + refresh + publish state)
+
+AuthRemoteAPI networking client
+
+AppRootState state machine (boot → loggedOut/authenticated)
+
+Auth screens (Welcome → Identifier → Challenge)
+
+Verification hub + deep link handler
+
+OfflineQueue integration for resend / best-effort operations
+
+If you want, paste what you currently have in:
+
+Application/AppRootState/
+
+Application/Session/
+
+Features/Auth/
+
+…and I’ll map your existing files onto this pipeline and point out exactly what’s missing (and the minimal set of new types/services you need).

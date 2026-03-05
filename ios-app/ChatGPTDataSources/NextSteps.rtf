@@ -1,0 +1,459 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2867
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 # Login Pipeline: Current State, Gaps, and End-to-End Expansion Plan\
+\
+## 1) Inputs reviewed first (ChatGPTDataSources)\
+\
+I reviewed all files in `ChatGPTDataSources` and used them as constraints:\
+\
+- Vertical-first completion and minimum dependency graph for login before horizontal expansion.\
+- VIPER module-per-assembly discipline.\
+- Strong emphasis on input sanitization, deterministic state transitions, and distributed-system thinking (offline/retry).\
+- The larger roadmap direction: full auth pipeline with verification, session lifecycle, and robust failure handling.\
+\
+Notable caveat:\
+\
+- The three PDFs and RTF could not be cleanly text-extracted in this environment with installed tooling, but metadata and companion `.txt` strategy docs were reviewed and used.\
+\
+## 2) Current project tree (actual repo snapshot)\
+\
+```text\
+Muses3/\
+\uc0\u9500 \u9472 \u9472  Application/\
+\uc0\u9474    \u9500 \u9472 \u9472  AppLifecycle/\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  AppLifecycleManager.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  AppRootState/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  AppRootState.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  AppRootView.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  DependencyContainer/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  Assembly/\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  Auth/\
+\uc0\u9474    \u9474    \u9474        \u9492 \u9472 \u9472  LoginAssembly.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  DependencyContainer.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Navigation/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  Models/\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  AppRoute.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  Protocols/\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  Routing.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  Services/\
+\uc0\u9474    \u9474        \u9500 \u9472 \u9472  AppCoordinator.swift\
+\uc0\u9474    \u9474        \u9492 \u9472 \u9472  AppRouter.swift\
+\uc0\u9474    \u9492 \u9472 \u9472  Session/\
+\uc0\u9474        \u9500 \u9472 \u9472  Models/\
+\uc0\u9474        \u9474    \u9492 \u9472 \u9472  AuthSession.swift\
+\uc0\u9474        \u9500 \u9472 \u9472  Protocols/\
+\uc0\u9474        \u9474    \u9492 \u9472 \u9472  SessionManaging.swift\
+\uc0\u9474        \u9492 \u9472 \u9472  Services/\
+\uc0\u9474            \u9492 \u9472 \u9472  SessionManager.swift\
+\uc0\u9500 \u9472 \u9472  Assets.xcassets/\
+\uc0\u9500 \u9472 \u9472  Domain/\
+\uc0\u9474    \u9500 \u9472 \u9472  Identifiers/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  GroupID.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  MessageID.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  NotificationID.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  PostID.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  SessionID.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  StoreItemID.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  UserID.swift\
+\uc0\u9474    \u9492 \u9472 \u9472  Models/\
+\uc0\u9474        \u9500 \u9472 \u9472  Message.swift\
+\uc0\u9474        \u9500 \u9472 \u9472  Post.swift\
+\uc0\u9474        \u9492 \u9472 \u9472  User.swift\
+\uc0\u9500 \u9472 \u9472  Features/\
+\uc0\u9474    \u9492 \u9472 \u9472  Auth/\
+\uc0\u9474        \u9492 \u9472 \u9472  Login/\
+\uc0\u9474            \u9500 \u9472 \u9472  LoginEntity.swift\
+\uc0\u9474            \u9500 \u9472 \u9472  LoginInteractor.swift\
+\uc0\u9474            \u9500 \u9472 \u9472  LoginPresenter.swift\
+\uc0\u9474            \u9500 \u9472 \u9472  LoginRouter.swift\
+\uc0\u9474            \u9492 \u9472 \u9472  LoginView.swift\
+\uc0\u9500 \u9472 \u9472  Infrastructure/\
+\uc0\u9474    \u9500 \u9472 \u9472  Keychain/\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  KeychainService.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Networking/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  DTOs/\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  AuthDTO.swift\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  PostDTO.swift\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  UserDTO.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  Protocols/\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  APIClient.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  VaporAPIClient.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Realtime/\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  WebSocketClient.swift\
+\uc0\u9474    \u9492 \u9472 \u9472  Storage/\
+\uc0\u9474        \u9492 \u9472 \u9472  DatabaseClient.swift\
+\uc0\u9500 \u9472 \u9472  SharedUI/\
+\uc0\u9474    \u9492 \u9472 \u9472  Extensions/\
+\uc0\u9474        \u9492 \u9472 \u9472  Environment+GlobalServices.swift\
+\uc0\u9500 \u9472 \u9472  ContentView.swift\
+\uc0\u9492 \u9472 \u9472  Muses3App.swift\
+```\
+\
+## 3) What is missing in the login pipeline (structural)\
+\
+### A) API boundary is still stubbed\
+\
+- `VaporAPIClient.authenticate` always returns a synthetic `LoginResponseDTO` with a random UUID after sleep.\
+- That means login success currently does not represent backend truth.\
+\
+### B) No backend-auth contract depth yet\
+\
+- `LoginResponseDTO` only has `userId`; there is no access token, refresh token, session expiry, verification challenge, or auth state metadata.\
+- No typed error mapping for invalid credentials, lockout, rate limit, or verification-required responses.\
+\
+### C) No persistence layer in auth flow yet\
+\
+- `SessionManager` is in-memory only.\
+- `KeychainService` and `DatabaseClient` are currently empty stubs and not integrated into login/session restore.\
+- App relaunch cannot restore authenticated state from persisted credentials/session.\
+\
+### D) No identity verification pipeline yet\
+\
+- Missing domain/application states for:\
+  - email verification pending/succeeded/failed,\
+  - phone verification pending/succeeded/failed,\
+  - resend challenge and cooldown,\
+  - challenge expiration and retry policy.\
+\
+### E) No forgot-password pipeline\
+\
+- Missing routes, DTOs, feature modules, and completion-state handling for password reset flow.\
+\
+### F) Dependency composition still minimal\
+\
+- `DependencyContainer.swift` is empty.\
+- `AppRootView` constructs `VaporAPIClient()` directly instead of pulling a reusable service graph.\
+- Environment injection for `sessionManager` and `router` is currently commented out.\
+\
+## 4) What is missing in login pipeline (UX)\
+\
+- No \'93Forgot password?\'94 CTA.\
+- No \'93Create account\'94 / registration CTA from login.\
+- No specific inline messaging for auth failures like wrong password vs account not found.\
+- No loading timeout/retry affordance when backend unavailable.\
+- No offline-mode message or deterministic \'93retry when connection returns\'94 UX state.\
+- No verification interstitial UX (email/phone code entry) for partially authenticated users.\
+- No trust/session UX (e.g., remembered device indicator, session expiry warning).\
+\
+## 5) End-to-end expansion plan (Vapor + DB ready)\
+\
+## Phase 0 \'97 Stabilize composition and contracts\
+\
+1. Fill `DependencyContainer` with long-lived services:\
+   - `APIClient` (real Vapor transport),\
+   - `SessionManaging`,\
+   - `AuthTokenStore` (keychain),\
+   - `AuthLocalStore` (db/cache),\
+   - `NetworkMonitor`.\
+2. Stop constructing `VaporAPIClient()` directly in `AppRootView`; resolve from container.\
+3. Uncomment and use environment injections for router/session where appropriate.\
+\
+## Phase 1 \'97 Real login request/response pipeline\
+\
+1. Expand DTOs in `Infrastructure/Networking/DTOs/AuthDTO.swift`:\
+   - `LoginRequestDTO`: identifier + password + device metadata.\
+   - `LoginResponseDTO`: user, access token, refresh token, expiresAt, verification status/challenge.\
+2. Add typed auth errors and server error-body decoding.\
+3. Implement real `URLSession` in `VaporAPIClient` with endpoint config (`/auth/login`), headers, timeouts, and decoding.\
+4. Map server errors to interactor-level errors for presenter UX.\
+\
+## Phase 2 \'97 Session persistence + boot restore\
+\
+1. Implement `Infrastructure/Keychain/KeychainService.swift` for secure token storage.\
+2. Introduce small persistence contract:\
+   - `Infrastructure/Storage/AuthSessionStore.swift` (new)\
+   - `Infrastructure/Storage/AuthSessionSQLiteStore.swift` or equivalent local DB implementation (new).\
+3. Extend `SessionManager` with:\
+   - `restoreSessionIfAvailable()`,\
+   - `refreshIfNeeded()`,\
+   - `invalidate(reason:)`.\
+4. During app launch (`Muses3App` / `AppLifecycleManager`), attempt restore before routing.\
+\
+## Phase 3 \'97 Verification pipeline (email + phone)\
+\
+1. Add new feature modules:\
+   - `Features/Auth/Verification/` (code entry, resend, state handling),\
+   - optional split into `EmailVerification` and `PhoneVerification`.\
+2. Add routes:\
+   - `.verification(method:pendingContext)`,\
+   - `.verificationSuccess`.\
+3. Add DTOs:\
+   - send challenge, verify challenge, resend challenge.\
+4. Handle conditional login success:\
+   - if verified => create full session,\
+   - if pending verification => route to verification interstitial.\
+\
+## Phase 4 \'97 Forgot password pipeline\
+\
+1. Add feature modules:\
+   - `Features/Auth/ForgotPasswordRequest/`,\
+   - `Features/Auth/ForgotPasswordReset/`.\
+2. Add DTOs:\
+   - `ForgotPasswordStartDTO`, `ForgotPasswordVerifyDTO`, `ForgotPasswordCompleteDTO`.\
+3. Add routes and completion states.\
+4. Add throttling/cooldown UX and secure success copy.\
+\
+## Phase 5 \'97 Registration pipeline right after login completion\
+\
+1. Build `Features/Auth/Register/` with same vertical rigor as login.\
+2. Reuse shared auth infrastructure:\
+   - token storage,\
+   - verification handling,\
+   - error mapping,\
+   - network/offline logic.\
+3. Ensure register and login converge into one session establishment path.\
+\
+## Phase 6 \'97 Reliability and distributed-state hardening\
+\
+1. Add `PlatformSystems/Networking/NetworkMonitor` equivalent in current tree.\
+2. Add retry queue for idempotent auth-adjacent operations (resend verification, refresh token).\
+3. Implement deterministic auth state machine for presenter/app:\
+   - `.idle`, `.loading`, `.awaitingVerification`, `.authenticated`, `.error`, `.offline`.\
+4. Add integration tests for edge transitions (offline during login, app restart with expired token, verification timeout).\
+\
+## 6) File-by-file implementation map\
+\
+### Existing files to update\
+\
+- `Muses3/Infrastructure/Networking/DTOs/AuthDTO.swift`\
+- `Muses3/Infrastructure/Networking/Protocols/APIClient.swift`\
+- `Muses3/Infrastructure/Networking/VaporAPIClient.swift`\
+- `Muses3/Features/Auth/Login/LoginInteractor.swift`\
+- `Muses3/Features/Auth/Login/LoginPresenter.swift`\
+- `Muses3/Features/Auth/Login/LoginView.swift`\
+- `Muses3/Application/Navigation/Models/AppRoute.swift`\
+- `Muses3/Application/AppRootState/AppRootView.swift`\
+- `Muses3/Application/Session/Models/AuthSession.swift`\
+- `Muses3/Application/Session/Services/SessionManager.swift`\
+- `Muses3/Application/DependencyContainer/DependencyContainer.swift`\
+- `Muses3/Muses3App.swift`\
+\
+### New files/folders to add\
+\
+- `Muses3/Features/Auth/Register/`\
+  - `RegisterEntity.swift`\
+  - `RegisterInteractor.swift`\
+  - `RegisterPresenter.swift`\
+  - `RegisterRouter.swift`\
+  - `RegisterView.swift`\
+- `Muses3/Features/Auth/Verification/`\
+  - `VerificationEntity.swift`\
+  - `VerificationInteractor.swift`\
+  - `VerificationPresenter.swift`\
+  - `VerificationRouter.swift`\
+  - `VerificationView.swift`\
+- `Muses3/Features/Auth/ForgotPasswordRequest/`\
+  - `ForgotPasswordRequestEntity.swift`\
+  - `ForgotPasswordRequestInteractor.swift`\
+  - `ForgotPasswordRequestPresenter.swift`\
+  - `ForgotPasswordRequestRouter.swift`\
+  - `ForgotPasswordRequestView.swift`\
+- `Muses3/Features/Auth/ForgotPasswordReset/`\
+  - `ForgotPasswordResetEntity.swift`\
+  - `ForgotPasswordResetInteractor.swift`\
+  - `ForgotPasswordResetPresenter.swift`\
+  - `ForgotPasswordResetRouter.swift`\
+  - `ForgotPasswordResetView.swift`\
+- `Muses3/Infrastructure/Storage/AuthSessionStore.swift`\
+- `Muses3/Infrastructure/Storage/AuthSessionSQLiteStore.swift`\
+- `Muses3/Infrastructure/Networking/DTOs/AuthVerificationDTO.swift`\
+- `Muses3/Infrastructure/Networking/DTOs/AuthPasswordResetDTO.swift`\
+- `Muses3/Infrastructure/Networking/DTOs/AuthRegisterDTO.swift`\
+- `Muses3/Application/DependencyContainer/Assembly/Auth/RegisterAssembly.swift`\
+- `Muses3/Application/DependencyContainer/Assembly/Auth/VerificationAssembly.swift`\
+- `Muses3/Application/DependencyContainer/Assembly/Auth/ForgotPasswordAssembly.swift`\
+\
+## 7) Target tree after full auth expansion\
+\
+```text\
+Muses3/\
+\uc0\u9500 \u9472 \u9472  Application/\
+\uc0\u9474    \u9500 \u9472 \u9472  AppLifecycle/\
+\uc0\u9474    \u9500 \u9472 \u9472  AppRootState/\
+\uc0\u9474    \u9500 \u9472 \u9472  DependencyContainer/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  Assembly/\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  Auth/\
+\uc0\u9474    \u9474    \u9474        \u9500 \u9472 \u9472  LoginAssembly.swift\
+\uc0\u9474    \u9474    \u9474        \u9500 \u9472 \u9472  RegisterAssembly.swift\
+\uc0\u9474    \u9474    \u9474        \u9500 \u9472 \u9472  VerificationAssembly.swift\
+\uc0\u9474    \u9474    \u9474        \u9492 \u9472 \u9472  ForgotPasswordAssembly.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  DependencyContainer.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Navigation/\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  ...\
+\uc0\u9474    \u9492 \u9472 \u9472  Session/\
+\uc0\u9474        \u9492 \u9472 \u9472  ...\
+\uc0\u9500 \u9472 \u9472  Features/\
+\uc0\u9474    \u9492 \u9472 \u9472  Auth/\
+\uc0\u9474        \u9500 \u9472 \u9472  Login/\
+\uc0\u9474        \u9500 \u9472 \u9472  Register/\
+\uc0\u9474        \u9500 \u9472 \u9472  Verification/\
+\uc0\u9474        \u9500 \u9472 \u9472  ForgotPasswordRequest/\
+\uc0\u9474        \u9492 \u9472 \u9472  ForgotPasswordReset/\
+\uc0\u9500 \u9472 \u9472  Infrastructure/\
+\uc0\u9474    \u9500 \u9472 \u9472  Networking/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  DTOs/\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  AuthDTO.swift\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  AuthRegisterDTO.swift\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  AuthVerificationDTO.swift\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  AuthPasswordResetDTO.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  Protocols/\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  APIClient.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  VaporAPIClient.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Keychain/\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  KeychainService.swift\
+\uc0\u9474    \u9492 \u9472 \u9472  Storage/\
+\uc0\u9474        \u9500 \u9472 \u9472  DatabaseClient.swift\
+\uc0\u9474        \u9500 \u9472 \u9472  AuthSessionStore.swift\
+\uc0\u9474        \u9492 \u9472 \u9472  AuthSessionSQLiteStore.swift\
+\uc0\u9492 \u9472 \u9472  PlatformSystems/\
+    \uc0\u9492 \u9472 \u9472  Networking/\
+        \uc0\u9492 \u9472 \u9472  NetworkMonitor.swift\
+```\
+\
+## 8) Immediate \'93move from here\'94 checklist\
+\
+1. Implement real `VaporAPIClient.authenticate` and expanded `LoginResponseDTO`.\
+2. Add secure token persistence in keychain and wire restore-on-launch.\
+3. Add verification route + module for pending verification responses.\
+4. Add forgot-password request/reset modules.\
+5. Build register pipeline reusing same auth infrastructure.\
+6. Add integration tests around auth state transitions and failure modes.\
+\
+## 9) What completes database end-to-end for login specifically\
+\
+Your question is correct: the original plan was directionally right but not explicit enough on **database completion criteria**.  \
+This is the concrete end-to-end login DB pipeline to close that gap.\
+\
+### A) Vapor + MySQL data model required for login\
+\
+Minimum backend tables (or Fluent models/migrations) needed before login can be called \'93end-to-end complete\'94:\
+\
+1. `users`\
+   - `id` (UUID, PK)\
+   - `username` (unique index)\
+   - `email` (nullable, unique index)\
+   - `phone` (nullable, unique index)\
+   - `password_hash`\
+   - `email_verified_at` (nullable)\
+   - `phone_verified_at` (nullable)\
+   - `status` (active/locked/suspended)\
+   - timestamps\
+\
+2. `auth_sessions`\
+   - `id` (UUID, PK)\
+   - `user_id` (FK -> users.id)\
+   - `refresh_token_hash`\
+   - `device_id`\
+   - `expires_at`\
+   - `revoked_at` (nullable)\
+   - `last_seen_at`\
+   - timestamps\
+\
+3. `verification_challenges`\
+   - `id` (UUID, PK)\
+   - `user_id` (FK)\
+   - `method` (email/phone)\
+   - `destination`\
+   - `code_hash`\
+   - `expires_at`\
+   - `consumed_at` (nullable)\
+   - `attempt_count`\
+   - timestamps\
+\
+4. `password_reset_challenges`\
+   - `id` (UUID, PK)\
+   - `user_id` (FK)\
+   - `code_hash` or `token_hash`\
+   - `expires_at`\
+   - `consumed_at` (nullable)\
+   - `attempt_count`\
+   - timestamps\
+\
+### B) Vapor auth routes + DB operations\
+\
+1. `POST /auth/login`\
+   - Lookup user by normalized identifier (username/email/phone).\
+   - Verify password hash.\
+   - Return one of:\
+     - success with access+refresh tokens,\
+     - verification required payload,\
+     - typed auth failure.\
+   - On success: insert row into `auth_sessions`.\
+\
+2. `POST /auth/refresh`\
+   - Validate refresh token (hash compare against `auth_sessions`).\
+   - Rotate token and update `auth_sessions`.\
+\
+3. `POST /auth/logout`\
+   - Revoke current session (`revoked_at`).\
+\
+4. `POST /auth/verification/send`, `POST /auth/verification/verify`\
+   - Create and verify rows in `verification_challenges`.\
+\
+### C) iOS auth persistence split (secure vs queryable)\
+\
+- **Keychain**: access token, refresh token, token expiry metadata.\
+- **Local DB (SQLite/CoreData)**: lightweight session snapshot and user profile cache for fast boot state.\
+\
+That means on app launch:\
+1. Read token bundle from keychain.\
+2. Read cached session snapshot from local DB.\
+3. If both exist, attempt `refresh` with Vapor.\
+4. If refresh succeeds, update keychain + local DB + `SessionManager`.\
+5. If refresh fails, clear all and route to login.\
+\
+### D) Explicit acceptance criteria for \'93DB end-to-end login complete\'94\
+\
+Login is only considered complete when all of these pass:\
+\
+1. Valid login writes server-side `auth_sessions` row.\
+2. Invalid password does **not** create session row.\
+3. Locked/suspended user returns typed failure and no session row.\
+4. Verification-required users get challenge flow and no full session until verified.\
+5. App relaunch restores via keychain+DB snapshot then server refresh.\
+6. Logout revokes backend session and clears keychain/local DB.\
+7. Expired/revoked refresh token forces deterministic route to login.\
+\
+### E) Backend folder additions (Vapor repo)\
+\
+To make this concrete with Vapor.codes backend work, add these structures in backend project:\
+\
+```text\
+VaporBackend/\
+\uc0\u9500 \u9472 \u9472  Sources/App/\
+\uc0\u9474    \u9500 \u9472 \u9472  Models/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  User.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  AuthSession.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  VerificationChallenge.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  PasswordResetChallenge.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Migrations/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  CreateUser.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  CreateAuthSession.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  CreateVerificationChallenge.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  CreatePasswordResetChallenge.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Controllers/\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  AuthController.swift\
+\uc0\u9474    \u9500 \u9472 \u9472  Services/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  PasswordHashingService.swift\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  TokenService.swift\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  AuthService.swift\
+\uc0\u9474    \u9492 \u9472 \u9472  routes.swift\
+\uc0\u9492 \u9472 \u9472  Package.swift\
+```\
+\
+### F) Sequence to implement DB completion with lowest risk\
+\
+1. Implement migrations + models (`users`, `auth_sessions`) first.\
+2. Implement `/auth/login` + `/auth/refresh` + `/auth/logout`.\
+3. Update iOS DTOs + `VaporAPIClient` + typed error mapping.\
+4. Implement keychain storage + local session snapshot store.\
+5. Add restore-on-launch flow.\
+6. Add verification challenge tables/routes.\
+7. Add forgot-password tables/routes.\
+8. Add integration tests on both backend and iOS.\
+}

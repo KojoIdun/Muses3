@@ -1,0 +1,20 @@
+Final Verdict
+
+For Muses:
+
+One Assembly per VIPER module
+Organized by Feature folder inside DependencyContainer
+
+That gives you:
+
+Maximum organization
+
+Maximum scalability
+
+High readability
+
+Clean diffs
+
+Low coupling
+
+Smooth development

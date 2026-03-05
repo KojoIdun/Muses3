@@ -1,0 +1,625 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2867
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\froman\fcharset0 Times-Roman;\f1\froman\fcharset0 Times-Bold;\f2\fmodern\fcharset0 Courier;
+}
+{\colortbl;\red255\green255\blue255;\red0\green0\blue0;\red109\green109\blue109;}
+{\*\expandedcolortbl;;\cssrgb\c0\c0\c0;\cssrgb\c50196\c50196\c50196;}
+{\*\listtable{\list\listtemplateid1\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid1\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid1}}
+{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\deftab720
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 \expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Great \'97 now that your 
+\f1\b Login vertical slice works
+\f0\b0 , the next step is to turn it into a 
+\f1\b real authentication system
+\f0\b0  backed by a database and a Vapor backend, while preparing for:\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls1\ilvl0\cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Registration\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Email / Phone verification\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Forgot password\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Session tokens\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Database-backed login\
+\pard\pardeftab720\sa240\partightenfactor0
+\cf0 I'll break this into 
+\f1\b clear engineering phases
+\f0\b0 , then give you the 
+\f1\b new project tree after the next slice
+\f0\b0 .\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 1. Current System (What You Just Built)\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your login pipeline currently works like this:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+LoginView\
+ \uc0\u8594  LoginPresenter\
+ \uc0\u8594  LoginInteractor\
+ \uc0\u8594  VaporAPIClient (stub)\
+ \uc0\u8594  SessionManager.startSession()\
+ \uc0\u8594  AppCoordinator\
+ \uc0\u8594  AppRouter\
+ \uc0\u8594  AppRootView\
+ \uc0\u8594  Home\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 But the 
+\f1\b API client always returns success
+\f0\b0 , meaning:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+authenticate()\
+\uc0\u8594  return LoginResponseDTO()\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 There is 
+\f1\b no database verification yet
+\f0\b0 .\
+So your system is currently:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Fake Login\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 The next slice must turn this into:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Real Login\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 2. Next Slice Goal\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your next slice should be:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Login\
+\uc0\u8594  API Request\
+\uc0\u8594  Vapor Backend\
+\uc0\u8594  Database\
+\uc0\u8594  Verify password hash\
+\uc0\u8594  Return token + user\
+\uc0\u8594  Start session\
+\uc0\u8594  Navigate to Home\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 That gives you 
+\f1\b true end-to-end login
+\f0\b0 .\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 3. Backend You Need (Vapor)\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 You will build a 
+\f1\b Vapor backend
+\f0\b0  with:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Vapor\
+ \uc0\u9500  Controllers\
+ \uc0\u9500  Models\
+ \uc0\u9500  Migrations\
+ \uc0\u9500  Services\
+ \uc0\u9492  Auth\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Vapor Auth Pipeline\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs26 \cf0 \
+POST /auth/login\
+  \uc0\u8595 \
+AuthController\
+  \uc0\u8595 \
+AuthService\
+  \uc0\u8595 \
+UserRepository\
+  \uc0\u8595 \
+Database\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 4. Database Schema\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 You will create 
+\f1\b four tables
+\f0\b0 .\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Users Table\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs26 \cf0 \
+users\
+-----\
+id (UUID)\
+username\
+email\
+phone\
+password_hash\
+is_email_verified\
+is_phone_verified\
+created_at\
+updated_at\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Sessions Table\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs26 \cf0 \
+sessions\
+--------\
+id\
+user_id\
+token\
+expires_at\
+created_at\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Verification Tokens\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs26 \cf0 \
+verification_tokens\
+-------------------\
+id\
+user_id\
+token\
+type\
+expires_at\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 Types:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+email\
+phone\
+password_reset\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Password Resets\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs26 \cf0 \
+password_resets\
+---------------\
+id\
+user_id\
+token\
+expires_at\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 5. Password Security\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Passwords must use hashing.\
+Vapor supports:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+bcrypt\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 Login flow becomes:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+hash check\
+\
+\
+bcrypt.verify(password, storedHash)\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 6. Updated Login Flow\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your new login pipeline becomes:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+LoginView\
+ \uc0\u8594  LoginPresenter\
+ \uc0\u8594  LoginInteractor\
+ \uc0\u8594  VaporAPIClient\
+ \uc0\u8594  POST /auth/login\
+ \uc0\u8594  Vapor AuthController\
+ \uc0\u8594  AuthService\
+ \uc0\u8594  DB lookup user\
+ \uc0\u8594  bcrypt verify\
+ \uc0\u8594  create session token\
+ \uc0\u8594  return LoginResponseDTO\
+ \uc0\u8594  SessionManager.startSession()\
+ \uc0\u8594  AppCoordinator\
+ \uc0\u8594  AppRouter\
+ \uc0\u8594  Home\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 7. Email / Phone Verification System\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 After registration:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+User registers\
+ \uc0\u8594  create verification token\
+ \uc0\u8594  send code\
+ \uc0\u8594  user enters code\
+ \uc0\u8594  verify token\
+ \uc0\u8594  activate account\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f1\b\fs36 \cf0 \strokec2 Free Services\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Email:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Resend\
+SendGrid\
+Mailgun\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 SMS:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Twilio trial\
+Firebase Phone Auth\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 Best simple stack:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Email \uc0\u8594  Resend\
+SMS \uc0\u8594  Twilio\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 8. Forgot Password Pipeline\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs26 \cf0 \
+Forgot Password\
+ \uc0\u8594  user enters email\
+ \uc0\u8594  backend creates reset token\
+ \uc0\u8594  send email\
+ \uc0\u8594  user clicks link\
+ \uc0\u8594  verify token\
+ \uc0\u8594  allow password reset\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 9. New Auth Feature Modules\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your Auth folder should expand.\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Features\
+\uc0\u9492  Auth\
+    \uc0\u9500  Login\
+    \uc0\u9500  Register\
+    \uc0\u9500  EmailVerification\
+    \uc0\u9500  PhoneVerification\
+    \uc0\u9492  ForgotPassword\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 10. Updated Infrastructure\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your networking layer must support auth tokens.\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Infrastructure\
+\uc0\u9492  Networking\
+    \uc0\u9500  APIClient\
+    \uc0\u9500  VaporAPIClient\
+    \uc0\u9500  AuthEndpoints\
+    \uc0\u9492  AuthTokenStore\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 11. Domain Additions\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Add:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Domain\
+\uc0\u9492  Models\
+    \uc0\u9500  AuthUser\
+    \uc0\u9500  AuthToken\
+    \uc0\u9492  VerificationState\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 12. Updated Current Project Tree (Simplified)\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your project roughly looks like:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Muses3\
+\uc0\u9474 \
+\uc0\u9500  Application\
+\uc0\u9474    \u9500  AppRootState\
+\uc0\u9474    \u9500  Navigation\
+\uc0\u9474    \u9492  Session\
+\uc0\u9474 \
+\uc0\u9500  Domain\
+\uc0\u9474    \u9500  Identifiers\
+\uc0\u9474    \u9492  Models\
+\uc0\u9474 \
+\uc0\u9500  Infrastructure\
+\uc0\u9474    \u9492  Networking\
+\uc0\u9474 \
+\uc0\u9500  Features\
+\uc0\u9474    \u9492  Auth\
+\uc0\u9474        \u9492  Login\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 13. Project Tree After Next Slice\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 After implementing 
+\f1\b database login + verification scaffolding
+\f0\b0 , your tree should look like this:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Muses3\
+\uc0\u9474 \
+\uc0\u9500  Application\
+\uc0\u9474 \
+\uc0\u9474    \u9500  AppRootState\
+\uc0\u9474    \u9474    \u9492  AppRootState.swift\
+\uc0\u9474 \
+\uc0\u9474    \u9500  Navigation\
+\uc0\u9474    \u9474    \u9500  AppRouter.swift\
+\uc0\u9474    \u9474    \u9500  Routing.swift\
+\uc0\u9474    \u9474    \u9492  AppCoordinator.swift\
+\uc0\u9474 \
+\uc0\u9474    \u9492  Session\
+\uc0\u9474        \u9500  SessionManaging.swift\
+\uc0\u9474        \u9492  SessionManager.swift\
+\uc0\u9474 \
+\uc0\u9474 \
+\uc0\u9500  Domain\
+\uc0\u9474 \
+\uc0\u9474    \u9500  Identifiers\
+\uc0\u9474    \u9474    \u9500  UserID.swift\
+\uc0\u9474    \u9474    \u9492  SessionID.swift\
+\uc0\u9474 \
+\uc0\u9474    \u9492  Models\
+\uc0\u9474        \u9500  AuthSession.swift\
+\uc0\u9474        \u9500  AuthUser.swift\
+\uc0\u9474        \u9492  VerificationState.swift\
+\uc0\u9474 \
+\uc0\u9474 \
+\uc0\u9500  Infrastructure\
+\uc0\u9474 \
+\uc0\u9474    \u9492  Networking\
+\uc0\u9474 \
+\uc0\u9474        \u9500  APIClient.swift\
+\uc0\u9474        \u9500  VaporAPIClient.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9500  DTOs\
+\uc0\u9474        \u9474    \u9500  LoginRequestDTO.swift\
+\uc0\u9474        \u9474    \u9500  LoginResponseDTO.swift\
+\uc0\u9474        \u9474    \u9500  RegisterRequestDTO.swift\
+\uc0\u9474        \u9474    \u9492  VerificationDTO.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9500  Endpoints\
+\uc0\u9474        \u9474    \u9492  AuthEndpoints.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9492  Auth\
+\uc0\u9474            \u9492  AuthTokenStore.swift\
+\uc0\u9474 \
+\uc0\u9474 \
+\uc0\u9500  Features\
+\uc0\u9474 \
+\uc0\u9474    \u9492  Auth\
+\uc0\u9474 \
+\uc0\u9474        \u9500  Login\
+\uc0\u9474        \u9474    \u9500  LoginEntity.swift\
+\uc0\u9474        \u9474    \u9500  LoginInteractor.swift\
+\uc0\u9474        \u9474    \u9500  LoginPresenter.swift\
+\uc0\u9474        \u9474    \u9500  LoginRouter.swift\
+\uc0\u9474        \u9474    \u9500  LoginView.swift\
+\uc0\u9474        \u9474    \u9492  LoginAssembly.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9500  Register\
+\uc0\u9474        \u9474    \u9500  RegisterEntity.swift\
+\uc0\u9474        \u9474    \u9500  RegisterInteractor.swift\
+\uc0\u9474        \u9474    \u9500  RegisterPresenter.swift\
+\uc0\u9474        \u9474    \u9500  RegisterRouter.swift\
+\uc0\u9474        \u9474    \u9492  RegisterView.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9500  EmailVerification\
+\uc0\u9474        \u9474    \u9500  EmailVerificationInteractor.swift\
+\uc0\u9474        \u9474    \u9500  EmailVerificationPresenter.swift\
+\uc0\u9474        \u9474    \u9492  EmailVerificationView.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9500  PhoneVerification\
+\uc0\u9474        \u9474    \u9500  PhoneVerificationInteractor.swift\
+\uc0\u9474        \u9474    \u9500  PhoneVerificationPresenter.swift\
+\uc0\u9474        \u9474    \u9492  PhoneVerificationView.swift\
+\uc0\u9474 \
+\uc0\u9474        \u9492  ForgotPassword\
+\uc0\u9474            \u9500  ForgotPasswordInteractor.swift\
+\uc0\u9474            \u9500  ForgotPasswordPresenter.swift\
+\uc0\u9474            \u9492  ForgotPasswordView.swift\
+\uc0\u9474 \
+\uc0\u9474 \
+\uc0\u9492  SharedUI\
+    \uc0\u9492  Components\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 14. Next Step I Recommend\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Your 
+\f1\b next vertical slice
+\f0\b0  should be:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Real Login\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 Meaning:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Login\
+\uc0\u8594  Vapor\
+\uc0\u8594  Database\
+\uc0\u8594  bcrypt verify\
+\uc0\u8594  return user\
+\uc0\u8594  start session\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 15. What We Will Build Next\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 The next engineering steps should be:\
+1\uc0\u65039 \u8419  Create Vapor backend\u8232 2\u65039 \u8419  Create database (PostgreSQL recommended)\u8232 3\u65039 \u8419  Add users table\u8232 4\u65039 \u8419  Add login endpoint\u8232 5\u65039 \u8419  Update VaporAPIClient to call backend\u8232 6\u65039 \u8419  Test login with a mock user in DB\
+\pard\pardeftab720\partightenfactor0
+\cf3 \strokec3 \
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f1\b\fs48 \cf0 \strokec2 16. After That Slice\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\b0\fs24 \cf0 Then we build:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Registration\
+\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f0\fs24 \cf0 Which unlocks:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs26 \cf0 \
+Email verification\
+Phone verification\
+Password reset\
+\
+\pard\pardeftab720\partightenfactor0
+
+\f0\fs24 \cf3 \strokec3 \
+\pard\pardeftab720\sa240\partightenfactor0
+\cf0 \strokec2 If you'd like, I can also generate:\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\f1\b \cf0 The complete production-grade authentication architecture for Muses (including security, device trust, refresh tokens, etc.)
+\f0\b0  which will save you from **major refactoring later.\
+}

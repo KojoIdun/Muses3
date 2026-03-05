@@ -1,0 +1,778 @@
+Give me full pipelines for all features in my app 
+
+You now have two core documents that define your system:
+
+Fashion Designer App Framework 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+Formal Design Specification – Muses 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+I’m going to give you complete end-to-end pipelines for every major feature, structured like this:
+
+User Action → UI Layer → ViewModel/Interactor → Networking → Backend (Vapor) → Database (MySQL) → Response → Caching → Notifications → Analytics → Edge Cases → Security Controls
+
+This is written to match your SwiftUI + Vapor + MySQL stack and your long-term goal of a large-scale creator platform.
+
+0. GLOBAL SYSTEM PIPELINE (APPLIES TO EVERYTHING)
+
+Every feature in your app follows this universal execution chain:
+
+User Interaction
+    ↓
+SwiftUI View
+    ↓
+ViewModel (VIPER Presenter/Interactor)
+    ↓
+Repository / Service Layer
+    ↓
+APIClient (HTTPS)
+    ↓
+Vapor Route
+    ↓
+Middleware (Auth, Rate Limit, Logging)
+    ↓
+Controller
+    ↓
+Service Layer (Business Logic)
+    ↓
+Database Query (MySQL)
+    ↓
+Response DTO
+    ↓
+iOS Decode
+    ↓
+State Update
+    ↓
+UI Re-render
+
+Now we break down each feature.
+
+1. AUTHENTICATION PIPELINE
+
+(From Login / Signup flow in Formal Design Spec page 4–5 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+A. New User Signup
+1. User clicks “Sign Up”
+
+→ Navigation to NewUserCreationView
+
+2. Username + Password Submission
+
+Validate locally:
+
+Username length
+
+Password strength
+
+Send POST /auth/register
+
+Backend:
+
+Check username uniqueness
+
+Hash password (bcrypt)
+
+Create user record
+
+Generate temporary verification token
+
+3. Phone Verification
+
+Send OTP via Twilio
+
+Store OTP hashed in DB
+
+POST /auth/verify-phone
+
+If match → mark phone_verified = true
+
+4. Email Verification
+
+Same structure as phone.
+
+5. Role Selection (Brand / Designer / Model / Stylist etc. 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+Store role in user_roles table
+
+Enforce max 1 main role
+
+6. Guidelines Acceptance
+
+Record timestamp
+
+Store version accepted
+
+7. Session Creation
+
+Issue JWT (access + refresh)
+
+Store refresh token securely
+
+Save access token in iOS Keychain
+
+Security Layer:
+
+Rate limiting
+
+Device fingerprinting
+
+Bot detection
+
+IP throttling
+
+B. Login Pipeline
+
+User enters credentials
+→ POST /auth/login
+
+Backend:
+
+Validate password hash
+
+Issue JWT
+
+Return user profile payload
+
+iOS:
+
+Store token in Keychain
+
+Load Global Feed
+
+2. GLOBAL FEED PIPELINE
+
+(Defined in Formal Spec page 1–2 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+A. Feed Load
+User opens app → Global Home Feed
+iOS:
+
+Check cache (last feed snapshot)
+
+Immediately render cached feed
+
+Simultaneously call:
+GET /feed/global?cursor=xyz
+
+Backend:
+
+Query posts ordered by:
+
+Engagement score
+
+Recency decay
+
+Role weighting
+
+Join:
+
+User
+
+Post stats
+
+Rating aggregates
+
+Return:
+
+Posts
+
+Cursor for pagination
+
+Edge Cases:
+
+Empty feed
+
+Suspended content filtered
+
+Muted users excluded
+
+B. Interaction: Like / Comment / Share
+User taps Like
+
+iOS:
+
+Optimistic UI update
+
+Send POST /post/{id}/like
+
+Backend:
+
+Check if already liked
+
+Insert into post_likes table
+
+Update post_engagement_score
+
+Credit system:
+
+Check if this like qualifies
+
+Insert into user_credit_events
+
+Enforce “first interaction only” rule from page 10 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+3. SHOWCASE POST PIPELINE
+
+(From pages 14–15 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+ and page 3 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+A. Create Showcase Post
+
+User uploads up to 3 images
+Title
+Description
+Rating Categories
+
+iOS:
+
+Compress images
+
+Upload to S3 (or Cloud storage)
+
+Receive file URLs
+
+POST /showcase/create
+
+Backend:
+
+Validate role eligibility
+
+Check content moderation (nudity AI, profanity filter)
+
+Insert into showcase_posts
+
+Insert rating categories
+
+Response:
+
+Return post ID
+
+Trigger:
+
+Feed distribution
+
+Notification system
+
+Ranking recalculation
+
+B. Rating System (Special Pipeline)
+
+When user taps rating popup:
+
+Flow:
+
+Overlay appears
+
+User selects scores
+
+Send POST /showcase/{id}/rate
+
+Backend:
+
+Check if user already rated
+
+Store rating breakdown
+
+Update aggregated rating
+
+Credit system:
+
+Only count first interaction per user per object
+
+4. MOODBOARD PIPELINE
+
+(Referenced page 10 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+ and page 5 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+)
+
+A. Moodboard Editor
+
+User:
+
+Adds images
+
+Rotates
+
+Scales
+
+Places emojis/gifs
+
+Changes background color
+
+iOS:
+
+Use gesture recognizers
+
+Store each element as:
+
+element_id
+type
+x_position
+y_position
+scale
+rotation
+z_index
+
+When saved:
+
+POST /moodboard/save
+
+Backend:
+
+Store JSON representation
+
+When viewing:
+
+GET /moodboard/{userId}
+
+Decode and render
+
+Security:
+
+Image scanning
+
+GIF sanitization
+
+5. FASHION GROUPS PIPELINE
+
+(Defined page 5–7 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+ and page 2 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+A. Create Group
+
+User taps Create Group
+→ POST /groups/create
+
+Backend:
+
+Insert group
+
+Assign owner
+
+Default role permissions
+
+B. Join Group
+
+If public:
+
+POST /groups/{id}/join
+
+If private:
+
+Insert join request
+
+Admins approve:
+
+Update membership
+
+C. Group Task System
+
+Owner creates task
+→ POST /groups/{id}/tasks
+
+Backend:
+
+Insert task
+
+Assign associates
+
+D. Group Competition System
+
+Voting pipeline:
+
+POST /groups/{id}/vote
+
+Store vote
+
+Update ranking
+
+Update leaderboard
+
+6. DIRECT MESSAGING PIPELINE
+
+(From page 2 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+A. Send Message
+
+User types message
+→ WebSocket send
+
+Backend:
+
+Validate sender
+
+Encrypt (end-to-end optional layer)
+
+Store message
+
+Push notification to recipient
+
+B. DM Categorization
+
+Three inbox types:
+
+Friends
+
+Requests
+
+Shop Transactions (page 14 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+Message metadata includes:
+
+conversation_type
+transaction_id (optional)
+7. CREATOR SHOP PIPELINE
+
+(From page 3 + page 14 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+A. Add Product
+
+User:
+
+Title
+
+Price
+
+Category
+
+Image
+
+Release date
+
+POST /shop/item/create
+
+Backend:
+
+Validate creator status
+
+Store product
+
+If scheduled release → delayed publish job
+
+B. Purchase Flow
+
+User clicks Buy:
+
+Initiate Stripe PaymentIntent
+
+Confirm
+
+POST /shop/confirm
+
+Backend:
+
+Verify payment
+
+Insert transaction
+
+Notify seller
+
+Open DM thread automatically (per page 14 
+
+0fb6c35f-e2c3-46c9-81a4-bc33330…
+
+)
+
+8. GLOBAL CREATOR STORE PIPELINE
+
+Top N creators selected
+
+Scheduled job runs daily
+
+Compute ranking
+
+Populate global_store_featured table
+
+9. IN-APP STORE PIPELINE
+
+Custom like animations (page 11 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+)
+
+Purchase:
+
+Same Stripe flow
+
+On success:
+
+Add digital item to user_inventory
+
+Like button:
+
+Fetch selected animation from user settings
+
+10. LEADERBOARD PIPELINE
+
+User Score calculated from:
+
+Showcase ratings
+
+Engagement
+
+Group wins
+
+Cron job:
+
+Recalculate global rankings
+
+Cache leaderboard results
+
+11. APPLICATION PROCESS PIPELINE
+
+(Page 13 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+)
+
+User submits:
+
+Instagram link
+
+Portfolio images
+
+POST /application/submit
+
+Backend:
+
+Store
+
+Admin review panel
+
+Approve / Reject
+
+12. DISPUTE SYSTEM PIPELINE
+
+(Page 17 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+)
+
+User opens dispute:
+
+POST /dispute/create
+
+Backend:
+
+Create dispute record
+
+Assign moderator
+
+Freeze related transaction
+
+Resolution:
+
+Ban user OR
+
+Refund OR
+
+Warning
+
+13. CONTENT MODERATION PIPELINE
+
+From page 14 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+On every upload:
+
+Profanity filter
+
+Image nudity AI scan
+
+Political keyword detection
+
+Troll detection ML score
+
+If flagged:
+
+Auto reject OR
+
+Queue for review
+
+14. CREDIT SYSTEM PIPELINE
+
+From page 10 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+Each credit event:
+
+Unique object ID
+
+user_credit_events table
+
+Unique composite index:
+(user_id, interaction_object_id)
+
+Ensures:
+
+First click only counted
+
+15. NOTIFICATION PIPELINE
+
+Triggered by:
+
+Like
+
+Comment
+
+Follow
+
+DM
+
+Shop purchase
+
+New collection
+
+Group task assignment
+
+Flow:
+
+Insert into notifications table
+
+Push via APNs
+
+Real-time socket update
+
+16. SEARCH & EXPLORE PIPELINE
+
+(Page 12 
+
+7cf82457-0002-4a63-b48c-ea6951a…
+
+)
+
+Search by:
+
+Username
+
+Category
+
+Tags
+
+Backend:
+
+Indexed search
+
+Possibly ElasticSearch later
+
+17. OFFLINE PIPELINE
+
+If no connection:
+
+Cache last feed
+
+Queue actions locally
+
+Sync when network returns
+
+18. SECURITY PIPELINE
+
+JWT auth
+
+Refresh tokens
+
+Keychain storage
+
+HTTPS TLS
+
+Rate limiting
+
+SQL injection prevention
+
+XSS filtering
+
+Secure image storage
+
+Audit logs
+
+SYSTEM MAP SUMMARY
+
+You now have pipelines for:
+
+Auth
+
+Feed
+
+Showcase
+
+Moodboards
+
+Groups
+
+DM
+
+Shop
+
+In-App Store
+
+Leaderboards
+
+Applications
+
+Disputes
+
+Moderation
+
+Credits
+
+Notifications
+
+Search
+
+Offline
+
+Security
