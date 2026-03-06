@@ -38,4 +38,7 @@ public enum AppRoute: Hashable, Sendable {
     // Feed user ID to the feed for effective tracking maybe?
     case feed(userID: UserID)
     
+    
+    case emailVerification(identifier: String)
+    
 }

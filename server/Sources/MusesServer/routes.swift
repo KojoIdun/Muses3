@@ -1,30 +1,38 @@
-import Fluent // Needed for database integrations used by route handlers/controllers
-import Vapor // Needed for Application routing and Vapor HTTP types
+import Fluent // Required because some route handlers may interact with the database through Fluent.
+import Vapor // Required for Application routing, HTTP request/response handling, and middleware integration.
 
 /// Registers all routes for the server.
-/// We keep routes centralized so the API surface is easy to audit and maintain.
-func routes(_ app: Application) throws { // Vapor calls this during startup from configure.swift
+/// Vapor calls this during startup from configure.swift.
+/// This file should stay small and only wire endpoints to controllers.
+func routes(_ app: Application) throws {
 
-    // MARK: - Basic health / sanity routes (safe to keep)
+    // MARK: - Basic health / sanity routes
 
     /// Root route used by the default Leaf template.
-    /// Keeping this does not affect the JSON API and is useful for a quick "server is up" check.
-    app.get { req async throws in // Handles GET /
-        try await req.view.render("index", ["title": "Hello Vapor!"]) // Renders the Leaf view if present
+    /// Useful for quickly verifying the server is running.
+    app.get { req async throws in
+        try await req.view.render(
+            "index",
+            ["title": "Hello Vapor!"]
+        )
     }
 
-    /// Simple string route useful for confirming the server is running.
-    app.get("hello") { _ async -> String in // Handles GET /hello
-        "Hello, world!" // Minimal response for quick debugging
+    /// Simple test endpoint confirming server availability.
+    app.get("hello") { _ async -> String in
+        "Hello, world!"
     }
 
-    app.get("hash") { req -> String in
-    try Bcrypt.hash("test123")
-}
+    // MARK: - Auth Routes
 
-    // MARK: - API routes (Muses)
-
-    /// Auth routes for login / registration / verification / password reset.
-    /// This replaces the template TodoController so we don't ship unused sample code.
-    try app.register(collection: AuthController()) // Registers POST /auth/login (and future auth endpoints)
+    /// Registers all authentication endpoints defined in AuthController.
+    /// AuthController itself defines the "/auth" route group.
+    ///
+    /// Current endpoints:
+    /// POST /auth/login
+    /// POST /auth/verify
+    /// POST /auth/resend
+    ///
+    /// Keeping route registration centralized here ensures the API
+    /// surface remains easy to audit.
+    try app.register(collection: AuthController())
 }

@@ -10,5 +10,12 @@ struct LoginResponseDTO: Content, Sendable {
     let userId: UUID
 
     /// Opaque session token stored in the `sessions` table and returned to the client.
-    let token: String
+    let token: String?
+
+    /// Indicates that the user must complete verification
+    /// (email or phone) before the login process is finalized.
+    ///
+    /// The client should transition to the verification screen
+    /// if this value is true.
+    let verificationRequired: Bool
 }
