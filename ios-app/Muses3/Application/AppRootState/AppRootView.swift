@@ -195,6 +195,9 @@ public struct AppRootView: View {
         case .feed(let userID):
             
             Text("Feed Placeholder for \(userID.stringValue)")
+        
+        case .emailVerification(let identifier):
+            
         }
     }
 }

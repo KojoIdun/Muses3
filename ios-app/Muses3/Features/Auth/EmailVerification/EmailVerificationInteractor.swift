@@ -104,6 +104,10 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
     ///     View → Presenter → Interactor
     ///                    ↘︎ Presenter
     weak var presenter: EmailVerificationInteractorOutput?
+    
+    
+    
+    private let userID: UUID
 
     // MARK: ------------------------------------------------------------
     // MARK: Cooldown State
@@ -129,13 +133,14 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
     ///
     /// Dependency injection is used here to keep the module testable.
     init(
+        userID: UUID,
         apiClient: APIClient,
         sessionManager: SessionManaging
     ) {
+        self.userID = userID
         self.apiClient = apiClient
         self.sessionManager = sessionManager
     }
-
     // MARK: ------------------------------------------------------------
     // MARK: Verification Submission
     // MARK: ------------------------------------------------------------
@@ -173,21 +178,16 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
             ///     check attempt count
             ///     create session
             ///
-            let response = try await apiClient.confirmVerification(code.value)
+            let response = try await apiClient.confirmVerification(
+                userID: userID,
+                code: code.value
+            )
 
             /// Extract session token from response.
             ///
             /// If the server returned nil,
             /// something went wrong in the backend pipeline.
-            guard let token = response.token else {
-
-                /// Notify presenter of failure.
-                await presenter?.verificationFailed(
-                    message: "Verification failed. No session token returned."
-                )
-
-                return
-            }
+            let token = response.token
 
             /// Start authenticated session.
             ///
@@ -195,8 +195,15 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
             ///
             /// The SessionManager will publish changes
             /// which the AppCoordinator observes.
+            guard let userID = UserID(response.userId) else {
+                await presenter?.verificationFailed(
+                    message: "Invalid user identifier."
+                )
+                return
+            }
+
             sessionManager.startSession(
-                for: response.userId,
+                for: userID,
                 token: token
             )
 

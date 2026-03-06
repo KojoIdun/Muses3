@@ -98,6 +98,82 @@ final class VaporAPIClient: APIClient { // Conforms to your APIClient protocol s
         // If neither decode worked, the contract is mismatched.
         throw APIClientError.decoding(reason: "Unexpected response format from /auth/login.") // Forces a fix instead of silent bugs.
     }
+    // MARK: Verify Code
+
+    func confirmVerification(userID: UUID, code: String) async throws -> LoginResponseDTO {
+
+        // Defensive sanitization: remove whitespace and ensure numeric input.
+        let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !sanitizedCode.isEmpty else {
+            throw APIClientError.invalidInput(reason: "Verification code is required.")
+        }
+
+        // Build endpoint URL safely.
+        let url = baseURL
+            .appendingPathComponent("auth")
+            .appendingPathComponent("verify")
+
+        // Build request.
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        // Encode request body.
+        let body = VerifyCodeDTO(
+            userId: userID,
+            code: sanitizedCode,
+            type: "email"
+        )
+        request.httpBody = try JSONEncoder().encode(body)
+
+        // Execute request.
+        let (data, response) = try await session.data(for: request)
+
+        guard let http = response as? HTTPURLResponse else {
+            throw APIClientError.transport(reason: "Non-HTTP response.")
+        }
+
+        if !(200...299).contains(http.statusCode) {
+            let reason = decodeServerReason(from: data)
+            throw APIClientError.server(statusCode: http.statusCode, reason: reason)
+        }
+
+        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) {
+            return success
+        }
+
+        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) {
+            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason)
+        }
+
+        throw APIClientError.decoding(reason: "Unexpected response format from /auth/verify.")
+    }
+
+    // MARK: Resend Verification Code
+
+    func resendVerification() async throws {
+
+        let url = baseURL
+            .appendingPathComponent("auth")
+            .appendingPathComponent("resend")
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+
+        let (_, response) = try await session.data(for: request)
+
+        guard let http = response as? HTTPURLResponse else {
+            throw APIClientError.transport(reason: "Non-HTTP response.")
+        }
+
+        if !(200...299).contains(http.statusCode) {
+            throw APIClientError.server(
+                statusCode: http.statusCode,
+                reason: "Verification resend failed."
+            )
+        }
+    }
 }
 
 // MARK: - Private Helpers
@@ -130,150 +206,6 @@ private extension VaporAPIClient {
         return trimmed // Preserve case and internal spacing because those can be meaningful.
     }
     
-    // MARK: Verify Code
-
-    func confirmVerification(_ code: String) async throws -> LoginResponseDTO {
-
-        // Defensive sanitization: remove whitespace and ensure numeric input.
-        let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !sanitizedCode.isEmpty else {
-            throw APIClientError.invalidInput(reason: "Verification code is required.")
-        }
-
-        // Build endpoint URL safely.
-        let url = baseURL
-            .appendingPathComponent("auth")
-            .appendingPathComponent("verify")
-
-        // Build request.
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        // Encode request body.
-        let body = VerifyCodeDTO(code: sanitizedCode)
-        request.httpBody = try JSONEncoder().encode(body)
-
-        // Execute request.
-        let (data, response) = try await session.data(for: request)
-
-        guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport(reason: "Non-HTTP response.")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            let reason = decodeServerReason(from: data)
-            throw APIClientError.server(statusCode: http.statusCode, reason: reason)
-        }
-
-        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) {
-            return success
-        }
-
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) {
-            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason)
-        }
-
-        throw APIClientError.decoding(reason: "Unexpected response format from /auth/verify.")
-    }
-
-    // MARK: Resend Verification Code
-
-    func resendVerification() async throws {
-
-        let url = baseURL
-            .appendingPathComponent("auth")
-            .appendingPathComponent("resend")
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-
-        let (_, response) = try await session.data(for: request)
-
-        guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport(reason: "Non-HTTP response.")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            throw APIClientError.server(
-                statusCode: http.statusCode,
-                reason: "Verification resend failed."
-            )
-        }
-    }
-    // MARK: Verify Code
-    
-    func confirmVerification(_ code: String) async throws -> LoginResponseDTO {
-
-        // Defensive sanitization: remove whitespace and ensure numeric input.
-        let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !sanitizedCode.isEmpty else {
-            throw APIClientError.invalidInput(reason: "Verification code is required.")
-        }
-
-        // Build endpoint URL safely.
-        let url = baseURL
-            .appendingPathComponent("auth")
-            .appendingPathComponent("verify")
-
-        // Build request.
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        // Encode request body.
-        let body = VerifyCodeDTO(code: sanitizedCode)
-        request.httpBody = try JSONEncoder().encode(body)
-
-        // Execute request.
-        let (data, response) = try await session.data(for: request)
-
-        guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport(reason: "Non-HTTP response.")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            let reason = decodeServerReason(from: data)
-            throw APIClientError.server(statusCode: http.statusCode, reason: reason)
-        }
-
-        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) {
-            return success
-        }
-
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) {
-            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason)
-        }
-
-        throw APIClientError.decoding(reason: "Unexpected response format from /auth/verify.")
-    }
-
-    // MARK: Resend Verification Code
-
-    func resendVerification() async throws {
-
-        let url = baseURL
-            .appendingPathComponent("auth")
-            .appendingPathComponent("resend")
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-
-        let (_, response) = try await session.data(for: request)
-
-        guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport(reason: "Non-HTTP response.")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            throw APIClientError.server(
-                statusCode: http.statusCode,
-                reason: "Verification resend failed."
-            )
-        }
-    }
 }
 
 // MARK: - APIClientError

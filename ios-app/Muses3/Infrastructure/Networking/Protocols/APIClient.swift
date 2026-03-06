@@ -36,7 +36,7 @@ protocol APIClient {
     ///
     /// - Parameter code: The 6-digit OTP verification code.
     /// - Returns: LoginResponseDTO containing the session token if verification succeeds.
-    func confirmVerification(_ code: String) async throws -> LoginResponseDTO
+    func confirmVerification(userID: UUID, code: String) async throws -> LoginResponseDTO
 
     /// Requests a new verification code.
     ///
