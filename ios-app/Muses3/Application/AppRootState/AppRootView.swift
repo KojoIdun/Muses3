@@ -176,8 +176,9 @@ public struct AppRootView: View {
             LoginAssembly.build(
                 sessionManager: rootState.sessionManager,
                 apiClient: VaporAPIClient(
-                    tokenStore: AuthTokenStore()
-                )
+                    tokenStore: rootState.tokenStore
+                ),
+                router: router
             )
             
         case .home(let userID):
@@ -201,7 +202,7 @@ public struct AppRootView: View {
             EmailVerificationAssembly.build(
                 userID: userID,
                 sessionManager: rootState.sessionManager,
-                tokenStore: AuthTokenStore()
+                tokenStore: rootState.tokenStore
             )
         }
     }

@@ -41,5 +41,8 @@ struct LoginResponseDTO: Codable, Sendable {
 
     /// Opaque session token issued by the server.
     /// This token must be stored securely and attached to future requests.
-    let token: String
+    let token: String?
+    
+    /// Indicates the user must verify email/phone before login completes
+    let verificationRequired: Bool
 }

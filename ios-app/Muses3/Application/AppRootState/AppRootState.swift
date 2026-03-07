@@ -35,12 +35,16 @@ public final class AppRootState: ObservableObject {
     
     private let coordinator: AppCoordinator
     
+    let tokenStore: AuthTokenStore
+    
+    
     // MARK: - Init
     
     public init(
         sessionManager: any SessionManaging,
         router: AppRouter
     ) {
+        self.tokenStore = AuthTokenStore()
         self.sessionManager = sessionManager
         self.router = router
         

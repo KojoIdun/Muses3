@@ -12,7 +12,7 @@ import Foundation // Needed for async/await and general utilities.
 import Combine // Safe for future cancellation; not required right now but fine to keep.
 
 protocol LoginInteracting: AnyObject { // Presenter depends on this contract for testability.
-    func login(rawUsername: String, rawPassword: String) async throws // Async/throws so presenter can show loading + errors.
+    func login(rawUsername: String, rawPassword: String) async throws -> LoginResponseDTO// Async/throws so presenter can show loading + errors.
 }
 
 final class LoginInteractor: LoginInteracting { // Final locks behavior and improves performance.
@@ -34,7 +34,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
 
     // MARK: - Use Case
 
-    func login(rawUsername: String, rawPassword: String) async throws { // Presenter calls when user taps login.
+    func login(rawUsername: String, rawPassword: String) async throws -> LoginResponseDTO{ // Presenter calls when user taps login.
 
         // 1) Build raw input snapshot (untrusted).
         let raw = LoginEntity.RawInput( // Centralize validation rules in the entity.
@@ -63,7 +63,14 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         //
         // This is the key missing piece now that backend returns a token.
         // Your SessionManager must store the token (Keychain/AuthTokenStore) so future API calls can auth.
-        sessionManager.startSession(for: userID, token: responseDTO.token) // This drives AppRoot routing to authenticated UI.
+        
+        if !responseDTO.verificationRequired {
+            sessionManager.startSession(for: userID, token: responseDTO.token)
+            // This drives AppRoot routing to authenticated UI.
+        }
+         
+        
+        return responseDTO
     }
 }
 

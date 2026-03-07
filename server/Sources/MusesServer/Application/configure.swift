@@ -53,7 +53,8 @@ let postgresConfig = SQLPostgresConfiguration(
 app.databases.use(
     .postgres(configuration: postgresConfig),
     as: .psql
-)
+)   
+
 
     // MARK: Migrations
 
@@ -62,6 +63,7 @@ app.databases.use(
     app.migrations.add(CreateUser())
     app.migrations.add(CreateSession())
     app.migrations.add(CreateVerificationCode())
+    
 
     // MARK: Views (Leaf)
 

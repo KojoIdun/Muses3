@@ -204,7 +204,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
 
             sessionManager.startSession(
                 for: userID,
-                token: token
+                token: token // fix this later 
             )
 
             /// Notify presenter that verification succeeded.

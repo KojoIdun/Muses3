@@ -70,10 +70,26 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             }
 
             do {
-                try await interactor.login( // Execute login pipeline.
-                    rawUsername: currentUsername, // Untrusted input passed to interactor validation.
-                    rawPassword: currentPassword // Untrusted input passed to interactor validation.
+                let response = try await interactor.login(
+                    rawUsername: currentUsername,
+                    rawPassword: currentPassword
                 )
+                /// If server requires verification, route to verification screen.
+                if response.verificationRequired {
+
+                    guard let userID = UserID(response.userId) else {
+                        throw LoginError.invalidServerResponse
+                    }
+
+                    await MainActor.run {
+                        router.push(
+                            .emailVerification(userID: userID)
+                        )
+                    }
+
+                    return
+                }
+
                 // On success, we DO NOT navigate here.
                 // SessionManager updates should cause AppRoot routing to flip automatically.
 
