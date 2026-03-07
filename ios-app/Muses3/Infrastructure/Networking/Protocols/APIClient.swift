@@ -44,5 +44,5 @@ protocol APIClient {
     /// POST /auth/resend
     ///
     /// This is used when the user taps “Resend Code”.
-    func resendVerification() async throws
+    func resendVerification(userID: UUID) async throws
 }

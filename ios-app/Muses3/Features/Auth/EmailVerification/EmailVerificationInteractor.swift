@@ -187,26 +187,42 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
             ///
             /// If the server returned nil,
             /// something went wrong in the backend pipeline.
-            let token = response.token
-
-            /// Start authenticated session.
+            /// Safely unwrap the session token returned by the server.
             ///
-            /// This updates the global app state.
-            ///
-            /// The SessionManager will publish changes
-            /// which the AppCoordinator observes.
-            guard let userID = UserID(response.userId) else {
+            /// The backend should always return a token after successful verification,
+            /// but defensive programming ensures we never start a session with invalid data.
+            guard let token = response.token else {
+                
+                /// If the token is missing something went wrong server-side.
+                /// This prevents the app from entering an inconsistent authenticated state.
                 await presenter?.verificationFailed(
-                    message: "Invalid user identifier."
+                    message: "Verification succeeded but no session token was returned."
                 )
+                
                 return
             }
 
-            sessionManager.startSession(
-                for: userID,
-                token: token // fix this later 
-            )
+            /// Safely convert the returned user identifier into the strongly-typed UserID entity.
+            ///
+            /// The UserID initializer may fail if the backend returned malformed data.
+            guard let verifiedUserID = UserID(response.userId) else {
+                
+                /// Prevent starting a session with an invalid identifier.
+                await presenter?.verificationFailed(
+                    message: "Invalid user identifier."
+                )
+                
+                return
+            }
 
+            /// Start the authenticated session.
+            ///
+            /// The SessionManager will publish state changes that the AppCoordinator
+            /// listens for, which will transition the UI into the authenticated flow.
+            sessionManager.startSession(
+                for: verifiedUserID,
+                token: token
+            )
             /// Notify presenter that verification succeeded.
             await presenter?.verificationSucceeded()
 
@@ -263,7 +279,9 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
             ///
             ///     POST /auth/resend
             ///
-            try await apiClient.resendVerification()
+            try await apiClient.resendVerification(
+                userID: userID.rawUUID
+            )
 
             /// Record the timestamp of this resend.
             lastResendTime = Date()

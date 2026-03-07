@@ -152,25 +152,50 @@ final class VaporAPIClient: APIClient { // Conforms to your APIClient protocol s
 
     // MARK: Resend Verification Code
 
-    func resendVerification() async throws {
+    func resendVerification(userID: UUID) async throws {
 
+        /// Build endpoint URL safely from baseURL.
+        /// This avoids string concatenation bugs when environments change.
         let url = baseURL
             .appendingPathComponent("auth")
             .appendingPathComponent("resend")
 
+        /// Construct URLRequest used by URLSession.
         var request = URLRequest(url: url)
+
+        /// POST is required because this operation causes server state change
+        /// by generating a new verification code.
         request.httpMethod = "POST"
 
-        let (_, response) = try await session.data(for: request)
+        /// Tell Vapor we are sending JSON.
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
+        /// Build request DTO that exactly matches the backend struct.
+        let body = ResendVerificationDTO(
+            userId: userID,
+            type: "email"
+        )
+
+        /// Encode DTO into JSON for the request body.
+        request.httpBody = try JSONEncoder().encode(body)
+
+        /// Perform async network call.
+        let (data, response) = try await session.data(for: request)
+
+        /// Ensure the response is HTTP.
         guard let http = response as? HTTPURLResponse else {
             throw APIClientError.transport(reason: "Non-HTTP response.")
         }
 
+        /// Accept only success status codes.
         if !(200...299).contains(http.statusCode) {
+
+            /// Attempt to decode server reason for better UX.
+            let reason = decodeServerReason(from: data)
+
             throw APIClientError.server(
                 statusCode: http.statusCode,
-                reason: "Verification resend failed."
+                reason: reason
             )
         }
     }

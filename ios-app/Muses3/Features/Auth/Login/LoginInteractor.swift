@@ -65,8 +65,19 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         // Your SessionManager must store the token (Keychain/AuthTokenStore) so future API calls can auth.
         
         if !responseDTO.verificationRequired {
-            sessionManager.startSession(for: userID, token: responseDTO.token)
-            // This drives AppRoot routing to authenticated UI.
+            
+            /// Ensure the backend actually returned a token.
+            /// If not, something is inconsistent in the server contract.
+            guard let token = responseDTO.token else {
+                throw LoginError.invalidServerResponse
+            }
+
+            /// Start authenticated session.
+            /// SessionManager will persist the token and publish auth state change.
+            sessionManager.startSession(
+                for: userID,
+                token: token
+            )
         }
          
         
