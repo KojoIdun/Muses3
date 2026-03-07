@@ -71,9 +71,3 @@ services:
     ports:
       - '5432:5432'
 
-  mailhog:
-  image: mailhog/mailhog
-  container_name: muses-mailhog
-  ports:
-    - "1025:1025"
-    - "8025:8025"

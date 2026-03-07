@@ -68,9 +68,11 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         let rawCode = try CodeGenerator.makeNumericCode() // Use centralized code generation utility so generation policy is consistent across all verification flows.
         let codeHash = try Bcrypt.hash(rawCode) // Hash the raw code before persistence so database leaks do not expose usable OTP values.
 
-        let expiresAt = CodeGenerator.defaultExpiry() // Code expires in 10 minutes to reduce attack window while still giving users a reasonable completion window.
+        let expiresAt = CodeGenerator.defaultExpiry() // Use centralized expiry policy so OTP lifetime stays consistent everywhere.
         let resendAfter = Date().addingTimeInterval(30) // Resend cooldown is 30 seconds to prevent spam and provider abuse.
 
+        print("VerificationService: generated code \(rawCode) for \(sanitizedDestination)") // Temporary debug log to confirm code generation and destination resolution.
+        
         let verificationCode = VerificationCode( // Build a new verification code record representing this verification attempt.
             userID: userID, // Bind the record to the user so later verification lookup is account-specific.
             codeHash: codeHash, // Persist only the hashed representation so raw code never lands in the database.
@@ -84,15 +86,15 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         // MARK: Send verification message
 
         if type == "email" { // Current implementation supports email transport; this branch can later be extended with phone/SMS support.
-            let queue = JobQueue(app: req.application)
-            print("Queueing verification email for:", sanitizedDestination)
-            queue.enqueue(
+            let queue = JobQueue(app: req.application) // Create queue wrapper using the current Vapor application so work can continue after request returns.
+            print("VerificationService: queueing verification email for \(sanitizedDestination)") // Temporary debug log to confirm job enqueue path is hit.
+            queue.enqueue( // Enqueue background job instead of blocking request on provider latency.
                 EmailVerificationJob(
                     email: sanitizedDestination,
                     code: rawCode
                 )
             )
-            return // Exit after successful email send so function does not fall through to unsupported type handling.
+            return // Exit after successful queue submission so function does not fall through to unsupported type handling.
         }
 
         throw Abort(.badRequest, reason: "Unsupported verification type.") // Explicitly reject unknown verification types until they are intentionally implemented.
@@ -151,15 +153,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         guard let verification = try await VerificationCode.query(on: db) // Query newest unverified code for this user and channel.
             .filter(\.$user.$id == userID) // Restrict verification lookup to the intended user.
             .filter(\.$type == type) // Restrict verification lookup to the intended verification channel.
-            .filter(\.$verified == false) // Only active unverified codes should be eligible.
+            .filter(\.$verified == false)
+            .filter(\.$expiresAt > Date()) // Only active unverified codes should be eligible.
             .sort(\.$createdAt, .descending) // Newest first so most recent issuance is authoritative.
             .first()
         else {
             throw Abort(.notFound, reason: "Invalid verification code.") // If no active code exists, user must request a fresh one.
-        }
-
-        guard verification.expiresAt > Date() else { // Enforce time-based code expiry so stale OTPs become unusable automatically.
-            throw Abort(.unauthorized, reason: "Verification code expired.") // Expired code must never be accepted.
         }
 
         if verification.attemptCount >= 5 { // Enforce brute-force threshold to prevent unlimited guessing.
@@ -208,3 +207,4 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         )
     }
 }
+

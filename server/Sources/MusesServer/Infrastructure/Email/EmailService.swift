@@ -81,16 +81,15 @@ struct EmailService { // Stateless value type is appropriate because this servic
             request.body = .init(data: encodedBody) // Attach the pre-encoded JSON payload as the outbound request body.
         }
 
+        print("EmailService: SendGrid status =", response.status) // Temporary debug log to verify provider acceptance path.
+        print("EmailService: sending verification email to =", sanitizedEmail) // Temporary debug log to verify final recipient being used.
+
+        if var responseBody = response.body, let responseString = responseBody.readString(length: responseBody.readableBytes) { // Read optional provider response body for debugging if any body is present.
+            print("EmailService: SendGrid response body =", responseString) // Temporary debug log to expose provider error details during troubleshooting.
+        }
+
         guard response.status == .accepted else { // SendGrid returns 202 Accepted on successful acceptance of the email send request.
             throw Abort(.internalServerError, reason: "SendGrid email failed.") // Surface provider failure to caller so auth flow can fail safely and visibly.
-        }
-    }
-    print("SendGrid status:", response.status)
-
-    if let body = response.body {
-        let buffer = body.readableBytesView
-        if let string = String(bytes: buffer, encoding: .utf8) {
-            print("SendGrid response body:", string)
         }
     }
 }
