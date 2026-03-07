@@ -17,7 +17,7 @@ protocol EmailVerificationPresenting {
 }
 
 /// Protocol describing what the Presenter sends to the View.
-protocol EmailVerificationViewInterface: AnyObject {
+protocol EmailVerificationViewInterface {
 
     func showLoading()
     func hideLoading()
@@ -36,7 +36,7 @@ final class EmailVerificationPresenter: EmailVerificationPresenting {
 
     private let interactor: EmailVerificationInteracting
 
-    weak var view: EmailVerificationViewInterface?
+    var view: EmailVerificationViewInterface?
 
     // MARK: Init
 

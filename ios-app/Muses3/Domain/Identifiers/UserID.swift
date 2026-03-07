@@ -44,6 +44,10 @@ public struct UserID: Hashable, Codable, Sendable, Comparable, CustomStringConve
     public var description: String {
         "UserID(\(stringValue))"
     }
+    
+    public var rawUUID:UUID {
+        uuid
+    }
 
     // MARK: - Comparable
 

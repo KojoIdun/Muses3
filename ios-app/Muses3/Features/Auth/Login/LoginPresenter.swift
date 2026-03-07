@@ -28,6 +28,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     // MARK: - Dependencies
 
     private let interactor: LoginInteracting // Interactor performs validation + API + session start.
+    private let router: Routing
 
     // MARK: - Published UI State
 
@@ -40,8 +41,9 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     // MARK: - Init
 
-    init(interactor: LoginInteracting) { // DI initializer.
+    init(interactor: LoginInteracting, router: Routing) { // DI initializer.
         self.interactor = interactor // Store interactor so we can execute login use-case.
+        self.router = router
         self.username = "" // Empty initial username.
         self.password = "" // Empty initial password.
         self.isLoading = false // Not loading initially.

@@ -58,7 +58,7 @@ public struct AppRootView: View {
     /// Owns session, router, coordinator.
     @StateObject
     private var rootState: AppRootState
-
+    
     @ObservedObject
     private var router: AppRouter
     
@@ -95,13 +95,13 @@ public struct AppRootView: View {
             /// So here we just render what router says.
             rootDestinationView()
             
-                /// Navigation destination for pushed routes.
-                ///
-                /// Whenever router.push() appends a route,
-                /// this switch determines what view appears.
+            /// Navigation destination for pushed routes.
+            ///
+            /// Whenever router.push() appends a route,
+            /// this switch determines what view appears.
                 .navigationDestination(for: AppRoute.self) { route in
                     destinationView(for: route)
-                
+                    
                 }
         }
         
@@ -195,10 +195,14 @@ public struct AppRootView: View {
         case .feed(let userID):
             
             Text("Feed Placeholder for \(userID.stringValue)")
-        
-        case .emailVerification(let identifier):
             
+        case .emailVerification(let userID):
+            
+            EmailVerificationAssembly.build(
+                userID: userID,
+                sessionManager: rootState.sessionManager,
+                tokenStore: AuthTokenStore()
+            )
         }
     }
 }
-

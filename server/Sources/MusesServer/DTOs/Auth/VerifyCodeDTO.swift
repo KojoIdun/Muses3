@@ -10,4 +10,5 @@ struct VerifyCodeDTO: Content {
     let userId: UUID // Identifies which user is attempting verification so server can lookup the correct VerificationCode record.
     let code: String // User-entered code that must be validated and verified against the stored bcrypt hash.
     let type: String // Channel type (e.g. "email") so server knows which verification flag to update and which code bucket to check.
+    
 }

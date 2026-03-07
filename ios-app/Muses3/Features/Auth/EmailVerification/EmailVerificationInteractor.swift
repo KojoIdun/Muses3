@@ -107,7 +107,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
     
     
     
-    private let userID: UUID
+    private let userID: UserID
 
     // MARK: ------------------------------------------------------------
     // MARK: Cooldown State
@@ -133,7 +133,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
     ///
     /// Dependency injection is used here to keep the module testable.
     init(
-        userID: UUID,
+        userID: UserID,
         apiClient: APIClient,
         sessionManager: SessionManaging
     ) {
@@ -179,7 +179,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting {
             ///     create session
             ///
             let response = try await apiClient.confirmVerification(
-                userID: userID,
+                userID: userID.rawUUID,
                 code: code.value
             )
 

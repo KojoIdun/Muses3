@@ -39,6 +39,6 @@ public enum AppRoute: Hashable, Sendable {
     case feed(userID: UserID)
     
     
-    case emailVerification(identifier: String)
+    case emailVerification(userID: UserID)
     
 }
