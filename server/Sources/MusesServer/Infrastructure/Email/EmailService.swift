@@ -85,4 +85,12 @@ struct EmailService { // Stateless value type is appropriate because this servic
             throw Abort(.internalServerError, reason: "SendGrid email failed.") // Surface provider failure to caller so auth flow can fail safely and visibly.
         }
     }
+    print("SendGrid status:", response.status)
+
+    if let body = response.body {
+        let buffer = body.readableBytesView
+        if let string = String(bytes: buffer, encoding: .utf8) {
+            print("SendGrid response body:", string)
+        }
+    }
 }

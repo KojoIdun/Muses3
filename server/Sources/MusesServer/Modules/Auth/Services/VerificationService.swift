@@ -85,7 +85,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         if type == "email" { // Current implementation supports email transport; this branch can later be extended with phone/SMS support.
             let queue = JobQueue(app: req.application)
-
+            print("Queueing verification email for:", sanitizedDestination)
             queue.enqueue(
                 EmailVerificationJob(
                     email: sanitizedDestination,
