@@ -1,332 +1,115 @@
-//
-//  EmailVerificationInteractor.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/5/26.
-//
-//
-//  PURPOSE
-//  -------
-//  This file implements the Interactor for the EmailVerification VIPER module.
-//
-//  In VIPER architecture:
-//
-//      View        → collects user input
-//      Presenter   → prepares data for display
-//      Interactor  → executes business logic
-//      Entity      → structured data models
-//
-//  The Interactor is responsible for:
-//
-//      • validating verification codes
-//      • calling the networking layer
-//      • managing session creation
-//      • enforcing resend cooldown rules
-//      • reporting results back to the Presenter
-//
-//  IMPORTANT:
-//
-//  The Interactor NEVER:
-//
-//      ❌ manipulates UI
-//      ❌ owns routing
-//      ❌ directly references SwiftUI
-//
-//  Instead:
-//
-//      Presenter → calls Interactor
-//      Interactor → calls Infrastructure
-//      Interactor → returns result to Presenter
-//
-
 import Foundation // Required for async operations and time calculations.
 
-/// Protocol defining the responsibilities of the verification interactor.
+/// Protocol defining the responsibilities of the email verification interactor.
 ///
 /// Using a protocol allows:
-///
-///     • unit testing with mocks
-///     • dependency inversion
-///     • replacement of networking layer later
-///
-/// The Presenter depends on this protocol rather than the concrete class.
-protocol EmailVerificationInteracting {
-
-    /// Submits a verification code for confirmation.
-    ///
-    /// - Parameter code: Validated OTP code.
-    ///
-    /// This function triggers the backend verification endpoint.
-    func confirmVerification(code: EmailVerificationEntity.VerifiedCode) async
-
-    /// Requests a resend of the verification code.
-    ///
-    /// This calls the `/auth/resend` endpoint on the server.
-    func resendVerification() async
+/// - unit testing with mocks
+/// - dependency inversion
+/// - replacement of the networking layer later
+protocol EmailVerificationInteracting: AnyObject { // AnyObject keeps usage reference-based and aligns with the presenter reference graph.
+    func confirmVerification(code: EmailVerificationEntity.VerifiedCode) async // Confirms the currently entered email verification code.
+    func resendVerification() async // Requests a fresh email verification code while respecting cooldown rules.
 }
 
-/// Concrete implementation of the verification interactor.
+/// Concrete implementation of the EmailVerification interactor.
 ///
 /// This class coordinates between:
-///
-///     Presenter
-///     APIClient
-///     SessionManager
-///
-final class EmailVerificationInteractor: EmailVerificationInteracting {
+/// - Presenter
+/// - APIClient
+/// - SessionManager
+final class EmailVerificationInteractor: EmailVerificationInteracting { // Final prevents subclassing and slightly simplifies reasoning/performance.
 
-    // MARK: ------------------------------------------------------------
-    // MARK: Dependencies
-    // MARK: ------------------------------------------------------------
+    // MARK: - Dependencies
 
-    /// Networking layer used to communicate with the backend.
-    ///
-    /// This dependency allows the interactor to call:
-    ///
-    ///     POST /auth/verify
-    ///     POST /auth/resend
-    ///
-    /// The concrete implementation will be `VaporAPIClient`.
-    private let apiClient: APIClient
+    private let apiClient: any APIClient // Networking dependency used to call the backend verification endpoints.
+    private let sessionManager: any SessionManaging // Session manager is the source of truth for authenticated runtime state.
+    private let userID: UserID // The pending-verification user identity required by the backend.
+    weak var presenter: EmailVerificationInteractorOutput? // Weak output reference prevents retain cycles in the VIPER graph.
 
-    /// Session manager responsible for storing authenticated sessions.
-    ///
-    /// Once verification succeeds,
-    /// this dependency will create the runtime session.
-    private let sessionManager: SessionManaging
+    // MARK: - Cooldown State
 
-    /// Reference to the presenter.
-    ///
-    /// This allows the interactor to notify UI logic of state changes.
-    ///
-    /// The reference is weak to avoid retain cycles:
-    ///
-    ///     View → Presenter → Interactor
-    ///                    ↘︎ Presenter
-    weak var presenter: EmailVerificationInteractorOutput?
-    
-    
-    
-    private let userID: UserID
+    private var lastResendTime: Date? // Tracks the last successful resend request so the UI can enforce a local cooldown immediately.
+    private let resendCooldown: TimeInterval = 30 // Must stay aligned with backend resend policy so client/server behavior feels consistent.
 
-    // MARK: ------------------------------------------------------------
-    // MARK: Cooldown State
-    // MARK: ------------------------------------------------------------
+    // MARK: - Initialization
 
-    /// Timestamp when the last resend occurred.
-    ///
-    /// Used to enforce resend cooldown rules.
-    private var lastResendTime: Date?
-
-    /// Cooldown duration in seconds.
-    ///
-    /// Prevents abuse of the resend endpoint.
-    ///
-    /// This value should match backend policy.
-    private let resendCooldown: TimeInterval = 30
-
-    // MARK: ------------------------------------------------------------
-    // MARK: Initialization
-    // MARK: ------------------------------------------------------------
-
-    /// Initializes the interactor with required dependencies.
-    ///
-    /// Dependency injection is used here to keep the module testable.
-    init(
-        userID: UserID,
-        apiClient: APIClient,
-        sessionManager: SessionManaging
+    init( // Dependency injection keeps the module testable and decoupled from concrete infrastructure.
+        userID: UserID, // Inject the pending-verification user identity.
+        apiClient: any APIClient, // Inject the abstract networking boundary so mocks can be used in tests.
+        sessionManager: any SessionManaging // Inject the session manager so successful verification can start an authenticated session.
     ) {
-        self.userID = userID
-        self.apiClient = apiClient
-        self.sessionManager = sessionManager
+        self.userID = userID // Store the strongly typed user identity because verify and resend calls both depend on it.
+        self.apiClient = apiClient // Store the API client because backend verification calls depend on it.
+        self.sessionManager = sessionManager // Store the session manager because successful verification must start a session.
     }
-    // MARK: ------------------------------------------------------------
-    // MARK: Verification Submission
-    // MARK: ------------------------------------------------------------
 
-    /// Attempts to verify the OTP code.
-    ///
-    /// This method performs the following sequence:
-    ///
-    ///     Presenter → Interactor
-    ///     Interactor → APIClient
-    ///     APIClient → Backend
-    ///     Backend → Response DTO
-    ///     Interactor → SessionManager
-    ///     Interactor → Presenter
-    ///
-    func confirmVerification(code: EmailVerificationEntity.VerifiedCode) async {
+    // MARK: - Verification Submission
 
-        /// Notify presenter that verification has started.
-        ///
-        /// This typically triggers a loading state in the UI.
-        await presenter?.verificationDidStart()
+    func confirmVerification(code: EmailVerificationEntity.VerifiedCode) async { // Presenter calls this when the user submits an already-validated email OTP.
+
+        await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can enter a loading state.
 
         do {
-
-            /// Call backend verification endpoint.
-            ///
-            /// This performs:
-            ///
-            ///     POST /auth/verify
-            ///
-            /// The backend will:
-            ///
-            ///     validate OTP
-            ///     check expiration
-            ///     check attempt count
-            ///     create session
-            ///
-            let response = try await apiClient.confirmVerification(
-                userID: userID.rawUUID,
-                code: code.value
+            let response = try await apiClient.confirmVerification( // Call the backend verification endpoint through the channel-aware API boundary.
+                userID: userID.rawUUID, // Pass the pending-verification user identifier exactly as the backend expects it.
+                code: code.value, // Pass the validated OTP value entered by the user.
+                type: "email" // Explicitly bind this module to the email verification channel.
             )
 
-            /// Extract session token from response.
-            ///
-            /// If the server returned nil,
-            /// something went wrong in the backend pipeline.
-            /// Safely unwrap the session token returned by the server.
-            ///
-            /// The backend should always return a token after successful verification,
-            /// but defensive programming ensures we never start a session with invalid data.
-            guard let token = response.token else {
-                
-                /// If the token is missing something went wrong server-side.
-                /// This prevents the app from entering an inconsistent authenticated state.
-                await presenter?.verificationFailed(
-                    message: "Verification succeeded but no session token was returned."
-                )
-                
-                return
+            guard let token = response.token else { // Defensive unwrap ensures we never start a session without a real backend-issued token.
+                await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent authenticated state.
+                return // Stop here because session creation cannot continue without a token.
             }
 
-            /// Safely convert the returned user identifier into the strongly-typed UserID entity.
-            ///
-            /// The UserID initializer may fail if the backend returned malformed data.
-            guard let verifiedUserID = UserID(response.userId) else {
-                
-                /// Prevent starting a session with an invalid identifier.
-                await presenter?.verificationFailed(
-                    message: "Invalid user identifier."
-                )
-                
-                return
+            guard let verifiedUserID = UserID(response.userId) else { // Defensive conversion ensures the backend returned a valid user identifier.
+                await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely instead of starting a session with malformed identity.
+                return // Stop here because session creation depends on a valid typed user ID.
             }
 
-            /// Start the authenticated session.
-            ///
-            /// The SessionManager will publish state changes that the AppCoordinator
-            /// listens for, which will transition the UI into the authenticated flow.
-            sessionManager.startSession(
-                for: verifiedUserID,
-                token: token
+            sessionManager.startSession( // Start the authenticated session only after backend verification returned a valid token and valid user identity.
+                for: verifiedUserID, // Use the strongly typed user identifier to protect session state integrity.
+                token: token // Persist the backend-issued session token so future authenticated API calls can succeed.
             )
-            /// Notify presenter that verification succeeded.
-            await presenter?.verificationSucceeded()
 
+            await presenter?.verificationSucceeded() // Notify the presenter so the UI can transition out of verification.
         } catch {
-
-            /// Catch networking or decoding errors.
-            ///
-            /// These can occur if:
-            ///
-            ///     • network unavailable
-            ///     • server error
-            ///     • invalid JSON
-            ///
-            await presenter?.verificationFailed(
-                message: error.localizedDescription
-            )
+            await presenter?.verificationFailed(message: error.localizedDescription) // Surface transport/backend/decoding failures back to the presenter for UI messaging.
         }
     }
 
-    // MARK: ------------------------------------------------------------
-    // MARK: Resend Code
-    // MARK: ------------------------------------------------------------
+    // MARK: - Resend Code
 
-    /// Requests a new verification code from the backend.
-    ///
-    /// This method enforces a resend cooldown
-    /// to prevent spam requests.
-    func resendVerification() async {
+    func resendVerification() async { // Presenter calls this when the user taps the resend action.
 
-        /// Check if cooldown is active.
-        if let last = lastResendTime {
-
-            let elapsed = Date().timeIntervalSince(last)
-
-            if elapsed < resendCooldown {
-
-                /// Calculate remaining cooldown time.
-                let remaining = Int(resendCooldown - elapsed)
-
-                /// Inform presenter of cooldown state.
-                await presenter?.resendCooldownActive(
-                    secondsRemaining: remaining
-                )
-
-                return
+        if let last = lastResendTime { // Check local cooldown state first so the UI can prevent spam taps without waiting for the backend.
+            let elapsed = Date().timeIntervalSince(last) // Measure how long it has been since the last successful resend.
+            if elapsed < resendCooldown { // If still inside cooldown, do not hit the backend again yet.
+                let remaining = Int(resendCooldown - elapsed) // Compute remaining time so the presenter can show accurate feedback.
+                await presenter?.resendCooldownActive(secondsRemaining: remaining) // Tell the presenter cooldown is still active.
+                return // Stop here because resend should not proceed while local cooldown is active.
             }
         }
 
         do {
-
-            /// Call backend resend endpoint.
-            ///
-            /// Endpoint:
-            ///
-            ///     POST /auth/resend
-            ///
-            try await apiClient.resendVerification(
-                userID: userID.rawUUID
+            try await apiClient.resendVerification( // Call the backend resend endpoint through the channel-aware API boundary.
+                userID: userID.rawUUID, // Pass the pending-verification user identifier exactly as the backend expects it.
+                type: "email" // Explicitly bind this module to the email verification channel.
             )
 
-            /// Record the timestamp of this resend.
-            lastResendTime = Date()
-
-            /// Notify presenter that resend succeeded.
-            await presenter?.resendSucceeded()
-
+            lastResendTime = Date() // Record the successful resend time so future taps can respect the local cooldown immediately.
+            await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
-
-            /// Handle resend failure.
-            ///
-            /// Usually due to:
-            ///
-            ///     • rate limiting
-            ///     • network failure
-            ///
-            await presenter?.verificationFailed(
-                message: error.localizedDescription
-            )
+            await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures back to the presenter for UI messaging.
         }
     }
 }
 
-// MARK: ------------------------------------------------------------
-// MARK: Presenter Output Protocol
-// MARK: ------------------------------------------------------------
+// MARK: - Presenter Output Protocol
 
-/// Defines the callbacks the interactor sends back to the presenter.
-///
-/// This separation prevents the interactor from knowing
-/// anything about UI details.
-protocol EmailVerificationInteractorOutput: AnyObject {
-
-    /// Called when verification begins.
-    func verificationDidStart() async
-
-    /// Called when verification succeeds.
-    func verificationSucceeded() async
-
-    /// Called when verification fails.
-    func verificationFailed(message: String) async
-
-    /// Called when resend succeeds.
-    func resendSucceeded() async
-
-    /// Called when resend cooldown is active.
-    func resendCooldownActive(secondsRemaining: Int) async
+protocol EmailVerificationInteractorOutput: AnyObject { // Presenter output contract keeps the interactor independent from concrete UI types.
+    func verificationDidStart() async // Called when verification begins so UI can show loading.
+    func verificationSucceeded() async // Called when verification succeeds so UI can transition.
+    func verificationFailed(message: String) async // Called when verification fails so UI can show a message.
+    func resendSucceeded() async // Called when resend succeeds so UI can show confirmation.
+    func resendCooldownActive(secondsRemaining: Int) async // Called when resend is blocked by cooldown so UI can show remaining time.
 }

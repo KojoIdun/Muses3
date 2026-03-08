@@ -45,4 +45,6 @@ struct LoginResponseDTO: Codable, Sendable {
     
     /// Indicates the user must verify email/phone before login completes
     let verificationRequired: Bool
+    
+    let verificationType: String?
 }

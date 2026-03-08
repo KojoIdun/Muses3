@@ -1,44 +1,28 @@
-//
-//  AppRoute.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/1/26.
-//
-
-import Foundation
+import Foundation // Needed because this file uses domain identifier types and should remain platform-agnostic.
 
 /// Represents every top-level navigation destination in the application.
 ///
 /// This enum lives in the Application layer because it controls
 /// application flow, not domain business logic.
 ///
-/// It must remain technology-agnostic (no SwiftUI imports here).
-/// The router and root view interpret this enum.
-public enum AppRoute: Hashable, Sendable {
-    
+/// It must remain technology-agnostic, so no SwiftUI imports belong here.
+public enum AppRoute: Hashable, Sendable { // Hashable supports navigation state storage, Sendable keeps concurrency explicit.
+
     /// The unauthenticated login screen.
-    ///
-    /// This is the root route when there is no session.
-    case login
-    
+    case login // Root route when there is no authenticated session.
+
     /// The authenticated home screen.
-    ///
-    /// Requires a UserID because navigation must never occur
-    /// without required context.
-    ///
-    /// Strong typing prevents invalid transitions.
-    case home(userID: UserID)
-    
-    
-    // Feeding the profile the user ID will help us determine
-    // whether to load the personal or public profile versions
-    case profile(userID: UserID)
-    
-    
-    // Feed user ID to the feed for effective tracking maybe?
-    case feed(userID: UserID)
-    
-    
-    case emailVerification(userID: UserID)
-    
+    case home(userID: UserID) // Home always requires user context so navigation never loses identity.
+
+    /// Profile route.
+    case profile(userID: UserID) // Strongly typed user identity prevents invalid profile navigation.
+
+    /// Feed route.
+    case feed(userID: UserID) // Feed also carries user context for session-aware behavior.
+
+    /// Email verification route.
+    case emailVerification(userID: UserID) // Existing route used when the backend requires email verification.
+
+    /// Phone verification route.
+    case phoneVerification(userID: UserID) // New route used when the backend requires phone verification.
 }

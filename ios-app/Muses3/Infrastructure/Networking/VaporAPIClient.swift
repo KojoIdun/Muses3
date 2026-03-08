@@ -1,243 +1,216 @@
-//
-//  VaporAPIClient.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/2/26.
-//
-//  Concrete implementation of APIClient.
-//  NOW: Real networking to Vapor backend for /auth/login.
-//
-//  Key rules:
-//  - Treat all inputs as untrusted at the process boundary.
-//  - Sanitize username to enforce lowercase-only and remove invisible separators.
-//  - Decode BOTH success and failure JSON shapes (your backend returns {error:true, reason:"..."} on failure).
-//
-
 import Foundation // Needed for URL, URLRequest, URLSession, JSONEncoder/Decoder, and Data.
 
-final class VaporAPIClient: APIClient { // Conforms to your APIClient protocol so VIPER can depend on abstraction.
+final class VaporAPIClient: APIClient { // Conforms to APIClient so VIPER modules can depend on abstraction instead of a concrete transport type.
 
     // MARK: - Dependencies
 
     private let session: URLSession // Injected so tests can replace networking and so we avoid hidden global dependencies.
     private let baseURL: URL // Base server URL so endpoints can be built safely without scattered strings.
-    private let tokenStore: AuthTokenStore
+    private let tokenStore: AuthTokenStore // Token store remains injected because authenticated networking will depend on it later.
 
     // MARK: - Init
 
-    init( // Dedicated init so assembly can inject config later (prod vs dev).
-        session: URLSession = .shared, // Default is shared for app runtime; tests can inject a custom session.
-        baseURL: URL = URL(string: "http://localhost:8080")!, // Default local dev; change later via config/environment.
-        tokenStore: AuthTokenStore
+    init( // Dedicated init allows assembly to inject config later for local/dev/prod environments.
+        session: URLSession = .shared, // Shared session is fine for runtime; tests can inject a custom session.
+        baseURL: URL = URL(string: "http://localhost:8080")!, // Default local dev server URL.
+        tokenStore: AuthTokenStore // Injected token storage keeps this client decoupled from global state.
     ) {
-        self.session = session // Store session because every request depends on it.
-        self.baseURL = baseURL // Store baseURL because every endpoint URL depends on it.
-        self.tokenStore = tokenStore
+        self.session = session // Store the URLSession because every request depends on it.
+        self.baseURL = baseURL // Store the base URL because every endpoint is built from it.
+        self.tokenStore = tokenStore // Store the token store because later authenticated calls will depend on it.
     }
 
-    // MARK: - APIClient
+    // MARK: - Login
 
     func authenticate(_ request: LoginRequestDTO) async throws -> LoginResponseDTO { // Real login call to Vapor.
 
-        // Sanitize username even if upstream already validates,
-        // because anything crossing a process boundary must be re-validated defensively.
-        let sanitizedUsername = sanitizeUsername(request.username) // Enforce lowercase + remove invisible separator issues.
-        let sanitizedPassword = sanitizePassword(request.password) // Avoid accidental leading/trailing whitespace problems.
+        let sanitizedUsername = sanitizeUsername(request.username) // Sanitize username defensively even if upstream validation already exists.
+        let sanitizedPassword = sanitizePassword(request.password) // Trim only surrounding whitespace from password to preserve intentional internal characters.
 
-        // Reject empty values early to avoid useless network calls and produce instant UX feedback.
-        guard !sanitizedUsername.isEmpty else { // If username is empty, the request is invalid.
-            throw APIClientError.invalidInput(reason: "Username is required.") // Typed error for presenter-friendly messaging.
-        }
-        guard !sanitizedPassword.isEmpty else { // If password is empty, the request is invalid.
-            throw APIClientError.invalidInput(reason: "Password is required.") // Typed error for presenter-friendly messaging.
+        guard !sanitizedUsername.isEmpty else { // Reject empty username early to avoid useless network calls.
+            throw APIClientError.invalidInput(reason: "Username is required.") // Typed client-side error improves presenter UX handling.
         }
 
-        // Build endpoint URL safely: baseURL + /auth/login.
-        let url = baseURL // Start from base URL so we don’t hardcode full strings.
+        guard !sanitizedPassword.isEmpty else { // Reject empty password early to avoid useless network calls.
+            throw APIClientError.invalidInput(reason: "Password is required.") // Typed client-side error improves presenter UX handling.
+        }
+
+        let url = baseURL // Start from the configured base URL so the endpoint is built safely.
             .appendingPathComponent("auth") // Add the auth path segment safely.
             .appendingPathComponent("login") // Add the login path segment safely.
 
-        // Create request object.
-        var urlRequest = URLRequest(url: url) // URLRequest holds method, headers, and body.
-        urlRequest.httpMethod = "POST" // Backend expects POST for login.
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type") // Tell Vapor we are sending JSON.
+        var urlRequest = URLRequest(url: url) // Create the request object that will carry method, headers, and body.
+        urlRequest.httpMethod = "POST" // Backend expects POST for login because login changes server-side auth state.
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type") // Tell Vapor that the body is JSON.
 
-        // Rebuild DTO using sanitized inputs so the payload is consistent and safe.
-        let sanitizedDTO = LoginRequestDTO( // DTO used for cross-process boundary only.
-            username: sanitizedUsername, // Normalized username.
-            password: sanitizedPassword // Trimmed password (case preserved).
+        let sanitizedDTO = LoginRequestDTO( // Rebuild the DTO using sanitized inputs so the actual payload is normalized.
+            username: sanitizedUsername, // Send the normalized lowercase username expected by the backend.
+            password: sanitizedPassword // Send the minimally sanitized password exactly once across the network boundary.
         )
 
-        // Encode JSON body.
-        urlRequest.httpBody = try JSONEncoder().encode(sanitizedDTO) // If this throws, payload is invalid and must fail fast.
+        urlRequest.httpBody = try JSONEncoder().encode(sanitizedDTO) // Encode the payload into JSON so Vapor can decode it.
 
-        // Execute request.
-        let (data, response) = try await session.data(for: urlRequest) // Async call so UI thread never blocks.
+        let (data, response) = try await session.data(for: urlRequest) // Execute the request asynchronously so UI work never blocks.
 
-        // Ensure we got an HTTP response.
-        guard let http = response as? HTTPURLResponse else { // If not HTTP, treat as transport failure.
-            throw APIClientError.transport(reason: "Non-HTTP response.") // Typed error for robust failure handling.
+        guard let http = response as? HTTPURLResponse else { // Ensure the transport returned an actual HTTP response.
+            throw APIClientError.transport(reason: "Non-HTTP response.") // Typed transport error keeps failure handling predictable.
         }
 
-        // If status is not 2xx, try to decode server error reason for UI.
-        if !(200...299).contains(http.statusCode) { // Any non-success should be treated as failure.
-            let reason = decodeServerReason(from: data) // Attempt to parse {error:true, reason:"..."}.
-            throw APIClientError.server(statusCode: http.statusCode, reason: reason) // Surface server message.
+        if !(200...299).contains(http.statusCode) { // Any non-success code should be surfaced as a backend failure.
+            let reason = decodeServerReason(from: data) // Attempt to decode the backend-provided error reason.
+            throw APIClientError.server(statusCode: http.statusCode, reason: reason) // Bubble up a typed server error for presenter handling.
         }
 
-        // First try: decode success shape (your backend now returns userId + token).
-        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) { // Decode success response.
-            return success // Return decoded DTO to interactor.
+        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) { // Decode the expected success response shape.
+            return success // Return the decoded DTO so the interactor can decide between session start and verification routing.
         }
 
-        // Second try: decode failure shape even though status was 2xx (defensive in case backend changes).
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Decode server error DTO.
-            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason) // Convert into typed error.
+        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Decode a defensive fallback server error shape even on success status.
+            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason) // Convert it into a typed server error.
         }
 
-        // If neither decode worked, the contract is mismatched.
-        throw APIClientError.decoding(reason: "Unexpected response format from /auth/login.") // Forces a fix instead of silent bugs.
-    }
-    // MARK: Verify Code
-
-    func confirmVerification(userID: UUID, code: String) async throws -> LoginResponseDTO {
-
-        // Defensive sanitization: remove whitespace and ensure numeric input.
-        let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !sanitizedCode.isEmpty else {
-            throw APIClientError.invalidInput(reason: "Verification code is required.")
-        }
-
-        // Build endpoint URL safely.
-        let url = baseURL
-            .appendingPathComponent("auth")
-            .appendingPathComponent("verify")
-
-        // Build request.
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        // Encode request body.
-        let body = VerifyCodeDTO(
-            userId: userID,
-            code: sanitizedCode,
-            type: "email"
-        )
-        request.httpBody = try JSONEncoder().encode(body)
-
-        // Execute request.
-        let (data, response) = try await session.data(for: request)
-
-        guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport(reason: "Non-HTTP response.")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            let reason = decodeServerReason(from: data)
-            throw APIClientError.server(statusCode: http.statusCode, reason: reason)
-        }
-
-        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) {
-            return success
-        }
-
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) {
-            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason)
-        }
-
-        throw APIClientError.decoding(reason: "Unexpected response format from /auth/verify.")
+        throw APIClientError.decoding(reason: "Unexpected response format from /auth/login.") // Force contract mismatches to fail loudly instead of silently.
     }
 
-    // MARK: Resend Verification Code
+    // MARK: - Verify Code
 
-    func resendVerification(userID: UUID) async throws {
+    func confirmVerification( // Channel-aware verify call is required now that auth may continue through email or phone.
+        userID: UUID, // The user attempting to complete verification.
+        code: String, // The raw code entered by the user.
+        type: String // The verification channel expected by the backend, such as "email" or "phone".
+    ) async throws -> LoginResponseDTO {
 
-        /// Build endpoint URL safely from baseURL.
-        /// This avoids string concatenation bugs when environments change.
-        let url = baseURL
-            .appendingPathComponent("auth")
-            .appendingPathComponent("resend")
+        let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines) // Trim surrounding whitespace so pasted codes behave predictably.
+        let sanitizedType = sanitizeVerificationType(type) // Normalize the channel string at the networking boundary.
 
-        /// Construct URLRequest used by URLSession.
-        var request = URLRequest(url: url)
-
-        /// POST is required because this operation causes server state change
-        /// by generating a new verification code.
-        request.httpMethod = "POST"
-
-        /// Tell Vapor we are sending JSON.
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        /// Build request DTO that exactly matches the backend struct.
-        let body = ResendVerificationDTO(
-            userId: userID,
-            type: "email"
-        )
-
-        /// Encode DTO into JSON for the request body.
-        request.httpBody = try JSONEncoder().encode(body)
-
-        /// Perform async network call.
-        let (data, response) = try await session.data(for: request)
-
-        /// Ensure the response is HTTP.
-        guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport(reason: "Non-HTTP response.")
+        guard !sanitizedCode.isEmpty else { // Reject empty codes early to avoid a useless network call.
+            throw APIClientError.invalidInput(reason: "Verification code is required.") // Typed error improves presenter UX handling.
         }
 
-        /// Accept only success status codes.
-        if !(200...299).contains(http.statusCode) {
+        guard !sanitizedType.isEmpty else { // Reject missing channel types because the backend cannot verify without knowing the channel bucket.
+            throw APIClientError.invalidInput(reason: "Verification type is required.") // Typed error protects against invalid client state.
+        }
 
-            /// Attempt to decode server reason for better UX.
-            let reason = decodeServerReason(from: data)
+        let url = baseURL // Start from the configured base URL so the endpoint is built safely.
+            .appendingPathComponent("auth") // Add the auth path segment safely.
+            .appendingPathComponent("verify") // Add the verify path segment safely.
 
-            throw APIClientError.server(
-                statusCode: http.statusCode,
-                reason: reason
-            )
+        var request = URLRequest(url: url) // Construct the request object that will be sent to the backend.
+        request.httpMethod = "POST" // Verification is a POST because it mutates auth state and can create a session.
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type") // Tell Vapor that the body is JSON.
+
+        let body = VerifyCodeDTO( // Build the request DTO expected by the backend.
+            userId: userID, // Include the user whose verification record should be checked.
+            code: sanitizedCode, // Include the sanitized OTP value entered by the user.
+            type: sanitizedType // Include the channel so the backend checks the correct verification bucket.
+        )
+
+        request.httpBody = try JSONEncoder().encode(body) // Encode the DTO as JSON for the outbound request body.
+
+        let (data, response) = try await session.data(for: request) // Perform the request asynchronously so the UI remains responsive.
+
+        guard let http = response as? HTTPURLResponse else { // Ensure the transport returned an actual HTTP response.
+            throw APIClientError.transport(reason: "Non-HTTP response.") // Typed transport error keeps failure handling consistent.
+        }
+
+        if !(200...299).contains(http.statusCode) { // Any non-success code should be surfaced as a backend failure.
+            let reason = decodeServerReason(from: data) // Attempt to decode the backend-provided reason for better UX.
+            throw APIClientError.server(statusCode: http.statusCode, reason: reason) // Bubble up a typed server error for presenter handling.
+        }
+
+        if let success = try? JSONDecoder().decode(LoginResponseDTO.self, from: data) { // Decode the expected success response shape.
+            return success // Return the decoded DTO so the interactor can start a session on success.
+        }
+
+        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Defensive fallback decode in case backend shape changes.
+            throw APIClientError.server(statusCode: http.statusCode, reason: failure.reason) // Convert backend failure into a typed error.
+        }
+
+        throw APIClientError.decoding(reason: "Unexpected response format from /auth/verify.") // Fail loudly if the client/server contract drifted.
+    }
+
+    // MARK: - Resend Verification
+
+    func resendVerification( // Channel-aware resend call is required now that auth may continue through email or phone.
+        userID: UUID, // The user requesting a new verification code.
+        type: String // The verification channel expected by the backend, such as "email" or "phone".
+    ) async throws {
+
+        let sanitizedType = sanitizeVerificationType(type) // Normalize the verification channel at the networking boundary.
+
+        guard !sanitizedType.isEmpty else { // Reject missing channel types because resend behavior depends on channel selection.
+            throw APIClientError.invalidInput(reason: "Verification type is required.") // Typed error protects against invalid client state.
+        }
+
+        let url = baseURL // Start from the configured base URL so the endpoint is built safely.
+            .appendingPathComponent("auth") // Add the auth path segment safely.
+            .appendingPathComponent("resend") // Add the resend path segment safely.
+
+        var request = URLRequest(url: url) // Construct the request object that will be sent to the backend.
+        request.httpMethod = "POST" // Resend is a POST because it causes server state change and delivery side effects.
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type") // Tell Vapor that the body is JSON.
+
+        let body = ResendVerificationDTO( // Build the request DTO that exactly matches the backend expectation.
+            userId: userID, // Include the user requesting the resend.
+            type: sanitizedType // Include the channel so the backend resends the correct verification bucket.
+        )
+
+        request.httpBody = try JSONEncoder().encode(body) // Encode the DTO into JSON for the request body.
+
+        let (data, response) = try await session.data(for: request) // Perform the request asynchronously so the UI remains responsive.
+
+        guard let http = response as? HTTPURLResponse else { // Ensure the transport returned an actual HTTP response.
+            throw APIClientError.transport(reason: "Non-HTTP response.") // Typed transport error keeps failure handling consistent.
+        }
+
+        if !(200...299).contains(http.statusCode) { // Any non-success code should be surfaced as a backend failure.
+            let reason = decodeServerReason(from: data) // Attempt to decode the backend-provided reason for better UX.
+            throw APIClientError.server(statusCode: http.statusCode, reason: reason) // Bubble up a typed server error for presenter handling.
         }
     }
 }
 
 // MARK: - Private Helpers
 
-private extension VaporAPIClient {
+private extension VaporAPIClient { // Private helpers keep the public API surface small and focused.
 
-    // This matches the error JSON your server returns on login failure: {"error":true,"reason":"Wrong Password"}.
-    struct ServerErrorDTO: Decodable { // Decodable because it is received from server JSON.
-        let error: Bool // Server error flag.
-        let reason: String // Human-readable reason string used for UX.
+    struct ServerErrorDTO: Decodable { // Matches the backend error JSON shape used for auth failures.
+        let error: Bool // Indicates that the payload represents an error response.
+        let reason: String // Human-readable backend failure reason.
     }
 
-    func decodeServerReason(from data: Data) -> String { // Helper to keep main function clean and consistent.
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Attempt known failure decode.
-            return failure.reason // Prefer server-provided message to keep UX accurate.
+    func decodeServerReason(from data: Data) -> String { // Centralizes server-error decoding so request methods stay small and consistent.
+        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Attempt to decode the known backend error shape.
+            return failure.reason // Prefer the backend-provided message because it is more specific than a generic fallback.
         }
-        return "Server error." // Safe fallback if body is not parseable.
+        return "Server error." // Safe fallback when the backend body is absent or not parseable.
     }
 
-    func sanitizeUsername(_ raw: String) -> String { // Sanitizes username at networking boundary to prevent subtle mismatches.
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove surrounding whitespace so “ user ” != “user”.
-        let folded = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")) // Stable folding.
+    func sanitizeUsername(_ raw: String) -> String { // Sanitizes username at the networking boundary to prevent subtle mismatches.
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove surrounding whitespace so copied usernames behave predictably.
+        let folded = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")) // Use stable locale-aware folding.
         let lowered = folded.lowercased(with: Locale(identifier: "en_US_POSIX")) // Enforce lowercase in a stable locale-safe way.
-        let removedZeroWidth = lowered.replacingOccurrences(of: "\u{200B}", with: "") // Remove zero-width spaces explicitly.
-        return removedZeroWidth // Return sanitized username string.
+        let removedZeroWidth = lowered.replacingOccurrences(of: "\u{200B}", with: "") // Remove zero-width spaces explicitly to prevent invisible input bugs.
+        return removedZeroWidth // Return the sanitized username string that will be sent to the backend.
     }
 
-    func sanitizePassword(_ raw: String) -> String { // Password sanitization must be minimal to avoid breaking legitimate passwords.
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental copy/paste whitespace.
-        return trimmed // Preserve case and internal spacing because those can be meaningful.
+    func sanitizePassword(_ raw: String) -> String { // Password sanitization must remain minimal to avoid breaking legitimate passwords.
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental copy/paste whitespace around the outside only.
+        return trimmed // Preserve case and internal spacing because those can be meaningful for passwords.
     }
-    
+
+    func sanitizeVerificationType(_ raw: String) -> String { // Sanitizes verification type at the networking boundary so the server receives stable channel identifiers.
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove surrounding whitespace so copied or constructed values behave predictably.
+        let lowered = trimmed.lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize the channel string into a stable lowercase form.
+        return lowered // Return the normalized verification type string.
+    }
 }
 
 // MARK: - APIClientError
 
-enum APIClientError: Error, Sendable, Equatable { // Typed errors make Presenter mapping clean and consistent.
-    case invalidInput(reason: String) // Client-side invalid input.
-    case transport(reason: String) // Networking / response type issues.
-    case server(statusCode: Int, reason: String) // Backend failure with message.
+enum APIClientError: Error, Sendable, Equatable { // Typed errors make presenter mapping cleaner and more deterministic.
+    case invalidInput(reason: String) // Client-side invalid input before the network call.
+    case transport(reason: String) // Networking or non-HTTP response problems.
+    case server(statusCode: Int, reason: String) // Backend failure with surfaced reason.
     case decoding(reason: String) // Contract mismatch between app and server.
 }

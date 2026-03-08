@@ -82,9 +82,19 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                     }
 
                     await MainActor.run {
-                        router.push(
-                            .emailVerification(userID: userID)
-                        )
+
+                        if response.verificationType == "phone" {
+
+                            router.push(
+                                .phoneVerification(userID: userID)
+                            )
+
+                        } else {
+
+                            router.push(
+                                .emailVerification(userID: userID)
+                            )
+                        }
                     }
 
                     return

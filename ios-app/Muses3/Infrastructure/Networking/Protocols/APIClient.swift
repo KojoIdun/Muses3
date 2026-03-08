@@ -2,19 +2,18 @@
 //  APIClient.swift
 //  Muses3
 //
-//  Created by Kojo  on 3/2/26.
-//
 //  Defines the networking boundary for the application.
-//  The Interactor depends on this protocol, not a concrete implementation.
+//  Interactors depend on this protocol rather than a concrete client.
 //
 
 import Foundation
 
 // MARK: - APIClient Protocol
 
-/// Defines the minimal authentication contract required by the Auth vertical slice.
-/// This protocol intentionally stays small so the Interactor layer only depends
-/// on the specific endpoints required for the current feature slice.
+/// Defines the authentication networking contract used by the Auth feature slice.
+///
+/// The protocol stays intentionally small and only exposes
+/// the endpoints required by the current vertical slice.
 protocol APIClient {
 
     /// Performs authentication against the backend.
@@ -22,27 +21,37 @@ protocol APIClient {
     /// Endpoint:
     /// POST /auth/login
     ///
-    /// - Parameter request: The login request DTO containing username and password.
-    /// - Returns: A login response DTO containing user/session information.
-    /// - Throws: Networking or decoding errors.
+    /// - Parameter request: Login credentials DTO.
+    /// - Returns: LoginResponseDTO describing session or verification requirement.
     func authenticate(_ request: LoginRequestDTO) async throws -> LoginResponseDTO
 
-    /// Confirms a verification code sent to the user.
+    /// Confirms a verification code.
     ///
     /// Endpoint:
     /// POST /auth/verify
     ///
-    /// This endpoint completes login for accounts that require email or phone verification.
+    /// - Parameters:
+    ///   - userID: User attempting verification
+    ///   - code: 6 digit verification code
+    ///   - type: verification channel ("email" or "phone")
     ///
-    /// - Parameter code: The 6-digit OTP verification code.
-    /// - Returns: LoginResponseDTO containing the session token if verification succeeds.
-    func confirmVerification(userID: UUID, code: String) async throws -> LoginResponseDTO
+    /// - Returns: LoginResponseDTO containing session token on success.
+    func confirmVerification(
+        userID: UUID,
+        code: String,
+        type: String
+    ) async throws -> LoginResponseDTO
 
-    /// Requests a new verification code.
+    /// Requests a resend of the verification code.
     ///
     /// Endpoint:
     /// POST /auth/resend
     ///
-    /// This is used when the user taps “Resend Code”.
-    func resendVerification(userID: UUID) async throws
+    /// - Parameters:
+    ///   - userID: User requesting resend
+    ///   - type: verification channel ("email" or "phone")
+    func resendVerification(
+        userID: UUID,
+        type: String
+    ) async throws
 }
