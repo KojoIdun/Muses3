@@ -47,6 +47,11 @@
 			path = Muses3;
 			sourceTree = "<group>";
 		};
+		6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ChatGPTDataSources2;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -63,6 +68,7 @@
 		6169D6F62F10076F00AFDB8A = {
 			isa = PBXGroup;
 			children = (
+				6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */,
 				6181556D2F5D9458004D6E16 /* Muses3 */,
 				615424082F58F0CF00095F96 /* ChatGPTDataSources */,
 				6169D7002F10076F00AFDB8A /* Products */,
@@ -95,6 +101,7 @@
 			fileSystemSynchronizedGroups = (
 				615424082F58F0CF00095F96 /* ChatGPTDataSources */,
 				6181556D2F5D9458004D6E16 /* Muses3 */,
+				6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */,
 			);
 			name = Muses3;
 			packageProductDependencies = (
