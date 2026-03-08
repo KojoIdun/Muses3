@@ -10,6 +10,28 @@
 		6169D6FF2F10076F00AFDB8A /* Muses3.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Muses3.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		6181581B2F5E115E004D6E16 /* Exceptions for "Muses3" folder in "Muses3" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Domain/Common/Pagination.swift,
+				Domain/Common/VisibilityRule.swift,
+			);
+			target = 6169D6FE2F10076F00AFDB8A /* Muses3 */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		6181581C2F5E115E004D6E16 /* Exceptions for "Muses3" folder in "Copy Bundle Resources" phase from "Muses3" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 6169D6FD2F10076F00AFDB8A /* Resources */;
+			membershipExceptions = (
+				Domain/Common/Pagination.swift,
+				Domain/Common/VisibilityRule.swift,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		615424082F58F0CF00095F96 /* ChatGPTDataSources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -18,6 +40,10 @@
 		};
 		6181556D2F5D9458004D6E16 /* Muses3 */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				6181581B2F5E115E004D6E16 /* Exceptions for "Muses3" folder in "Muses3" target */,
+				6181581C2F5E115E004D6E16 /* Exceptions for "Muses3" folder in "Copy Bundle Resources" phase from "Muses3" target */,
+			);
 			path = Muses3;
 			sourceTree = "<group>";
 		};
