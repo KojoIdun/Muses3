@@ -9,12 +9,13 @@ import SwiftUI
 
 struct VerificationMethodSelectionView: View {
 
-    let presenter: VerificationMethodSelectionPresenting
+    @ObservedObject private var presenter: VerificationMethodSelectionPresenter
 
-    @State private var errorMessage: String?
+    init(presenter: VerificationMethodSelectionPresenter) {
+        self.presenter = presenter
+    }
 
     var body: some View {
-
         VStack(spacing: 32) {
 
             Text("Verify Your Account")
@@ -25,27 +26,22 @@ struct VerificationMethodSelectionView: View {
             Button("Verify with Email") {
                 presenter.selectEmail()
             }
+            .disabled(presenter.isLoading)
 
             Button("Verify with Phone") {
                 presenter.selectPhone()
             }
+            .disabled(presenter.isLoading)
 
-            if let error = errorMessage {
+            if presenter.isLoading {
+                ProgressView()
+            }
+
+            if let error = presenter.errorMessage {
                 Text(error)
                     .foregroundColor(.red)
             }
-
         }
         .padding()
-
     }
-
-}
-
-extension VerificationMethodSelectionView: VerificationMethodSelectionViewInterface {
-
-    func showError(_ message: String) {
-        errorMessage = message
-    }
-
 }

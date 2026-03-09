@@ -3,54 +3,70 @@
 //  Muses3
 //
 //  Created by Kojo  on 3/1/26.
-
+//
 //  This file defines the global runtime state container for the entire application.
 //
-//  It owns:
-//  - SessionManaging implementation
-//  - Routing implementation
-//  - AppCoordinator
+//  Responsibilities:
+//  - Own the long-lived global services required at app root.
+//  - Retain session state for the app lifetime.
+//  - Retain navigation state for the app lifetime.
+//  - Retain the coordinator that binds auth state to navigation.
+//  - Expose only the services SwiftUI root views need to render and route.
 //
-//  It ensures:
-//  - Navigation state survives view reloads
-//  - Session state survives feature transitions
-//  - Coordinator is retained for app lifetime
-//  - There is a single source of truth for global state
-//
-import Foundation
-import Combine
 
-@MainActor
-public final class AppRootState: ObservableObject {
+import Foundation // Needed for base language/runtime types and to keep the file aligned with the rest of the app shell.
+import Combine // Needed because this type is an ObservableObject that participates in SwiftUI/Combine-driven app state.
 
+@MainActor // Root application state must live on the main actor because it owns UI-observed services and routing state.
+public final class AppRootState: ObservableObject { // Final prevents subclass-specific app root behavior that could fragment global state ownership.
+    
     // MARK: - Global Services
     
-    /// Authentication state engine
+    /// Runtime authentication/session boundary for the whole app.
+    ///
+    /// Stored as the protocol type so:
+    /// - features do not depend on a concrete session manager,
+    /// - tests can inject substitutes,
+    /// - app root stays aligned with clean architecture boundaries.
     public let sessionManager: any SessionManaging
     
-    /// Navigation router (must be concrete ObservableObject for SwiftUI)
+    /// Concrete router exposed to SwiftUI.
+    ///
+    /// This remains concrete instead of protocol-typed because:
+    /// - SwiftUI bindings need direct access to the ObservableObject router,
+    /// - AppRootView will bind into its published root/path state,
+    /// - router lifetime must match the app lifetime.
     public let router: AppRouter
+    
     
     // MARK: - Coordinator
     
+    /// Retained coordinator that bridges session changes into root navigation decisions.
+    ///
+    /// This is intentionally private because:
+    /// - views should not talk to the coordinator directly,
+    /// - only app root should own this bridge object,
+    /// - retaining it here ensures its Combine subscriptions stay alive for the full app lifetime.
     private let coordinator: AppCoordinator
-    
-    let tokenStore: AuthTokenStore
     
     
     // MARK: - Init
     
+    /// Creates the global root-state container for the application.
+    ///
+    /// - Parameters:
+    ///   - sessionManager: Long-lived runtime session service.
+    ///   - router: Long-lived root/navigation router.
     public init(
         sessionManager: any SessionManaging,
         router: AppRouter
     ) {
-        self.tokenStore = AuthTokenStore()
-        self.sessionManager = sessionManager
-        self.router = router
+        self.sessionManager = sessionManager // Store the injected session boundary because the entire app depends on one shared auth truth source.
+        self.router = router // Store the injected router because root view rendering and navigation binding depend on one shared router instance.
         
         self.coordinator = AppCoordinator(
-            sessionManager: sessionManager,
-            router: router
-        )
+            sessionManager: sessionManager, // Pass the same shared session boundary so coordinator routing reflects the exact app-wide auth state.
+            router: router // Pass the same shared router so coordinator route changes mutate the exact navigation object SwiftUI is observing.
+        ) // Retain the coordinator immediately so auth-to-navigation observation begins and stays alive for app lifetime.
     }
 }

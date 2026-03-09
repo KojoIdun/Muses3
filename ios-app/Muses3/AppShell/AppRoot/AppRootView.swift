@@ -1,9 +1,8 @@
 //
 //  AppRootView.swift
 //  Muses3
-
-//  Created by Kojo  on 3/1/26.
 //
+//  Created by Kojo  on 3/1/26.
 //
 //  This file defines the root SwiftUI view for the application.
 //
@@ -12,24 +11,10 @@
 //  - Bind NavigationStack to router path
 //  - Switch over AppRoute enum
 //  - Render correct feature root view
-//  - Inject global services into environment
+//  - Inject only app-root-safe dependencies downward
 //
 //  This view contains ZERO business logic.
-//  It only reflects state.
-//
-//  Architecture Flow:
-//
-//  AppRootView
-//      ↓ observes
-//  AppRootState
-//      ↓ owns
-//  SessionManager + AppRouter
-//      ↓ bridged by
-//  AppCoordinator
-//      ↓ mutates
-//  Router.path
-//      ↓ drives
-//  NavigationStack
+//  It only reflects state and constructs root-level feature entry points.
 //
 
 import SwiftUI
@@ -47,181 +32,139 @@ import SwiftUI
 /// - Coordinator would deallocate.
 /// - Navigation would break silently.
 ///
-/// This view does not construct dependencies.
-/// Those are injected from App entry point or DependencyContainer.
+/// This view does not construct the app's long-lived global services.
+/// Those are injected from the app entry point.
 public struct AppRootView: View {
     
     // MARK: - Root State
     
-    /// The global root state of the app.
+    /// The global root state for the app lifetime.
     ///
-    /// Owns session, router, coordinator.
+    /// Owns:
+    /// - session manager
+    /// - router
+    /// - coordinator retention
     @StateObject
     private var rootState: AppRootState
     
+    /// Concrete router observed directly for NavigationStack binding.
+    ///
+    /// We keep this as a separate observed reference because:
+    /// - NavigationStack needs a binding to router path
+    /// - router is already owned by AppRootState
+    /// - this view must react to router path/root changes
     @ObservedObject
     private var router: AppRouter
     
-    // MARK: - Initializer
     
-    /// Explicit initializer required because
-    /// @StateObject must be initialized manually.
+    // MARK: - Init
+    
+    /// Explicit initializer is required because `@StateObject`
+    /// must be initialized from an already-constructed root state.
     ///
-    /// We inject the already-constructed AppRootState
-    /// to preserve dependency injection boundaries.
+    /// - Parameter rootState: The long-lived app root state container.
     public init(rootState: AppRootState) {
-        _rootState = StateObject(wrappedValue: rootState)
-        self.router = rootState.router
+        _rootState = StateObject(wrappedValue: rootState) // Preserve one stable root-state instance for the life of the root view.
+        _router = ObservedObject(wrappedValue: rootState.router) // Observe the exact shared router owned by root state.
     }
+    
     
     // MARK: - Body
     
     public var body: some View {
-        
-        /// NavigationStack driven entirely by router path.
-        ///
-        /// The router is the single source of navigation truth.
-        ///
-        /// Views never call NavigationLink directly.
-        /// They request routing via protocol.
-        NavigationStack(path: bindingPath) {
-            
-            /// Root destination rendering.
-            ///
-            /// The coordinator ensures:
-            /// - If no session → root = .login
-            /// - If session → root = .home(userID)
-            ///
-            /// So here we just render what router says.
-            rootDestinationView()
-            
-            /// Navigation destination for pushed routes.
-            ///
-            /// Whenever router.push() appends a route,
-            /// this switch determines what view appears.
-                .navigationDestination(for: AppRoute.self) { route in
-                    destinationView(for: route)
-                    
+        NavigationStack(path: bindingPath) { // Bind stack navigation entirely to router-managed path so navigation stays centralized.
+            rootDestinationView() // Render the root route chosen by the coordinator/router.
+                .navigationDestination(for: AppRoute.self) { route in // Map pushed routes to concrete feature entry views.
+                    destinationView(for: route) // Keep all route-to-view mapping centralized in one place.
                 }
         }
-        
-        /// Inject global services into environment.
-        ///
-        /// Features must depend on protocols,
-        /// not concrete implementations.
-        ///
-        /// This keeps architecture clean.
-        //.environment(\.sessionManager, rootState.sessionManager)
-        //.environment(\.appRouter, rootState.router)
-        
     }
+    
     
     // MARK: - Path Binding
     
-    /// Converts existential router into binding for NavigationStack.
+    /// Converts router path into a `Binding<[AppRoute]>`
+    /// for use by `NavigationStack`.
     ///
-    /// Required because:
-    /// - Router protocol exposes path
-    /// - SwiftUI requires Binding<[AppRoute]>
-    ///
-    /// We safely downcast because current implementation
-    /// is AppRouter (ObservableObject).
-    ///
-    /// If router implementation changes,
-    /// this binding must be updated accordingly.
+    /// This is required because SwiftUI navigation APIs
+    /// want a binding while the router owns the source of truth.
     private var bindingPath: Binding<[AppRoute]> {
         Binding(
             get: {
-                router.path
+                router.path // Read the current pushed-route stack from the shared router.
             },
             set: { newValue in
-                router.path = newValue
+                router.path = newValue // Write stack mutations back into the shared router so navigation stays centralized.
             }
         )
     }
     
+    
     // MARK: - Root Rendering
     
-    /// Determines what the base root view should be.
+    /// Determines the root view from the router's current root route.
     ///
-    /// We assume router.path.first is the root route.
-    ///
-    /// If empty (edge case), default to login.
-    ///
-    /// This protects against corrupted navigation state.
+    /// We use `router.root` as the source of truth for the base screen.
     @ViewBuilder
     private func rootDestinationView() -> some View {
-        destinationView(for: router.root)
+        destinationView(for: router.root) // Render the current root route selected by the app coordinator/router.
     }
+    
     
     // MARK: - Route Switch
     
-    /// Maps AppRoute to actual feature root views.
+    /// Maps `AppRoute` values to actual feature entry views.
     ///
-    /// IMPORTANT:
-    /// We are still in vertical login slice.
-    /// Only login and home placeholder exist.
-    ///
-    /// Do not expand horizontally yet.\
-    /// 
+    /// Important:
+    /// - This is route rendering only.
+    /// - No business logic belongs here.
+    /// - Root view should only pass dependencies downward that are
+    ///   already available through clean boundaries.
     @ViewBuilder
     private func destinationView(for route: AppRoute) -> some View {
-        
         switch route {
-            
         case .login:
-            
-            // Construct full Login VIPER module.
-            // Dependencies are injected explicitly.
             LoginAssembly.build(
-                sessionManager: rootState.sessionManager,
+                sessionManager: rootState.sessionManager, // Pass the shared session boundary so login can create app-wide authenticated state.
                 apiClient: VaporAPIClient(
-                    tokenStore: rootState.tokenStore
+                    tokenStore: AuthTokenStore() // Construct networking token storage here because SessionManaging does not and should not expose token-store internals.
                 ),
-                router: router
+                router: router // Pass the shared router so the login module can request navigation through the central routing system.
             )
             
         case .home(let userID):
-            
-            // Minimal vertical-slice home placeholder.
             VStack {
-                Text("Home Screen")
-                Text("User: \(userID.stringValue)")
+                Text("Home Screen") // Placeholder root destination for the currently completed authenticated slice.
+                Text("User: \(userID.stringValue)") // Show the signed-in user ID for temporary debugging visibility.
             }
             
         case .profile(let userID):
-            
-            Text("Profile Placeholder for \(userID.stringValue)")
+            Text("Profile Placeholder for \(userID.stringValue)") // Placeholder until the profile slice is implemented vertically.
             
         case .feed(let userID):
-            
-            Text("Feed Placeholder for \(userID.stringValue)")
+            Text("Feed Placeholder for \(userID.stringValue)") // Placeholder until the feed slice is implemented vertically.
             
         case .emailVerification(let userID):
-            
             EmailVerificationAssembly.build(
-                userID: userID,
-                sessionManager: rootState.sessionManager,
-                tokenStore: rootState.tokenStore
+                userID: userID, // Pass the verification target user identity required by the feature module.
+                sessionManager: rootState.sessionManager, // Pass the shared session boundary so successful verification can establish authenticated app state.
+                tokenStore: AuthTokenStore() // Provide token storage directly rather than reaching through the session protocol boundary.
             )
-        
             
         case .phoneVerification(let userID):
-
             PhoneVerificationAssembly.build(
-                userID: userID,
-                sessionManager: rootState.sessionManager,
-                tokenStore: rootState.tokenStore
+                userID: userID, // Pass the verification target user identity required by the feature module.
+                sessionManager: rootState.sessionManager, // Pass the shared session boundary so successful verification can establish authenticated app state.
+                tokenStore: AuthTokenStore() // Provide token storage directly rather than violating the session abstraction boundary.
             )
             
         case .verificationMethodSelection(let userID, let methods):
-
             VerificationMethodSelectionAssembly.build(
-                userID: userID,
-                methods: methods,
-                router:  router,
-                sessionManager: rootState.sessionManager,
-                tokenStore: rootState.tokenStore
+                userID: userID, // Pass the authenticated-but-unverified user identity for method-selection continuation.
+                methods: methods, // Pass the available verification methods the screen must display.
+                router: router, // Pass the shared router so selection can route into the chosen verification module.
+                sessionManager: rootState.sessionManager, // Pass the shared session boundary because downstream verification flow may complete authentication.
+                tokenStore: AuthTokenStore() // Construct token storage directly instead of depending on hidden session-manager implementation details.
             )
         }
     }

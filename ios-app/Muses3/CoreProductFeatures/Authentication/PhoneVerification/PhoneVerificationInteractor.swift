@@ -6,16 +6,39 @@
 //
 //  Interactor for phone verification.
 //  Owns backend calls, local resend cooldown behavior,
-//  and session start after successful verification.
+//  session start after successful verification,
+//  and lightweight analytics hooks for verification flow milestones.
 //
 
 import Foundation // Required for async work, Date, and TimeInterval used by resend cooldown logic.
 
 // MARK: - PhoneVerificationInteracting
 
-protocol PhoneVerificationInteracting: AnyObject { // AnyObject keeps the dependency reference-based and aligned with the rest of the VIPER graph.
+protocol PhoneVerificationInteracting: AnyObject { // AnyObject keeps the dependency reference-based and aligned with the rest of the feature graph.
     func confirmVerification(code: PhoneVerificationEntity.VerifiedCode) async // Confirms the validated phone verification code against the backend.
     func resendVerification() async // Requests a fresh phone verification code while respecting cooldown rules.
+}
+
+// MARK: - PhoneVerificationAnalyticsTracking
+
+protocol PhoneVerificationAnalyticsTracking { // Lightweight analytics boundary keeps this feature ready for future analytics wiring without coupling to a concrete analytics system.
+    func trackPhoneVerificationStarted() // Called when a phone verification network attempt begins so the auth funnel can be measured later.
+    func trackPhoneVerificationSucceeded() // Called when phone verification completes successfully so conversion can be tracked later.
+    func trackPhoneVerificationFailed() // Called when phone verification fails so auth friction can be analyzed later.
+    func trackPhoneResendAttempted() // Called when resend is attempted so resend usage can be measured later.
+    func trackPhoneResendSucceeded() // Called when resend succeeds so delivery path success can be measured later.
+    func trackPhoneResendCooldownBlocked() // Called when resend is blocked by cooldown so auth friction/drop-off can be measured later.
+}
+
+// MARK: - NoOpPhoneVerificationAnalyticsTracker
+
+struct NoOpPhoneVerificationAnalyticsTracker: PhoneVerificationAnalyticsTracking { // Default no-op implementation keeps the module compile-safe until the real analytics system is built.
+    func trackPhoneVerificationStarted() {} // Intentionally no-op until real analytics infrastructure is wired.
+    func trackPhoneVerificationSucceeded() {} // Intentionally no-op until real analytics infrastructure is wired.
+    func trackPhoneVerificationFailed() {} // Intentionally no-op until real analytics infrastructure is wired.
+    func trackPhoneResendAttempted() {} // Intentionally no-op until real analytics infrastructure is wired.
+    func trackPhoneResendSucceeded() {} // Intentionally no-op until real analytics infrastructure is wired.
+    func trackPhoneResendCooldownBlocked() {} // Intentionally no-op until real analytics infrastructure is wired.
 }
 
 // MARK: - PhoneVerificationInteractor
@@ -27,6 +50,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     private let apiClient: any APIClient // Abstract networking boundary used for verification and resend calls.
     private let sessionManager: any SessionManaging // Session manager is needed so a successful verification can establish authenticated app state.
     private let userID: UserID // Pending-verification user identity required by the backend.
+    private let analytics: any PhoneVerificationAnalyticsTracking // Lightweight analytics boundary keeps this interactor ready for later analytics system wiring.
 
     weak var presenter: PhoneVerificationInteractorOutput? // Weak output reference avoids retain cycles between interactor and presenter.
 
@@ -40,16 +64,20 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     init( // Dependency-injection initializer keeps the module testable and avoids hidden globals.
         userID: UserID, // Inject the verified user's identity because verify and resend both depend on it.
         apiClient: any APIClient, // Inject the abstract API boundary so tests can swap in mocks.
-        sessionManager: any SessionManaging // Inject the session manager so successful verification can start a session.
+        sessionManager: any SessionManaging, // Inject the session manager so successful verification can start a session.
+        analytics: any PhoneVerificationAnalyticsTracking = NoOpPhoneVerificationAnalyticsTracker() // Default no-op tracker keeps current assembly code simple while preserving the analytics seam.
     ) {
         self.userID = userID // Store the user identity because all backend verification calls need it.
         self.apiClient = apiClient // Store the API client because this interactor delegates network work through it.
         self.sessionManager = sessionManager // Store the session manager because verified auth completion must update global session state.
+        self.analytics = analytics // Store the analytics boundary because this interactor is the right place to record coarse verification milestones later.
     }
 
     // MARK: - Confirm Verification
 
     func confirmVerification(code: PhoneVerificationEntity.VerifiedCode) async { // Called by the presenter after local validation succeeds.
+
+        analytics.trackPhoneVerificationStarted() // Record that a verification attempt actually began without storing the sensitive OTP itself.
 
         await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can show loading.
 
@@ -60,12 +88,14 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 type: "phone" // Explicitly bind this module to the phone verification channel.
             )
 
-            guard let token = response.token else { // Verification success must return a token because successful verification completes login.
+            guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines), token.isEmpty == false else { // Verification success must return a usable token because successful verification completes login.
+                analytics.trackPhoneVerificationFailed() // Record failure because auth completion could not proceed.
                 await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent auth state.
                 return // Stop here because session startup cannot continue without a valid token.
             }
 
             guard let verifiedUserID = UserID(response.userId) else { // Convert the backend UUID into the app’s strong UserID type.
+                analytics.trackPhoneVerificationFailed() // Record failure because the returned identity was not usable.
                 await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely if the server returned malformed identity data.
                 return // Stop here because session creation depends on valid typed identity.
             }
@@ -75,8 +105,10 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 token: token // Store the backend-issued session token because future authenticated calls depend on it.
             )
 
+            analytics.trackPhoneVerificationSucceeded() // Record success only after session state has been established correctly.
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {
+            analytics.trackPhoneVerificationFailed() // Record verification failure without leaking sensitive request data.
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface backend/network/decoding failures back to the presenter for user messaging.
         }
     }
@@ -85,10 +117,13 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
     func resendVerification() async { // Called by the presenter when the user taps the resend action.
 
+        analytics.trackPhoneResendAttempted() // Record resend intent because OTP resend frequency is useful auth-funnel telemetry.
+
         if let last = lastResendTime { // Check whether a successful resend happened recently.
             let elapsed = Date().timeIntervalSince(last) // Compute elapsed time so the local cooldown can be enforced immediately.
             if elapsed < resendCooldown { // Prevent rapid repeated requests while still inside the cooldown window.
                 let remaining = Int(resendCooldown - elapsed) // Compute the whole-second remainder so the UI can display a countdown.
+                analytics.trackPhoneResendCooldownBlocked() // Record that resend was blocked locally because repeated resend friction is useful to understand later.
                 await presenter?.resendCooldownActive(secondsRemaining: remaining) // Inform the presenter that resend is currently blocked by cooldown.
                 return // Stop here because another resend should not be attempted yet.
             }
@@ -101,6 +136,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
             )
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect local cooldown immediately.
+            analytics.trackPhoneResendSucceeded() // Record resend success without including destination or OTP contents.
             await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures through the existing error path for consistent UX.

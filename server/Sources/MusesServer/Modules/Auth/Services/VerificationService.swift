@@ -234,7 +234,8 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             userId: userID, // The client needs the user ID for authenticated state.
             token: token, // The client needs the token to make future authenticated requests.
             verificationRequired: false, // Verification is complete, so the client can enter the main application.
-            verificationType: nil // No verification screen is needed anymore because verification has completed.
+            verificationType: nil,  // No verification screen is needed anymore because verification has completed.
+            availableVerificationTypes: nil
         )
     }
 }

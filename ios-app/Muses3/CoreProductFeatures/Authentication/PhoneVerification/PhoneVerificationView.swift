@@ -6,107 +6,96 @@
 //
 //  SwiftUI view responsible for displaying the phone verification UI.
 //
+//  Responsibilities:
+//  - Collect user input
+//  - Render presenter-owned UI state
+//  - Send user intents to the presenter
+//
 
 import SwiftUI // Needed for SwiftUI view rendering, state storage, and controls.
-
-// MARK: - PhoneVerificationView
 
 struct PhoneVerificationView: View { // SwiftUI screen for the phone verification step.
 
     // MARK: - Dependencies
 
-    private let presenter: PhoneVerificationPresenting // Presenter drives all user actions and business-flow communication.
+    /// Presenter that owns the presentation state and user actions.
+    ///
+    /// We observe it because SwiftUI views should render from observable
+    /// presentation state instead of acting like imperative callback targets.
+    @ObservedObject private var presenter: PhoneVerificationPresenter
 
-    // MARK: - Local UI State
+    // MARK: - Local UI Input State
 
-    @State private var code: String = "" // Local text field state because entered code is purely view-level input.
-    @State private var isLoading: Bool = false // Local loading state toggled by presenter callbacks through the view interface.
-    @State private var errorMessage: String? // Local error message displayed to the user when verification or resend fails.
-    @State private var resendCooldown: Int = 0 // Local cooldown state shown to the user after resend is requested.
+    /// Local text field state for the entered OTP code.
+    ///
+    /// This stays local because it is transient user input,
+    /// not shared application state.
+    @State private var code: String = ""
 
     // MARK: - Init
 
-    init(presenter: PhoneVerificationPresenting) { // Inject the presenter so the view stays passive and testable.
-        self.presenter = presenter // Store the presenter because all user events are forwarded to it.
+    init(presenter: PhoneVerificationPresenter) { // Inject the concrete observable presenter built by the assembly.
+        self.presenter = presenter // Store the presenter because all user actions and rendered state flow through it.
     }
 
     // MARK: - Body
 
     var body: some View { // Declarative SwiftUI body describing the phone verification screen.
-        VStack(spacing: 24) { // Vertical layout keeps the form simple and aligned with the existing email verification screen.
+        VStack(spacing: 24) { // Vertical layout keeps the flow simple and aligned with the matching email verification screen.
 
-            Text("Verify Your Phone") // Title communicates that this screen is specifically for phone/SMS verification.
-                .font(.title) // Larger font makes the screen purpose immediately clear.
-                .fontWeight(.bold) // Bold title improves visual hierarchy.
+            Text("Verify Your Phone") // Title communicates the purpose of this step clearly.
+                .font(.title) // Larger title improves immediate recognizability.
+                .fontWeight(.bold) // Bold styling strengthens visual hierarchy.
 
-            Text("Enter the 6-digit verification code sent to your phone.") // Instruction copy explains what the user should do next.
-                .font(.subheadline) // Subheadline keeps instruction text secondary to the title.
-                .foregroundColor(.secondary) // Secondary color visually distinguishes helper text from primary actions.
-                .multilineTextAlignment(.center) // Center alignment matches the simple auth-screen layout style.
+            Text("Enter the 6-digit verification code sent to your phone.") // Instruction copy explains the exact next action.
+                .font(.subheadline) // Slightly smaller font keeps this secondary to the title.
+                .foregroundColor(.secondary) // Secondary color visually separates helper text from primary actions.
+                .multilineTextAlignment(.center) // Center alignment keeps the auth-screen layout visually simple.
 
-            TextField("123456", text: $code) // Text field captures the one-time verification code from the user.
-                .keyboardType(.numberPad) // Numeric keyboard reduces input friction because OTP codes are digits only.
-                .textFieldStyle(.roundedBorder) // Rounded border keeps the field visually consistent with the existing email screen.
-                .multilineTextAlignment(.center) // Center alignment makes short code entry easier to scan.
-                .font(.title2) // Slightly larger text improves readability for 6-digit codes.
-                .padding(.horizontal, 40) // Horizontal padding keeps the field from stretching too wide on larger screens.
+            TextField("123456", text: $code) // Field captures the OTP value from the user.
+                .keyboardType(.numberPad) // Numeric keyboard reduces friction because OTP codes are digit-based.
+                .textFieldStyle(.roundedBorder) // Rounded border matches the simple auth UI style used elsewhere.
+                .multilineTextAlignment(.center) // Centered text is easier to scan for short OTP values.
+                .font(.title2) // Larger text improves readability while entering codes.
+                .padding(.horizontal, 40) // Horizontal padding prevents the field from stretching too wide.
 
-            Button { // Verify button triggers presenter-controlled submission logic.
-                presenter.submitCode(code) // Forward the raw code string to the presenter so validation remains out of the view.
-            } label: { // Button label changes based on loading state.
-                if isLoading { // While verification is in progress, show a spinner instead of static text.
-                    ProgressView() // Progress view communicates that work is underway.
-                } else { // When idle, show the standard action label.
-                    Text("Verify") // Primary action label for submitting the code.
-                        .fontWeight(.semibold) // Slight emphasis makes the primary action easier to identify.
+            Button { // Primary verification action.
+                presenter.submitCode(code) // Forward raw user intent to the presenter so validation/business work stays out of the view.
+            } label: {
+                if presenter.isLoading { // Presenter-owned loading state controls the button presentation.
+                    ProgressView() // Spinner shows that verification is in progress.
+                } else {
+                    Text("Verify") // Default action label when no async work is running.
+                        .fontWeight(.semibold) // Slight emphasis makes the primary action easier to spot.
                 }
             }
-            .buttonStyle(.borderedProminent) // Prominent bordered style matches the simple auth action style used elsewhere.
-            .disabled(isLoading || code.isEmpty) // Disable submit while loading or when no code has been entered.
+            .buttonStyle(.borderedProminent) // Prominent style matches the rest of the auth UI.
+            .disabled(presenter.isLoading || code.isEmpty) // Prevent duplicate submits and empty submits.
 
-            if let error = errorMessage { // Show the current error message only when one exists.
-                Text(error) // Display the latest presenter/interactor error message to the user.
-                    .foregroundColor(.red) // Red styling signals an error state clearly.
-                    .font(.footnote) // Footnote size keeps the error visually secondary to the main action controls.
+            if let message = presenter.message { // Show presenter-owned status/error text when present.
+                Text(message) // Render the latest user-facing message from the presenter.
+                    .foregroundColor(.red) // Current presenter contract uses one message channel, so keep styling consistent for now.
+                    .font(.footnote) // Smaller message size keeps it secondary to the main controls.
             }
 
-            if resendCooldown > 0 { // While cooldown is active, show time remaining instead of a resend button.
-                Text("Resend available in \(resendCooldown)s") // Countdown feedback helps users understand why resend is temporarily unavailable.
-                    .font(.footnote) // Small helper text is appropriate for cooldown messaging.
-                    .foregroundColor(.secondary) // Secondary color keeps cooldown feedback informative but not overpowering.
-            } else { // When cooldown is not active, allow the user to request another code.
-                Button("Resend Code") { // Secondary action for requesting a new phone verification code.
-                    presenter.resendCode() // Delegate resend behavior to the presenter so view remains passive.
+            if presenter.didVerifySuccessfully { // Explicit success state is better than silently clearing errors/loading.
+                Text("Phone verified successfully.") // Show a clear confirmation to the user.
+                    .foregroundColor(.green) // Green styling distinguishes success from error/status feedback.
+                    .font(.footnote) // Smaller size keeps the layout compact.
+            }
+
+            if presenter.resendCooldownSecondsRemaining > 0 { // Show countdown while resend is blocked by cooldown.
+                Text("Resend available in \(presenter.resendCooldownSecondsRemaining)s") // Explain why resend is temporarily unavailable.
+                    .font(.footnote) // Helper-text size is appropriate for cooldown messaging.
+                    .foregroundColor(.secondary) // Secondary styling keeps this informative but not dominant.
+            } else {
+                Button("Resend Code") { // Secondary resend action.
+                    presenter.resendCode() // Delegate resend behavior to the presenter so the view remains passive.
                 }
-                .font(.footnote) // Smaller font reflects the secondary nature of the action.
+                .font(.footnote) // Smaller font reflects the lower action priority.
+                .disabled(presenter.isLoading) // Prevent resend while a verification request is currently active.
             }
         }
-        .padding() // Outer padding keeps content comfortably spaced from screen edges.
-    }
-}
-
-// MARK: - PhoneVerificationViewInterface
-
-extension PhoneVerificationView: PhoneVerificationViewInterface { // View conforms to the presenter-facing interface so presenter can drive UI updates.
-
-    func showLoading() { // Presenter/interactor calls this when backend work begins.
-        isLoading = true // Turn on loading so the Verify button reflects in-flight work.
-    }
-
-    func hideLoading() { // Presenter/interactor calls this when backend work finishes.
-        isLoading = false // Turn off loading so the UI becomes interactive again.
-    }
-
-    func showError(_ message: String) { // Presenter/interactor calls this to surface an error or lightweight feedback message.
-        errorMessage = message // Persist the message in local state so SwiftUI renders it on screen.
-    }
-
-    func showVerificationSuccess() { // Presenter/interactor calls this after successful verification.
-        isLoading = false // Ensure loading is off because verification has completed.
-        errorMessage = nil // Clear any prior error because success should leave the screen in a clean state.
-    }
-
-    func updateResendCooldown(secondsRemaining: Int) { // Presenter/interactor calls this when resend is temporarily blocked by cooldown.
-        resendCooldown = secondsRemaining // Persist the remaining seconds so SwiftUI can show countdown feedback.
+        .padding() // Outer padding keeps content comfortably spaced from the screen edges.
     }
 }

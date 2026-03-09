@@ -1,61 +1,85 @@
+//
 //  EmailVerificationPresenter.swift
 //  Muses3
+//
 //  Created by Kojo Idun
-//  Controls UI state for the verification screen.
+//
+//  Controls presentation state for the email verification screen.
+//
+//  SwiftUI note:
+//  This presenter is an ObservableObject instead of holding a `view` reference.
+//  The SwiftUI view observes this presenter and renders from published state.
 //
 
 import Foundation
+import Combine
 
 /// Protocol describing what the View can call on the Presenter.
 protocol EmailVerificationPresenting {
 
-    /// Called when user submits verification code.
+    /// Called when the user submits a verification code.
     func submitCode(_ code: String)
 
-    /// Called when user taps resend.
+    /// Called when the user taps resend.
     func resendCode()
 }
 
-/// Protocol describing what the Presenter sends to the View.
-protocol EmailVerificationViewInterface {
-
-    func showLoading()
-    func hideLoading()
-
-    func showError(_ message: String)
-
-    func showVerificationSuccess()
-
-    func updateResendCooldown(secondsRemaining: Int)
-}
-
 /// Presenter implementation.
-final class EmailVerificationPresenter: EmailVerificationPresenting {
+///
+/// This object:
+/// - accepts user intent from the SwiftUI view
+/// - validates lightweight presentation-side input
+/// - delegates business/network work to the interactor
+/// - publishes UI state for the view to render
+@MainActor
+final class EmailVerificationPresenter: ObservableObject, EmailVerificationPresenting {
 
-    // MARK: Dependencies
+    // MARK: - Published UI State
 
+    /// Whether the screen should show a loading state.
+    @Published var isLoading: Bool = false
+
+    /// Current user-facing error or status message.
+    @Published var message: String?
+
+    /// Whether verification has completed successfully.
+    ///
+    /// This allows the view to react to success explicitly instead of relying
+    /// on an imperative callback into a SwiftUI struct.
+    @Published var didVerifySuccessfully: Bool = false
+
+    /// Remaining resend cooldown in seconds.
+    @Published var resendCooldownSecondsRemaining: Int = 0
+
+
+    // MARK: - Dependencies
+
+    /// Business-logic dependency.
+    ///
+    /// The presenter must not perform verification or resend work directly.
     private let interactor: EmailVerificationInteracting
 
-    var view: EmailVerificationViewInterface?
 
-    // MARK: Init
+    // MARK: - Init
 
     init(interactor: EmailVerificationInteracting) {
         self.interactor = interactor
     }
 
-    // MARK: Submit Code
+
+    // MARK: - Submit Code
 
     func submitCode(_ code: String) {
 
-        view?.showLoading()
+        isLoading = true
+        message = nil
+        didVerifySuccessfully = false
 
         guard let verified = EmailVerificationEntity.VerifiedCode(
             EmailVerificationEntity.RawCodeInput(code)
         ) else {
-
-            view?.hideLoading()
-            view?.showError("Invalid verification code.")
+            isLoading = false
+            message = "Invalid verification code."
             return
         }
 
@@ -64,9 +88,12 @@ final class EmailVerificationPresenter: EmailVerificationPresenting {
         }
     }
 
-    // MARK: Resend Code
+
+    // MARK: - Resend Code
 
     func resendCode() {
+
+        message = nil
 
         Task {
             await interactor.resendVerification()
@@ -74,44 +101,42 @@ final class EmailVerificationPresenter: EmailVerificationPresenting {
     }
 }
 
-// MARK: Interactor Output
+// MARK: - Interactor Output
 
 extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
 
     func verificationDidStart() async {
-
         await MainActor.run {
-            view?.showLoading()
+            isLoading = true
+            message = nil
         }
     }
 
     func verificationSucceeded() async {
-
         await MainActor.run {
-            view?.hideLoading()
-            view?.showVerificationSuccess()
+            isLoading = false
+            message = nil
+            didVerifySuccessfully = true
         }
     }
 
     func verificationFailed(message: String) async {
-
         await MainActor.run {
-            view?.hideLoading()
-            view?.showError(message)
+            isLoading = false
+            self.message = message
+            didVerifySuccessfully = false
         }
     }
 
     func resendSucceeded() async {
-
         await MainActor.run {
-            view?.showError("Verification code resent.")
+            message = "Verification code resent."
         }
     }
 
     func resendCooldownActive(secondsRemaining: Int) async {
-
         await MainActor.run {
-            view?.updateResendCooldown(secondsRemaining: secondsRemaining)
+            resendCooldownSecondsRemaining = secondsRemaining
         }
     }
 }

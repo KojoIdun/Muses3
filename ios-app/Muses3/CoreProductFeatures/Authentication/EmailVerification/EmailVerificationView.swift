@@ -4,51 +4,43 @@
 //
 //  Created by Kojo  on 3/5/26.
 //
-//  SwiftUI view responsible for displaying the verification UI.
+//  SwiftUI view responsible for displaying the email verification UI.
 //
 //  Responsibilities:
 //  - Collect user input
-//  - Display loading / error states
-//  - Send events to the Presenter
+//  - Render presenter-owned UI state
+//  - Send user intents to the presenter
 //
 
 import SwiftUI // Needed for SwiftUI UI rendering.
-
-// MARK: - EmailVerificationView
 
 struct EmailVerificationView: View {
 
     // MARK: Dependencies
 
-    /// Presenter that drives the verification logic.
+    /// Presenter that owns the presentation state and verification actions.
     ///
-    /// The View never talks to the Interactor directly.
-    private let presenter: EmailVerificationPresenting
+    /// We observe it because in SwiftUI the view should render from observable
+    /// presentation state rather than be driven through imperative callbacks.
+    @ObservedObject private var presenter: EmailVerificationPresenter
+
+    // MARK: Local UI Input State
 
     /// Current verification code typed by the user.
     ///
-    /// Stored locally because this is purely UI state.
+    /// Stored locally because this is transient UI input state, not shared
+    /// business state.
     @State private var code: String = ""
-
-    /// Indicates loading state during verification.
-    @State private var isLoading: Bool = false
-
-    /// Error message displayed to the user.
-    @State private var errorMessage: String?
-
-    /// Remaining cooldown seconds for resend.
-    @State private var resendCooldown: Int = 0
 
     // MARK: Init
 
-    init(presenter: EmailVerificationPresenting) {
+    init(presenter: EmailVerificationPresenter) {
         self.presenter = presenter
     }
 
     // MARK: View Body
 
     var body: some View {
-
         VStack(spacing: 24) {
 
             // MARK: Title
@@ -76,80 +68,50 @@ struct EmailVerificationView: View {
             // MARK: Verify Button
 
             Button {
-
-                presenter.submitCode(code)
-
+                // Later on track when user submits code
+                
+                presenter.submitCode(code) // Forward the user intent to the presenter because verification logic must not live in the view.
             } label: {
-
-                if isLoading {
-                    ProgressView()
+                if presenter.isLoading {
+                    ProgressView() // Reflect presenter loading state so async work is visible to the user.
                 } else {
                     Text("Verify")
                         .fontWeight(.semibold)
                 }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isLoading || code.isEmpty)
+            .disabled(presenter.isLoading || code.isEmpty) // Disable invalid or duplicate submits while work is running.
 
-            // MARK: Error Message
+            // MARK: Message
 
-            if let error = errorMessage {
-
-                Text(error)
+            if let message = presenter.message {
+                Text(message)
                     .foregroundColor(.red)
+                    .font(.footnote)
+            }
+
+            // MARK: Success
+
+            if presenter.didVerifySuccessfully {
+                Text("Email verified successfully.")
+                    .foregroundColor(.green)
                     .font(.footnote)
             }
 
             // MARK: Resend Section
 
-            if resendCooldown > 0 {
-
-                Text("Resend available in \(resendCooldown)s")
+            if presenter.resendCooldownSecondsRemaining > 0 {
+                Text("Resend available in \(presenter.resendCooldownSecondsRemaining)s")
                     .font(.footnote)
                     .foregroundColor(.secondary)
-
             } else {
-
                 Button("Resend Code") {
-
-                    presenter.resendCode()
-
+                    presenter.resendCode() // Forward resend intent to the presenter because resend rules belong outside the view.
                 }
                 .font(.footnote)
+                .disabled(presenter.isLoading) // Prevent resend taps during active verification work.
             }
-
         }
         .padding()
-    }
-}
-
-// MARK: - Presenter → View Bridge
-
-extension EmailVerificationView: EmailVerificationViewInterface {
-
-    func showLoading() {
-
-        isLoading = true
-    }
-
-    func hideLoading() {
-
-        isLoading = false
-    }
-
-    func showError(_ message: String) {
-
-        errorMessage = message
-    }
-
-    func showVerificationSuccess() {
-
-        isLoading = false
-        errorMessage = nil
-    }
-
-    func updateResendCooldown(secondsRemaining: Int) {
-
-        resendCooldown = secondsRemaining
     }
 }

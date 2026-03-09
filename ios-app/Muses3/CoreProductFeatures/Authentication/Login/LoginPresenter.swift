@@ -153,6 +153,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                 bannerErrorText = "Network error. Check your connection and try again." // Friendly network messaging.
             case .server(_, let reason):
                 bannerErrorText = reason // This is where "Wrong Password" will show.
+            case .unauthorized:
+                    bannerErrorText = "Your session expired. Please login again." // Covers expired or missing auth tokens.
             case .decoding:
                 bannerErrorText = "App/server mismatch. Please update and try again." // Contract mismatch hint.
             }

@@ -42,4 +42,6 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// - login is already complete
     /// - verification has already succeeded
     let verificationType: String?
+
+    let availableVerificationTypes: [String]?
 }

@@ -7,7 +7,7 @@
 
 import Foundation
 
-protocol VerificationMethodSelectionInteracting {
+protocol VerificationMethodSelectionInteracting: AnyObject {
     func startVerification(method: String) async
 }
 
@@ -18,33 +18,40 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
 
     weak var presenter: VerificationMethodSelectionInteractorOutput?
 
-    init(userID: UserID, apiClient: any APIClient) {
+    init(
+        userID: UserID,
+        apiClient: any APIClient
+    ) {
         self.userID = userID
         self.apiClient = apiClient
     }
 
     func startVerification(method: String) async {
 
-        do {
+        let normalizedMethod = method
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(with: Locale(identifier: "en_US_POSIX"))
 
-            try await apiClient.resendVerification(
-                userID: userID.rawUUID,
-                type: method
-            )
-
-            await presenter?.verificationStarted(method: method)
-
-        } catch {
-
-            await presenter?.verificationFailed(message: error.localizedDescription)
-
+        guard normalizedMethod == "email" || normalizedMethod == "phone" else {
+            await presenter?.verificationFailed(message: "Unsupported verification method.")
+            return
         }
 
-    }
+        do {
+            try await apiClient.resendVerification(
+                userID: userID.rawUUID,
+                type: normalizedMethod
+            )
 
+            await presenter?.verificationStarted(method: normalizedMethod)
+        } catch {
+            await presenter?.verificationFailed(message: error.localizedDescription)
+        }
+    }
 }
 
 protocol VerificationMethodSelectionInteractorOutput: AnyObject {
     func verificationStarted(method: String) async
     func verificationFailed(message: String) async
 }
+

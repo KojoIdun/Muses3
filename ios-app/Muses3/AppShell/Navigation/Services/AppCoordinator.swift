@@ -4,57 +4,98 @@
 //
 //  Created by Kojo  on 3/1/26.
 //
+//  Bridges runtime session state to root navigation decisions.
 //
-//  AppCoordinator.swift // Bridges session state to navigation decisions (root routing).
-//  Muses3               // Central “flow brain” for login vs home.
-//                        //
+//  Architectural role:
+//  - Observe the application session boundary.
+//  - Convert authenticated vs unauthenticated state into root routes.
+//  - Keep navigation deterministic and free from feature-level auth guesses.
+//
 
-// MARK: - Imports
+import Foundation // Kept for consistency and future coordinator expansion.
+import Combine // Needed for AnyCancellable and reactive observation of session state.
 
-import Foundation // Keeps module consistent; also used for base types if expanded later.
-import Combine   // Required for AnyCancellable storage + Combine subscription to sessionPublisher.
-
-// MARK: - Coordinator
-
-@MainActor // Guarantees routing changes happen on the main thread to match SwiftUI navigation updates.
-public final class AppCoordinator { // Final prevents subclass overrides that could cause inconsistent routing.
+@MainActor // Navigation mutations must happen on the main actor because SwiftUI state updates are UI-bound.
+public final class AppCoordinator { // Final prevents subclassing that could introduce conflicting root-routing behavior.
     
     // MARK: - Dependencies
     
-    private let sessionManager: any SessionManaging // Existential typed with `any` to satisfy modern Swift requirements.
-    private let router: any Routing                 // Existential typed with `any` so we can swap implementations in tests.
+    /// Source of truth for runtime authentication state.
+    ///
+    /// We depend on the protocol so:
+    /// - the coordinator stays testable,
+    /// - session implementation details stay isolated,
+    /// - clean architecture boundaries remain intact.
+    private let sessionManager: any SessionManaging
+    
+    /// Root navigation manipulator.
+    ///
+    /// The coordinator does not own navigation storage directly.
+    /// It tells the routing layer what the root should be.
+    private let router: any Routing
+    
     
     // MARK: - Combine Storage
     
-    private var cancellables = Set<AnyCancellable>() // Retains subscriptions; without this, Combine cancels immediately.
+    /// Retains reactive subscriptions for the lifetime of the coordinator.
+    ///
+    /// Without this storage, Combine subscriptions would deallocate immediately
+    /// and root navigation would stop responding to auth changes.
+    private var cancellables = Set<AnyCancellable>()
+    
     
     // MARK: - Init
     
-    public init( // Coordinator is constructed once and begins observation immediately.
-        sessionManager: any SessionManaging, // Injected session source of truth.
-        router: any Routing                  // Injected navigation stack manipulator.
+    /// Creates the coordinator and immediately binds auth state to root navigation.
+    ///
+    /// - Parameters:
+    ///   - sessionManager: Session lifecycle source of truth.
+    ///   - router: Root routing dependency.
+    public init(
+        sessionManager: any SessionManaging,
+        router: any Routing
     ) {
-        self.sessionManager = sessionManager // Stores dependency so observation can read future session changes.
-        self.router = router                 // Stores dependency so we can setRoot when auth state changes.
-        observeSession()                     // Starts the single subscription that drives root navigation.
+        self.sessionManager = sessionManager // Store injected session boundary because all root auth decisions depend on it.
+        self.router = router // Store injected router because root transitions must be delegated instead of hardcoded.
+        
+        routeFromCurrentSession() // Apply an immediate root decision so app launch starts from the current auth snapshot.
+        observeSession() // Then observe future session changes so navigation stays synchronized over time.
     }
+    
     
     // MARK: - Observation
     
-    private func observeSession() { // Single place where auth state transitions become route transitions.
-        
-        sessionManager.sessionPublisher // Uses the protocol requirement that fixes your compiler error.
-            .receive(on: DispatchQueue.main) // Ensures sink executes on main even if upstream changes threads later.
-            .sink { [weak self] (session: AuthSession?) in // Explicit type fixes inference issues and keeps intent clear.
-                
-                guard let self else { return } // Prevents crashes if coordinator deallocates while publisher still emits.
-                
-                if let session = session, !session.isExpired { // Valid non-expired session means authenticated flow.
-                    self.router.setRoot(.home(userID: session.userID)) // Sets root deterministically to home for this user.
-                } else { // Nil or expired session means logged-out flow.
-                    self.router.setRoot(.login) // Sets root deterministically to login (no partial stacks).
-                }
+    /// Observes runtime session changes and translates them into root route changes.
+    ///
+    /// This is intentionally the only subscription point so the auth-to-routing
+    /// relationship remains centralized and easy to reason about.
+    private func observeSession() {
+        sessionManager.sessionPublisher // Observe the protocol-level auth publisher so the coordinator stays decoupled from concrete implementation details.
+            .receive(on: DispatchQueue.main) // Force delivery on main in case upstream threading changes later.
+            .sink { [weak self] (_: AuthSession?) in // We do not trust raw emitted values directly; we re-evaluate through the session contract.
+                guard let self else { return } // Prevent retain cycles and avoid work after coordinator deallocation.
+                self.routeFromCurrentSession() // Centralize all root decision-making in one method so init and updates behave identically.
             }
-            .store(in: &cancellables) // Retains the subscription for the lifetime of the coordinator.
+            .store(in: &cancellables) // Retain the subscription so observation remains active for coordinator lifetime.
+    }
+    
+    
+    // MARK: - Routing
+    
+    /// Routes the app from the current trusted session snapshot.
+    ///
+    /// Important:
+    /// - The coordinator should not duplicate session-validity rules.
+    /// - Session expiration handling belongs to the session layer.
+    /// - The coordinator only consumes the already-derived truth.
+    private func routeFromCurrentSession() {
+        sessionManager.clearExpiredSessionIfNeeded() // Ensure expired runtime auth is purged before making any navigation decision.
+        
+        guard sessionManager.isAuthenticated, let session = sessionManager.currentSession else { // Unauthenticated or expired state must always collapse to the login root.
+            router.setRoot(.login) // Deterministically reset to the logged-out root to avoid stale authenticated stacks.
+            return
+        }
+        
+        router.setRoot(.home(userID: session.userID)) // Authenticated runtime state maps to the home root for the signed-in user.
     }
 }

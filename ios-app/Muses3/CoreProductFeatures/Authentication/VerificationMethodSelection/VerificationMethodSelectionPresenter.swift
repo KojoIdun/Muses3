@@ -6,27 +6,26 @@
 //
 
 import Foundation
+import Combine
 
 protocol VerificationMethodSelectionPresenting {
     func selectEmail()
     func selectPhone()
 }
 
-protocol VerificationMethodSelectionViewInterface {
-    func showError(_ message: String)
-}
+@MainActor
+final class VerificationMethodSelectionPresenter: ObservableObject, VerificationMethodSelectionPresenting {
 
-final class VerificationMethodSelectionPresenter: VerificationMethodSelectionPresenting {
+    @Published var errorMessage: String?
+    @Published var isLoading: Bool = false
 
     private let interactor: VerificationMethodSelectionInteracting
-    private let router: Routing
+    private let router: any Routing
     private let userID: UserID
-
-    var view: VerificationMethodSelectionViewInterface?
 
     init(
         interactor: VerificationMethodSelectionInteracting,
-        router: Routing,
+        router: any Routing,
         userID: UserID
     ) {
         self.interactor = interactor
@@ -35,12 +34,18 @@ final class VerificationMethodSelectionPresenter: VerificationMethodSelectionPre
     }
 
     func selectEmail() {
+        errorMessage = nil
+        isLoading = true
+
         Task {
             await interactor.startVerification(method: "email")
         }
     }
 
     func selectPhone() {
+        errorMessage = nil
+        isLoading = true
+
         Task {
             await interactor.startVerification(method: "phone")
         }
@@ -50,25 +55,21 @@ final class VerificationMethodSelectionPresenter: VerificationMethodSelectionPre
 extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInteractorOutput {
 
     func verificationStarted(method: String) async {
-
         await MainActor.run {
+            isLoading = false
 
             if method == "phone" {
                 router.push(.phoneVerification(userID: userID))
             } else {
                 router.push(.emailVerification(userID: userID))
             }
-
         }
-
     }
 
     func verificationFailed(message: String) async {
-
         await MainActor.run {
-            view?.showError(message)
+            isLoading = false
+            errorMessage = message
         }
-
     }
-
 }

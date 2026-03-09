@@ -4,10 +4,10 @@ import Vapor // Needed for Request and Abort so service can use request-scoped d
 
 /// Service responsible for core authentication entry behavior.
 ///
-/// After the verification split, this service owns:
+/// This service owns:
 /// - login credential verification
 /// - decision of whether verification is required
-/// - direct session issuance for already-verified users
+/// - direct session issuance for fully verified users
 ///
 /// Verification-specific behavior stays in `VerificationService`.
 struct AuthService { // Stateless namespace-style service is appropriate because logic is request-scoped and no mutable shared state is stored.
@@ -18,37 +18,37 @@ struct AuthService { // Stateless namespace-style service is appropriate because
     ///
     /// Behavior:
     /// - invalid credentials => unauthorized
-    /// - valid credentials + unverified email => send email code and return verificationRequired + verificationType
-    /// - valid credentials + unverified phone => send phone code and return verificationRequired + verificationType
-    /// - fully verified user => issue session immediately
-    static func login( // Static function is appropriate because the service is acting as a stateless orchestration layer.
-        request: LoginRequestDTO, // DTO is the untrusted boundary payload decoded from the HTTP request body.
-        req: Request // Full request is passed so downstream services can use req.db and req.client consistently.
-    ) async throws -> LoginResponseDTO { // Returns a DTO describing either completed login or required next verification step.
+    /// - exactly one available unverified channel => send code on that channel and return verificationRequired + verificationType
+    /// - multiple available unverified channels => return verificationRequired + availableVerificationTypes, but do NOT send a code yet
+    /// - no verification needed => issue session immediately
+    static func login(
+        request: LoginRequestDTO,
+        req: Request
+    ) async throws -> LoginResponseDTO {
 
-        let db = req.db // Capture the request-scoped database handle once so all DB work uses the same request context.
+        let db = req.db // Capture request-scoped database handle once so all DB work stays in the same request context.
 
         // MARK: Input sanitization
 
-        let rawUsername = request.username // Read the raw username from the DTO because client input is always untrusted.
-        let rawPassword = request.password // Read the raw password from the DTO because boundary input must be sanitized before use.
+        let rawUsername = request.username // Read raw username because boundary input is always untrusted.
+        let rawPassword = request.password // Read raw password because boundary input must be sanitized before use.
 
         let username = rawUsername.trimmingCharacters(in: .whitespacesAndNewlines) // Trim surrounding whitespace so copied usernames do not fail unexpectedly.
         let password = rawPassword.trimmingCharacters(in: .whitespacesAndNewlines) // Trim surrounding whitespace so copied passwords behave consistently with current credential policy.
 
-        guard username.isEmpty == false else { // Reject empty usernames early to avoid unnecessary database work and ambiguous auth behavior.
-            throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic error prevents leaking which field was wrong.
+        guard username.isEmpty == false else { // Reject empty username before any database work.
+            throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic error avoids leaking which field failed.
         }
 
-        guard password.isEmpty == false else { // Reject empty passwords before any hashing work occurs.
-            throw Abort(.unauthorized, reason: "Invalid credentials.") // Same generic error reduces credential-enumeration risk.
+        guard password.isEmpty == false else { // Reject empty password before any hash comparison work.
+            throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic error reduces credential-enumeration risk.
         }
 
-        let normalizedUsername = username.lowercased() // Normalize username to enforce the lowercase username policy and stable database lookups.
+        let normalizedUsername = username.lowercased() // Normalize username to keep database lookups stable and aligned with your lowercase username policy.
 
         // MARK: Fetch user
 
-        guard let user = try await User.query(on: db) // Query the user table through Fluent using the normalized username.
+        guard let user = try await User.query(on: db) // Query the user table using the normalized username.
             .filter(\.$username == normalizedUsername) // Restrict lookup to the exact normalized username.
             .first() else { // Missing user is intentionally handled the same as wrong password.
             throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic unauthorized prevents account enumeration.
@@ -56,73 +56,95 @@ struct AuthService { // Stateless namespace-style service is appropriate because
 
         // MARK: Verify password
 
-        let passwordMatches = try PasswordHasher.verify( // Use centralized password verification so hashing policy remains consistent across the app.
+        let passwordMatches = try PasswordHasher.verify( // Use centralized password verification so hashing policy stays consistent across the app.
             plaintext: password, // Compare the sanitized password input.
-            hash: user.passwordHash // Compare against the persisted password hash from the user record.
+            hash: user.passwordHash // Compare against the persisted password hash.
         )
 
         guard passwordMatches else { // Stop login immediately if the password does not match.
-            throw Abort(.unauthorized, reason: "Invalid credentials.") // Same generic error avoids telling an attacker which part failed.
+            throw Abort(.unauthorized, reason: "Invalid credentials.") // Same generic error avoids telling attackers which part failed.
         }
 
         // MARK: Ensure persisted identity exists
 
-        guard let userId = user.id else { // Fluent models may exist transiently without IDs, so persisted identity must be verified defensively.
-            throw Abort(.internalServerError, reason: "User record missing id.") // Internal server error reflects corrupt or incomplete persisted state.
+        guard let userId = user.id else { // Persisted user identity must exist before any session or verification work can continue.
+            throw Abort(.internalServerError, reason: "User record missing id.") // Internal error reflects corrupt or incomplete persisted state.
         }
 
-        // MARK: Verification gate — email first
+        // MARK: Determine available verification channels
 
-        if user.emailVerified == false { // Email is checked first so the client can deterministically route into the email verification module when needed.
+        var availableVerificationTypes: [String] = [] // Collect every currently usable unverified verification channel for this user.
 
-            guard let email = user.email else { // Verification requires a real delivery destination, so missing email is invalid persisted state.
-                throw Abort(.internalServerError, reason: "User email missing.") // Server-side integrity issue because the user should not be in this state.
+        if let email = user.email, email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, user.emailVerified == false {
+            availableVerificationTypes.append("email") // Email is available because the user has a non-empty email and it is not yet verified.
+        }
+
+        if let phone = user.phone, phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, user.phoneVerified == false {
+            availableVerificationTypes.append("phone") // Phone is available because the user has a non-empty phone and it is not yet verified.
+        }
+
+        // MARK: Multiple channels available → user must choose
+
+        if availableVerificationTypes.count > 1 { // If more than one channel is available, the client must ask the user which one they want to verify with.
+
+            return LoginResponseDTO(
+                userId: userId, // Client needs the user ID so the next step can start verification for the selected channel.
+                token: nil, // No session token is issued until verification completes.
+                verificationRequired: true, // Login is blocked on verification.
+                verificationType: nil, // No single channel is chosen yet because the user must choose first.
+                availableVerificationTypes: availableVerificationTypes // Provide the full set of currently available verification methods.
+            )
+        }
+
+        // MARK: Exactly one channel available → auto-start verification
+
+        if availableVerificationTypes.count == 1 { // If exactly one channel exists, the user should not be forced to choose.
+
+            let chosenType = availableVerificationTypes[0] // The only available channel becomes the authoritative next verification step.
+
+            if chosenType == "email" { // Auto-start email verification when email is the only valid unverified channel.
+
+                guard let email = user.email?.trimmingCharacters(in: .whitespacesAndNewlines), email.isEmpty == false else {
+                    throw Abort(.internalServerError, reason: "User email missing.") // Defensive integrity check in case persisted state drifted.
+                }
+
+                try await VerificationService.generateVerificationCode(
+                    userID: userId, // Bind the verification code to the authenticated user account.
+                    destination: email, // Deliver the code to the stored email destination.
+                    type: "email", // Explicit channel keeps multi-channel logic deterministic.
+                    req: req // Pass request through so verification service can use request-scoped dependencies.
+                )
             }
 
-            try await VerificationService.generateVerificationCode( // Delegate code generation and delivery to the dedicated verification service.
-                userID: userId, // Bind the verification code to the authenticated user account.
-                destination: email, // Deliver the code to the stored email destination.
-                type: "email", // Explicit channel type keeps the multi-channel design extensible and deterministic.
-                req: req // Pass the request through so the verification service can use request-scoped dependencies.
-            )
+            if chosenType == "phone" { // Auto-start phone verification when phone is the only valid unverified channel.
 
-            return LoginResponseDTO( // Return verification-required response so the client routes into email verification instead of the main app.
-                userId: userId, // The client needs the user ID for follow-up verification requests.
-                token: nil, // No session token is issued until verification succeeds.
-                verificationRequired: true, // Explicit flag keeps client auth-state handling deterministic.
-                verificationType: "email" // This tells the iOS app exactly which verification screen to show next.
-            )
-        }
+                guard let phone = user.phone?.trimmingCharacters(in: .whitespacesAndNewlines), phone.isEmpty == false else {
+                    throw Abort(.internalServerError, reason: "User phone missing.") // Defensive integrity check in case persisted state drifted.
+                }
 
-        // MARK: Verification gate — phone second
-
-        if user.phoneVerified == false { // Phone is checked after email so the system can support both channels in a stable order.
-
-            guard let phone = user.phone else { // Verification requires a real phone destination, so missing phone is invalid persisted state.
-                throw Abort(.internalServerError, reason: "User phone missing.") // Server-side integrity issue because the user should not be in this state.
+                try await VerificationService.generateVerificationCode(
+                    userID: userId, // Bind the verification code to the authenticated user account.
+                    destination: phone, // Deliver the code to the stored phone destination.
+                    type: "phone", // Explicit channel tells the verification service to use SMS delivery.
+                    req: req // Pass request through so verification service can use request-scoped dependencies.
+                )
             }
 
-            try await VerificationService.generateVerificationCode( // Delegate code generation and delivery to the dedicated verification service.
-                userID: userId, // Bind the verification code to the authenticated user account.
-                destination: phone, // Deliver the code to the stored phone destination.
-                type: "phone", // Explicit channel type tells the verification service to use SMS delivery.
-                req: req // Pass the request through so the verification service can use request-scoped dependencies.
-            )
-
-            return LoginResponseDTO( // Return verification-required response so the client routes into phone verification instead of the main app.
-                userId: userId, // The client needs the user ID for follow-up verification requests.
+            return LoginResponseDTO(
+                userId: userId, // Client needs the user ID for follow-up verification requests.
                 token: nil, // No session token is issued until verification succeeds.
                 verificationRequired: true, // Explicit flag keeps client auth-state handling deterministic.
-                verificationType: "phone" // This tells the iOS app exactly which verification screen to show next.
+                verificationType: chosenType, // Tell the client exactly which verification screen to show next.
+                availableVerificationTypes: nil // Nil because there is no choice to present.
             )
         }
 
-        // MARK: Create direct verified session
+        // MARK: No verification needed → create session
 
         let token = try TokenGenerator.makeSessionToken() // Generate an opaque session token for authenticated requests.
         let expiresAt = TokenGenerator.defaultExpiry() // Use centralized expiry policy so all sessions follow the same lifetime rules.
 
-        let session = Session( // Build the session model representing this authenticated login.
+        let session = Session(
             userID: userId, // Associate the session with the authenticated user.
             token: token, // Persist the generated token so middleware can resolve future requests.
             expiresAt: expiresAt // Persist expiry so the server can enforce session lifetime authoritatively.
@@ -130,11 +152,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
 
         try await session.save(on: db) // Save the session before returning the token so the client can begin using it immediately.
 
-        return LoginResponseDTO( // Return successful login response for a fully verified user.
+        return LoginResponseDTO(
             userId: userId, // Provide the user ID for client-side authenticated state.
             token: token, // Provide the issued session token for subsequent authenticated requests.
             verificationRequired: false, // Fully verified user can enter the app immediately.
-            verificationType: nil // No verification screen is needed because login is complete.
+            verificationType: nil, // No verification screen is needed because login is complete.
+            availableVerificationTypes: nil // Nil because no verification choice is needed.
         )
     }
 }
