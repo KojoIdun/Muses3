@@ -124,6 +124,10 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             }
         }
     }
+    
+    func onTapSignup() {
+        router.push(.signupBirthday)
+    }
 
     // MARK: - Error Mapping
 

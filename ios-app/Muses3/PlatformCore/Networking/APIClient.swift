@@ -10,11 +10,16 @@ import Foundation
 
 // MARK: - APIClient Protocol
 
-/// Defines the authentication networking contract used by the Auth feature slice.
+/// Defines the authentication networking contract used by the Auth feature slices.
 ///
-/// The protocol stays intentionally small and only exposes
-/// the endpoints required by the current vertical slice.
-protocol APIClient {
+/// This protocol must match the backend contract exactly so:
+/// - request DTO encoding is correct,
+/// - response DTO decoding is correct,
+/// - feature interactors do not know transport details,
+/// - tests can inject a mock client safely.
+protocol APIClient { // Protocol boundary keeps features decoupled from concrete URLSession code.
+
+    // MARK: - Login
 
     /// Performs authentication against the backend.
     ///
@@ -25,15 +30,17 @@ protocol APIClient {
     /// - Returns: LoginResponseDTO describing session or verification requirement.
     func authenticate(_ request: LoginRequestDTO) async throws -> LoginResponseDTO
 
-    /// Confirms a verification code.
+    // MARK: - Existing User Verification
+
+    /// Confirms an existing-user verification code.
     ///
     /// Endpoint:
     /// POST /auth/verify
     ///
     /// - Parameters:
-    ///   - userID: User attempting verification
-    ///   - code: 6 digit verification code
-    ///   - type: verification channel ("email" or "phone")
+    ///   - userID: User attempting verification.
+    ///   - code: Verification code entered by the user.
+    ///   - type: Verification channel ("email" or "phone").
     ///
     /// - Returns: LoginResponseDTO containing session token on success.
     func confirmVerification(
@@ -42,16 +49,62 @@ protocol APIClient {
         type: String
     ) async throws -> LoginResponseDTO
 
-    /// Requests a resend of the verification code.
+    /// Requests a resend of an existing-user verification code.
     ///
     /// Endpoint:
     /// POST /auth/resend
     ///
     /// - Parameters:
-    ///   - userID: User requesting resend
-    ///   - type: verification channel ("email" or "phone")
+    ///   - userID: User requesting resend.
+    ///   - type: Verification channel ("email" or "phone").
     func resendVerification(
         userID: UUID,
         type: String
     ) async throws
+
+    // MARK: - Signup
+
+    /// Starts a new signup draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/start
+    ///
+    /// - Parameter request: Draft-start request containing birthday, method, and identifier.
+    /// - Returns: SignupStartResponseDTO containing draft identity and next-step metadata.
+    func startSignup(
+        _ request: SignupStartRequestDTO
+    ) async throws -> SignupStartResponseDTO
+
+    /// Checks and reserves a username for the active signup draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/username/check
+    ///
+    /// - Parameter request: Draft id plus raw username.
+    /// - Returns: SignupUsernameCheckResponseDTO describing reservation result and next step.
+    func checkSignupUsername(
+        _ request: SignupUsernameCheckRequestDTO
+    ) async throws -> SignupUsernameCheckResponseDTO
+
+    /// Attaches a password to the active signup draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/password
+    ///
+    /// - Parameter request: Draft id plus raw password.
+    /// - Returns: SignupPasswordResponseDTO describing the next step.
+    func submitSignupPassword(
+        _ request: SignupPasswordRequestDTO
+    ) async throws -> SignupPasswordResponseDTO
+
+    /// Confirms a signup draft identifier verification code.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/verify
+    ///
+    /// - Parameter request: Draft id, code, and channel type.
+    /// - Returns: SignupVerifyCodeResponseDTO describing verification success and continuation.
+    func confirmSignupVerification(
+        _ request: SignupVerifyCodeDTO
+    ) async throws -> SignupVerifyCodeResponseDTO
 }

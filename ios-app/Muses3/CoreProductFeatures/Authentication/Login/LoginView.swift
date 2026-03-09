@@ -106,12 +106,12 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             }
             .buttonStyle(.borderedProminent) // Prominent style for primary action.
             .disabled(presenter.isLoading) // Prevent double-tap while request is in flight.
+            Button("Sign Up") {
+                presenter.onTapSignup()
 
-            Spacer() // Push content upward on taller screens.
+            }
         }
         .padding(24) // Screen padding.
     }
 }
 
-#Preview {
-}

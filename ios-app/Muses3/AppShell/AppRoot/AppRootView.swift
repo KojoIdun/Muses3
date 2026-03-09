@@ -166,6 +166,12 @@ public struct AppRootView: View {
                 sessionManager: rootState.sessionManager, // Pass the shared session boundary because downstream verification flow may complete authentication.
                 tokenStore: AuthTokenStore() // Construct token storage directly instead of depending on hidden session-manager implementation details.
             )
+        
+        case .signupBirthday:
+            SignupAssembly.build(
+                router: router
+            )
         }
+        
     }
 }

@@ -1,0 +1,95 @@
+//
+//  SignupFlowState.swift
+//  Muses3
+//
+//  Created by Kojo  on 3/9/26.
+//
+
+import Foundation
+import Combine
+
+/// Central source of truth for the entire signup flow.
+///
+/// This object:
+/// - tracks birthday
+/// - tracks chosen signup method
+/// - tracks entered identifier values
+/// - stores draft identity returned by the backend
+/// - tracks which step is currently visible
+/// - controls forward/back navigation
+/// - allows cancellation/reset
+///
+/// Every signup screen reads and mutates this state.
+@MainActor
+final class SignupFlowState: ObservableObject { // ObservableObject is required so SwiftUI updates when signup flow state changes.
+
+    /// Birthday collected during the first signup step.
+    ///
+    /// This value is sent to `/auth/signup/start`.
+    @Published var birthday: Date? // Stored centrally so later steps do not need to re-ask for birthday.
+
+    /// Signup method selected by the user.
+    ///
+    /// Expected values:
+    /// - "email"
+    /// - "phone"
+    @Published var method: String? // Stored centrally because the identifier entry screen depends on which method was chosen.
+
+    /// Draft email value when the user chose the email path.
+    @Published var email: String? // Stored centrally so the identifier step and verification step can both reference the same value.
+
+    /// Draft phone value when the user chose the phone path.
+    @Published var phone: String? // Stored centrally so the identifier step and verification step can both reference the same value.
+
+    /// Draft id created by `/auth/signup/start`.
+    @Published var draftId: UUID? // Stored centrally because all later draft-bound requests depend on it.
+
+    /// Draft token returned by `/auth/signup/start`.
+    @Published var draftToken: String? // Stored centrally for resumable draft continuity as the flow expands.
+
+    /// Verification method returned by the backend for the active draft.
+    @Published var verificationMethod: String? // Stored centrally so the verification screen knows which channel is active.
+
+    /// Current step of the signup UI.
+    @Published var step: SignupStep = .birthday // The flow container switches visible screens from this single source of truth.
+
+    // MARK: - Step Counter
+
+    var stepIndex: Int { // Derived counter value used by the signup header.
+        step.index // Delegates numeric position to SignupStep so step math stays centralized.
+    }
+
+    var totalSteps: Int { // Derived total count value used by the signup header.
+        SignupStep.total // Delegates total-count math to SignupStep so the UI stays consistent.
+    }
+
+    // MARK: - Navigation
+
+    func next() { // Advances to the next signup step when the current step succeeds.
+
+        guard let index = SignupStep.allCases.firstIndex(of: step) else { return } // Defensive guard prevents invalid enum lookup from crashing the flow.
+        let nextIndex = index + 1 // Compute the next array index from the current step position.
+        guard nextIndex < SignupStep.allCases.count else { return } // Prevent walking past the final step.
+        step = SignupStep.allCases[nextIndex] // Move the flow to the next declared step.
+    }
+
+    func back() { // Moves backward one signup step when the user taps the back control.
+
+        guard let index = SignupStep.allCases.firstIndex(of: step) else { return } // Defensive guard prevents invalid enum lookup from crashing the flow.
+        let previousIndex = index - 1 // Compute the previous array index from the current step position.
+        guard previousIndex >= 0 else { return } // Prevent walking before the first step.
+        step = SignupStep.allCases[previousIndex] // Move the flow to the previous declared step.
+    }
+
+    func cancel() { // Resets all signup state when the user abandons the flow.
+
+        birthday = nil // Clear birthday because abandoned signup should not keep stale personal data in memory.
+        method = nil // Clear selected method so a future signup starts cleanly.
+        email = nil // Clear email because it is sensitive user input.
+        phone = nil // Clear phone because it is sensitive user input.
+        draftId = nil // Clear draft identity because the flow is no longer continuing that draft.
+        draftToken = nil // Clear resumable token because the flow is abandoning the draft.
+        verificationMethod = nil // Clear verification metadata because the flow is resetting.
+        step = .birthday // Reset to the first visible step so a future signup starts deterministically.
+    }
+}

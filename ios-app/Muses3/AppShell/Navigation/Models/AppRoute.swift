@@ -28,4 +28,25 @@ public enum AppRoute: Hashable, Sendable { // Hashable supports navigation state
     
     case verificationMethodSelection(userID: UserID, methods:[String])
     
+    case signupBirthday
+    
+    //case signupMethod
+    
+    //case signupIdentifier
+    
+    //case signupVerify
+    
+    //case signupUsername
+    
+    //case signupPassword
+    
+    //case signupDisplayName
+    
+    //case signupLocation
+    
+    //case signupRole
+    
+    //case signupGuidelines
+    
+    //case signupProfilePhoto
 }
