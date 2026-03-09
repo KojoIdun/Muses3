@@ -63,6 +63,10 @@ app.databases.use(
     app.migrations.add(CreateUser())
     app.migrations.add(CreateSession())
     app.migrations.add(CreateVerificationCode())
+    app.migrations.add(CreateSignupDraft())
+    app.migrations.add(AddSignupFieldsToUser())
+    app.migrations.add(CreateSignupVerificationChallenge())
+    app.migrations.add(CreateUsernameReservation())
     
 
     // MARK: Views (Leaf)

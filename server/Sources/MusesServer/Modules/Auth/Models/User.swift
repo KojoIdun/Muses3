@@ -1,69 +1,118 @@
-import Fluent // Needed because `Model`, `@ID`, `@Field`, and Fluent's database mapping live in this module
-import Vapor // Needed because Vapor types are commonly used alongside Fluent (and future DTO conversions may use Vapor `Content`)
+import Fluent // Needed because `Model`, `@ID`, `@Field`, `@OptionalField`, and timestamps live in Fluent.
+import Vapor // Needed because Vapor types commonly coexist with Fluent models and future DTO conversion helpers may depend on it.
 
 // MARK: - User (Database Model)
 //
 // This is a Fluent database model ONLY.
-// We intentionally do NOT conform to `Content` to avoid exposing DB models directly over the network.
-// We also avoid accidental leaking of `passwordHash` in API responses.
-final class User: Model { // `final` avoids subclassing (safer) and can improve performance; `Model` is required for Fluent
+// We intentionally do NOT conform to Content to avoid exposing DB models directly over the network.
+// We also avoid accidental leaking of passwordHash in API responses.
+final class User: Model { // final avoids subclassing and Model is required for Fluent ORM mapping.
 
-    // MARK: Schema
+    // MARK: - Schema
 
-    static let schema = "users" // Tells Fluent this model maps to the `users` table; must match your Postgres table name exactly
+    static let schema = "users" // Must exactly match the authoritative users table name in Postgres.
 
-    // MARK: Columns
+    // MARK: - Columns
 
-    @ID(key: .id) // Fluent-managed primary key; this maps to the `id` UUID column and is assigned/loaded by Fluent
-    var id: UUID? // Optional because a new model may not have an ID until inserted; Fluent fills this when saved
+    @ID(key: .id) // Fluent-managed primary key mapped to the UUID id column.
+    var id: UUID? // Optional until the model is inserted and the database assigns/persists the row identity.
 
-    @Field(key: "username") // Required database column used as the primary public identifier
-    var username: String // Stored username string; required to log in and unique in DB
+    @Field(key: "username") // Required unique username used as the primary public login identifier.
+    var username: String // Stored normalized username string.
 
-    @OptionalField(key: "email") // Optional database column because users may sign up with phone only
-    var email: String? // Email can be nil; later used for email login + verification
+    @OptionalField(key: "email") // Optional because some accounts may use phone instead.
+    var email: String? // Email identifier when present.
 
-    @OptionalField(key: "phone") // Optional database column because users may sign up with email only
-    var phone: String? // Phone can be nil; later used for SMS login + verification
+    @OptionalField(key: "phone") // Optional because some accounts may use email instead.
+    var phone: String? // Phone identifier when present.
 
-    @Field(key: "password_hash") // Required database column that stores a bcrypt hash (never store plaintext)
-    var passwordHash: String // This must contain the bcrypt hash; login verifies against this value
+    @Field(key: "password_hash") // Required bcrypt hash column; plaintext must never be stored.
+    var passwordHash: String // Stored password hash used during login verification.
 
-    @Field(key: "phone_verified") // Required boolean column that tracks whether SMS OTP completed
-    var phoneVerified: Bool // False by default; becomes true once phone verification succeeds
+    @Field(key: "phone_verified") // Required boolean tracking whether phone verification completed.
+    var phoneVerified: Bool // False until phone OTP verification succeeds.
 
-    @Field(key: "email_verified") // Required boolean column that tracks whether email OTP completed
-    var emailVerified: Bool // False by default; becomes true once email verification succeeds
+    @Field(key: "email_verified") // Required boolean tracking whether email verification completed.
+    var emailVerified: Bool // False until email OTP verification succeeds.
 
-    @Timestamp(key: "created_at", on: .create) // Fluent sets this when the row is created; matches your `created_at` column
-    var createdAt: Date? // Optional because it doesn’t exist until the row is created
+    @OptionalField(key: "birthday") // Optional in the model because older rows may exist before migration/backfill.
+    var birthday: Date? // Stores the committed birthday collected during signup.
 
-    // MARK: Init
+    @OptionalField(key: "display_name") // Optional because older rows may predate this field or some transitional data may be incomplete.
+    var displayName: String? // Stores the public-facing display name.
 
-    init() { // Fluent requires an empty initializer so it can instantiate models when decoding DB rows
-    } // Intentionally empty; Fluent populates fields after initialization
+    @OptionalField(key: "account_type") // Optional because older rows may predate this migration.
+    var accountType: String? // Stores the single committed role/account type selected during signup.
 
-    init( // Convenience initializer used when you create users in code (ex: registration endpoint)
-        id: UUID? = nil, // Allows injecting an ID for tests or seeding; normally nil so DB/Fluent assigns it
-        username: String, // Required because DB requires it and login depends on it
-        email: String? = nil, // Optional because not all users provide email at creation
-        phone: String? = nil, // Optional because not all users provide phone at creation
-        passwordHash: String // Required because DB requires it; must be bcrypt hash before insert
-    ) { // Begin initializer body
-        self.id = id // Store provided ID (or nil) so Fluent knows whether this is new vs existing
-        self.username = username // Store username; will be used for queries and uniqueness checks
-        self.email = email // Store email if provided; otherwise nil is fine
-        self.phone = phone // Store phone if provided; otherwise nil is fine
-        self.passwordHash = passwordHash // Store bcrypt hash; later verified during login
-        self.phoneVerified = false // Safe default aligned with DB defaults; required because column is non-null
-        self.emailVerified = false // Safe default aligned with DB defaults; required because column is non-null
-    } // End initializer
-} // End User model class
+    @Field(key: "location_permission_granted") // Required bool column with a default false value in the migration.
+    var locationPermissionGranted: Bool // True only when the user explicitly opted into location usage.
 
-// MARK: - Concurrency Compatibility (Swift Strict Concurrency)
-//
-// Under strict concurrency (Swift 6), the compiler wants `Sendable` guarantees.
-// Fluent models are classes with mutable state by design (ORM needs mutation), so we mark them as unchecked.
-// This is the standard approach used in Vapor apps to silence false-positive concurrency diagnostics.
-extension User: @unchecked Sendable { // We assert we will not share this mutable object across concurrency domains unsafely
-} // End unchecked Sendable conformance
+    @OptionalField(key: "location_country_code") // Optional because location is not required for account creation.
+    var locationCountryCode: String? // Stores country code when location was allowed/provided.
+
+    @OptionalField(key: "location_region_code") // Optional because location is not required for account creation.
+    var locationRegionCode: String? // Stores region/state/province code when location was allowed/provided.
+
+    @OptionalField(key: "location_city") // Optional because location is not required for account creation.
+    var locationCity: String? // Stores city when location was allowed/provided.
+
+    @OptionalField(key: "guidelines_version_accepted") // Optional because older rows may predate this migration.
+    var guidelinesVersionAccepted: String? // Stores the accepted terms/guidelines version.
+
+    @OptionalField(key: "guidelines_accepted_at") // Optional because older rows may predate this migration.
+    var guidelinesAcceptedAt: Date? // Stores the exact acceptance timestamp for policy auditing.
+
+    @OptionalField(key: "profile_photo_key") // Optional because profile photo is skippable.
+    var profilePhotoKey: String? // Stores the media/storage key for the user's chosen profile image.
+
+    @Timestamp(key: "created_at", on: .create) // Fluent automatically sets this when the row is first created.
+    var createdAt: Date? // Optional until creation occurs.
+
+    // MARK: - Init
+
+    init() { // Fluent requires an empty initializer for decoding database rows into model instances.
+    } // Intentionally empty because Fluent populates fields after initialization.
+
+    init(
+        id: UUID? = nil, // Allows tests/seeding to provide a stable ID while normal inserts can leave it nil.
+        username: String, // Required because login and uniqueness depend on it.
+        email: String? = nil, // Optional because not every user signs up with email.
+        phone: String? = nil, // Optional because not every user signs up with phone.
+        passwordHash: String, // Required because the database requires it and login depends on it.
+        phoneVerified: Bool = false, // Safe default aligned with DB default for unverified new accounts.
+        emailVerified: Bool = false, // Safe default aligned with DB default for unverified new accounts.
+        birthday: Date? = nil, // Optional because account creation code may fill it during signup promotion only.
+        displayName: String? = nil, // Optional because older or transitional users may not have it yet.
+        accountType: String? = nil, // Optional because role/account type is committed during signup completion.
+        locationPermissionGranted: Bool = false, // Safe default because location is opt-in only.
+        locationCountryCode: String? = nil, // Optional because location may be skipped.
+        locationRegionCode: String? = nil, // Optional because location may be skipped.
+        locationCity: String? = nil, // Optional because location may be skipped.
+        guidelinesVersionAccepted: String? = nil, // Optional because terms acceptance happens later in signup.
+        guidelinesAcceptedAt: Date? = nil, // Optional because terms acceptance happens later in signup.
+        profilePhotoKey: String? = nil // Optional because profile photo is skippable.
+    ) {
+        self.id = id // Store provided ID or nil depending on whether this is an existing vs new user model.
+        self.username = username // Store normalized username for login and uniqueness.
+        self.email = email // Store email if available.
+        self.phone = phone // Store phone if available.
+        self.passwordHash = passwordHash // Store bcrypt hash only.
+        self.phoneVerified = phoneVerified // Store committed phone verification state.
+        self.emailVerified = emailVerified // Store committed email verification state.
+        self.birthday = birthday // Store committed birthday from signup.
+        self.displayName = displayName // Store committed display name from signup.
+        self.accountType = accountType // Store committed single role/account classification.
+        self.locationPermissionGranted = locationPermissionGranted // Store whether user opted into location usage.
+        self.locationCountryCode = locationCountryCode // Store optional country code.
+        self.locationRegionCode = locationRegionCode // Store optional region/state code.
+        self.locationCity = locationCity // Store optional city.
+        self.guidelinesVersionAccepted = guidelinesVersionAccepted // Store accepted guidelines version.
+        self.guidelinesAcceptedAt = guidelinesAcceptedAt // Store guidelines acceptance timestamp.
+        self.profilePhotoKey = profilePhotoKey // Store optional profile photo media key.
+    }
+}
+
+// MARK: - Concurrency Compatibility
+
+extension User: @unchecked Sendable { // Fluent models are mutable reference types, so unchecked Sendable is the practical standard approach here.
+}
