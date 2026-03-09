@@ -237,5 +237,124 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             verificationType: nil,  // No verification screen is needed anymore because verification has completed.
             availableVerificationTypes: nil
         )
+
+    }
+        // MARK: - Signup Draft Verification
+
+    /// Verifies a signup draft identifier code in a transaction so challenge and draft state cannot drift apart.
+    ///
+    /// Flow:
+    /// - sanitize boundary input
+    /// - load draft
+    /// - ensure draft is still awaiting identifier verification
+    /// - load the newest matching unverified challenge
+    /// - enforce expiry and attempt ceiling
+    /// - increment attempts on failure
+    /// - mark challenge verified on success
+    /// - mark the correct draft identifier as verified
+    /// - advance draft state to the username step
+    static func verifySignupCode(
+        draftID: UUID, // Identifies which signup draft is attempting verification.
+        submittedCode: String, // Raw user-entered code that must be sanitized and bcrypt-verified.
+        type: String, // Raw channel value that must normalize to "email" or "phone".
+        req: Request // Needed for request-scoped database access.
+    ) async throws -> SignupVerifyCodeResponseDTO {
+
+        let normalizedCode = submittedCode.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental boundary whitespace so copied codes behave predictably.
+        guard normalizedCode.isEmpty == false else { // Reject empty codes before touching the database.
+            throw Abort(.badRequest, reason: "Verification code is required.") // Client sent an invalid boundary payload.
+        }
+
+        let normalizedType = type // Read the raw type because boundary values are always untrusted.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace.
+            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so channel matching stays deterministic.
+
+        guard normalizedType == "email" || normalizedType == "phone" else { // Only the two currently supported signup verification channels are valid.
+            throw Abort(.badRequest, reason: "Invalid verification type.") // Reject unsupported or malformed channel values.
+        }
+
+        let challengeType: SignupVerificationChallengeType = normalizedType == "email" ? .email : .phone // Convert the normalized string into the enum used by the challenge table.
+
+        return try await req.db.transaction { database in // Use one transaction so challenge and draft updates succeed or fail together.
+
+            let now = Date() // Capture a single current timestamp so all checks and mutations are internally consistent inside this transaction.
+
+            guard let draft = try await SignupDraft.find(draftID, on: database) else { // Load the draft first because all further verification work depends on it.
+                throw Abort(.notFound, reason: "Signup draft not found.") // Cannot verify a draft that does not exist.
+            }
+
+            guard draft.status == .awaitingIdentifierVerification else { // Only drafts waiting on identifier verification may consume a code.
+                throw Abort(.conflict, reason: "Draft is not awaiting identifier verification.") // Prevent replaying this endpoint after the flow has moved on.
+            }
+
+            guard draft.expiresAt > now else { // Expired drafts must not continue through signup.
+                throw Abort(.gone, reason: "Signup draft expired.") // Tell the client the draft is no longer usable.
+            }
+
+            if challengeType == .email { // Email verification path must correspond to a stored email draft.
+                guard let email = draft.email?.trimmingCharacters(in: .whitespacesAndNewlines), email.isEmpty == false else { // Ensure draft state still has a real email destination.
+                    throw Abort(.conflict, reason: "Draft email is missing.") // Defensive integrity check against bad persisted state.
+                }
+            }
+
+            if challengeType == .phone { // Phone verification path must correspond to a stored phone draft.
+                guard let phone = draft.phone?.trimmingCharacters(in: .whitespacesAndNewlines), phone.isEmpty == false else { // Ensure draft state still has a real phone destination.
+                    throw Abort(.conflict, reason: "Draft phone is missing.") // Defensive integrity check against bad persisted state.
+                }
+            }
+
+            guard let challenge = try await SignupVerificationChallenge.query(on: database) // Load the newest still-open challenge for this draft and channel.
+                .filter(\.$signupDraft.$id == draftID) // Restrict lookup to the current signup draft.
+                .filter(\.$type == challengeType) // Restrict lookup to the requested verification channel.
+                .filter(\.$verifiedAt == nil) // Only an unverified challenge is eligible to be completed now.
+                .sort(\.$createdAt, .descending) // Prefer the newest challenge in case older ones still exist historically.
+                .first() else { // If none exists, the client is trying to verify against an unavailable challenge bucket.
+                throw Abort(.notFound, reason: "Verification challenge not found.") // The draft has no open challenge for this channel.
+            }
+
+            guard challenge.expiresAt > now else { // Expired OTP challenges must not be accepted.
+                throw Abort(.gone, reason: "Verification code expired.") // Client must request another challenge instead.
+            }
+
+            guard challenge.attemptCount < challenge.maxAttempts else { // Enforce a hard server-side attempt ceiling for abuse resistance.
+                throw Abort(.tooManyRequests, reason: "Maximum verification attempts exceeded.") // Further attempts must be blocked.
+            }
+
+            let codeMatches = try Bcrypt.verify( // Compare the sanitized user-entered code against the stored hash.
+                normalizedCode, // Plaintext candidate typed by the user.
+                created: challenge.codeHash // Stored bcrypt hash created at challenge generation time.
+            )
+
+            guard codeMatches else { // Failed code submissions still mutate state because attempts must be consumed.
+                challenge.attemptCount += 1 // Burn one allowed attempt so brute-force behavior is bounded.
+                draft.lastInteractedAt = now // Record that the user interacted with the draft even though verification failed.
+                try await challenge.save(on: database) // Persist the incremented attempt count inside the same transaction.
+                try await draft.save(on: database) // Persist updated last interaction timestamp for cleanup/resume accuracy.
+                throw Abort(.unauthorized, reason: "Invalid verification code.") // Tell the client the submitted code was wrong.
+            }
+
+            challenge.verifiedAt = now // Mark the challenge complete so it cannot be reused.
+            draft.lastInteractedAt = now // Record activity because the draft is successfully progressing.
+
+            if challengeType == .email { // Successful email verification should only mutate the email verified flag.
+                draft.emailVerified = true // Mark the draft's email as verified.
+            }
+
+            if challengeType == .phone { // Successful phone verification should only mutate the phone verified flag.
+                draft.phoneVerified = true // Mark the draft's phone as verified.
+            }
+
+            draft.status = .identifierVerified // Advance the draft lifecycle because identifier verification is now complete.
+            draft.currentStep = "username" // Move the flow pointer to the username screen.
+
+            try await challenge.save(on: database) // Persist challenge completion before returning.
+            try await draft.save(on: database) // Persist draft advancement before returning.
+
+            return SignupVerifyCodeResponseDTO( // Return minimal continuation data for the client routing layer.
+                draftId: draftID, // Echo the authoritative draft identifier for client continuity.
+                identifierVerified: true, // Explicitly tell the client the identifier gate is now satisfied.
+                nextStep: "username" // Tell the client exactly which step should render next.
+            )
+        }
     }
 }

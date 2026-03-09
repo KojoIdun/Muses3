@@ -66,8 +66,7 @@ app.databases.use(
     app.migrations.add(CreateSignupDraft())
     app.migrations.add(AddSignupFieldsToUser())
     app.migrations.add(CreateSignupVerificationChallenge())
-    app.migrations.add(CreateUsernameReservation())
-    
+    app.migrations.add(CreateUsernameReservation()) // Adds the temporary username reservation table used by the signup username-check step.
 
     // MARK: Views (Leaf)
 

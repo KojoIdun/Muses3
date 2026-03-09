@@ -41,7 +41,7 @@ struct CreateSignupDraft: AsyncMigration { // AsyncMigration is used so schema c
             .field("location_country_code", .string) // Optional country code field when location is allowed.
             .field("location_region_code", .string) // Optional region code field when location is allowed.
             .field("location_city", .string) // Optional city field when location is allowed.
-            .field("selected_role", .string) // Optional serialized roles payload until promotion to real user.
+            .field("selected_role_json", .string) // Optional serialized roles payload until promotion to real user.
             .field("guidelines_version_accepted", .string) // Optional accepted guidelines version string.
             .field("guidelines_accepted_at", .datetime) // Optional timestamp for guidelines acceptance.
             .field("profile_photo_upload_key", .string) // Optional temporary upload key for post-guidelines profile photo step.
@@ -51,9 +51,6 @@ struct CreateSignupDraft: AsyncMigration { // AsyncMigration is used so schema c
             .field("created_at", .datetime) // Standard created-at timestamp managed by Fluent.
             .field("updated_at", .datetime) // Standard updated-at timestamp managed by Fluent.
             .unique(on: "draft_token") // Draft token must be unique so resume/update calls cannot collide.
-            .index("signup_drafts_status_index", on: "status") // Index status for cleanup and reporting queries.
-            .index("signup_drafts_expires_at_index", on: "expires_at") // Index expiration for cleanup job efficiency.
-            .index("signup_drafts_username_normalized_index", on: "username_normalized") // Index normalized username for fast availability lookups.
             .create() // Execute table creation.
     }
 

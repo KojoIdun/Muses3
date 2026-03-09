@@ -28,9 +28,6 @@ struct CreateSignupVerificationChallenge: AsyncMigration { // AsyncMigration kee
             .field("verified_at", .datetime) // Nil until the challenge is successfully completed.
             .field("created_at", .datetime) // Standard Fluent-managed creation timestamp.
             .field("updated_at", .datetime) // Standard Fluent-managed update timestamp.
-            .index("signup_verification_challenges_draft_id_index", on: "signup_draft_id") // Speeds lookup of challenges by draft.
-            .index("signup_verification_challenges_expires_at_index", on: "expires_at") // Speeds cleanup scans for expired challenges.
-            .index("signup_verification_challenges_type_index", on: "type") // Helps channel-specific verification queries.
             .create() // Execute creation of the table.
     }
 

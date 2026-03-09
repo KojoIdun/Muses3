@@ -88,8 +88,8 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
     @OptionalField(key: "location_city") // Optional because location may be skipped or only partially resolved.
     var locationCity: String? // Stores a user-level city string if available and permitted.
 
-    @OptionalField(key: "selected_roles_json") // Optional because role selection happens later in signup.
-    var selected_role: String? // Stores serialized selected roles for the draft until user creation.
+    @OptionalField(key: "selected_role_json") // Optional because role selection happens later in signup.
+    var selectedRoleJSON: String? // Stores serialized selected roles for the draft until user creation.
 
     @OptionalField(key: "guidelines_version_accepted") // Optional because terms/guidelines are accepted late in the flow.
     var guidelinesVersionAccepted: String? // Stores the accepted guidelines version for audit/promote logic.
@@ -138,7 +138,7 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
         locationCountryCode: String? = nil, // Optional because location can be skipped.
         locationRegionCode: String? = nil, // Optional because location can be skipped.
         locationCity: String? = nil, // Optional because location can be skipped.
-        selectedRolesJSON: String? = nil, // Optional because role selection happens later.
+        selectedRoleJSON: String? = nil, // Optional because role selection happens later.
         guidelinesVersionAccepted: String? = nil, // Optional because terms are accepted later.
         guidelinesAcceptedAt: Date? = nil, // Optional because terms may not yet have been accepted.
         profilePhotoUploadKey: String? = nil, // Optional because photo is skippable and later in flow.
@@ -163,7 +163,7 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
         self.locationCountryCode = locationCountryCode // Store country code if available and permitted.
         self.locationRegionCode = locationRegionCode // Store region code if available and permitted.
         self.locationCity = locationCity // Store city if available and permitted.
-        self.selectedRolesJSON = selectedRolesJSON // Store serialized roles until promotion to real user.
+        self.selectedRoleJSON = selectedRoleJSON // Store serialized roles until promotion to real user.
         self.guidelinesVersionAccepted = guidelinesVersionAccepted // Store accepted guidelines version if already accepted.
         self.guidelinesAcceptedAt = guidelinesAcceptedAt // Store guidelines acceptance timestamp if already accepted.
         self.profilePhotoUploadKey = profilePhotoUploadKey // Store temporary photo upload key if present.

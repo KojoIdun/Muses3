@@ -1,62 +1,54 @@
-import Fluent // Needed because this file defines a Fluent model and uses Fluent persistence property wrappers.
-import Vapor // Needed for general server-side model compatibility alongside Fluent.
+import Fluent // Needed because this file defines a Fluent model used for temporary username ownership during signup.
+import Vapor // Needed for general model compatibility and future server-side usage.
 
-// MARK: - UsernameReservation
-//
-// This model temporarily reserves a normalized username for a signup draft.
-// Purpose:
-// - prevent race conditions during signup
-// - support fast availability checks
-// - allow abandoned reservations to expire and be deleted safely
-final class UsernameReservation: Model { // final avoids subclassing surprises and Model is required for Fluent ORM mapping.
+/// Temporary reservation record that prevents two in-progress signup drafts from taking the same username simultaneously.
+///
+/// Important:
+/// - this is NOT the final user record
+/// - this is NOT permanent ownership
+/// - this is a short-lived lock used between username check and final account promotion
+final class UsernameReservation: Model { // final prevents subclassing surprises and Model makes this a Fluent persistence type.
 
-    // MARK: - Schema
-
-    static let schema = "username_reservations" // Must exactly match the migration table name.
-
-    // MARK: - Primary Key
+    static let schema = "username_reservations" // Exact backing table name for Fluent.
 
     @ID(key: .id) // Primary key for the reservation row.
-    var id: UUID? // Optional until inserted by Fluent.
+    var id: UUID? // Optional until Fluent inserts the row.
 
-    // MARK: - Relationships
+    @Parent(key: "signup_draft_id") // Reservation belongs to a specific signup draft.
+    var signupDraft: SignupDraft // Required because the reservation must be attributable to a single in-progress draft.
 
-    @Parent(key: "signup_draft_id") // Each reservation belongs to exactly one signup draft.
-    var signupDraft: SignupDraft // Required because reservations only exist in the context of an in-progress draft.
+    @Field(key: "username") // Preserves the user-facing accepted username casing/form at reservation time.
+    var username: String // Required so the server can echo back the accepted visible username.
 
-    // MARK: - Fields
+    @Field(key: "username_normalized") // Canonical value used for uniqueness and collision checks.
+    var usernameNormalized: String // Required because uniqueness enforcement must happen on a stable normalized representation.
 
-    @Field(key: "username_normalized") // Stores the normalized username string being reserved.
-    var usernameNormalized: String // Required because uniqueness/race-prevention depends on this exact normalized value.
-
-    @Field(key: "expires_at") // Hard expiration for this reservation.
-    var expiresAt: Date // Required because abandoned reservations must be releasable automatically.
+    @Field(key: "expires_at") // Reservation expiration timestamp used to free abandoned names.
+    var expiresAt: Date // Required because reservations are temporary.
 
     @Timestamp(key: "created_at", on: .create) // Fluent-managed creation timestamp.
-    var createdAt: Date? // Optional until creation occurs.
+    var createdAt: Date? // Optional until insert occurs.
 
     @Timestamp(key: "updated_at", on: .update) // Fluent-managed update timestamp.
-    var updatedAt: Date? // Optional until the row is updated.
+    var updatedAt: Date? // Optional until the record changes.
 
-    // MARK: - Init
-
-    init() { // Fluent requires an empty initializer for decoding.
-    } // Intentionally empty because Fluent hydrates fields after initialization.
+    init() { // Fluent requires an empty initializer.
+    }
 
     init(
-        id: UUID? = nil, // Optional so tests or seed logic can inject a stable ID if needed.
-        signupDraftID: UUID, // Required because every reservation must belong to a draft.
-        usernameNormalized: String, // Required because the reservation is defined by the normalized username value.
-        expiresAt: Date // Required because reservations must expire automatically.
+        id: UUID? = nil, // Optional so tests can inject a stable identifier if needed.
+        signupDraftID: UUID, // Required because every reservation belongs to a specific draft.
+        username: String, // Required visible username accepted by validation.
+        usernameNormalized: String, // Required canonical username used for uniqueness checks.
+        expiresAt: Date // Required reservation expiration timestamp.
     ) {
-        self.id = id // Store optional primary key for new or seeded model instances.
+        self.id = id // Store the optional primary key.
         self.$signupDraft.id = signupDraftID // Bind the reservation to its parent signup draft.
-        self.usernameNormalized = usernameNormalized // Store the reserved normalized username value.
-        self.expiresAt = expiresAt // Store the reservation expiration time.
+        self.username = username // Store the accepted display-facing username.
+        self.usernameNormalized = usernameNormalized // Store the canonical uniqueness value.
+        self.expiresAt = expiresAt // Store the reservation expiry boundary.
     }
 }
 
-// MARK: - Concurrency Compatibility
-
-extension UsernameReservation: @unchecked Sendable { // Fluent models are mutable reference types, so unchecked Sendable is the practical standard pattern here.
+extension UsernameReservation: @unchecked Sendable { // Fluent models are mutable reference types, so unchecked Sendable is the practical pattern here.
 }

@@ -1,33 +1,24 @@
-import Fluent // Needed because this file defines a Fluent migration for creating the username_reservations table.
+import Fluent // Needed because this file defines a Fluent migration for the username_reservations table.
 
-// MARK: - CreateUsernameReservation
-//
-// Migration that creates the username_reservations table used to
-// temporarily reserve normalized usernames during signup.
-struct CreateUsernameReservation: AsyncMigration { // AsyncMigration keeps this aligned with the rest of the migration stack.
+/// Creates the username_reservations table used to temporarily lock usernames during signup.
+struct CreateUsernameReservation: AsyncMigration { // AsyncMigration keeps this aligned with your modern migration setup.
 
-    // MARK: - Prepare
-
-    func prepare(on database: any Database) async throws { // This runs when the migration is applied and creates the reservation table.
-
-        try await database.schema("username_reservations") // Begin creation of the username reservation table.
+    func prepare(on database: any Database) async throws { // Called when migrations run forward.
+        try await database.schema("username_reservations") // Begin table creation.
             .id() // Add UUID primary key column.
-            .field("signup_draft_id", .uuid, .required, .references("signup_drafts", "id", onDelete: .cascade)) // Parent draft relationship with cascade delete so expired/cancelled drafts automatically release reservations.
-            .field("username_normalized", .string, .required) // Reserved normalized username value.
-            .field("expires_at", .datetime, .required) // Hard expiration so abandoned reservations can be cleaned up.
-            .field("created_at", .datetime) // Standard Fluent-managed creation timestamp.
-            .field("updated_at", .datetime) // Standard Fluent-managed update timestamp.
-            .unique(on: "username_normalized") // Only one active reservation row may exist per normalized username at a time.
-            .index("username_reservations_draft_id_index", on: "signup_draft_id") // Speeds lookup of reservations by signup draft.
-            .index("username_reservations_expires_at_index", on: "expires_at") // Speeds cleanup scans for expired reservations.
+            .field("signup_draft_id", .uuid, .required, .references("signup_drafts", "id", onDelete: .cascade)) // Reservation must belong to a draft and should disappear if the draft is deleted.
+            .field("username", .string, .required) // Store the accepted user-facing username.
+            .field("username_normalized", .string, .required) // Store canonical uniqueness value.
+            .field("expires_at", .datetime, .required) // Reservation timeout boundary.
+            .field("created_at", .datetime) // Standard Fluent-managed creation time.
+            .field("updated_at", .datetime) // Standard Fluent-managed update time.
+            .unique(on: "username_normalized") // Only one active row per normalized username should ever exist at a time.
+            .unique(on: "signup_draft_id") // A draft should only hold one active username reservation at a time.
             .create() // Execute table creation.
     }
 
-    // MARK: - Revert
-
-    func revert(on database: any Database) async throws { // This runs if the migration is rolled back and removes the reservation table.
-
+    func revert(on database: any Database) async throws { // Called when migrations roll back.
         try await database.schema("username_reservations") // Reference the table for deletion.
-            .delete() // Drop the table during rollback.
+            .delete() // Drop the table.
     }
 }

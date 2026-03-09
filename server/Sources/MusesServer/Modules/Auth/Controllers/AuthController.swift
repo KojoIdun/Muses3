@@ -20,6 +20,12 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("login", use: login) // POST /auth/login is the primary credential-entry endpoint.
         auth.post("verify", use: verify) // POST /auth/verify completes verification and issues session on success.
         auth.post("resend", use: resend) // POST /auth/resend sends a fresh verification code while cooldown rules are enforced in services.
+        auth.post("signup", "start", use: signupStart) // POST /auth/signup/start creates a signup draft and sends the first verification code.
+        auth.post("signup", "verify", use: signupVerify) // POST /auth/signup/verify confirms the draft-bound identifier code and advances signup.
+        auth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.
+        auth.post("signup", "password", use: signupPassword)
+
+
     }
 
     /// Handles POST /auth/login.
@@ -60,4 +66,55 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
 
         return .ok // 200 OK indicates resend flow completed successfully.
     }
+
+    /// Handles POST /auth/signup/start.
+    func signupStart(req: Request) async throws -> SignupStartResponseDTO { // Returns the created signup draft identity plus next-step metadata.
+
+        let body = try req.content.decode(SignupStartRequestDTO.self) // Decode the untrusted signup-start boundary payload into a typed DTO.
+        let response = try await AuthService.signupStart( // Delegate signup draft creation and first verification challenge generation to AuthService.
+            request: body, // Pass the decoded DTO exactly once after boundary decoding.
+            req: req // Pass full request so service can use request-scoped DB, queue, and transport dependencies.
+        )
+
+        return response // Return the signup-start response DTO so the client can continue into identifier verification.
+    }
+
+        /// Handles POST /auth/signup/verify.
+    func signupVerify(req: Request) async throws -> SignupVerifyCodeResponseDTO { // Returns lightweight continuation info instead of a session because signup is not complete yet.
+
+        let body = try req.content.decode(SignupVerifyCodeDTO.self) // Decode draft-bound verification payload containing draft id, code, and type.
+        let response = try await VerificationService.verifySignupCode( // Delegate draft verification rules to VerificationService so attempt/expiry logic stays centralized.
+            draftID: body.draftId, // Identify which signup draft is being verified.
+            submittedCode: body.code, // Pass raw submitted code so the service can sanitize and verify it.
+            type: body.type, // Pass verification channel so the correct draft challenge bucket is queried.
+            req: req // Pass full request through for request-scoped database and transport dependencies.
+        )
+
+        return response // Return draft-continuation response so the client can move to the username step.
+    }
+
+        /// Handles POST /auth/signup/username/check.
+    func signupUsernameCheck(req: Request) async throws -> SignupUsernameCheckResponseDTO { // Returns availability/reservation result plus next-step metadata.
+
+        let body = try req.content.decode(SignupUsernameCheckRequestDTO.self) // Decode untrusted boundary payload into a typed DTO before business logic runs.
+        let response = try await AuthService.signupUsernameCheck( // Delegate validation, availability checks, reservation, and draft progression to AuthService.
+            request: body, // Pass decoded DTO exactly once after boundary decoding.
+            req: req // Pass full request so service can use request-scoped dependencies.
+        )
+
+        return response // Return DTO directly because Vapor will encode it as JSON for the client.
+    }
+        /// Handles POST /auth/signup/password.
+    func signupPassword(req: Request) async throws -> SignupPasswordResponseDTO {
+
+        let body = try req.content.decode(SignupPasswordRequestDTO.self)
+
+        let response = try await AuthService.signupPassword(
+            request: body,
+            req: req
+        )
+
+        return response
+    }
+
 }

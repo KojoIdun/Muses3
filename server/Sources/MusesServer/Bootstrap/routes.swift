@@ -21,6 +21,7 @@ func routes(_ app: Application) throws {
     app.get("hello") { _ async -> String in
         "Hello, world!"
     }
+    
 
     // MARK: - Auth Routes
 
@@ -31,7 +32,9 @@ func routes(_ app: Application) throws {
     /// POST /auth/login
     /// POST /auth/verify
     /// POST /auth/resend
-    ///
+    /// POST /auth/signup/start
+    /// POST /auth/signup/verify
+    
     /// Keeping route registration centralized here ensures the API
     /// surface remains easy to audit.
     try app.register(collection: AuthController())
