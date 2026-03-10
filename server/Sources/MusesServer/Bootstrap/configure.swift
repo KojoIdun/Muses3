@@ -16,6 +16,9 @@ public func configure(_ app: Application) async throws {
 // These lines isolate the optional logic so the Swift type-checker
 // does not have to resolve everything inside one giant expression.
 
+app.http.server.configuration.hostname = "0.0.0.0" // This changes the bind address from local-only to all network interfaces so your phone can connect.
+app.http.server.configuration.port = 8080 // This keeps the API reachable on port 8080, which your iPhone client will call.
+
 // Database host (default: localhost for local development)
 let hostname = Environment.get("DATABASE_HOST") ?? "127.0.0.1"
 

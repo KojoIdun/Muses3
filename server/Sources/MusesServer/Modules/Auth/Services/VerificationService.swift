@@ -1,5 +1,5 @@
 import Foundation // Needed for Date math, UUID handling, and whitespace trimming used in verification input sanitation and expiry/cooldown logic.
-import Fluent // Needed for Fluent database queries and persistence of VerificationCode, User, and Session models.
+import Fluent // Needed for Fluent database queries and persistence of VerificationCode, User, Session, and SignupVerificationChallenge models.
 import Vapor // Needed for Request, Abort, Bcrypt, and Vapor request-scoped dependencies like req.db and req.client.
 
 /// Service responsible for all verification-code lifecycle behavior.
@@ -10,6 +10,8 @@ import Vapor // Needed for Request, Abort, Bcrypt, and Vapor request-scoped depe
 /// - verification code confirmation
 /// - verification-state updates on the user
 /// - session issuance after successful verification
+/// - signup draft verification
+/// - signup draft resend behavior
 ///
 /// This split is production-grade because verification is its own reusable concern
 /// and can later support:
@@ -65,18 +67,17 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         // MARK: Generate new code
 
-        let rawCode = try CodeGenerator.makeNumericCode() // Use centralized code generation so OTP generation policy is consistent across all verification flows.
-        let codeHash = try Bcrypt.hash(rawCode) // Hash the raw code before persistence so database leaks do not expose usable OTP values.
+        let rawCode = try CodeGenerator.makeNumericCode() // Generate the fresh numeric OTP using centralized policy.
+        let codeHash = try Bcrypt.hash(rawCode) // Hash before persistence so database leaks do not expose usable OTPs.
+        let expiresAt = CodeGenerator.defaultExpiry() // Use centralized OTP expiry policy so verification behavior stays consistent.
+        let resendAfter = Date().addingTimeInterval(30) // Set resend cooldown boundary so provider traffic and abuse remain controlled.
 
-        let expiresAt = CodeGenerator.defaultExpiry() // Use centralized expiry policy so OTP lifetime stays consistent everywhere.
-        let resendAfter = Date().addingTimeInterval(30) // Resend cooldown is 30 seconds to prevent spam and provider abuse.
-
-        let verificationCode = VerificationCode( // Build a new verification code record representing this verification attempt.
-            userID: userID, // Bind the record to the user so later verification lookup is account-specific.
-            codeHash: codeHash, // Persist only the hashed representation so the raw code never lands in the database.
-            type: type, // Persist the verification channel type to support parallel verification mechanisms cleanly.
-            expiresAt: expiresAt, // Persist expiry timestamp so server validation remains authoritative.
-            resendAfter: resendAfter // Persist resend cooldown so abuse resistance survives across requests.
+        let verificationCode = VerificationCode( // Build a normal user verification-code record for the existing login verification flow.
+            userID: userID, // Bind the record to the authenticated user being challenged.
+            codeHash: codeHash, // Persist only the hashed code so plaintext OTP never lands in the database.
+            type: type, // Persist the channel type as the current normal verification flow expects.
+            expiresAt: expiresAt, // Persist authoritative OTP expiry for this verification attempt.
+            resendAfter: resendAfter // Persist authoritative resend cooldown for this verification attempt.
         )
 
         try await verificationCode.save(on: db) // Save before sending the message so the server state remains authoritative even if transport succeeds but response handling fails.
@@ -234,12 +235,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             userId: userID, // The client needs the user ID for authenticated state.
             token: token, // The client needs the token to make future authenticated requests.
             verificationRequired: false, // Verification is complete, so the client can enter the main application.
-            verificationType: nil,  // No verification screen is needed anymore because verification has completed.
-            availableVerificationTypes: nil
+            verificationType: nil, // No verification screen is needed anymore because verification has completed.
+            availableVerificationTypes: nil // No verification options are needed anymore because verification has completed.
         )
-
     }
-        // MARK: - Signup Draft Verification
+
+    // MARK: - Signup Draft Verification
 
     /// Verifies a signup draft identifier code in a transaction so challenge and draft state cannot drift apart.
     ///
@@ -354,6 +355,133 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 draftId: draftID, // Echo the authoritative draft identifier for client continuity.
                 identifierVerified: true, // Explicitly tell the client the identifier gate is now satisfied.
                 nextStep: "username" // Tell the client exactly which step should render next.
+            )
+        }
+    }
+
+    // MARK: - Signup Draft Resend Verification Code
+
+    /// Resends a signup draft verification code for the requested channel.
+    ///
+    /// Behavior:
+    /// - validates the draft still exists and is still in identifier-verification stage
+    /// - validates the requested channel matches draft state
+    /// - enforces resend cooldown using the newest active challenge
+    /// - deletes older open challenges for the same draft/channel
+    /// - creates and stores one fresh challenge
+    /// - sends the raw code over the correct delivery channel
+    /// - returns authoritative cooldown and expiry timestamps for the frontend
+    static func resendSignupCode(
+        draftID: UUID, // Identifies which signup draft is requesting a replacement verification challenge.
+        type: String, // Raw requested verification channel that must normalize to "email" or "phone".
+        req: Request // Needed for request-scoped database access, application services, and transport dependencies.
+    ) async throws -> SignupResendCodeResponseDTO { // Returns the timing data the frontend needs for cooldown and expiration UI.
+
+        let normalizedType = type // Treat all boundary input as untrusted until normalized.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental boundary whitespace so matching stays deterministic.
+            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so comparisons do not vary by device locale.
+
+        guard normalizedType == "email" || normalizedType == "phone" else { // Only currently supported signup verification channels are valid.
+            throw Abort(.badRequest, reason: "Invalid verification type.") // Reject malformed or unsupported channel values at the boundary.
+        }
+
+        let challengeType: SignupVerificationChallengeType = normalizedType == "email" ? .email : .phone // Convert string input into the enum used by persistence.
+
+        let now = Date() // Capture one consistent server timestamp so cooldown and expiry math use a single source of truth.
+        let resendAfter = now.addingTimeInterval(30) // Cooldown policy mirrors the existing verification resend pacing.
+        let expiresAt = CodeGenerator.defaultExpiry() // Reuse centralized OTP expiry policy so signup and normal verification stay consistent.
+
+        return try await req.db.transaction { database in // Use one transaction so cleanup, insert, and draft touch updates remain atomic.
+
+            guard let draft = try await SignupDraft.find(draftID, on: database) else { // Load the draft first because resend is always draft-scoped.
+                throw Abort(.notFound, reason: "Signup draft not found.") // Missing draft means the client is trying to continue an invalid or dead flow.
+            }
+
+            guard draft.status == .awaitingIdentifierVerification else { // Resend should only be legal while the draft is still waiting for identifier verification.
+                throw Abort(.conflict, reason: "Draft is not awaiting identifier verification.") // Prevent resending once the flow has already moved past this step.
+            }
+
+            guard draft.expiresAt > now else { // Expired drafts must not continue through resend or verification.
+                throw Abort(.gone, reason: "Signup draft expired.") // Tell the client the draft must be restarted.
+            }
+
+            let destination: String // The actual email or phone destination used by outbound delivery.
+
+            if challengeType == .email { // Email resend must map to a non-empty draft email.
+                guard let email = draft.email?.trimmingCharacters(in: .whitespacesAndNewlines), email.isEmpty == false else { // Ensure persisted draft state still contains a usable email destination.
+                    throw Abort(.conflict, reason: "Draft email is missing.") // Defensive integrity check against inconsistent persisted state.
+                }
+                destination = email // Use the normalized persisted email as the outbound destination.
+            } else { // Phone resend must map to a non-empty draft phone.
+                guard let phone = draft.phone?.trimmingCharacters(in: .whitespacesAndNewlines), phone.isEmpty == false else { // Ensure persisted draft state still contains a usable phone destination.
+                    throw Abort(.conflict, reason: "Draft phone is missing.") // Defensive integrity check against inconsistent persisted state.
+                }
+                destination = phone // Use the normalized persisted phone as the outbound destination.
+            }
+
+            if let latestOpenChallenge = try await SignupVerificationChallenge.query(on: database) // Query the newest currently open challenge for cooldown enforcement.
+                .filter(\.$signupDraft.$id == draftID) // Restrict lookup to this exact signup draft.
+                .filter(\.$type == challengeType) // Restrict lookup to the requested verification channel.
+                .filter(\.$verifiedAt == nil) // Only still-open challenges should influence resend behavior.
+                .sort(\.$createdAt, .descending) // Newest first because cooldown should be based on the latest issuance.
+                .first() { // Only the newest open challenge matters for cooldown pacing.
+
+                if latestOpenChallenge.resendAfter > now { // If resendAfter is still in the future, this resend request is too early.
+                    throw Abort(.tooManyRequests, reason: "Verification cooldown active.") // Prevent spam abuse and provider overuse.
+                }
+            }
+
+            let staleOpenChallenges = try await SignupVerificationChallenge.query(on: database) // Query all open challenges for cleanup before creating the fresh one.
+                .filter(\.$signupDraft.$id == draftID) // Restrict cleanup to this draft only.
+                .filter(\.$type == challengeType) // Restrict cleanup to this channel only so email and phone do not collide.
+                .filter(\.$verifiedAt == nil) // Only open challenges should be removed because verified history can remain intact.
+                .all() // Fetch all matching stale rows so they can be deleted one by one.
+
+            for staleOpenChallenge in staleOpenChallenges { // Iterate each stale open challenge so only one fresh active challenge remains afterward.
+                try await staleOpenChallenge.delete(on: database) // Delete stale challenge to remove replay ambiguity and keep one authoritative code active.
+            }
+
+            let rawCode = try CodeGenerator.makeNumericCode() // Generate the fresh numeric OTP for this signup resend.
+            let codeHash = try Bcrypt.hash(rawCode) // Hash the OTP before persistence so plaintext code never reaches the database.
+            let destinationHash = try Bcrypt.hash(destination) // Hash the draft destination because the signup challenge model requires destinationHash.
+
+            let challenge = SignupVerificationChallenge( // Build the fresh signup-draft challenge using the current model initializer shape.
+                signupDraftID: draftID, // Bind the challenge to the active signup draft.
+                type: challengeType, // Persist which channel this resend belongs to.
+                destinationHash: destinationHash, // Persist the hashed destination as required by the model.
+                codeHash: codeHash, // Persist only the hashed OTP.
+                attemptCount: 0, // Fresh challenge starts with zero used attempts.
+                maxAttempts: 5, // Preserve the current brute-force ceiling.
+                resendAfter: resendAfter, // Persist the resend cooldown boundary.
+                expiresAt: expiresAt, // Persist the code expiration timestamp.
+                verifiedAt: nil // Fresh resend challenge starts unverified.
+            )
+
+            try await challenge.save(on: database) // Persist the fresh challenge before sending so server state remains authoritative.
+
+            draft.lastInteractedAt = now // Record user activity because resend is meaningful engagement with the draft.
+            try await draft.save(on: database) // Persist activity touch for resume/cleanup accuracy.
+
+            if challengeType == .email { // Email delivery path for signup draft resend.
+                let queue = JobQueue(app: req.application) // Reuse the existing async email delivery pattern already used elsewhere in the file.
+                queue.enqueue( // Enqueue work so request latency is not dominated by provider round-trip time.
+                    EmailVerificationJob( // Reuse the existing email verification job rather than duplicating outbound email logic.
+                        email: destination, // Send to the persisted draft email destination.
+                        code: rawCode // Pass raw OTP only to the delivery layer because only the recipient should receive it in plaintext.
+                    )
+                )
+            } else { // SMS delivery path for signup draft resend.
+                let smsService = SMSService(client: req.client) // Build SMS service from the request-scoped client so transport remains injectable/testable.
+                try await smsService.sendVerificationCode( // Send the fresh OTP through the SMS provider path.
+                    to: destination, // Send to the persisted draft phone destination.
+                    code: rawCode // Pass raw OTP only to the delivery layer because only the recipient should receive it in plaintext.
+                )
+            }
+
+            return SignupResendCodeResponseDTO( // Return authoritative timer data so the frontend does not guess cooldown/expiry times.
+                draftId: draftID, // Echo draft identity so the client can keep flow continuity stable.
+                expiresAt: expiresAt, // Frontend uses this to render the live expiration countdown.
+                resendAvailableAt: resendAfter // Frontend uses this to render resend cooldown and button enabled state.
             )
         }
     }

@@ -11,6 +11,7 @@
 //  - display the active verification destination context
 //  - call the shared signup presenter for draft-bound verification
 //  - render loading and error state coming from the presenter
+//  - render resend-code UI with a 30-second cooldown
 //
 //  Important:
 //  - this view does not talk to the API client directly
@@ -23,11 +24,11 @@ import SwiftUI // Needed because this file defines a SwiftUI signup step view.
 struct SignupVerifyIdentifierView: View { // View responsible for collecting and submitting the signup draft verification code.
 
     @EnvironmentObject private var flow: SignupFlowState // Shared flow state provides the active draft id and verification method context.
-    @EnvironmentObject private var presenter: SignupPresenter // Shared presenter owns verification submission logic and loading/error state.
+    @EnvironmentObject private var presenter: SignupPresenter // Shared presenter owns verification submission logic, resend logic, and loading/error state.
 
     var body: some View { // Main verification step UI.
 
-        VStack(spacing: 24) { // Vertical layout keeps title, helper text, field, error, and button visually separated.
+        VStack(spacing: 24) { // Vertical layout keeps title, helper text, field, error, resend action, and button visually separated.
 
             Spacer() // Pushes content toward the center on taller screens for better visual balance.
 
@@ -42,22 +43,20 @@ struct SignupVerifyIdentifierView: View { // View responsible for collecting and
                 .multilineTextAlignment(.center) // Center alignment keeps wrapped helper copy visually balanced.
                 .padding(.horizontal) // Horizontal padding prevents helper text from touching screen edges.
 
-            TextField(
-                "Enter code",
-                text: Binding( // Custom binding ensures the field itself rejects letters instead of merely suggesting a numeric keyboard.
-                    get: { presenter.verificationCodeInput }, // Read current presenter-owned verification state so the field stays in sync with shared signup logic.
-                    set: { newValue in
-                        presenter.updateVerificationCodeInput(newValue) // Route every edit through presenter sanitization so pasted or typed letters never appear.
+            VerificationCodeTextField( // UIKit-backed field blocks letters and overflow before they ever appear.
+                text: Binding( // Keep presenter as the single source of truth for verification code state.
+                    get: { presenter.verificationCodeInput }, // Read current presenter-owned code state.
+                    set: { newValue in // Every accepted edit still flows through presenter sanitization as a backup layer.
+                        presenter.updateVerificationCodeInput(newValue) // Presenter remains the final safety boundary even though UIKit now blocks invalid input first.
                     }
-                )
+                ),
+                placeholder: "Enter code" // Preserve the existing placeholder text.
             )
-            .textInputAutocapitalization(.never) // Verification codes should never be auto-capitalized by the keyboard.
-            .autocorrectionDisabled(true) // Autocorrection must never alter verification code input.
-            .keyboardType(.numberPad) // Numeric keyboard still improves UX even though the binding now truly enforces the input rules.
-            .padding(12) // Comfortable internal spacing improves readability and tap behavior.
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(lineWidth: 1)) // Bordered field makes the active input visually clear.
-            .padding(.horizontal) // Horizontal inset prevents the field from touching screen edges.
-            .disabled(presenter.isLoading) // Prevent editing during an in-flight request so UI and payload remain in sync.
+            .frame(height: 44) // Give the UIKit text field a stable tap target and visible layout height.
+            .padding(12) // Comfortable internal spacing keeps the code field readable and easy to interact with.
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(lineWidth: 1)) // Preserve the same bordered field appearance as before.
+            .padding(.horizontal) // Preserve horizontal inset from the surrounding screen edges.
+            .disabled(presenter.isLoading || presenter.isResendingCode) // Keep existing disabled behavior during verify/resend requests.
 
             if let errorMessage = presenter.errorMessage { // Only show an error label when presenter has user-safe text to display.
                 Text(errorMessage) // Displays validation or server error returned by the presenter.
@@ -81,12 +80,28 @@ struct SignupVerifyIdentifierView: View { // View responsible for collecting and
                 }
                 .frame(maxWidth: .infinity) // Full-width button provides a strong primary action affordance.
                 .padding() // Comfortable tap target improves usability.
-                .background(Color.black) // Dark background differentiates the primary action from the input field.
-                .foregroundStyle(.white) // White text ensures contrast against the dark button background.
+                .background(presenter.canSubmitVerificationCode ? Color.black : Color.gray.opacity(0.6)) // Disabled styling makes incomplete-code state obvious.
+                .foregroundStyle(.white) // White text ensures contrast against the button background.
                 .cornerRadius(10) // Rounded corners visually match the rest of the signup flow styling.
             }
             .padding(.horizontal) // Horizontal inset prevents the button from touching screen edges.
-            .disabled(presenter.isLoading) // Prevent duplicate submissions while the request is in flight.
+            .disabled(presenter.canSubmitVerificationCode == false) // Prevent submit until exactly 6 digits are present and no verify call is in flight.
+
+            Button { // Secondary action requests a fresh code after cooldown completes.
+                Task { // Async boundary is required because resend performs a network request.
+                    await presenter.resendSignupVerificationCode() // Presenter owns resend validation, cooldown management, and error handling.
+                }
+            } label: {
+                HStack(spacing: 8) { // Horizontal layout allows resend spinner and label to coexist cleanly.
+                    if presenter.isResendingCode { // Only show a spinner while resend request is in flight.
+                        ProgressView() // Native progress indicator communicates resend work in progress.
+                    }
+                    Text(presenter.resendButtonTitle) // Button text doubles as cooldown text so no separate resend-timer label is required.
+                        .font(.footnote.weight(.semibold)) // Slight emphasis keeps the secondary action readable without competing with Verify.
+                }
+                .foregroundStyle(presenter.canResendVerificationCode ? .primary : .secondary) // Disabled styling communicates cooldown state clearly.
+            }
+            .disabled(presenter.canResendVerificationCode == false) // Prevent resending while cooldown is active or request is in flight.
 
             Spacer() // Balances the layout vertically on taller screens.
         }
@@ -94,6 +109,9 @@ struct SignupVerifyIdentifierView: View { // View responsible for collecting and
         .onAppear { // Keep verification field state deterministic whenever this screen appears.
             presenter.errorMessage = nil // Clear stale error state so previous failures do not incorrectly persist after navigation changes.
             presenter.updateVerificationCodeInput(presenter.verificationCodeInput) // Re-sanitize any existing code state so pasted or stale invalid characters are removed.
+            if presenter.resendCooldownRemaining == 0 { // Only seed cooldown on first appearance when no active countdown already exists.
+                presenter.startResendCooldown(from: 30) // Verify screen begins with a 30-second resend cooldown because the initial code was just sent.
+            }
         }
     }
 

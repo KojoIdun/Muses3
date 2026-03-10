@@ -50,7 +50,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
     private static let minimumPasswordLength = 8
 
     /// Maximum password length allowed during signup.
-    private static let maximumPasswordLength = 128
+    private static let maximumPasswordLength = 32
     // MARK: - LOGIN
 
     /// Attempts login using username + password.
@@ -360,7 +360,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
     }
 
         // MARK: - SIGNUP USERNAME CHECK
-
+    
     /// Validates, checks, and temporarily reserves a username for an existing signup draft.
     ///
     /// Behavior:
@@ -369,181 +369,154 @@ struct AuthService { // Stateless namespace-style service is appropriate because
     /// - enforces format rules
     /// - ensures no real user already owns it
     /// - clears expired reservations globally
-    /// - upserts a reservation for this draft
+    /// - updates the current draft's existing reservation if one already exists
+    /// - creates a reservation only when the draft does not already have one
     /// - stores username + normalized username on the draft
     /// - advances current step to password
     static func signupUsernameCheck(
-        request: SignupUsernameCheckRequestDTO, // Typed DTO decoded by the controller.
-        req: Request // Needed for request-scoped database access.
-    ) async throws -> SignupUsernameCheckResponseDTO {
-
-        try await req.db.transaction { database in // Use one transaction so reservation and draft updates stay in sync.
-
-            let now = Date() // Capture a single timestamp for consistent expiration math.
-            let reservationExpiresAt = now.addingTimeInterval(usernameReservationLifetime) // Compute reservation lifetime once so server and response agree.
-
-            guard let draft = try await SignupDraft.find(request.draftId, on: database) else { // Load the owning signup draft first because reservation is draft-scoped.
-                throw Abort(.notFound, reason: "Signup draft not found.") // Cannot reserve a username for a missing draft.
+        request: SignupUsernameCheckRequestDTO, // Typed DTO decoded by the controller so boundary input stays explicit and testable.
+        req: Request // Request is needed for request-scoped database access and transaction control.
+    ) async throws -> SignupUsernameCheckResponseDTO { // Returns the typed response consumed by the frontend username step.
+    
+        try await req.db.transaction { database in // Use one transaction so reservation mutation and draft mutation remain atomic and cannot drift apart.
+    
+            let now = Date() // Capture one consistent timestamp so all expiration comparisons and writes use the same server time.
+            let reservationExpiresAt = now.addingTimeInterval(usernameReservationLifetime) // Compute the new reservation lifetime once so all writes stay aligned.
+    
+            guard let draft = try await SignupDraft.find(request.draftId, on: database) else { // Load the target signup draft first because username reservation is always draft-scoped.
+                throw Abort(.notFound, reason: "Signup draft not found.") // Missing draft means the client is trying to continue a dead or invalid signup flow.
             }
-
-            guard draft.status == .identifierVerified else { // Username step is only legal after identifier verification.
-                throw Abort(.conflict, reason: "Draft is not ready for username selection.") // Protect ordered step progression.
+    
+            guard draft.status == .identifierVerified else { // Username selection is only legal after the identifier has already been verified.
+                throw Abort(.conflict, reason: "Draft is not ready for username selection.") // Prevent the client from skipping forward in the signup pipeline.
             }
-
-            guard draft.currentStep == "username" || draft.currentStep == "password" else { // Allow retry on the same step and safe idempotent continuation if already moved just past it.
-                throw Abort(.conflict, reason: "Draft is not on the username step.") // Prevent skipping around the signup flow.
+    
+            guard draft.currentStep == "username" || draft.currentStep == "password" else { // Allow the normal username step and an idempotent retry after password transition.
+                throw Abort(.conflict, reason: "Draft is not on the username step.") // Protect ordered progression through the vertical signup pipeline.
             }
-
-            guard draft.expiresAt > now else { // Expired drafts must not continue.
-                throw Abort(.gone, reason: "Signup draft expired.") // Tell the client this draft is no longer valid.
+    
+            guard draft.expiresAt > now else { // Expired drafts should never continue mutating reservation or signup state.
+                throw Abort(.gone, reason: "Signup draft expired.") // Tell the client the draft is no longer usable and must be restarted.
             }
-
-            let sanitizedUsername = sanitizeUsername(request.username) // Normalize raw boundary input into a safe user-facing form.
-            let normalizedUsername = normalizeUsernameForLookup(sanitizedUsername) // Produce canonical uniqueness representation for lookup/reservation.
-
-            try validateUsernameRules( // Enforce policy before touching persistence.
-                visibleUsername: sanitizedUsername,
-                normalizedUsername: normalizedUsername
+    
+            let sanitizedUsername = sanitizeUsername(request.username) // Sanitize the user-facing username first so invalid raw input never touches persistence.
+            let normalizedUsername = normalizeUsernameForLookup(sanitizedUsername) // Compute the canonical uniqueness representation used for reservation and lookup.
+    
+            try validateUsernameRules( // Enforce all current username policy rules before any database reservation work happens.
+                visibleUsername: sanitizedUsername, // Pass the user-facing sanitized value so visible policy checks run on the saved text.
+                normalizedUsername: normalizedUsername // Pass the canonical normalized value so uniqueness/punctuation rules run on the actual lookup form.
             )
-
-            try await UsernameReservation.query(on: database) // Delete expired reservations first so abandoned names become available again.
-                .filter(\.$expiresAt <= now) // Select only reservations that are already dead.
-                .delete() // Remove them before uniqueness checks.
-
-            let existingUser = try await User.query(on: database) // Real users always win over signup drafts.
-                .filter(\.$username == normalizedUsername) // Your existing login path already normalizes usernames to lowercase for lookup, so the real user table should remain the source of truth here.
-                .first() // Only existence matters.
-
-            guard existingUser == nil else { // A committed account already owns this username.
-                throw Abort(.conflict, reason: "Username is not available.") // Keep the response simple and deterministic.
+    
+            try await UsernameReservation.query(on: database) // Clean up dead reservations before availability checks so abandoned usernames can be reused.
+                .filter(\.$expiresAt <= now) // Select only rows whose reservation window has already expired.
+                .delete() // Remove expired rows so stale locks do not incorrectly block fresh drafts.
+    
+            let existingUser = try await User.query(on: database) // Real users must always take precedence over signup drafts.
+                .filter(\.$username == normalizedUsername) // Match on the canonical username value used by your current login lookup behavior.
+                .first() // Only existence matters because committed ownership is binary here.
+    
+            guard existingUser == nil else { // If a real account already owns the name, the signup draft must not reserve it.
+                throw Abort(.conflict, reason: "Username is not available.") // Keep the response generic so the server does not leak ownership details.
             }
-
-            let existingReservation = try await UsernameReservation.query(on: database) // Check whether another live draft already owns this username.
-                .filter(\.$usernameNormalized == normalizedUsername) // Match on canonical normalized representation.
-                .first() // Only one can exist because the schema enforces uniqueness.
-
-            if let existingReservation { // Resolve ownership if the name is already reserved.
-                if existingReservation.$signupDraft.id != request.draftId { // Another draft owns this live reservation.
-                    throw Abort(.conflict, reason: "Username is not available.") // Do not leak which draft holds it.
-                } else { // Same draft is retrying or refreshing the same username.
-                    existingReservation.username = sanitizedUsername // Refresh the visible username in case future policy allows harmless casing or formatting normalization changes.
-                    existingReservation.usernameNormalized = normalizedUsername // Keep canonical value aligned with current normalization rules.
-                    existingReservation.expiresAt = reservationExpiresAt // Extend the reservation because the same draft is still actively progressing.
-                    try await existingReservation.save(on: database) // Persist the refreshed reservation.
+    
+            let reservationForDraft = try await UsernameReservation.query(on: database) // Look up whether this exact draft already owns a reservation row.
+                .filter(\.$signupDraft.$id == request.draftId) // Match by draft because the schema guarantees at most one reservation per draft.
+                .first() // Only one row can exist because signup_draft_id is unique in the reservation table.
+    
+            let reservationForUsername = try await UsernameReservation.query(on: database) // Look up whether the target username is already reserved by any live draft.
+                .filter(\.$usernameNormalized == normalizedUsername) // Match on canonical normalized username because reservation uniqueness is enforced on this field.
+                .first() // Only one row can exist because username_normalized is unique in the reservation table.
+    
+            if let reservationForDraft { // This draft already owns a reservation row, so we must update it instead of inserting another one.
+    
+                if let reservationForUsername, reservationForUsername.$signupDraft.id != request.draftId { // Another draft already owns the requested username.
+                    throw Abort(.conflict, reason: "Username is not available.") // Do not leak who owns it; just report unavailability.
                 }
-            } else { // No existing reservation currently owns the username.
-                let reservation = UsernameReservation( // Create a new temporary ownership lock for this draft.
-                    signupDraftID: request.draftId, // Bind reservation to the active signup draft.
-                    username: sanitizedUsername, // Store accepted visible username.
-                    usernameNormalized: normalizedUsername, // Store canonical uniqueness value.
-                    expiresAt: reservationExpiresAt // Store reservation timeout.
+    
+                reservationForDraft.username = sanitizedUsername // Refresh the stored visible username so the reservation row matches current accepted input.
+                reservationForDraft.usernameNormalized = normalizedUsername // Refresh the canonical username so the reservation row matches current lookup semantics.
+                reservationForDraft.expiresAt = reservationExpiresAt // Extend the reservation because the user is actively progressing through signup.
+                try await reservationForDraft.save(on: database) // Save the updated existing row so we do not violate the unique signup_draft_id constraint.
+    
+            } else { // This draft does not yet own any reservation row, so a new insert may be legal.
+    
+                if let reservationForUsername, reservationForUsername.$signupDraft.id != request.draftId { // Another draft already owns the requested username.
+                    throw Abort(.conflict, reason: "Username is not available.") // Generic conflict keeps enumeration resistance stronger.
+                }
+    
+                let reservation = UsernameReservation( // Build a brand-new reservation only when this draft truly has no existing reservation row.
+                    signupDraftID: request.draftId, // Bind the reservation to the current signup draft because reservation ownership is draft-scoped.
+                    username: sanitizedUsername, // Store the accepted visible username so the server can echo it back and preserve user-facing form.
+                    usernameNormalized: normalizedUsername, // Store the canonical uniqueness value so future checks and constraints remain deterministic.
+                    expiresAt: reservationExpiresAt // Store the active reservation timeout so abandoned names are eventually released automatically.
                 )
-                try await reservation.save(on: database) // Persist the reservation before updating the draft.
+    
+                try await reservation.save(on: database) // Insert the first reservation row for this draft now that both uniqueness checks passed.
             }
-
-            draft.username = sanitizedUsername // Store accepted username on the draft so later steps can continue without retyping.
-            draft.usernameNormalized = normalizedUsername // Store canonical uniqueness value on the draft for later promotion into a real user.
-            draft.currentStep = "password" // Advance the flow pointer to the next screen.
-            draft.lastInteractedAt = now // Update activity timestamp for cleanup/resume behavior.
-
-            try await draft.save(on: database) // Persist draft progression atomically with reservation changes.
-
-            return SignupUsernameCheckResponseDTO( // Return reservation success and next-step metadata to the client.
-                draftId: request.draftId, // Echo authoritative draft identity.
-                username: sanitizedUsername, // Echo accepted visible username.
-                normalizedUsername: normalizedUsername, // Provide canonical stored form.
-                isAvailable: true, // Success means the username is available and now reserved.
-                nextStep: "password", // Tell the client exactly where to route next.
-                reservationExpiresAt: reservationExpiresAt // Let the client know when this temporary reservation lapses.
+    
+            draft.username = sanitizedUsername // Persist the accepted visible username onto the draft so later signup steps can continue from stable draft state.
+            draft.usernameNormalized = normalizedUsername // Persist the canonical username onto the draft so promotion to real user stays deterministic.
+            draft.currentStep = "password" // Advance the draft to password because username selection has now succeeded server-side.
+            try await draft.save(on: database) // Save the updated draft inside the same transaction so reservation and draft step stay in sync.
+    
+            return SignupUsernameCheckResponseDTO(
+                draftId: request.draftId, // Current DTO requires the active draft id so the client can preserve continuity.
+                username: sanitizedUsername, // Current DTO requires the accepted visible username so the client can reflect server truth.
+                normalizedUsername: normalizedUsername, // Current DTO still requires the canonical reserved username.
+                isAvailable: true, // Username is now valid and reserved for this draft.
+                nextStep: "password", // Username success advances signup to password.
+                reservationExpiresAt: reservationExpiresAt // Current DTO requires the reservation expiry timestamp for client state/timer awareness.
             )
         }
     }
 
-    // MARK: - SIGNUP PASSWORD
+        // MARK: - SIGNUP PASSWORD
 
-    /// Attaches a password to an existing signup draft.
+    /// Stores a validated password hash on an existing signup draft and advances the flow to display-name.
     static func signupPassword(
-        request: SignupPasswordRequestDTO,
-        req: Request
-    ) async throws -> SignupPasswordResponseDTO {
-    
-        try await req.db.transaction { db in
-    
-            let now = Date()
-    
-            guard let draft = try await SignupDraft.find(request.draftId, on: db) else {
-                throw Abort(.notFound, reason: "Signup draft not found.")
+        request: SignupPasswordRequestDTO, // Typed DTO decoded by the controller so boundary input stays explicit and testable.
+        req: Request // Needed for request-scoped database access.
+    ) async throws -> SignupPasswordResponseDTO { // Returns continuation metadata for the next signup screen.
+
+        let sanitizedPassword = request.password.trimmingCharacters(in: .whitespacesAndNewlines) // Trim accidental edge whitespace so copied passwords behave predictably.
+
+        try validatePassword(sanitizedPassword) // Enforce current password policy before hashing or persistence work.
+
+        return try await req.db.transaction { database in // Keep draft lookup and password-hash persistence atomic.
+
+            let now = Date() // Capture one timestamp so expiry and activity checks stay internally consistent.
+
+            guard let draft = try await SignupDraft.find(request.draftId, on: database) else { // Load the target draft because password storage is always draft-scoped.
+                throw Abort(.notFound, reason: "Signup draft not found.") // Missing draft means the client is continuing an invalid or dead signup flow.
             }
-    
-            guard draft.status == .identifierVerified else {
-                throw Abort(.conflict, reason: "Draft is not ready for password step.")
+
+            guard draft.status == .identifierVerified else { // Password should only be set after identifier verification is complete.
+                throw Abort(.conflict, reason: "Draft is not ready for password.") // Prevent skipping required earlier signup steps.
             }
-    
-            guard draft.currentStep == "password" else {
-                throw Abort(.conflict, reason: "Draft is not on password step.")
+
+            guard draft.currentStep == "password" else { // Password write should only occur when the draft is on the password step.
+                throw Abort(.conflict, reason: "Draft is not on the password step.") // Keep signup progression ordered and deterministic.
             }
-    
-            guard draft.expiresAt > now else {
-                throw Abort(.gone, reason: "Signup draft expired.")
+
+            guard draft.expiresAt > now else { // Expired drafts must not continue mutating signup state.
+                throw Abort(.gone, reason: "Signup draft expired.") // Client must restart the signup flow.
             }
-    
-            let sanitizedPassword = request.password
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-    
-            try validatePassword(sanitizedPassword)
-    
-            let hash = try Bcrypt.hash(sanitizedPassword)
-    
-            draft.passwordHash = hash
-            draft.currentStep = "display_name"
-            draft.lastInteractedAt = now
-    
-            try await draft.save(on: db)
-    
+
+            let passwordHash = try PasswordHasher.hash(plaintext: sanitizedPassword) // Hash before persistence so raw passwords never land in the database.
+
+            draft.passwordHash = passwordHash // Persist hashed password on the draft so later promotion can create the real user safely.
+            draft.currentStep = "display_name" // Advance flow pointer because password step is now complete.
+            draft.lastInteractedAt = now // Record activity so cleanup/resume logic stays accurate.
+
+            try await draft.save(on: database) // Persist password and next-step mutation inside the same transaction.
+
             return SignupPasswordResponseDTO(
-                draftId: request.draftId,
-                nextStep: "display_name"
+                draftId: request.draftId, // Echo draft identity so the client can preserve flow continuity.
+                nextStep: "display_name" // Tell the client exactly which screen should render next.
             )
         }
     }
-
-    // MARK: - Helpers
-
-    /// Validates whether the provided birthday satisfies the current age policy.
-    private static func isOldEnough(
-        birthday: Date,
-        relativeTo now: Date
-    ) -> Bool {
-        let calendar = Calendar(identifier: .gregorian) // Use a stable Gregorian calendar so age math is predictable across environments.
-        guard let cutoff = calendar.date(byAdding: .year, value: -minimumAllowedAgeYears, to: now) else { // Compute the latest birthday that still satisfies the current age policy.
-            return false // Fail closed if date math somehow cannot be computed.
-        }
-        return birthday <= cutoff // User is old enough only if birthday is on or before the cutoff date.
-    }
-
-    /// Sanitizes an email boundary value into a normalized persisted/network form.
-    private static func sanitizeEmail(_ raw: String?) -> String? {
-        guard let raw else { return nil } // Preserve nil when no email was supplied so caller can decide whether that is valid for the chosen path.
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so user copy/paste behaves predictably.
-        guard trimmed.isEmpty == false else { return nil } // Collapse empty strings to nil so validation logic has one consistent "missing" state.
-        let lowered = trimmed.lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so email comparison remains deterministic.
-        return lowered // Return normalized email for storage and uniqueness checks.
-    }
-
-    /// Sanitizes a phone boundary value into a simple normalized server form.
-    private static func sanitizePhone(_ raw: String?) -> String? {
-        guard let raw else { return nil } // Preserve nil when no phone was supplied so caller can decide whether that is valid for the chosen path.
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove surrounding whitespace so pasted numbers behave predictably.
-        guard trimmed.isEmpty == false else { return nil } // Collapse empty strings to nil so validation logic has one consistent "missing" state.
-
-        let filtered = trimmed.filter { character in // Retain only safe characters expected in early phone input normalization.
-            character.isNumber || character == "+" // Keep digits and a leading plus-compatible character so simple E.164-style numbers survive.
-        }
-
-        guard filtered.isEmpty == false else { return nil } // Reject values that become empty after normalization because they contain no usable phone data.
-        return filtered // Return normalized phone for storage and uniqueness checks.
-    }
-
+    
     /// Ensures no real user already owns the provided email.
     private static func ensureEmailIsAvailableForSignup(
         _ email: String,
@@ -623,16 +596,116 @@ struct AuthService { // Stateless namespace-style service is appropriate because
             throw Abort(.badRequest, reason: "Username cannot contain repeated punctuation.") // Policy keeps namespace cleaner.
         }
     }
-    
-    /// Validates password strength according to current signup policy.
-    private static func validatePassword(_ password: String) throws {
-        guard password.count >= minimumPasswordLength else {
-            throw Abort(.badRequest, reason: "Password is too short.")
+    /// Validates password strength according to the current signup policy.
+    ///
+    /// This policy is enforced on the server because:
+    /// - the server must remain the final authority for legal/security rules,
+    /// - the client can help the user early, but the client is never the source of truth,
+    /// - this keeps signup progression deterministic even if a client is outdated or bypassed.
+    private static func validatePassword(_ password: String) throws { // Centralized server-side password policy keeps all signup callers aligned.
+
+        guard password.isEmpty == false else { // Empty passwords must be rejected immediately before any deeper rule evaluation.
+            throw Abort(.badRequest, reason: "Password is required.") // Explicit user-safe server reason helps the client surface a clear boundary failure.
         }
 
-        guard password.count <= maximumPasswordLength else {
-            throw Abort(.badRequest, reason: "Password is too long.")
+        guard password.count >= minimumPasswordLength else { // Minimum length requirement prevents trivially weak passwords from entering the system.
+            throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Single consolidated message matches the UX requirement for a requirements-style explanation.
         }
-}
+
+        guard password.count <= maximumPasswordLength else { // Maximum length prevents pathological payloads and keeps hashing/storage behavior bounded.
+            throw Abort(.badRequest, reason: "Password is too long.") // Separate long-password reason keeps overflow failures easy to diagnose safely.
+        }
+
+        guard containsUppercaseCharacter(password) else { // Require at least one uppercase character so password composition is stronger than length alone.
+            throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Reuse one consistent requirements message so client copy stays stable.
+        }
+
+        guard containsLowercaseCharacter(password) else { // Require at least one lowercase character so composition is balanced and harder to brute force.
+            throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Reuse one consistent requirements message so the UI can show a single predictable rule summary.
+        }
+
+        guard containsNumericCharacter(password) else { // Require at least one digit because the current UX and policy both expect it.
+            throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Reuse one consolidated message instead of making the user chase multiple server strings.
+        }
+
+        guard containsSymbolCharacter(password) else { // Require at least one symbol because the current UX and policy both expect it.
+            throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Reuse one consolidated message so server and client remain aligned.
+        }
+    }
+
+    /// Returns true when the candidate contains at least one uppercase character.
+    ///
+    /// This helper keeps the policy implementation readable and testable.
+    private static func containsUppercaseCharacter(_ value: String) -> Bool { // Small helper isolates one specific composition rule so validation stays easy to reason about.
+        value.unicodeScalars.contains { scalar in // Iterate scalar-by-scalar so letter-category checks remain deterministic for server policy logic.
+            CharacterSet.uppercaseLetters.contains(scalar) // Accept as soon as one uppercase scalar is found because that fully satisfies this rule.
+        }
+    }
+
+    /// Returns true when the candidate contains at least one lowercase character.
+    ///
+    /// This helper keeps the policy implementation readable and testable.
+    private static func containsLowercaseCharacter(_ value: String) -> Bool { // Small helper isolates one specific composition rule so validation stays easy to reason about.
+        value.unicodeScalars.contains { scalar in // Iterate scalar-by-scalar so letter-category checks remain deterministic for server policy logic.
+            CharacterSet.lowercaseLetters.contains(scalar) // Accept as soon as one lowercase scalar is found because that fully satisfies this rule.
+        }
+    }
+
+    /// Returns true when the candidate contains at least one numeric character.
+    ///
+    /// This helper keeps the policy implementation readable and testable.
+    private static func containsNumericCharacter(_ value: String) -> Bool { // Small helper isolates one specific composition rule so validation stays easy to reason about.
+        value.unicodeScalars.contains { scalar in // Iterate scalar-by-scalar so numeric-category checks remain deterministic for server policy logic.
+            CharacterSet.decimalDigits.contains(scalar) // Accept as soon as one decimal digit is found because that fully satisfies this rule.
+        }
+    }
+
+    /// Returns true when the candidate contains at least one symbol or punctuation character.
+    ///
+    /// This helper keeps the policy implementation readable and testable.
+    private static func containsSymbolCharacter(_ value: String) -> Bool { // Small helper isolates one specific composition rule so validation stays easy to reason about.
+        value.unicodeScalars.contains { scalar in // Iterate scalar-by-scalar so symbol checks remain deterministic for server policy logic.
+            CharacterSet.symbols.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar) // Treat either symbols or punctuation as satisfying the current symbol requirement.
+        }
+    }
+
+
+
+    
+
+
+
+
+
+
+
+
+        /// Returns true when the provided birthday satisfies the current minimum age policy.
+    private static func isOldEnough(
+        birthday: Date, // Birthday supplied by the client and already decoded into a Date.
+        relativeTo now: Date // Current server time used as the reference point for age comparison.
+    ) -> Bool {
+        let calendar = Calendar(identifier: .gregorian) // Use a stable Gregorian calendar so age math remains predictable across environments.
+        guard let cutoffDate = calendar.date(byAdding: .year, value: -minimumAllowedAgeYears, to: now) else { // Compute the latest birthdate still allowed under current age policy.
+            return false // Fail closed if date math somehow cannot be produced.
+        }
+        return birthday <= cutoffDate // User is old enough only if birthday is on or before the cutoff date.
+    }
+
+    /// Sanitizes and normalizes a boundary email value.
+    private static func sanitizeEmail(_ raw: String?) -> String? {
+        guard let raw else { return nil } // Preserve nil so callers can distinguish missing values from present ones.
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from typed or pasted emails.
+        guard trimmed.isEmpty == false else { return nil } // Treat empty-after-trim as absent input.
+        return trimmed.lowercased(with: Locale(identifier: "en_US_POSIX")) // Lowercase using a stable locale so uniqueness checks stay deterministic.
+    }
+
+    /// Sanitizes a boundary phone value into the server's normalized numeric form.
+    private static func sanitizePhone(_ raw: String?) -> String? {
+        guard let raw else { return nil } // Preserve nil so callers can distinguish missing values from present ones.
+        let digits = raw.filter { $0.isNumber } // Keep digits only so punctuation, spaces, and accidental symbols are removed at the boundary.
+        guard digits.isEmpty == false else { return nil } // Treat empty-after-filter as absent input.
+        return digits // Current server-side normalized phone representation is digit-only.
+    }
 
 }

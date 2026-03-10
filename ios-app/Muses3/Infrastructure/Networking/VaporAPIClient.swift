@@ -39,7 +39,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
 
     init(
         session: URLSession = .shared, // Shared session is acceptable for runtime while still allowing tests to inject a mocked session.
-        baseURL: URL = URL(string: "http://localhost:8080")!, // Current local backend root remains the default development target.
+        baseURL: URL = URL(string: "http://10.0.0.219:8080")!, // Current local backend root remains the default development target.
         tokenStore: AuthTokenStore // Token store is injected so the client never reaches into global state.
     ) {
         self.session = session // Persist transport dependency because every request execution depends on it.
@@ -276,6 +276,33 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
             decodingFailureReason: "Unexpected response format from /auth/signup/verify." // Helps catch contract drift quickly.
         )
     }
+    // MARK: - Signup Resend Verification Code
+
+    func resendSignupVerificationCode(
+        _ request: SignupResendCodeRequestDTO
+    ) async throws -> SignupResendCodeResponseDTO {
+
+        let sanitizedType = sanitizeVerificationType(request.type) // Normalize the resend channel so only supported values leave the client.
+
+        guard sanitizedType.isEmpty == false else { // Reject invalid resend channel before making a network call.
+            throw APIClientError.invalidInput(reason: "Verification type is required.") // Typed invalid-input error keeps presenter/interactor behavior deterministic.
+        }
+
+        let requestBody = SignupResendCodeRequestDTO(
+            draftId: request.draftId, // Preserve authoritative draft identity so backend refreshes the correct challenge bucket.
+            type: sanitizedType // Send normalized email/phone channel.
+        )
+
+        return try await sendJSONRequest(
+            pathComponents: ["auth", "signup", "resend"], // Exact backend route for draft-bound verification resend.
+            method: "POST", // Resend causes side effects and must be POST.
+            body: requestBody, // Encode resend request DTO as JSON.
+            requiresAuthorization: false, // Signup resend occurs before an authenticated session exists.
+            responseType: SignupResendCodeResponseDTO.self, // Backend returns authoritative resend timing metadata.
+            decodingFailureReason: "Unexpected response format from /auth/signup/resend." // Helps catch DTO drift quickly.
+        )
+    }
+    
 }
 
 // MARK: - Private Request Pipeline
@@ -467,4 +494,5 @@ private extension VaporAPIClient {
         guard filtered.isEmpty == false else { return nil } // Reject values that become empty after normalization because they contain no usable phone data.
         return filtered // Return normalized phone for outbound transport.
     }
+    
 }

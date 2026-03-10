@@ -107,4 +107,8 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
     func confirmSignupVerification(
         _ request: SignupVerifyCodeDTO
     ) async throws -> SignupVerifyCodeResponseDTO
+    
+    func resendSignupVerificationCode(
+        _ request: SignupResendCodeRequestDTO
+    ) async throws -> SignupResendCodeResponseDTO
 }

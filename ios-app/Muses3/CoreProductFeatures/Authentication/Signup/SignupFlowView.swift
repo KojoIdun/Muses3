@@ -55,30 +55,10 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
                 SignupVerifyIdentifierView() // Draft-bound verification screen confirms the code sent after signup start.
 
             case .username:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the username slice is fully implemented.
-                    Spacer()
-                    Text("Username") // Placeholder title for the upcoming username slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen is the next slice.") // Placeholder explanation keeps the current flow testable and communicates what comes next.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
+                SignupUsernameView() // Real username slice now renders here once verification advances the shared flow to .username.
 
             case .password:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the password slice is fully implemented.
-                    Spacer()
-                    Text("Password") // Placeholder title for the upcoming password slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen will be added after username.") // Placeholder explanation keeps the flow testable.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
+                SignupPasswordView() // Real password slice now renders here once username success advances the shared flow to .password.
 
             case .displayName:
                 VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the display-name slice is fully implemented.

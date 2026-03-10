@@ -22,9 +22,10 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("resend", use: resend) // POST /auth/resend sends a fresh verification code while cooldown rules are enforced in services.
         auth.post("signup", "start", use: signupStart) // POST /auth/signup/start creates a signup draft and sends the first verification code.
         auth.post("signup", "verify", use: signupVerify) // POST /auth/signup/verify confirms the draft-bound identifier code and advances signup.
+        auth.post("signup", "resend", use: signupResendCode) // POST /auth/signup/resend sends a fresh draft-bound verification code with cooldown enforcement.
         auth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.
         auth.post("signup", "password", use: signupPassword)
-
+        
 
     }
 
@@ -115,6 +116,19 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         )
 
         return response
+    }
+        /// Handles POST /auth/signup/resend.
+    func signupResendCode(req: Request) async throws -> SignupResendCodeResponseDTO { // Returns authoritative timer data for draft verification resend UI.
+    
+        let body = try req.content.decode(SignupResendCodeRequestDTO.self) // Decode untrusted draft resend payload before any business logic runs.
+    
+        let response = try await VerificationService.resendSignupCode( // Delegate resend policy, cooldown enforcement, challenge replacement, and delivery to VerificationService.
+            draftID: body.draftId, // Identify which signup draft should receive a fresh verification challenge.
+            type: body.type, // Identify whether the resend is for email or phone verification.
+            req: req // Pass full request so the service can use request-scoped database and transport dependencies.
+        )
+    
+        return response // Return DTO directly so Vapor encodes cooldown and expiry timestamps for the client.
     }
 
 }
