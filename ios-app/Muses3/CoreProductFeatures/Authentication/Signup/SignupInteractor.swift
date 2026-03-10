@@ -4,18 +4,23 @@
 //
 //  Created by Kojo  on 3/8/26.
 //
+//  Shared signup business-logic boundary.
+//
+//  This interactor:
+//  - sanitizes and validates flow inputs before networking
+//  - calls the API client for draft creation
+//  - calls the API client for draft verification
+//  - returns typed DTO responses back to the presenter
+//
+//  It intentionally does not own SwiftUI state or navigation.
+//
 
-import Foundation
+import Foundation // Needed for Date, UUID, Locale, and String sanitization used by signup requests.
 
 /// Business-logic boundary for the signup flow.
 ///
-/// This interactor:
-/// - sanitizes and validates flow inputs before networking
-/// - calls the API client for draft creation
-/// - returns typed DTO responses back to the presenter
-///
-/// It intentionally does not own SwiftUI state or navigation.
-protocol SignupInteracting { // Protocol keeps presenter decoupled from the concrete interactor implementation.
+/// This protocol keeps the presenter decoupled from the concrete interactor implementation.
+protocol SignupInteracting { // Protocol boundary allows tests to inject a fake interactor and keeps presenter logic isolated.
 
     /// Starts the signup draft on the backend.
     func startSignup(
@@ -24,9 +29,16 @@ protocol SignupInteracting { // Protocol keeps presenter decoupled from the conc
         email: String?,
         phone: String?
     ) async throws -> SignupStartResponseDTO
+
+    /// Verifies the signup draft's identifier code on the backend.
+    func verifySignupCode(
+        draftId: UUID,
+        code: String,
+        type: String
+    ) async throws -> SignupVerifyCodeResponseDTO
 }
 
-final class SignupInteractor: SignupInteracting { // Concrete interactor for signup draft creation.
+final class SignupInteractor: SignupInteracting { // Concrete interactor for signup draft creation and draft verification.
 
     // MARK: - Dependencies
 
@@ -78,6 +90,38 @@ final class SignupInteractor: SignupInteracting { // Concrete interactor for sig
         )
 
         return try await apiClient.startSignup(request) // Delegate the actual transport call to the API client so interactor stays business-logic focused.
+    }
+
+    // MARK: - Signup Verify Code
+
+    func verifySignupCode(
+        draftId: UUID,
+        code: String,
+        type: String
+    ) async throws -> SignupVerifyCodeResponseDTO {
+
+        let sanitizedCode = code // Verification code is boundary input and must be normalized before transport.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from pasted codes.
+
+        let normalizedType = type // Verification type is boundary input and must be normalized before transport.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from picker or stored values.
+            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so supported values compare deterministically.
+
+        guard sanitizedCode.isEmpty == false else { // Reject empty codes before the request reaches networking.
+            throw APIClientError.invalidInput(reason: "Verification code is required.") // Typed invalid-input error keeps presenter mapping deterministic.
+        }
+
+        guard normalizedType == "email" || normalizedType == "phone" else { // Only allow the two currently supported verification channel values.
+            throw APIClientError.invalidInput(reason: "Verification type is required.") // Typed invalid-input error protects against corrupt flow state.
+        }
+
+        let request = SignupVerifyCodeDTO(
+            draftId: draftId, // Preserve server-authoritative draft identity for draft-bound verification.
+            code: sanitizedCode, // Send normalized OTP candidate for server-side hash comparison.
+            type: normalizedType // Send normalized verification channel so backend checks the correct challenge bucket.
+        )
+
+        return try await apiClient.confirmSignupVerification(request) // Delegate transport and decoding to the API client so interactor stays business-logic focused.
     }
 
     // MARK: - Helpers

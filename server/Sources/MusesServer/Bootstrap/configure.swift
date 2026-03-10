@@ -74,6 +74,8 @@ app.databases.use(
     /// Keeping it enabled does not affect API performance.
     app.views.use(.leaf)
 
+    try await MigrationRunner.runMigrations(app: app)
+
     // MARK: Routes
 
     /// Registers all HTTP routes (ex: /auth/login).

@@ -34,6 +34,7 @@ func routes(_ app: Application) throws {
     /// POST /auth/resend
     /// POST /auth/signup/start
     /// POST /auth/signup/verify
+    /// POST auth/signup/username/check
     
     /// Keeping route registration centralized here ensures the API
     /// surface remains easy to audit.

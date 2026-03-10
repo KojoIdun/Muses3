@@ -16,7 +16,7 @@
 //  - This file should only translate between app DTOs and HTTP.
 //
 
-import Foundation // Needed for URL, URLRequest, URLSession, JSONEncoder, JSONDecoder, Data, and timeout configuration.
+import Foundation // Needed for URL, URLRequest, URLSession, JSONEncoder, JSONDecoder, Data, timeout configuration, Locale, and ISO8601 date formatting.
 
 final class VaporAPIClient: APIClient { // Concrete implementation of the app's networking boundary for the current auth slice.
 
@@ -30,6 +30,11 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
 
     private let requestTimeout: TimeInterval = 30 // Central timeout keeps requests from hanging forever and gives the UI predictable failure behavior.
 
+    // MARK: - JSON Coding
+
+    private let encoder: JSONEncoder // Shared encoder keeps all outbound JSON behavior consistent across every endpoint in this client.
+    private let decoder: JSONDecoder // Shared decoder keeps all inbound JSON behavior consistent across every endpoint in this client.
+
     // MARK: - Init
 
     init(
@@ -40,6 +45,15 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
         self.session = session // Persist transport dependency because every request execution depends on it.
         self.baseURL = baseURL // Persist base URL because all auth endpoints are derived from this root.
         self.tokenStore = tokenStore // Persist token store because authenticated requests will depend on it now or in upcoming slices.
+
+        let encoder = JSONEncoder() // Create one shared encoder so date formatting and JSON output stay identical across requests.
+        encoder.dateEncodingStrategy = .iso8601 // Encode Date as ISO-8601 string because backend signup-start currently expects birthday in string form, not numeric timestamp.
+
+        let decoder = JSONDecoder() // Create one shared decoder so response decoding stays identical across requests.
+        decoder.dateDecodingStrategy = .iso8601 // Decode ISO-8601 strings consistently for any response DTOs that include dates now or later.
+
+        self.encoder = encoder // Store configured encoder so request-body encoding always uses the same date strategy.
+        self.decoder = decoder // Store configured decoder so response/error decoding always uses the same date strategy.
     }
 
     // MARK: - Login
@@ -291,11 +305,11 @@ private extension VaporAPIClient {
 
         let data = try await perform(request) // Execute the HTTP request through the central transport pipeline so error handling stays uniform.
 
-        if let success = try? JSONDecoder().decode(responseType, from: data) { // Attempt typed success decode first because successful calls should follow the declared contract.
+        if let success = try? decoder.decode(responseType, from: data) { // Use the shared decoder so date handling stays consistent across all responses.
             return success // Return the typed decoded payload so the caller can continue auth flow deterministically.
         }
 
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Defensive fallback decode catches cases where the backend body is actually an error envelope.
+        if let failure = try? decoder.decode(ServerErrorDTO.self, from: data) { // Use the shared decoder so error-envelope decoding follows the same JSON rules.
             throw APIClientError.server(statusCode: 200, reason: failure.reason) // Convert unexpected error-envelope content into a typed server error instead of pretending decode succeeded.
         }
 
@@ -353,7 +367,7 @@ private extension VaporAPIClient {
         }
 
         if let body { // Only encode a request body when a body payload was actually provided.
-            request.httpBody = try JSONEncoder().encode(body) // Encode body centrally so every endpoint gets the same JSON encoding behavior.
+            request.httpBody = try encoder.encode(body) // Use the shared encoder so outbound dates like birthday are encoded as ISO-8601 strings instead of numeric timestamps.
         }
 
         return request // Return the fully configured request so execution can happen in the transport helper.
@@ -397,7 +411,7 @@ private extension VaporAPIClient {
     }
 
     func decodeServerReason(from data: Data) -> String { // Centralized backend error decoding keeps all request helpers consistent.
-        if let failure = try? JSONDecoder().decode(ServerErrorDTO.self, from: data) { // Prefer the known backend error envelope when it is present.
+        if let failure = try? decoder.decode(ServerErrorDTO.self, from: data) { // Use the shared decoder so error-envelope decoding follows the same JSON rules.
             return failure.reason // Surface the backend-provided human-readable reason because it is usually the most specific safe message.
         }
 

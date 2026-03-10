@@ -15,7 +15,6 @@ import Foundation
 enum SignupStep: String, CaseIterable {
 
     case birthday
-    /*
     case method
     case identifier
     case verifyIdentifier
@@ -26,7 +25,7 @@ enum SignupStep: String, CaseIterable {
     case role
     case guidelines
     case profilePhoto
-     */
+     
 
 }
 
