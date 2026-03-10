@@ -1,3 +1,4 @@
+/*
 //
 //  SignupInteractor.swift
 //  Muses3
@@ -282,3 +283,4 @@ final class SignupInteractor: SignupInteracting { // Concrete interactor for sig
         }
     }
 }
+*/

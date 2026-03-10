@@ -1,0 +1,333 @@
+//
+//  SignupPresenter.swift
+//  Muses
+//
+//  Created by Kojo  on 3/8/26.
+//
+//  Presenter for the shared signup flow.
+//
+//  Responsibilities:
+//  - own UI-facing state for the current signup slices
+//  - update SignupFlowState after successful backend responses
+//  - expose shared computed state for the current signup step views
+//
+//  Important:
+//  - this object does not render UI
+//  - this object does not construct networking clients
+//  - this object does not own SwiftUI navigation stacks directly
+//
+
+import Foundation // Needed for UUID, Date, Locale, NSRegularExpression, and String processing used by signup flow coordination.
+import SwiftUI // Needed because the presenter is an ObservableObject observed by SwiftUI views.
+import Combine // Needed for ObservableObject support and published state.
+
+@MainActor // All published UI state changes must happen on the main actor because SwiftUI observes this object.
+final class SignupPresenter: ObservableObject { // Concrete presenter for the signup flow.
+
+    // MARK: - Username UI State
+
+    enum SignupUsernameStatus: Equatable { // Single source of truth for username field state so the view can render indicator + message consistently.
+        case idle // Nothing should be shown yet because user has not reached a checkable valid state.
+        case invalid(message: String) // Local validation failed so a user-safe validation message should be shown.
+        case checking // Server availability request is in flight so the view should show a spinner.
+        case available // Username is valid and available so the view should show the success indicator.
+        case unavailable(message: String) // Server rejected availability so the view should show a red failure indicator and message.
+    }
+
+    // MARK: - Password UI State
+
+    enum SignupPasswordStatus: Equatable { // Single source of truth for password-field rendering so the view never has to combine scattered booleans.
+        case idle // Neutral state before the user has entered meaningful input.
+        case invalid(message: String) // Invalid state carries the exact inline requirements message the view should show.
+        case valid // Valid state lets the view show a green acceptance indicator.
+    }
+
+    enum SignupConfirmPasswordStatus: Equatable { // Single source of truth for confirm-password rendering so the view never has to combine scattered booleans.
+        case idle // Neutral state before the user has entered meaningful input.
+        case invalid(message: String) // Invalid state carries the exact mismatch message the view should show.
+        case valid // Valid state lets the view show a green acceptance indicator.
+    }
+
+    // MARK: - Dependencies
+
+     let interactor: SignupInteracting // Interactor performs business logic and backend communication for signup start, verification, and username availability.
+     let flow: SignupFlowState // Shared flow state stores cross-screen signup progress and draft identity.
+     let router: any Routing // Router is injected now so future flow exits or safe reroutes can be centralized without rewriting this type.
+
+    // MARK: - Published UI State
+
+    @Published var identifierInput: String // Shared identifier field state used by the identifier entry screen.
+    @Published var verificationCodeInput: String // Shared verification code field state used by the verify-identifier screen.
+    @Published var usernameInput: String // Shared username field state used by the username screen.
+    @Published  var usernameStatus: SignupUsernameStatus // Read-only to views from the outside so state changes stay centralized in the presenter.
+    @Published var isLoading: Bool // Loading state prevents duplicate submissions while a request is in flight.
+    @Published var errorMessage: String? // User-safe error state shown by signup step views when validation or networking fails.
+    @Published var resendCooldownRemaining: Int // Remaining seconds before the resend button becomes enabled again.
+    @Published var isResendingCode: Bool // Tracks whether a resend request is currently in flight so duplicate taps are blocked.
+
+    @Published var passwordInput: String // Shared password field state used by the password step.
+    @Published var confirmPasswordInput: String // Shared confirm-password field state used by the password step.
+    @Published  var passwordStatus: SignupPasswordStatus // Read-only from outside so password validation state stays centralized in the presenter.
+    @Published  var confirmPasswordStatus: SignupConfirmPasswordStatus // Read-only from outside so confirm-password validation state stays centralized in the presenter.
+
+    @Published  var passwordBoundaryMessage: String? // Transient field-boundary message explains rejected password input such as blocked characters or hard length cap.
+    @Published  var confirmPasswordBoundaryMessage: String? // Transient field-boundary message explains rejected confirm-password input such as blocked characters or hard length cap.
+
+    // MARK: - Request Coordination
+
+     var latestUsernameCheckValue: String? // Tracks the exact sanitized username currently being checked so stale async responses can be ignored safely.
+     var resendCooldownTimer: AnyCancellable? // One-second timer used to drive the resend cooldown label while the verify screen is active.
+
+    // MARK: - Init
+
+    init(
+        interactor: SignupInteracting, // Injected protocol keeps the presenter testable and decoupled from the concrete interactor.
+        flow: SignupFlowState, // Injected shared flow state lets the presenter coordinate state across screens safely.
+        router: any Routing // Injected router keeps future routing extensible without pushing navigation into views.
+    ) {
+        self.interactor = interactor // Store business-logic dependency because signup flow work depends on it.
+        self.flow = flow // Store shared flow dependency because successful calls must update draft and step state.
+        self.router = router // Store router dependency for future flow exits and safe fallbacks.
+        self.identifierInput = "" // Start identifier input empty so the identifier screen has deterministic initial state.
+        self.verificationCodeInput = "" // Start verification input empty so the verify screen has deterministic initial state.
+        self.usernameInput = "" // Start username input empty so the username screen has deterministic initial state.
+        self.usernameStatus = .idle // Username field should begin in a neutral state before the user types.
+        self.isLoading = false // No request is in flight initially.
+        self.errorMessage = nil // No error should be shown initially.
+        self.latestUsernameCheckValue = nil // No username availability request should be tracked initially.
+        self.resendCooldownRemaining = 30 // Verification screen should begin with a 30-second resend cooldown after signup start sends the initial code.
+        self.isResendingCode = false // No resend request is in flight initially.
+
+        self.passwordInput = "" // Start password input empty so the password screen has deterministic initial state.
+        self.confirmPasswordInput = "" // Start confirm-password input empty so the password screen has deterministic initial state.
+        self.passwordStatus = .idle // Password field should begin neutral before the user types.
+        self.confirmPasswordStatus = .idle // Confirm-password field should begin neutral before the user types.
+        self.passwordBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
+        self.confirmPasswordBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
+    }
+
+    // MARK: - Accessors
+
+    var currentMethod: String? { // Exposes current selected signup method to views in a read-only way.
+        flow.method // Delegate to shared flow state so the presenter does not duplicate source-of-truth state.
+    }
+
+    var canContinueFromIdentifier: Bool { // Derived UI state allows the continue button to reflect whether the current identifier is sufficiently complete.
+        guard let method = flow.method else { return false } // Without a chosen method, the identifier screen should never be submittable.
+
+        if method == "phone" { // Phone path should only enable continue when a full 10-digit US number exists.
+            return extractPhoneDigits(from: identifierInput).count == 10 // Exactly 10 digits means the current masked input is complete enough to submit.
+        }
+
+        if method == "email" { // Email path should only enable continue when the current text passes practical email validation.
+            return isValidEmail(identifierInput) // Use the same validation logic as submit-time checks so UI state and submit behavior stay consistent.
+        }
+
+        return false // Unsupported or unknown methods must not enable the continue button.
+    }
+
+    var canSubmitVerificationCode: Bool { // Verify button should only enable when exactly 6 digits exist and no request is in flight.
+        verificationCodeInput.count == 6 && isLoading == false
+    }
+
+    var canResendVerificationCode: Bool { // Resend should only enable when cooldown is over, a resend is not in flight, and verification context exists.
+        guard flow.draftId != nil else { return false } // Resend cannot happen without a draft id.
+        guard let method = flow.verificationMethod, method == "email" || method == "phone" else { return false } // Resend needs a supported verification method.
+        return resendCooldownRemaining == 0 && isResendingCode == false && isLoading == false // All resend preconditions must hold simultaneously.
+    }
+
+    var resendButtonTitle: String { // Button or title text should reflect cooldown state clearly.
+        if resendCooldownRemaining > 0 { // Cooldown state should show the remaining seconds.
+            return "Resend code in \(resendCooldownRemaining)s" // Countdown text makes the wait state explicit.
+        }
+        if isResendingCode { // Active resend should show activity-specific copy.
+            return "Resending..." // Activity label tells the user the resend request is in flight.
+        }
+        return "Resend code" // Idle state shows the standard action title.
+    }
+
+    var usernameMessage: String? { // Derived helper exposes the inline username message for the field.
+        switch usernameStatus { // Switch over the single username state source of truth to avoid conflicting booleans.
+        case .invalid(let message): return message // Local validation message should be shown below the field.
+        case .unavailable(let message): return message // Server unavailable message should be shown below the field.
+        case .idle, .checking, .available: return nil // No inline message should be shown in neutral, loading, or success state.
+        }
+    }
+
+    var canContinueFromUsername: Bool { // Derived UI state enables the username continue button only when the username is fully accepted.
+        guard flow.draftId != nil else { return false } // Username step cannot submit safely unless a draft id exists.
+        if case .available = usernameStatus { return isLoading == false } // Continue should be enabled only when server availability succeeded and no other request is in flight.
+        return false // Any other username state must keep continue disabled.
+    }
+
+    var passwordRequirementsMessage: String? { // Derived helper exposes the inline password requirements message for the first field.
+        switch passwordStatus { // Switch over the single password state source of truth so the view stays simple and deterministic.
+        case .invalid(let message): return message // Invalid password should show the requirements message below the field.
+        case .idle, .valid: return nil // Neutral and valid states should not show an inline requirements message.
+        }
+    }
+
+    var confirmPasswordMessage: String? { // Derived helper exposes the inline confirm-password mismatch message for the second field.
+        switch confirmPasswordStatus { // Switch over the single confirm-password state source of truth so the view stays simple and deterministic.
+        case .invalid(let message): return message // Invalid confirm state should show the mismatch message below the field.
+        case .idle, .valid: return nil // Neutral and valid states should not show an inline mismatch message.
+        }
+    }
+
+    var canContinueFromPassword: Bool { // Continue button should only enable when both password fields are valid and no request is in flight.
+        guard flow.draftId != nil else { return false } // Password submission cannot happen safely without an authoritative draft id.
+        guard isLoading == false else { return false } // Loading state must block duplicate submissions.
+        guard case .valid = passwordStatus else { return false } // First field must be fully valid before continue can enable.
+        guard case .valid = confirmPasswordStatus else { return false } // Second field must fully match before continue can enable.
+        return true // All required conditions are satisfied, so the continue button can safely enable.
+    }
+
+    // MARK: - Shared Helpers
+
+     func moveToStep(named rawStep: String) { // Converts backend next-step strings into local SignupStep values.
+
+        let sanitizedStep = rawStep // Backend step names are still untrusted input at the decoding boundary and should be normalized before matching.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental outer whitespace so comparisons remain deterministic.
+            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so matching is deterministic across devices.
+
+        switch sanitizedStep { // Explicit mapping keeps client or server step-name drift visible and testable.
+        case "verify_identifier", "verifyidentifier", "verify-identifier": // Support the backend's expected snake-case name plus defensive variants.
+            flow.step = .verifyIdentifier // Move to the draft-bound verification code screen after signup start succeeds.
+        case "username": // Current backend should return username after successful identifier verification.
+            flow.step = .username // Move to username step when backend explicitly says so.
+        case "password": // Defensive mapping for future backend variations.
+            flow.step = .password // Move to password step if instructed by backend.
+        case "display_name", "displayname", "display-name": // Defensive mapping for future backend variations.
+            flow.step = .displayName // Move to display-name step if instructed by backend.
+        default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
+            flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
+        }
+    }
+
+     func sanitizeMethod(_ raw: String) -> String { // Centralized method normalization avoids duplicated logic and future inconsistencies.
+        raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from picker or button string values.
+            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale for deterministic supported-value matching.
+    }
+
+     func sanitizeIdentifier(_ raw: String, for method: String) -> String { // Centralized identifier sanitation ensures consistent boundary behavior.
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from pasted emails or phone numbers.
+
+        if method == "email" { // Email normalization should preserve the semantic email value while lowercasing for deterministic comparisons.
+            return trimmed.lowercased(with: Locale(identifier: "en_US_POSIX")) // Lowercase email because backend comparisons and uniqueness checks are case-insensitive.
+        }
+
+        if method == "phone" { // Phone normalization should reduce user formatting noise before transport.
+            return extractPhoneDigits(from: trimmed) // Submit phone to backend as pure digits so transport contract stays clean and predictable.
+        }
+
+        return trimmed // Fallback preserves trimmed input if the method somehow falls outside the currently supported set.
+    }
+
+     func sanitizeUsername(_ raw: String) -> String { // Centralized username sanitation ensures the field never stores disallowed characters or oversized values.
+        let lowered = raw // Begin with the raw input because every character entering the app must be treated as untrusted.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so copy-paste behaves predictably.
+            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Lowercase username to keep client or server uniqueness comparisons deterministic.
+
+        let filtered = lowered.filter { character in // Character-level filtering prevents invalid characters from persisting in the field at all.
+            character.isLetter || character.isNumber || character == "_" // Allow only letters, digits, and underscore for a conservative username policy aligned with a typical backend rule set.
+        }
+
+        return String(filtered.prefix(30)) // Cap at 30 characters so the UI cannot exceed the current backend maximum length.
+    }
+
+     func validateUsernameLocally(_ value: String) -> String? { // Local username validation prevents obvious invalid values from hitting the network.
+
+        guard value.isEmpty == false else { return "Username is required." } // Empty values should produce a direct actionable message.
+        guard value.count >= 3 else { return "Username must be at least 3 characters." } // Mirror backend minimum length so the UI blocks too-short values immediately.
+        guard value.count <= 30 else { return "Username must be 30 characters or fewer." } // Mirror backend maximum length so the UI stays aligned with server truth.
+
+        let firstCharacter = value.first // Inspect the first character because many username policies require a letter at the start.
+        guard let firstCharacterUnwrapped = firstCharacter else { return "Username is required." } // Defensive fallback handles impossible empty-state drift safely.
+        guard firstCharacterUnwrapped.isLetter else { return "Username must start with a letter." } // Require a letter first so usernames stay readable and consistent.
+
+        let allowedPattern = #"^[a-z][a-z0-9_]{2,29}$"# // Practical regex matches lowercase usernames that begin with a letter and then allow lowercase letters, digits, and underscores.
+        let range = NSRange(location: 0, length: value.utf16.count) // NSRegularExpression uses UTF-16 range indexing.
+        guard let regex = try? NSRegularExpression(pattern: allowedPattern, options: []) else { return "Username is invalid." } // If regex creation somehow fails, validation should safely fail closed.
+        let match = regex.firstMatch(in: value, options: [], range: range) // Test the whole value against the allowed username pattern.
+
+        guard match != nil else { return "Use only letters, numbers, and underscores." } // Return a direct user-safe message for character-policy failures.
+
+        return nil // Nil means local validation passed and the value may proceed to server availability checking.
+    }
+
+     func extractPhoneDigits(from raw: String) -> String { // Converts arbitrary typed or pasted phone input into the exact 10-digit value used by the UI mask and submission pipeline.
+        let digitsOnly = raw.filter { character in // Filtering at the character level rejects letters and punctuation before they can affect phone state.
+            character.isNumber // Keep only numeric characters because this field accepts digits only.
+        }
+        return String(digitsOnly.prefix(10)) // Cap at 10 digits because the current slice supports a US 10-digit number only.
+    }
+
+     func formatUSPhoneFromDigits(_ digits: String) -> String { // Converts 0...10 digits into the exact 123-456-7890 visible format.
+
+        let characters = Array(digits) // Array conversion simplifies deterministic segment slicing.
+
+        if characters.isEmpty { // Empty digits should produce an empty visible field so deletion behaves naturally.
+            return "" // Clean empty state for a cleared field.
+        }
+
+        if characters.count <= 3 { // First segment remains plain digits until the user exceeds three numbers.
+            return String(characters) // No dash yet because the first segment is still in progress.
+        }
+
+        if characters.count <= 6 { // Second segment begins after the first three digits.
+            let firstGroup = String(characters[0..<3]) // First three digits become the first segment.
+            let secondGroup = String(characters[3..<characters.count]) // Remaining digits become the middle segment while still in progress.
+            return "\(firstGroup)-\(secondGroup)" // Insert the first dash automatically after the third digit.
+        }
+
+        let firstGroup = String(characters[0..<3]) // First three digits remain the first segment.
+        let secondGroup = String(characters[3..<6]) // Next three digits become the middle segment.
+        let thirdGroup = String(characters[6..<characters.count]) // Remaining digits become the final segment.
+        return "\(firstGroup)-\(secondGroup)-\(thirdGroup)" // Insert both dashes for the completed US-style phone mask.
+    }
+
+     func isValidEmail(_ value: String) -> Bool { // Practical email validator rejects obvious malformed input while avoiding an overcomplicated RFC parser at the client layer.
+
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines) // Normalize edge whitespace before validation.
+        guard trimmed.isEmpty == false else { return false } // Empty email must be rejected.
+
+        guard trimmed.count <= 254 else { return false } // Practical maximum email length prevents pathological input.
+        guard trimmed.contains(" ") == false else { return false } // Spaces should never appear in a valid email.
+        guard trimmed.contains("..") == false else { return false } // Double dots are a common malformed pattern and should be rejected early.
+
+        let parts = trimmed.split(separator: "@", omittingEmptySubsequences: false) // Split around @ to enforce exactly one local or domain separator.
+        guard parts.count == 2 else { return false } // Valid practical email should have exactly one @.
+        guard parts[0].isEmpty == false else { return false } // Local part before @ must not be empty.
+        guard parts[1].isEmpty == false else { return false } // Domain part after @ must not be empty.
+
+        let localPart = String(parts[0]) // Convert local part back to String for easier validation.
+        let domainPart = String(parts[1]) // Convert domain part back to String for easier validation.
+
+        guard localPart.hasPrefix(".") == false else { return false } // Local part must not begin with a dot.
+        guard localPart.hasSuffix(".") == false else { return false } // Local part must not end with a dot.
+        guard domainPart.hasPrefix(".") == false else { return false } // Domain must not begin with a dot.
+        guard domainPart.hasSuffix(".") == false else { return false } // Domain must not end with a dot.
+        guard domainPart.contains(".") else { return false } // Domain must contain at least one dot so values like test@localhost do not pass in this signup flow.
+
+        let pattern = #"^[A-Z0-9a-z.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9a-z-]+(?:\.[A-Z0-9a-z-]+)+$"# // Practical regex covers mainstream email formats without trying to fully implement the RFC.
+        let range = NSRange(location: 0, length: trimmed.utf16.count) // NSRegularExpression works with UTF-16 ranges.
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return false } // If regex creation somehow fails, validation should safely fail closed.
+        let match = regex.firstMatch(in: trimmed, options: [], range: range) // Test the entire email against the practical pattern.
+        return match != nil // Return true only when the email matches the practical validation rule set.
+    }
+
+     func map(error: Error) -> String { // Converts thrown errors into user-safe messages for the UI.
+
+        if let apiError = error as? APIClientError { // Typed API client errors can be mapped more precisely than unknown errors.
+            switch apiError { // Keep messaging specific enough to help recovery without leaking technical details.
+            case .invalidInput(let reason): return reason // Input errors are already safe and actionable for the user.
+            case .transport: return "Network error. Check your connection and try again." // Transport failures should suggest a retry without leaking stack details.
+            case .server(_, let reason): return reason // Server reasons are already being treated as user-safe in the current client architecture.
+            case .unauthorized: return "This signup step is no longer available. Please start again." // Unauthorized in signup usually means expired or invalid draft state.
+            case .decoding: return "App and server are out of sync. Please try again." // Decoding mismatch should surface as a safe contract-drift message.
+            }
+        }
+
+        return "Unable to continue signup right now. Please try again." // Fallback unknown-error message keeps UI deterministic and safe.
+    }
+}

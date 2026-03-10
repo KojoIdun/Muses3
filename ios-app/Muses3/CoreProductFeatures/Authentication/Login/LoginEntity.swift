@@ -73,7 +73,7 @@ enum LoginEntity { // This scopes all login entities together so other modules d
     private static let usernameMinLength: Int = 3 // Minimum username length (adjust later without touching logic).
     private static let usernameMaxLength: Int = 24 // Maximum username length (prevents abuse + UI overflow).
     private static let passwordMinLength: Int = 7 // Minimum password length (baseline security requirement).
-    private static let passwordMaxLength: Int = 128 // Maximum password length (prevents pathological input).
+    private static let passwordMaxLength: Int = 32 // Maximum password length (prevents pathological input).
 
     // MARK: - Public Validation API
 

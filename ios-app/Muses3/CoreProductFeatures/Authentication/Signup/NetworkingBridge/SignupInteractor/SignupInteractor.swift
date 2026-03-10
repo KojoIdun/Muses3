@@ -1,0 +1,71 @@
+//
+//  SignupInteractor.swift
+//  Muses
+//  Created by Kojo  on 3/8/26.
+//
+//  Shared signup business-logic boundary.
+//
+//  This interactor:
+//  - sanitizes and validates flow inputs before networking
+//  - calls the API client for draft creation
+//  - calls the API client for draft verification
+//  - calls the API client for username availability
+//  - calls the API client for signup verification-code resend
+//  - returns typed DTO responses back to the presenter
+//
+//  It intentionally does not own SwiftUI state or navigation.
+//
+
+import Foundation // Needed for Date and UUID types referenced by the protocol surface.
+
+/// Business-logic boundary for the signup flow.
+///
+/// This protocol keeps the presenter decoupled from the concrete interactor implementation.
+protocol SignupInteracting { // Protocol boundary allows tests to inject a fake interactor and keeps presenter logic isolated.
+
+    /// Starts the signup draft on the backend.
+    func startSignup(
+        birthday: Date, // Birthday collected earlier in the signup flow.
+        method: String, // Selected identifier method, currently email or phone.
+        email: String?, // Optional email when email signup was selected.
+        phone: String? // Optional phone when phone signup was selected.
+    ) async throws -> SignupStartResponseDTO // Returns typed draft-start response from backend.
+
+    /// Verifies the signup draft's identifier code on the backend.
+    func verifySignupCode(
+        draftId: UUID, // Draft identity used by backend to resolve the active signup attempt.
+        code: String, // Raw verification code candidate typed by the user.
+        type: String // Channel type, currently expected to be email or phone.
+    ) async throws -> SignupVerifyCodeResponseDTO // Returns typed verification response from backend.
+
+    /// Checks and reserves a username for the signup draft on the backend.
+    func checkSignupUsername(
+        draftId: UUID, // Draft identity used by backend to resolve username reservation ownership.
+        username: String // Raw username candidate typed by the user.
+    ) async throws -> SignupUsernameCheckResponseDTO // Returns typed username availability/reservation response.
+
+    /// Requests a fresh signup draft verification code from the backend.
+    func resendSignupVerificationCode(
+        draftId: UUID, // Draft identity used by backend to resolve which verification challenge bucket to refresh.
+        type: String // Channel type, currently expected to be email or phone.
+    ) async throws -> SignupResendCodeResponseDTO // Returns typed resend response containing authoritative resend timing data.
+
+    /// Attaches a password to the active signup draft on the backend.
+    func submitSignupPassword(
+        draftId: UUID, // Draft identity used by backend to resolve which signup draft should receive the password hash.
+        password: String // Raw password typed by the user that must be sanitized and validated before transport.
+    ) async throws -> SignupPasswordResponseDTO // Returns typed next-step metadata from the backend.
+}
+
+final class SignupInteractor: SignupInteracting { // Concrete interactor for shared signup business logic across all current signup steps.
+
+    // MARK: - Dependencies
+
+    let apiClient: any APIClient // Networking boundary dependency used to talk to the backend from step-specific extension files.
+
+    // MARK: - Init
+
+    init(apiClient: any APIClient) { // Injecting the protocol keeps the interactor testable and decoupled from concrete transport.
+        self.apiClient = apiClient // Store client dependency because all backend signup calls depend on it.
+    }
+}

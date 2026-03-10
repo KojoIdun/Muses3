@@ -1,3 +1,4 @@
+/*
 //
 //  SignupPresenter.swift
 //  Muses3
@@ -890,3 +891,4 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         return nil // Nil means the password satisfies all current local rules and can be shown as accepted.
     }
 }
+*/
