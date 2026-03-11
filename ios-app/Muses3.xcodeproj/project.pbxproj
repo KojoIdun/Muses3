@@ -42,11 +42,6 @@
 			path = Muses3;
 			sourceTree = "<group>";
 		};
-		6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ChatGPTDataSources2;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -63,7 +58,6 @@
 		6169D6F62F10076F00AFDB8A = {
 			isa = PBXGroup;
 			children = (
-				6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */,
 				6181556D2F5D9458004D6E16 /* Muses3 */,
 				6169D7002F10076F00AFDB8A /* Products */,
 			);
@@ -94,7 +88,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				6181556D2F5D9458004D6E16 /* Muses3 */,
-				6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */,
 			);
 			name = Muses3;
 			packageProductDependencies = (
@@ -289,6 +282,7 @@
 				DEVELOPMENT_TEAM = 3377G73XDM;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Muses uses your approximate location to personalize content during signup.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -322,6 +316,7 @@
 				DEVELOPMENT_TEAM = 3377G73XDM;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Muses uses your approximate location to personalize content during signup.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
