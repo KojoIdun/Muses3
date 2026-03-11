@@ -33,11 +33,6 @@
 /* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		615424082F58F0CF00095F96 /* ChatGPTDataSources */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ChatGPTDataSources;
-			sourceTree = "<group>";
-		};
 		6181556D2F5D9458004D6E16 /* Muses3 */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -70,7 +65,6 @@
 			children = (
 				6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */,
 				6181556D2F5D9458004D6E16 /* Muses3 */,
-				615424082F58F0CF00095F96 /* ChatGPTDataSources */,
 				6169D7002F10076F00AFDB8A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -99,7 +93,6 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				615424082F58F0CF00095F96 /* ChatGPTDataSources */,
 				6181556D2F5D9458004D6E16 /* Muses3 */,
 				6181586C2F5E218C004D6E16 /* ChatGPTDataSources2 */,
 			);
