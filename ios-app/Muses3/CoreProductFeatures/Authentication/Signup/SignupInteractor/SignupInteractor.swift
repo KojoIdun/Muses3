@@ -55,6 +55,13 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         draftId: UUID, // Draft identity used by backend to resolve which signup draft should receive the password hash.
         password: String // Raw password typed by the user that must be sanitized and validated before transport.
     ) async throws -> SignupPasswordResponseDTO // Returns typed next-step metadata from the backend.
+    
+    /// Attaches a display name to the active signup draft on the backend.
+    func submitSignupDisplayName(
+        draftId: UUID, // Draft identity used by backend to resolve which signup draft should receive the display name.
+        displayName: String // Raw display name typed by the user that must be sanitized and validated before transport.
+    ) async throws -> SignupDisplayNameResponseDTO // Returns typed next-step metadata from the backend.
+    
 }
 
 final class SignupInteractor: SignupInteracting { // Concrete interactor for shared signup business logic across all current signup steps.

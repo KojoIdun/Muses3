@@ -25,7 +25,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("signup", "resend", use: signupResendCode) // POST /auth/signup/resend sends a fresh draft-bound verification code with cooldown enforcement.
         auth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.
         auth.post("signup", "password", use: signupPassword)
-        
+        auth.post("signup", "display-name", use: signupDisplayName) // POST /auth/signup/display-name validates and stores a non-unique display name for the active signup draft.
 
     }
 
@@ -117,6 +117,21 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
 
         return response
     }
+        /// Handles POST /auth/signup/display-name.
+    func signupDisplayName(req: Request) async throws -> SignupDisplayNameResponseDTO { // Returns accepted display-name value plus next-step metadata.
+
+        let body = try req.content.decode(SignupDisplayNameRequestDTO.self) // Decode untrusted boundary payload into a typed DTO before business logic runs.
+
+        let response = try await AuthService.signupDisplayName( // Delegate validation, sanitization, persistence, and step progression to AuthService.
+            request: body, // Pass decoded DTO exactly once after boundary decoding.
+            req: req // Pass full request so service can use request-scoped dependencies.
+        )
+
+        return response // Return DTO directly because Vapor will encode it as JSON for the client.
+    }
+
+
+
         /// Handles POST /auth/signup/resend.
     func signupResendCode(req: Request) async throws -> SignupResendCodeResponseDTO { // Returns authoritative timer data for draft verification resend UI.
     

@@ -43,6 +43,23 @@ extension SignupInteractor { // Extend the existing concrete interactor so share
         let digitsOnly = rawValue.filter(\.isNumber) // Keep only digits so formatting characters never cross the transport boundary.
         return digitsOnly.isEmpty ? nil : digitsOnly // Collapse empty-after-filtering values to nil so callers do not treat blank strings as meaningful input.
     }
+    
+    func sanitizeDisplayName(
+        _ rawValue: String // Raw display-name value collected from the display-name signup step.
+    ) -> String { // Normalizes display-name input before transport so backend validation receives a consistent payload.
+
+        let trimmed = rawValue // Boundary user input is always untrusted and must be normalized before transport.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so pasted display names behave predictably.
+
+        let filteredScalars = trimmed.unicodeScalars.filter { scalar in // Scalar-level filtering prevents invisible control characters from crossing the transport boundary.
+            CharacterSet.controlCharacters.contains(scalar) == false // Reject control characters because they can break rendering, persistence, and auditability.
+        }
+
+        let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing control characters so only safe visible content is transported.
+        let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so storage remains consistent.
+
+        return String(collapsed.prefix(50)) // Cap at 50 characters so the transport payload stays inside the current local rule set.
+    }
 
     // MARK: - Shared Password Rule Helpers
 

@@ -52,6 +52,9 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
 
     /// Current step of the signup UI.
     @Published var step: SignupStep = .birthday // The flow container switches visible screens from this single source of truth.
+    
+    /// Draft display name collected during the signup profile-completion phase.
+    @Published var displayName: String? // Stored centrally so the display-name step and later completion steps share one source of truth.
 
     // MARK: - Step Counter
 
@@ -90,6 +93,7 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         draftId = nil // Clear draft identity because the flow is no longer continuing that draft.
         draftToken = nil // Clear resumable token because the flow is abandoning the draft.
         verificationMethod = nil // Clear verification metadata because the flow is resetting.
+        displayName = nil // Clear display name because abandoned signup should not keep stale profile data in memory.
         step = .birthday // Reset to the first visible step so a future signup starts deterministically.
     }
 }

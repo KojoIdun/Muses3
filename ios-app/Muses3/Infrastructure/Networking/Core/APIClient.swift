@@ -111,4 +111,15 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
     func resendSignupVerificationCode(
         _ request: SignupResendCodeRequestDTO
     ) async throws -> SignupResendCodeResponseDTO
+    
+    /// Attaches a display name to the active signup draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/display-name
+    ///
+    /// - Parameter request: Draft id plus raw display name.
+    /// - Returns: SignupDisplayNameResponseDTO describing the next step.
+    func submitSignupDisplayName(
+        _ request: SignupDisplayNameRequestDTO
+    ) async throws -> SignupDisplayNameResponseDTO
 }

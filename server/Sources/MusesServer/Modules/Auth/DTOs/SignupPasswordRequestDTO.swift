@@ -12,5 +12,4 @@ struct SignupPasswordRequestDTO: Content, Sendable {
     /// Raw user-entered password.
     /// Must be validated and hashed server-side.
     let password: String
-
 }

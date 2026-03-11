@@ -25,7 +25,6 @@ enum SignupStep: String, CaseIterable {
     case role
     case guidelines
     case profilePhoto
-     
 
 }
 
@@ -42,6 +41,8 @@ extension SignupStep {
     static var total: Int {
         SignupStep.allCases.count
     }
+    
+    
 
 }
 

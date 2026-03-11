@@ -17,145 +17,183 @@
 //  - presenter still owns validity state, error messages, and flow logic.
 //
 
-import SwiftUI // Needed because this UIKit-backed field is bridged into SwiftUI with UIViewRepresentable.
-import UIKit // Needed because UITextField and UITextFieldDelegate are used for hard input rejection.
+import SwiftUI // Needed because this file exposes a SwiftUI-compatible UIViewRepresentable bridge.
+import UIKit // Needed because UITextField and UITextFieldDelegate are UIKit types used for hard input filtering.
 
 struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIKit secure text field with hard input filtering.
 
     // MARK: - Input Boundary Events
 
-    enum SecureFieldRejection { // Typed boundary event describes why a keystroke was blocked without pretending to be a global app error model.
-        case invalidCharacter // Used when the proposed input contains characters outside the allowed password character policy.
-        case maximumLengthExceeded // Used when the proposed input would exceed the configured hard field cap.
+    enum SecureFieldRejection { // Local rejection reason keeps input-boundary feedback explicit without leaking screen business rules into the component.
+        case invalidCharacter // Fired when the proposed input contains any character outside the allowed field policy.
+        case maximumLengthExceeded // Fired when the proposed input would make the field exceed its hard maximum length.
     }
 
     // MARK: - Bound State
 
-    @Binding var text: String // Bound text keeps the UIKit field synchronized with presenter-owned state.
+    @Binding var text: String // Bound text is the single source of truth owned by the presenter and mirrored into UIKit.
 
     // MARK: - Configuration
 
-    let placeholder: String // Placeholder tells the user what this specific secure field is for.
-    let allowedCharacterSet: CharacterSet // Allowed set defines exactly which characters may be typed into the field.
-    let maximumLength: Int // Maximum length prevents additional valid characters from being typed past the configured cap.
-    let onRejectedInput: ((SecureFieldRejection) -> Void)? // Optional callback lets the parent notify the presenter exactly why input was blocked.
-    let onAcceptedInput: (() -> Void)? // Optional callback lets the parent clear transient blocked-input messaging when valid edits occur.
+    let placeholder: String // Placeholder identifies the purpose of this specific secure field instance.
+    let allowedCharacterSet: CharacterSet // Allowed character set defines the exact characters that may be entered.
+    let maximumLength: Int // Maximum length defines the hard cap that cannot be exceeded even by paste or autofill.
+    let onRejectedInput: ((SecureFieldRejection) -> Void)? // Optional callback lets the parent react to blocked input without embedding business logic here.
+    let onAcceptedInput: (() -> Void)? // Optional callback lets the parent clear transient blocked-input messaging after a valid edit.
 
     // MARK: - UIViewRepresentable
 
-    func makeCoordinator() -> Coordinator { // Coordinator owns UITextFieldDelegate so the field can reject invalid edits before display.
+    func makeCoordinator() -> Coordinator { // Coordinator owns delegate behavior and guarded write-back between UIKit and SwiftUI.
         Coordinator(
-            text: $text, // Pass the bound text so delegate decisions and updates can stay synchronized with presenter state.
-            allowedCharacterSet: allowedCharacterSet, // Pass allowed characters so blocking logic is fully deterministic.
-            maximumLength: maximumLength, // Pass max length so hard cap is enforced before characters appear.
-            onRejectedInput: onRejectedInput, // Pass rejection callback so parent can surface blocked-input feedback.
-            onAcceptedInput: onAcceptedInput // Pass accepted callback so parent can clear transient blocked-input feedback.
+            text: $text, // Inject the binding so the coordinator can publish accepted and clamped values back to presenter-owned state.
+            allowedCharacterSet: allowedCharacterSet, // Inject the allowed set so filtering decisions are deterministic and local to the component.
+            maximumLength: maximumLength, // Inject the hard cap so all edit paths enforce the same length policy.
+            onRejectedInput: onRejectedInput, // Inject rejection callback so blocked edits can surface precise parent feedback.
+            onAcceptedInput: onAcceptedInput // Inject accepted callback so valid edits can clear temporary blocked-input UI.
         )
     }
 
-    func makeUIView(context: Context) -> UITextField { // Creates the UIKit secure text field that will be embedded in SwiftUI.
-        let textField = UITextField(frame: .zero) // UITextField is used because delegate callbacks allow pre-display rejection of invalid edits.
+    func makeUIView(context: Context) -> UITextField { // Creates the UIKit secure text field that SwiftUI embeds on screen.
+        let textField = UITextField(frame: .zero) // UITextField is required because delegate callbacks allow rejecting invalid input before it appears.
 
-        textField.delegate = context.coordinator // Delegate is required so we can block invalid characters and over-limit input at the boundary.
-        textField.isSecureTextEntry = true // Password content must remain visually obscured while typing.
-        textField.placeholder = placeholder // Placeholder provides field purpose without requiring entered text.
-        textField.text = text // Initial text must mirror bound state so the field renders correctly on first appearance.
-        textField.autocorrectionType = .no // Passwords must never be autocorrected because that would mutate the user’s intended secret.
-        textField.autocapitalizationType = .none // Passwords must never auto-capitalize because that changes intended input.
-        textField.spellCheckingType = .no // Spell checking has no place in password entry and can cause unwanted behavior.
-        textField.textContentType = .newPassword // System content type should reflect that this is a signup password field.
-        textField.keyboardType = .asciiCapable // ASCII-capable keyboard reduces the chance of unsupported exotic input for this password policy.
-        textField.borderStyle = .none // Outer styling is handled by SwiftUI container styling, not UIKit border chrome.
-        textField.clearButtonMode = .never // Clear button is unnecessary for password entry and avoids accidental field clearing.
-        textField.returnKeyType = .done // Done key is a sensible default for password-step entry.
-        textField.setContentHuggingPriority(.defaultLow, for: .horizontal) // Lower hugging priority so the text field does not try to grow horizontally with its content.
-        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) // Lower compression resistance so the text field compresses inside the row instead of pushing the UI off-screen.
-        textField.adjustsFontSizeToFitWidth = false // Disable font shrinking because we want clipping or internal scrolling behavior inside the field, not layout distortion.
-        textField.minimumFontSize = 17 // Keep normal readable field text size even when content grows.
+        textField.delegate = context.coordinator // Delegate is required so the coordinator can intercept, validate, and control text mutations safely.
+        textField.isSecureTextEntry = true // Password input must be visually obscured for privacy and standard secure-entry behavior.
+        textField.placeholder = placeholder // Placeholder gives the row a purpose label before any text is entered.
+        textField.text = text // Initial UIKit text must match bound presenter state on first render so the field starts in sync.
+        textField.autocorrectionType = .no // Passwords must never be autocorrected because that changes intended secrets.
+        textField.autocapitalizationType = .none // Passwords must never auto-capitalize because case changes alter the secret value.
+        textField.spellCheckingType = .no // Spell checking is inappropriate for passwords and can create unwanted text behavior.
+        textField.textContentType = .newPassword // New-password content type helps the system understand this field’s secure signup role.
+        textField.keyboardType = .asciiCapable // ASCII-capable keyboard reduces unsupported or policy-disallowed exotic input.
+        textField.borderStyle = .none // Visual border styling is intentionally owned by the surrounding SwiftUI container instead of UIKit chrome.
+        textField.clearButtonMode = .never // Clear button is disabled to avoid accidental secret deletion and keep the UI simple.
+        textField.returnKeyType = .done // Done key is a sensible default for a password entry row in signup flow.
+        textField.setContentHuggingPriority(.defaultLow, for: .horizontal) // Low hugging allows the field to fit flexible row layouts without forcing width growth.
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) // Low compression resistance lets the field compress inside layouts instead of pushing the row out.
+        textField.adjustsFontSizeToFitWidth = false // Font shrinking is disabled because shrinking passwords distorts the intended UI behavior.
+        textField.minimumFontSize = 17 // Minimum font size is kept at normal readable size for stable text appearance.
+        textField.addTarget( // Target-action provides a direct UIKit editing-changed signal for certain non-delegate/system text mutations.
+            context.coordinator, // The coordinator receives the callback because it owns safe synchronization back to SwiftUI state.
+            action: #selector(Coordinator.editingChanged(_:)), // Editing-changed callback lets the coordinator observe actual field text after UIKit updates.
+            for: .editingChanged // This fires when text changes through UIKit editing flows and helps cover paths beyond delegate approval.
+        )
 
-        return textField // Return fully configured UITextField for SwiftUI embedding.
+        return textField // Return the fully configured secure field for SwiftUI embedding.
     }
 
-    func updateUIView(_ uiView: UITextField, context: Context) { // Keeps the UIKit view synchronized with external SwiftUI or presenter state changes.
-        if uiView.text != text { // Only assign when needed to avoid fighting live editing state unnecessarily.
-            uiView.text = text // Mirror bound text into the UIKit control so UI never drifts from presenter-owned state.
+    func updateUIView(_ uiView: UITextField, context: Context) { // Synchronizes presenter-owned SwiftUI state down into the UIKit control when external state changes.
+        guard uiView.text != text else { // Do nothing when UIKit is already in sync so we avoid unnecessary programmatic churn.
+            return // Early return keeps updates minimal and reduces the chance of feedback loops.
         }
+
+        context.coordinator.beginProgrammaticSync() // Mark the upcoming UIKit mutation as programmatic so callbacks do not publish back into SwiftUI.
+        uiView.text = text // Push the bound presenter value into the UIKit field so screen state stays visually correct.
+        context.coordinator.endProgrammaticSync() // Clear the guard after sync so later true user edits can flow normally.
     }
 
     // MARK: - Coordinator
 
-    final class Coordinator: NSObject, UITextFieldDelegate { // Delegate object performs hard keystroke filtering before invalid input can appear.
+    final class Coordinator: NSObject, UITextFieldDelegate { // Delegate object owns guarded text synchronization and input filtering for the UIKit bridge.
 
-        @Binding private var text: String // Bound text keeps delegate-approved edits synchronized with presenter state.
-        private let allowedCharacterSet: CharacterSet // Allowed characters define which inputs may be inserted at all.
-        private let maximumLength: Int // Maximum length defines the hard cap for accepted field content.
-        private let onRejectedInput: ((SecureFieldRejection) -> Void)? // Rejection callback lets parent show the correct transient blocked-input feedback.
-        private let onAcceptedInput: (() -> Void)? // Accepted callback lets parent clear transient blocked-input feedback.
+        @Binding private var text: String // Bound text lets the coordinator publish accepted values back to the presenter-owned source of truth.
+        private let allowedCharacterSet: CharacterSet // Allowed set is stored so all proposed edits can be validated consistently.
+        private let maximumLength: Int // Maximum length is stored so every mutation path enforces the same hard cap.
+        private let onRejectedInput: ((SecureFieldRejection) -> Void)? // Rejection callback is stored so blocked edits can notify the parent precisely.
+        private let onAcceptedInput: (() -> Void)? // Accepted callback is stored so valid edits can clear transient blocked-input UI.
+        private var isProgrammaticSyncInFlight = false // Guard flag prevents programmatic UIKit updates from recursively publishing back into SwiftUI.
 
         init(
-            text: Binding<String>, // Binding is injected so the coordinator can mutate SwiftUI state after delegate-approved changes.
-            allowedCharacterSet: CharacterSet, // Allowed characters are injected so both password fields can share the same reusable component.
-            maximumLength: Int, // Maximum length is injected so the same component can be reused with consistent hard caps.
-            onRejectedInput: ((SecureFieldRejection) -> Void)?, // Optional rejection callback allows parent-level feedback without coupling business logic into this component.
-            onAcceptedInput: (() -> Void)? // Optional accepted callback allows parent-level message clearing on valid edits.
+            text: Binding<String>, // Binding is injected so accepted or clamped values can be written back to presenter state.
+            allowedCharacterSet: CharacterSet, // Allowed set is injected so the component remains reusable with configurable policies.
+            maximumLength: Int, // Maximum length is injected so the component remains reusable with configurable hard caps.
+            onRejectedInput: ((SecureFieldRejection) -> Void)?, // Optional rejection callback is injected so the component stays UI-focused instead of screen-logic-focused.
+            onAcceptedInput: (() -> Void)? // Optional accepted callback is injected so valid edits can clear parent-level blocked-input messaging.
         ) {
-            self._text = text // Store binding so coordinator can publish approved text changes back to SwiftUI.
-            self.allowedCharacterSet = allowedCharacterSet // Store allowed set so each proposed edit can be checked before display.
-            self.maximumLength = maximumLength // Store hard cap so oversized edits can be blocked before appearing.
-            self.onRejectedInput = onRejectedInput // Store rejection callback for blocked-input feedback.
-            self.onAcceptedInput = onAcceptedInput // Store accepted callback for clearing transient blocked-input feedback.
+            self._text = text // Store the binding so the coordinator can safely write accepted field values back to SwiftUI state.
+            self.allowedCharacterSet = allowedCharacterSet // Store the allowed set because delegate validation depends on it for every proposed edit.
+            self.maximumLength = maximumLength // Store the hard cap because every text mutation path must share one consistent maximum.
+            self.onRejectedInput = onRejectedInput // Store rejection callback so blocked edits can produce immediate parent feedback.
+            self.onAcceptedInput = onAcceptedInput // Store accepted callback so valid edits can clear transient error or info state.
+        }
+
+        func beginProgrammaticSync() { // Small helper centralizes the start of guarded UIKit mutation windows.
+            isProgrammaticSyncInFlight = true // Mark sync as programmatic so callbacks triggered by our own UI assignments do not republish state.
+        }
+
+        func endProgrammaticSync() { // Small helper centralizes the end of guarded UIKit mutation windows.
+            isProgrammaticSyncInFlight = false // Clear the guard so future true user-driven edits can synchronize normally.
         }
 
         func textField(
-            _ textField: UITextField, // Active field whose proposed edit must be evaluated before display.
-            shouldChangeCharactersIn range: NSRange, // Range describes which existing characters are being replaced by the proposed input.
-            replacementString string: String // Proposed input may be insertion, deletion, paste, or replacement.
+            _ textField: UITextField, // Active field whose proposed edit is being evaluated before any visual mutation occurs.
+            shouldChangeCharactersIn range: NSRange, // Range identifies the slice of existing text that UIKit wants to replace.
+            replacementString string: String // Replacement string contains the inserted, pasted, or deleted content for this edit attempt.
         ) -> Bool {
 
-            let currentText = textField.text ?? "" // Current field text is needed to compute the exact proposed next value.
+            let currentText = textField.text ?? "" // Current visible UIKit text is needed to compute the exact proposed next value.
 
-            guard let swiftRange = Range(range, in: currentText) else { // If the proposed range cannot be resolved safely, reject to avoid inconsistent state.
-                onRejectedInput?(.invalidCharacter) // Treat malformed range handling as a rejected invalid edit path so the parent can fail safely.
-                return false // Reject because a malformed range should never mutate field content.
+            guard let swiftRange = Range(range, in: currentText) else { // Safely convert the NSRange into a Swift String range before editing.
+                onRejectedInput?(.invalidCharacter) // Treat malformed range resolution as a rejected edit so state stays safe and deterministic.
+                return false // Reject because unresolved ranges should never mutate secure field content.
             }
 
-            if string.isEmpty { // Empty replacement string means deletion or backspace, which should always be allowed.
-                let updatedText = currentText.replacingCharacters(in: swiftRange, with: string) // Compute new value after deletion so state stays synchronized.
-                text = updatedText // Publish deletion result back to bound state so presenter sees the current field content.
-                onAcceptedInput?() // Valid deletion should clear any transient blocked-input messaging.
-                return true // Allow deletion to proceed visually and behaviorally.
+            let proposedText = currentText.replacingCharacters(in: swiftRange, with: string) // Compute the exact next text that would exist if this edit were accepted.
+
+            if string.isEmpty == false { // Only inserted or pasted content needs character-policy validation because deletion should remain freely allowed.
+                let typedCharacterSet = CharacterSet(charactersIn: string) // Convert proposed inserted text into a set so policy testing is fast and explicit.
+
+                guard allowedCharacterSet.isSuperset(of: typedCharacterSet) else { // Reject the edit if any proposed character falls outside the allowed field policy.
+                    onRejectedInput?(.invalidCharacter) // Notify parent precisely that the block happened because of a disallowed character.
+                    return false // Reject because invalid characters must never appear even briefly in the field.
+                }
             }
 
-            let typedCharacterSet = CharacterSet(charactersIn: string) // Convert the proposed inserted text into a character set for fast allowed-set testing.
-
-            guard allowedCharacterSet.isSuperset(of: typedCharacterSet) else { // Any proposed character outside the allowed set must be blocked before display.
-                onRejectedInput?(.invalidCharacter) // Notify parent that the attempted edit was blocked because it used a disallowed character.
-                return false // Reject because invalid characters must never appear in the field.
+            guard proposedText.count <= maximumLength else { // Reject if the resulting text would exceed the configured hard maximum length.
+                onRejectedInput?(.maximumLengthExceeded) // Notify parent precisely that the block happened because the field would exceed its cap.
+                return false // Reject because oversize input must never appear even transiently.
             }
 
-            let proposedText = currentText.replacingCharacters(in: swiftRange, with: string) // Compute the exact next text if the edit were accepted.
+            beginProgrammaticSync() // Start guarded mode because we are about to mutate UIKit text ourselves inside a delegate cycle.
+            textField.text = proposedText // Apply the approved text directly so there is only one accepted-edit path instead of delegate plus UIKit double-processing.
+            endProgrammaticSync() // End guarded mode immediately after our controlled UIKit mutation is complete.
 
-            guard proposedText.count <= maximumLength else { // Hard cap must reject additional characters before they ever appear.
-                onRejectedInput?(.maximumLengthExceeded) // Notify parent that the attempted edit was blocked because it exceeded the configured hard length cap.
-                return false // Reject because the field must stop accepting input past the configured cap.
+            if text != proposedText { // Only publish when presenter state truly differs so we avoid redundant SwiftUI update churn.
+                text = proposedText // Publish the single approved next value back to SwiftUI so presenter validation stays in sync.
             }
 
-            text = proposedText // Publish approved next value so presenter state stays synchronized with the visible field content.
-            onAcceptedInput?() // Valid accepted input should clear any transient blocked-input messaging.
-            return true // Allow valid, in-range input to appear in the field.
+            onAcceptedInput?() // Valid accepted edit should clear any transient blocked-input messaging in the parent UI.
+            return false // Return false because we already applied the accepted change manually and do not want UIKit to apply it a second time.
         }
 
-        func textFieldDidChangeSelection(_ textField: UITextField) { // Keeps state aligned during system-driven text changes such as password autofill scenarios.
-
-            let latestText = textField.text ?? "" // Read current UIKit value so bound state stays synchronized with any non-delegate change paths.
-            let clampedText = String(latestText.prefix(maximumLength)) // Hard clamp length here too so autofill or other indirect changes can never exceed the configured maximum.
-
-            if textField.text != clampedText { // Only rewrite UIKit text when clamping is actually needed.
-                textField.text = clampedText // Push clamped text back into the visible field so the UI matches the enforced length limit.
+        @objc
+        func editingChanged(_ textField: UITextField) { // Target-action catches actual UIKit text changes from flows that may bypass normal delegate assumptions.
+            guard isProgrammaticSyncInFlight == false else { // Ignore callbacks produced by our own programmatic sync so we do not create feedback loops.
+                return // Early return prevents recursive write-back during representable updates or manual text assignments.
             }
 
-            if text != clampedText { // Only assign when changed to avoid unnecessary SwiftUI update churn.
-                text = clampedText // Mirror the final clamped text into bound presenter state so validation remains accurate.
+            synchronizeFromUIKit(textField) // Funnel all non-programmatic UIKit-originated text changes through one shared synchronization path.
+        }
+
+        func textFieldDidChangeSelection(_ textField: UITextField) { // Selection-change callback remains as a guarded fallback for some system-driven secure field behaviors.
+            guard isProgrammaticSyncInFlight == false else { // Ignore selection events caused by our own programmatic assignments.
+                return // Early return prevents selection callbacks from publishing during representable-driven updates.
+            }
+
+            synchronizeFromUIKit(textField) // Reuse the same normalization path so system/autofill changes stay consistent with the main editing-changed flow.
+        }
+
+        private func synchronizeFromUIKit(_ textField: UITextField) { // Shared normalization path keeps all UIKit-originated text changes consistent and guarded.
+            let latestText = textField.text ?? "" // Read the actual current UIKit value so SwiftUI can reflect whatever the control now contains.
+            let clampedText = String(latestText.prefix(maximumLength)) // Clamp length defensively so paste, autofill, or system behavior can never exceed the hard cap.
+
+            if latestText != clampedText { // Only rewrite UIKit when clamping is actually needed so we avoid unnecessary text resets.
+                beginProgrammaticSync() // Guard the programmatic correction because rewriting the control may trigger additional callbacks.
+                textField.text = clampedText // Push the clamped value into the field so the visible UI matches the enforced maximum-length policy.
+                endProgrammaticSync() // End guarded mode after the corrective UIKit mutation completes.
+            }
+
+            if text != clampedText { // Only publish when presenter-owned SwiftUI state differs from the final UIKit value.
+                text = clampedText // Mirror the final normalized value into presenter state so validation and UI stay consistent.
             }
         }
     }

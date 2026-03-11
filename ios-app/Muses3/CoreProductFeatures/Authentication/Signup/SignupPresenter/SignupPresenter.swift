@@ -47,6 +47,12 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         case invalid(message: String) // Invalid state carries the exact mismatch message the view should show.
         case valid // Valid state lets the view show a green acceptance indicator.
     }
+    
+    enum SignupDisplayNameStatus: Equatable { // Single source of truth for display-name rendering so the view never has to combine scattered booleans.
+        case idle // Neutral state before the user has entered meaningful input.
+        case invalid(message: String) // Invalid state carries the exact inline requirements message the view should show.
+        case valid // Valid state lets the view show a green acceptance indicator.
+    }
 
     // MARK: - Dependencies
 
@@ -72,6 +78,11 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
     @Published  var passwordBoundaryMessage: String? // Transient field-boundary message explains rejected password input such as blocked characters or hard length cap.
     @Published  var confirmPasswordBoundaryMessage: String? // Transient field-boundary message explains rejected confirm-password input such as blocked characters or hard length cap.
+    
+    @Published var displayNameInput: String // Shared display-name field state used by the display-name step.
+    @Published var displayNameStatus: SignupDisplayNameStatus // Read-only from outside so display-name validation stays centralized in the presenter.
+    @Published var displayNameBoundaryMessage: String? // Transient boundary message explains rejected display-name input such as blocked control characters or hard length cap.
+    
 
     // MARK: - Request Coordination
 
@@ -104,6 +115,10 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.confirmPasswordStatus = .idle // Confirm-password field should begin neutral before the user types.
         self.passwordBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
         self.confirmPasswordBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
+        
+        self.displayNameInput = "" // Start display-name input empty so the display-name screen has deterministic initial state.
+        self.displayNameStatus = .idle // Display-name field should begin neutral before the user types.
+        self.displayNameBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
     }
 
     // MARK: - Accessors
@@ -181,6 +196,20 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         guard case .valid = confirmPasswordStatus else { return false } // Second field must fully match before continue can enable.
         return true // All required conditions are satisfied, so the continue button can safely enable.
     }
+    
+    var displayNameMessage: String? { // Derived helper exposes the inline display-name requirements message for the field.
+        switch displayNameStatus { // Switch over the single display-name state source of truth so the view stays simple and deterministic.
+        case .invalid(let message): return message // Invalid display name should show the exact requirements message below the field.
+        case .idle, .valid: return nil // Neutral and valid states should not show an inline error message.
+        }
+    }
+
+    var canContinueFromDisplayName: Bool { // Continue button should only enable when the display name is valid and no request is in flight.
+        guard flow.draftId != nil else { return false } // Display-name submission cannot happen safely without an authoritative draft id.
+        guard isLoading == false else { return false } // Loading state must block duplicate submissions.
+        guard case .valid = displayNameStatus else { return false } // Field must be fully valid before continue can enable.
+        return true // All required conditions are satisfied, so the continue button can safely enable.
+    }
 
     // MARK: - Shared Helpers
 
@@ -199,6 +228,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             flow.step = .password // Move to password step if instructed by backend.
         case "display_name", "displayname", "display-name": // Defensive mapping for future backend variations.
             flow.step = .displayName // Move to display-name step if instructed by backend.
+        case "location":
+            flow.step = .location
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }
@@ -233,6 +264,27 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         }
 
         return String(filtered.prefix(30)) // Cap at 30 characters so the UI cannot exceed the current backend maximum length.
+    }
+    
+    func sanitizeDisplayName(_ raw: String) -> String { // Centralized display-name sanitation ensures the field never stores control characters, newline junk, or oversized content.
+        let trimmed = raw // Begin with the raw input because every character entering the app must be treated as untrusted.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so copy-paste behaves predictably.
+
+        let filteredScalars = trimmed.unicodeScalars.filter { scalar in // Scalar-level filtering prevents invisible control characters from persisting in the field state.
+            CharacterSet.controlCharacters.contains(scalar) == false // Reject control characters because they can break rendering, transport, and storage behavior.
+        }
+
+        let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing disallowed control characters so the field contains only safe visible content.
+        let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so display names store consistently without weird spacing artifacts.
+
+        return String(collapsed.prefix(50)) // Cap at 50 characters so the UI cannot exceed the chosen display-name maximum length.
+    }
+
+    func validateDisplayNameLocally(_ value: String) -> String? { // Local display-name validation prevents obviously invalid values from hitting the network.
+        guard value.isEmpty == false else { return "Display name is required." } // Empty values should produce a direct actionable message.
+        guard value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else { return "Display name is required." } // All-whitespace values should fail even if raw characters were entered.
+        guard value.count <= 50 else { return "Display name must be 50 characters or fewer." } // Maximum length must be enforced locally so the UI stays aligned with server truth.
+        return nil // Nil means local validation passed and the value may proceed to server submission.
     }
 
      func validateUsernameLocally(_ value: String) -> String? { // Local username validation prevents obvious invalid values from hitting the network.

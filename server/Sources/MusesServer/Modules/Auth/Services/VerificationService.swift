@@ -35,7 +35,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         let db = req.db // Capture the request-scoped database once so all DB operations stay consistent within this request.
         let sanitizedDestination = destination.trimmingCharacters(in: .whitespacesAndNewlines) // Trim invisible surrounding whitespace so stored destinations behave predictably.
-
+        let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
         guard sanitizedDestination.isEmpty == false else { // Reject empty destinations because sending a verification message without a real destination is invalid server state.
             throw Abort(.internalServerError, reason: "Verification destination missing.") // Internal error is appropriate because this should never happen in a healthy persisted user record.
         }
@@ -44,7 +44,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         if let existing = try await VerificationCode.query(on: db) // Query for the newest existing verification code so resend cooldown can be enforced.
             .filter(\.$user.$id == userID) // Restrict the query to this specific user so other users' codes never influence behavior.
-            .filter(\.$type == type) // Restrict the query to this verification channel so email and phone codes remain independent.
+            .filter(\.$type == normalizedType) // Restrict the query to this verification channel so email and phone codes remain independent.
             .sort(\.$createdAt, .descending) // Sort newest first because cooldown must be based on the latest issued code.
             .first() { // Only the most recent matching code is relevant to resend pacing.
 
@@ -57,7 +57,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         let oldUnverifiedCodes = try await VerificationCode.query(on: db) // Query all old unverified codes so only one active code remains valid at any time.
             .filter(\.$user.$id == userID) // Limit cleanup to this user only so no unrelated records are touched.
-            .filter(\.$type == type) // Limit cleanup to this channel only so different verification channels do not collide.
+            .filter(\.$type == normalizedType) // Limit cleanup to this channel only so different verification channels do not collide.
             .filter(\.$verified == false) // Only old unverified codes should be removed because verified history may still be useful later.
             .all() // Fetch all matches so they can be deleted before issuing the fresh replacement code.
 
@@ -70,12 +70,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         let rawCode = try CodeGenerator.makeNumericCode() // Generate the fresh numeric OTP using centralized policy.
         let codeHash = try Bcrypt.hash(rawCode) // Hash before persistence so database leaks do not expose usable OTPs.
         let expiresAt = CodeGenerator.defaultExpiry() // Use centralized OTP expiry policy so verification behavior stays consistent.
-        let resendAfter = Date().addingTimeInterval(30) // Set resend cooldown boundary so provider traffic and abuse remain controlled.
+        let resendAfter = Date().addingTimeInterval(VerificationPolicyService.resendCooldown) // Set resend cooldown boundary so provider traffic and abuse remain controlled.
 
         let verificationCode = VerificationCode( // Build a normal user verification-code record for the existing login verification flow.
             userID: userID, // Bind the record to the authenticated user being challenged.
             codeHash: codeHash, // Persist only the hashed code so plaintext OTP never lands in the database.
-            type: type, // Persist the channel type as the current normal verification flow expects.
+            type: normalizedType, // Persist the channel type as the current normal verification flow expects.
             expiresAt: expiresAt, // Persist authoritative OTP expiry for this verification attempt.
             resendAfter: resendAfter // Persist authoritative resend cooldown for this verification attempt.
         )
@@ -84,7 +84,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         // MARK: Send verification message
 
-        if type == "email" { // Email transport is handled here so the verification primitive can remain channel-aware but not channel-duplicated.
+        if normalizedType == VerificationPolicyService.emailType { // Email transport is handled here so the verification primitive can remain channel-aware but not channel-duplicated.
 
             let queue = JobQueue(app: req.application) // Create queue wrapper using the current Vapor application so work can continue after the request returns.
             queue.enqueue( // Enqueue the email job instead of blocking the request on provider latency.
@@ -97,7 +97,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             return // Exit after successful queue submission so function does not fall through to unsupported type handling.
         }
 
-        if type == "phone" { // Phone transport is handled here so the same verification service can support SMS without duplicating verification logic.
+        if normalizedType == VerificationPolicyService.phoneType { // Phone transport is handled here so the same verification service can support SMS without duplicating verification logic.
 
             let smsService = SMSService(client: req.client) // Build the SMS service using the request-scoped client so outbound transport remains injectable and testable.
             try await smsService.sendVerificationCode( // Send the code through the SMS service for phone verification.
@@ -108,7 +108,6 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             return // Exit after successful SMS submission so function does not fall through to unsupported type handling.
         }
 
-        throw Abort(.badRequest, reason: "Unsupported verification type.") // Explicitly reject unknown verification types until they are intentionally implemented.
     }
 
     // MARK: - RESEND VERIFICATION CODE
@@ -121,12 +120,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
     ) async throws { // Throws on user lookup failure, unsupported type, cooldown failure, or transport failure.
 
         let db = req.db // Capture the request-scoped database handle for user lookup and any downstream verification work.
-
+        let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
         guard let user = try await User.find(userID, on: db) else { // Load the user so the service can determine which destination should receive the resend.
             throw Abort(.notFound, reason: "User not found.") // If the user does not exist, resend cannot proceed.
         }
 
-        if type == "email" { // Email resend path uses the user's persisted email address as the destination.
+        if normalizedType == VerificationPolicyService.emailType { // Email resend path uses the user's persisted email address as the destination.
 
             guard let email = user.email else { // Ensure the user record actually contains an email before trying to send.
                 throw Abort(.internalServerError, reason: "User email missing.") // Missing email indicates inconsistent persisted state.
@@ -135,14 +134,14 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             try await generateVerificationCode( // Reuse exact generation logic so cleanup, cooldown, hashing, and delivery rules stay identical.
                 userID: userID, // Same user is receiving the resend.
                 destination: email, // Persisted email is the destination for the resend.
-                type: "email", // Preserve explicit channel type so the correct records are affected.
+                type: VerificationPolicyService.emailType, // Preserve explicit channel type so the correct records are affected.
                 req: req // Pass through the request so downstream dependencies remain request-scoped.
             )
 
             return // Stop after successful resend so no unsupported-type error is thrown.
         }
 
-        if type == "phone" { // Phone resend path uses the user's persisted phone number as the destination.
+        if normalizedType == VerificationPolicyService.phoneType { // Phone resend path uses the user's persisted phone number as the destination.
 
             guard let phone = user.phone else { // Ensure the user record actually contains a phone number before trying to send.
                 throw Abort(.internalServerError, reason: "User phone missing.") // Missing phone indicates inconsistent persisted state.
@@ -151,14 +150,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             try await generateVerificationCode( // Reuse exact generation logic so cleanup, cooldown, hashing, and delivery rules stay identical.
                 userID: userID, // Same user is receiving the resend.
                 destination: phone, // Persisted phone is the destination for the resend.
-                type: "phone", // Preserve explicit channel type so the correct records are affected.
+                type: VerificationPolicyService.phoneType, // Preserve explicit channel type so the correct records are affected.
                 req: req // Pass through the request so downstream dependencies remain request-scoped.
             )
 
             return // Stop after successful resend so no unsupported-type error is thrown.
         }
-
-        throw Abort(.badRequest, reason: "Unsupported verification type.") // Explicit defensive branch for any unimplemented verification channel.
     }
 
     // MARK: - VERIFY CODE
@@ -173,14 +170,14 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         let db = req.db // Capture the request-scoped database handle so all reads/writes occur in the current request context.
         let sanitizedCode = submittedCode.trimmingCharacters(in: .whitespacesAndNewlines) // Trim code input so copy-paste whitespace does not break legitimate submissions.
-
+        let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
         guard sanitizedCode.count == 6 else { // Enforce expected OTP length before bcrypt work because bcrypt is intentionally expensive.
             throw Abort(.badRequest, reason: "Invalid verification code format.") // Reject malformed submissions early as client-side input issues.
         }
 
         guard let verification = try await VerificationCode.query(on: db) // Query the newest active unverified code for this user and channel.
             .filter(\.$user.$id == userID) // Restrict verification lookup to the intended user.
-            .filter(\.$type == type) // Restrict verification lookup to the intended verification channel.
+            .filter(\.$type == normalizedType) // Restrict verification lookup to the intended verification channel.
             .filter(\.$verified == false) // Only unused codes should be eligible.
             .filter(\.$expiresAt > Date()) // Only active non-expired codes should be eligible.
             .sort(\.$createdAt, .descending) // Newest first so the most recent issuance is authoritative.
@@ -189,7 +186,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             throw Abort(.notFound, reason: "Invalid verification code.") // If no active code exists, the user must request a fresh one.
         }
 
-        if verification.attemptCount >= 5 { // Enforce brute-force threshold to prevent unlimited guessing.
+        if verification.attemptCount >= VerificationPolicyService.maxAttempts { // Enforce brute-force threshold to prevent unlimited guessing.
             throw Abort(.tooManyRequests, reason: "Too many verification attempts.") // The user must request a new code after too many failures.
         }
 
@@ -210,15 +207,13 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             throw Abort(.notFound, reason: "User not found.") // Missing user here indicates inconsistent DB state relative to the verification record.
         }
 
-        if type == "email" { // Email verification should toggle the user's emailVerified flag.
+        if normalizedType == VerificationPolicyService.emailType { // Email verification should toggle the user's emailVerified flag.
             user.emailVerified = true // Mark the account as email-verified so future logins can bypass the email verification challenge.
             try await user.save(on: db) // Persist the verification-state change so it survives future requests and server restarts.
-        } else if type == "phone" { // Phone verification should toggle the user's phoneVerified flag.
+        } else if normalizedType == VerificationPolicyService.phoneType { // Phone verification should toggle the user's phoneVerified flag.
             user.phoneVerified = true // Mark the account as phone-verified so future logins can bypass the phone verification challenge.
             try await user.save(on: db) // Persist the verification-state change so it survives future requests and server restarts.
-        } else { // Reject unknown channel types until deliberately implemented.
-            throw Abort(.badRequest, reason: "Unsupported verification type.") // Defensive rejection prevents undefined state transitions.
-        }
+        } 
 
         let token = try TokenGenerator.makeSessionToken() // Generate a fresh authenticated session token because verification completion finalizes login.
         let expiresAt = TokenGenerator.defaultExpiry() // Apply centralized session-expiry policy so verification-based sessions behave like normal sessions.
@@ -266,15 +261,9 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             throw Abort(.badRequest, reason: "Verification code is required.") // Client sent an invalid boundary payload.
         }
 
-        let normalizedType = type // Read the raw type because boundary values are always untrusted.
-            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace.
-            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so channel matching stays deterministic.
+        let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
 
-        guard normalizedType == "email" || normalizedType == "phone" else { // Only the two currently supported signup verification channels are valid.
-            throw Abort(.badRequest, reason: "Invalid verification type.") // Reject unsupported or malformed channel values.
-        }
-
-        let challengeType: SignupVerificationChallengeType = normalizedType == "email" ? .email : .phone // Convert the normalized string into the enum used by the challenge table.
+        let challengeType: SignupVerificationChallengeType = normalizedType == VerificationPolicyService.emailType ? .email : .phone // Convert the normalized string into the enum used by the challenge table.
 
         return try await req.db.transaction { database in // Use one transaction so challenge and draft updates succeed or fail together.
 
@@ -377,18 +366,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         req: Request // Needed for request-scoped database access, application services, and transport dependencies.
     ) async throws -> SignupResendCodeResponseDTO { // Returns the timing data the frontend needs for cooldown and expiration UI.
 
-        let normalizedType = type // Treat all boundary input as untrusted until normalized.
-            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental boundary whitespace so matching stays deterministic.
-            .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so comparisons do not vary by device locale.
+        let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
 
-        guard normalizedType == "email" || normalizedType == "phone" else { // Only currently supported signup verification channels are valid.
-            throw Abort(.badRequest, reason: "Invalid verification type.") // Reject malformed or unsupported channel values at the boundary.
-        }
-
-        let challengeType: SignupVerificationChallengeType = normalizedType == "email" ? .email : .phone // Convert string input into the enum used by persistence.
+        let challengeType: SignupVerificationChallengeType = normalizedType == VerificationPolicyService.emailType ? .email : .phone // Convert string input into the enum used by persistence.
 
         let now = Date() // Capture one consistent server timestamp so cooldown and expiry math use a single source of truth.
-        let resendAfter = now.addingTimeInterval(30) // Cooldown policy mirrors the existing verification resend pacing.
+        let resendAfter = now.addingTimeInterval(VerificationPolicyService.resendCooldown) // Cooldown policy mirrors the existing verification resend pacing.
         let expiresAt = CodeGenerator.defaultExpiry() // Reuse centralized OTP expiry policy so signup and normal verification stay consistent.
 
         return try await req.db.transaction { database in // Use one transaction so cleanup, insert, and draft touch updates remain atomic.
