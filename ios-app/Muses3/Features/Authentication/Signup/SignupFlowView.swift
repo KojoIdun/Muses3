@@ -24,6 +24,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
     // MARK: - Dependencies
 
     @EnvironmentObject private var flow: SignupFlowState // Shared flow state determines which step screen should currently be visible.
+    @Environment(\.scenePhase) private var scenePhase // Scene phase observer is used to re-check draft expiry after background/foreground transitions.
     @StateObject private var presenter: SignupPresenter // Shared presenter is owned once at the flow root so all step screens talk to the same object.
 
     // MARK: - Init
@@ -107,5 +108,14 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
             }
         }
         .environmentObject(presenter) // Inject the shared presenter once so active signup step views can call into it without reconstructing it.
+        .navigationBarBackButtonHidden(true) // Hide default NavigationStack back button so signup uses the custom header back behavior only.
+        .onAppear {
+            presenter.enforceDraftExpiryIfNeeded()
+        }
+        .onChange(of: scenePhase) { newPhase in // Re-check expiry when app becomes active so stale drafts force restart immediately.
+            if newPhase == .active {
+                presenter.enforceDraftExpiryIfNeeded()
+            }
+        }
     }
 }

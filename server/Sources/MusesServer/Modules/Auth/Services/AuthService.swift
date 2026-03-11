@@ -28,7 +28,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
     ///
     /// This must be long enough to support a realistic multi-screen signup flow
     /// but short enough that dropped signups are cleaned up automatically.
-    private static let draftLifetime: TimeInterval = 60 * 60 * 24 // 24 hours keeps resume possible while ensuring dropped signups expire.
+    private static let draftLifetime: TimeInterval = 60 * 20 /// 24 hours keeps resume possible while ensuring dropped signups expire.
 
     /// Server-side resend cooldown for signup draft verification challenges.
     ///
@@ -142,6 +142,18 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         )
     }
 
+
+
+    /// Rolls the signup draft back by one server-authoritative step and reverts data captured at the exited step.
+    static func signupBack(
+        request: SignupBackRequestDTO,
+        req: Request
+    ) async throws -> SignupBackResponseDTO {
+        try await SignupDraftService.moveBackOneStep(
+            draftID: request.draftId,
+            req: req
+        )
+    }
 
     // MARK: - SIGNUP LOCATION
 

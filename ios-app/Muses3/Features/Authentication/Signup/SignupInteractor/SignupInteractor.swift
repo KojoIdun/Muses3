@@ -70,7 +70,12 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         regionCode: String?, // Optional coarse region/state code from reverse geocoding.
         city: String? // Optional coarse city/locality from reverse geocoding.
     ) async throws -> SignupLocationResponseDTO // Returns typed accepted values and next-step metadata from the backend.
-    
+
+    /// Rolls the active signup draft backward by one server-authoritative step.
+    func moveSignupDraftBack(
+        draftId: UUID
+    ) async throws -> SignupBackResponseDTO
+
 }
 
 final class SignupInteractor: SignupInteracting { // Concrete interactor for shared signup business logic across all current signup steps.

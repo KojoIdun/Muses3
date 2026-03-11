@@ -47,6 +47,9 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
     /// Draft token returned by `/auth/signup/start`.
     @Published var draftToken: String? // Stored centrally for resumable draft continuity as the flow expands.
 
+    /// Draft expiration timestamp returned by the backend.
+    @Published var draftExpiresAt: Date? // Stored centrally so foreground resume guards can restart expired signup flows deterministically.
+
     /// Verification method returned by the backend for the active draft.
     @Published var verificationMethod: String? // Stored centrally so the verification screen knows which channel is active.
 
@@ -104,6 +107,7 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         phone = nil // Clear phone because it is sensitive user input.
         draftId = nil // Clear draft identity because the flow is no longer continuing that draft.
         draftToken = nil // Clear resumable token because the flow is abandoning the draft.
+        draftExpiresAt = nil // Clear expiration metadata because abandoned signup should not keep stale timeout state.
         verificationMethod = nil // Clear verification metadata because the flow is resetting.
         displayName = nil // Clear display name because abandoned signup should not keep stale profile data in memory.
         locationPermissionGranted = nil // Clear location permission choice because abandoned signup should not keep stale consent state in memory.

@@ -33,4 +33,7 @@ struct SignupStartResponseDTO: Content, Sendable {
     /// For the current flow this will usually be something like:
     /// - "verify_identifier"
     let nextStep: String
+
+    // Server-authoritative draft expiration timestamp.
+    let expiresAt: Date
 }

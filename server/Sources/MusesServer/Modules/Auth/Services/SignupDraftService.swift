@@ -33,7 +33,7 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
     ///
     /// This must be long enough to support a realistic multi-screen signup flow
     /// but short enough that dropped signups are cleaned up automatically.
-    private static let draftLifetime: TimeInterval = 60 * 60 * 24 // 24 hours keeps resume possible while ensuring dropped signups expire.
+    private static let draftLifetime: TimeInterval = 60 * 20 // 20 minutes keeps abandoned drafts short-lived and forces restart quickly.
 
     /// Server-side resend cooldown for signup draft verification challenges.
     ///
@@ -195,7 +195,8 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
             draftId: draftId, // Return the authoritative draft identifier so future client requests can target the same signup draft.
             draftToken: draftToken, // Return the resumable draft token so client-side continuation can remain stable across screens/retries.
             verificationMethod: normalizedMethod, // Tell the client which verification screen/channel is active for this draft.
-            nextStep: "verify_identifier" // Tell the client the immediate next screen so routing remains deterministic.
+            nextStep: "verify_identifier", // Tell the client the immediate next screen so routing remains deterministic.
+            expiresAt: draftExpiresAt // Return server-authoritative expiry so clients can restart immediately once this draft times out.
         )
     }
 
@@ -259,5 +260,115 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
         let digitsOnly = raw.filter(\.isNumber) // Keep digits only so formatting punctuation never leaks into persistence or provider calls.
         guard digitsOnly.isEmpty == false else { return nil } // Collapse empty-after-filtering values so downstream logic does not treat blank strings as meaningful identifiers.
         return digitsOnly // Return canonical digits-only phone representation.
+    }
+}
+
+// MARK: - Draft Back Navigation
+
+extension SignupDraftService {
+
+    /// Rolls a signup draft back by one step and reverts data captured at the step being left.
+    static func moveBackOneStep(
+        draftID: UUID,
+        req: Request
+    ) async throws -> SignupBackResponseDTO {
+
+        let now = Date()
+        guard let draft = try await SignupDraft.find(draftID, on: req.db) else {
+            throw Abort(.notFound, reason: "Signup draft not found.")
+        }
+
+        guard draft.status != .completed else {
+            throw Abort(.conflict, reason: "Signup draft is already completed.")
+        }
+
+        guard draft.status != .cancelled else {
+            throw Abort(.conflict, reason: "Signup draft is cancelled.")
+        }
+
+        guard draft.status != .expired, draft.expiresAt > now else {
+            draft.status = .expired
+            draft.lastInteractedAt = now
+            try await draft.save(on: req.db)
+            throw Abort(.gone, reason: "Signup draft has expired.")
+        }
+
+        guard let currentStep = SignupStep.from(draft.currentStep) else {
+            throw Abort(.internalServerError, reason: "Signup draft step is invalid.")
+        }
+
+        switch currentStep {
+        case .profilePhoto:
+            draft.profilePhotoUploadKey = nil
+            draft.currentStep = SignupStep.guidelines.rawValue
+
+        case .guidelines:
+            draft.guidelinesVersionAccepted = nil
+            draft.guidelinesAcceptedAt = nil
+            draft.currentStep = SignupStep.role.rawValue
+
+        case .role:
+            draft.selectedRoleJSON = nil
+            draft.currentStep = SignupStep.location.rawValue
+
+        case .location:
+            draft.locationPermissionGranted = false
+            draft.locationCountryCode = nil
+            draft.locationRegionCode = nil
+            draft.locationCity = nil
+            draft.currentStep = SignupStep.display_name.rawValue
+
+        case .display_name:
+            draft.displayName = nil
+            draft.currentStep = SignupStep.password.rawValue
+
+        case .password:
+            draft.passwordHash = nil
+            draft.currentStep = SignupStep.username.rawValue
+
+        case .username:
+            draft.username = nil
+            draft.usernameNormalized = nil
+            draft.emailVerified = false
+            draft.phoneVerified = false
+            draft.status = .awaitingIdentifierVerification
+            draft.currentStep = SignupStep.verify_identifier.rawValue
+
+        case .verify_identifier:
+            draft.emailVerified = false
+            draft.phoneVerified = false
+            draft.status = .inProgress
+            draft.currentStep = SignupStep.identifier.rawValue
+
+        case .identifier:
+            draft.signupMethod = nil
+            draft.email = nil
+            draft.phone = nil
+            draft.emailVerified = false
+            draft.phoneVerified = false
+            draft.status = .inProgress
+            draft.currentStep = SignupStep.method.rawValue
+
+        case .method:
+            draft.signupMethod = nil
+            draft.email = nil
+            draft.phone = nil
+            draft.emailVerified = false
+            draft.phoneVerified = false
+            draft.status = .inProgress
+            draft.currentStep = SignupStep.birthday.rawValue
+
+        case .birthday:
+            throw Abort(.conflict, reason: "Signup is already at the first step.")
+        }
+
+        draft.lastInteractedAt = now
+        try await draft.save(on: req.db)
+
+        return SignupBackResponseDTO(
+            draftId: draftID,
+            currentStep: draft.currentStep,
+            expiresAt: draft.expiresAt
+        )
     }
 }

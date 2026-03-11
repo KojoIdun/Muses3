@@ -133,4 +133,9 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
     func submitSignupLocation(
         _ request: SignupLocationRequestDTO
     ) async throws -> SignupLocationResponseDTO
+
+    /// Rolls the active signup draft back by one server-authoritative step.
+    func moveSignupDraftBack(
+        _ request: SignupBackRequestDTO
+    ) async throws -> SignupBackResponseDTO
 }
