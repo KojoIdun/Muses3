@@ -23,6 +23,14 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
         return try await apiClient.submitSignupLocation(request)
     }
 
+    func moveSignupDraftBack(
+        draftId: UUID
+    ) async throws -> SignupBackResponseDTO {
+
+        let request = SignupBackRequestDTO(draftId: draftId)
+        return try await apiClient.moveSignupDraftBack(request)
+    }
+
     // MARK: - Helpers
 
     private func sanitizeLocationCode(_ raw: String?) -> String? {

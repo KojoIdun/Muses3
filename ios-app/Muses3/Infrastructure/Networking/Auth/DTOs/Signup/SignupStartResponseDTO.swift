@@ -27,4 +27,20 @@ struct SignupStartResponseDTO: Codable, Sendable { // Codable is required for JS
 
     /// Next step the signup UI should show.
     let nextStep: String
+
+    // Server-authoritative draft expiration timestamp for local resume guards.
+    let expiresAt: Date
+}
+
+
+/// Request payload for moving a signup draft back one step.
+struct SignupBackRequestDTO: Codable, Sendable {
+    let draftId: UUID
+}
+
+/// Response payload for moving a signup draft back one step.
+struct SignupBackResponseDTO: Codable, Sendable {
+    let draftId: UUID
+    let currentStep: String
+    let expiresAt: Date
 }

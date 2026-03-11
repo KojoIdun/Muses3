@@ -133,6 +133,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             flow.phone = method == "phone" ? sanitizedIdentifier : nil // Persist normalized phone into shared flow state when relevant for later verification UI.
             flow.draftId = response.draftId // Store server-authoritative draft id because every later signup endpoint is draft-bound.
             flow.draftToken = response.draftToken // Store server-issued draft token because future resume or guarded transitions may depend on it.
+            flow.draftExpiresAt = response.expiresAt // Store server-authoritative draft expiry so app foreground guards can restart expired drafts deterministically.
             flow.verificationMethod = response.verificationMethod // Store server-returned verification method because verification UI should reflect backend truth.
             verificationCodeInput = "" // Clear any stale code state before entering the verification screen.
 

@@ -217,6 +217,65 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         return true // All required conditions are satisfied, so the continue button can safely enable.
     }
 
+
+    func enforceDraftExpiryIfNeeded() { // Called when signup flow becomes active so expired drafts force a deterministic restart.
+        guard let expiresAt = flow.draftExpiresAt else { return }
+        guard Date() >= expiresAt else { return }
+
+        flow.cancel()
+        errorMessage = "Your signup draft expired. Please restart signup."
+    }
+
+    func onTapSignupBack() async { // Handles header back action using server-authoritative rollback when a draft already exists.
+
+        errorMessage = nil
+
+        if flow.step == .birthday { // First step should exit signup flow back to login stack.
+            router.pop()
+            return
+        }
+
+        guard let draftId = flow.draftId else {
+            flow.back()
+            return
+        }
+
+        do {
+            let response = try await interactor.moveSignupDraftBack(draftId: draftId)
+            flow.draftExpiresAt = response.expiresAt
+            moveToStep(named: response.currentStep)
+
+            switch flow.step {
+            case .password:
+                flow.displayName = nil
+                displayNameInput = ""
+            case .username:
+                passwordInput = ""
+                confirmPasswordInput = ""
+                passwordStatus = .idle
+                confirmPasswordStatus = .idle
+            case .verifyIdentifier:
+                usernameInput = ""
+                usernameStatus = .idle
+            case .identifier:
+                verificationCodeInput = ""
+                flow.verificationMethod = flow.method
+                flow.draftId = nil
+                flow.draftToken = nil
+                flow.draftExpiresAt = nil
+            case .displayName:
+                flow.locationPermissionGranted = nil
+                flow.locationCountryCode = nil
+                flow.locationRegionCode = nil
+                flow.locationCity = nil
+            default:
+                break
+            }
+        } catch {
+            errorMessage = map(error: error)
+        }
+    }
+
     // MARK: - Shared Helpers
 
      func moveToStep(named rawStep: String) { // Converts backend next-step strings into local SignupStep values.
@@ -226,6 +285,12 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so matching is deterministic across devices.
 
         switch sanitizedStep { // Explicit mapping keeps client or server step-name drift visible and testable.
+        case "birthday":
+            flow.step = .birthday
+        case "method":
+            flow.step = .method
+        case "identifier":
+            flow.step = .identifier
         case "verify_identifier", "verifyidentifier", "verify-identifier": // Support the backend's expected snake-case name plus defensive variants.
             flow.step = .verifyIdentifier // Move to the draft-bound verification code screen after signup start succeeds.
         case "username": // Current backend should return username after successful identifier verification.
@@ -238,6 +303,10 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             flow.step = .location
         case "role":
             flow.step = .role
+        case "guidelines":
+            flow.step = .guidelines
+        case "profilephoto", "profile_photo", "profile-photo":
+            flow.step = .profilePhoto
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }

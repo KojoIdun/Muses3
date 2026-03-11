@@ -10,13 +10,16 @@ import SwiftUI
 struct SignupHeader: View {
 
     @EnvironmentObject var flow: SignupFlowState
+    @EnvironmentObject var presenter: SignupPresenter
 
     var body: some View {
 
         HStack {
 
             Button {
-                flow.back()
+                Task {
+                    await presenter.onTapSignupBack()
+                }
             } label: {
                 Image(systemName: "chevron.left")
             }

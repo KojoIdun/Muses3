@@ -78,4 +78,19 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             decodingFailureReason: "Unexpected response format from /auth/signup/resend." // Loud failure message helps catch DTO drift quickly during development.
         )
     }
+
+    func moveSignupDraftBack(
+        _ request: SignupBackRequestDTO
+    ) async throws -> SignupBackResponseDTO {
+
+        return try await sendJSONRequest(
+            pathComponents: ["auth", "signup", "back"],
+            method: "POST",
+            body: request,
+            requiresAuthorization: false,
+            responseType: SignupBackResponseDTO.self,
+            decodingFailureReason: "Unexpected response format from /auth/signup/back."
+        )
+    }
+
 }

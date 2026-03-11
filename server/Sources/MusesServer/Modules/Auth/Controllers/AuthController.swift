@@ -27,6 +27,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("signup", "password", use: signupPassword)
         auth.post("signup", "display-name", use: signupDisplayName) // POST /auth/signup/display-name validates and stores a non-unique display name for the active signup draft.
         auth.post("signup", "location", use: signupLocation) // POST /auth/signup/location stores explicit location permission choice and optional coarse location data for the active draft.
+        auth.post("signup", "back", use: signupBack) // POST /auth/signup/back rolls the draft backward by one step and reverts step-owned data.
 
     }
 
@@ -144,6 +145,19 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         return response // Return DTO directly because Vapor will encode it as JSON for the client.
     }
 
+
+    /// Handles POST /auth/signup/back.
+    func signupBack(req: Request) async throws -> SignupBackResponseDTO {
+
+        let body = try req.content.decode(SignupBackRequestDTO.self)
+
+        let response = try await AuthService.signupBack(
+            request: body,
+            req: req
+        )
+
+        return response
+    }
 
         /// Handles POST /auth/signup/resend.
     func signupResendCode(req: Request) async throws -> SignupResendCodeResponseDTO { // Returns authoritative timer data for draft verification resend UI.
