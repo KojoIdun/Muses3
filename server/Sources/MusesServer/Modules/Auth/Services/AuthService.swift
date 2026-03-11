@@ -141,6 +141,20 @@ struct AuthService { // Stateless namespace-style service is appropriate because
             req: req // Pass the current request through so downstream work remains request-scoped.
         )
     }
+
+
+    // MARK: - SIGNUP LOCATION
+
+    /// Stores location permission choice and optional coarse location on an existing signup draft and advances the flow to role.
+    static func signupLocation(
+        request: SignupLocationRequestDTO,
+        req: Request
+    ) async throws -> SignupLocationResponseDTO {
+        try await SignupLocationService.signupLocation(
+            request: request,
+            req: req
+        )
+    }
     
     /// Ensures no real user already owns the provided email.
     private static func ensureEmailIsAvailableForSignup(

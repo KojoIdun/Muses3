@@ -122,4 +122,15 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
     func submitSignupDisplayName(
         _ request: SignupDisplayNameRequestDTO
     ) async throws -> SignupDisplayNameResponseDTO
+
+    /// Attaches location permission choice and optional coarse location to the active signup draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/location
+    ///
+    /// - Parameter request: Draft id, permission choice, and optional location fields.
+    /// - Returns: SignupLocationResponseDTO describing accepted values and the next step.
+    func submitSignupLocation(
+        _ request: SignupLocationRequestDTO
+    ) async throws -> SignupLocationResponseDTO
 }
