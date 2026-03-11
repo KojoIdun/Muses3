@@ -1,0 +1,738 @@
+Short answer: No. Do NOT move your DTOs into the Entity folder.
+DTOs and Entities serve different purposes in a well-structured VIPER architecture.
+
+If you merge them, you will create tight coupling between your network layer and your domain layer, which becomes a nightmare once the app grows (especially for something like your Muses project).
+
+The Correct Separation
+
+You should keep three distinct layers of models.
+
+Network Layer Models   → DTOs
+Domain Layer Models    → Entities
+UI Layer Models        → ViewModels
+
+So the flow becomes:
+
+Server JSON
+   ↓
+DTO (Networking Layer)
+   ↓
+Entity (Domain Layer)
+   ↓
+ViewModel (Presentation Layer)
+   ↓
+View
+What a DTO Is
+
+DTO = Data Transfer Object
+
+DTOs exist only to match the backend API format.
+
+Example backend response:
+
+{
+  "user_id": "abc123",
+  "display_name": "Kojo",
+  "profile_image_url": "https://..."
+}
+
+DTO:
+
+struct UserDTO: Decodable {
+    let user_id: String
+    let display_name: String
+    let profile_image_url: String?
+}
+
+DTO rules:
+
+mirrors backend fields exactly
+
+ugly naming is allowed (snake_case)
+
+belongs to network layer
+
+should never reach UI
+
+What an Entity Is
+
+Entity = clean domain model used by your app.
+
+Example:
+
+struct User: Identifiable {
+    let id: String
+    let displayName: String
+    let profileImageURL: URL?
+}
+
+Entity rules:
+
+clean Swift naming
+
+app logic friendly
+
+backend independent
+
+used by Interactor / Presenter
+
+Why You Must Keep Them Separate
+
+Imagine your backend changes this:
+
+display_name → name
+
+If your app used DTOs directly everywhere:
+
+100+ files break
+
+If you separate DTO → Entity mapping:
+
+Only one mapper changes.
+
+Correct Folder Structure (for your architecture)
+
+Something like this:
+
+Networking
+│
+├── APIClient
+│
+├── Auth
+│   ├── DTOs
+│   │   ├── LoginRequestDTO.swift
+│   │   ├── LoginResponseDTO.swift
+│   │   └── SignupDraftDTO.swift
+│   │
+│   └── Mappers
+│       └── AuthMapper.swift
+│
+Entities
+│
+├── User.swift
+├── AuthSession.swift
+├── SignupDraft.swift
+└── Profile.swift
+
+DTOs stay inside Networking.
+
+Entities stay inside Domain / Entities.
+
+Where Conversion Happens
+
+You convert DTO → Entity in the Interactor or Mapper layer.
+
+Example:
+
+API
+ ↓
+LoginResponseDTO
+ ↓
+AuthMapper
+ ↓
+AuthSession (Entity)
+ ↓
+Presenter
+Example Mapping
+
+DTO:
+
+struct LoginResponseDTO: Decodable {
+    let user_id: String
+    let token: String
+}
+
+Entity:
+
+struct AuthSession {
+    let userID: String
+    let token: String
+}
+
+Mapper:
+
+extension LoginResponseDTO {
+
+    func toEntity() -> AuthSession {
+        AuthSession(
+            userID: user_id,
+            token: token
+        )
+    }
+
+}
+What You Should Do in Your Current Project
+
+Do NOT delete DTOs.
+
+Your structure should remain something like:
+
+Networking
+   Auth
+      DTOs
+         LoginRequestDTO
+         LoginResponseDTO
+         SignupDraftDTO
+
+Domain
+   Entities
+      User
+      AuthSession
+      SignupDraft
+
+DTOs = API contract
+Entities = app data model
+
+Real Production Rule
+
+Large apps (Instagram, Uber, etc.) typically have:
+
+DTO
+Entity
+Database Model
+ViewModel
+
+4 different representations of the same data.
+
+This may feel redundant now, but it saves the architecture at scale.
+
+One Thing I Would Change In Your Project
+
+Your DTO folder should probably be:
+
+Networking/Auth/DTOs
+Networking/User/DTOs
+Networking/Post/DTOs
+Networking/Moodboard/DTOs
+
+Instead of one giant DTO folder.
+
+This keeps modules VIPER isolated.
+
+If you want, I can also show you something very important most VIPER tutorials never explain:
+
+The exact rule for when a DTO and an Entity should actually be the SAME struct (this happens sometimes and saves a ton of code).
+
+can codex create folders and move files 
+
+Yes — Codex can create folders and move files, but only under certain conditions.
+
+What Codex Can Do
+
+When Codex is running as an agent connected to your repo or local project, it can:
+
+create folders
+
+create files
+
+move files
+
+rename files
+
+edit files
+
+run shell commands
+
+open pull requests
+
+All inside the working directory of the project.
+
+So commands like these are possible:
+
+mkdir Entities/Auth
+mv Networking/Auth/DTOs/LoginResponseDTO.swift Entities/Auth/
+
+or via git:
+
+git mv Networking/Auth/DTOs/LoginResponseDTO.swift Domain/Entities/Auth/
+The Important Limitation
+
+Codex runs inside a sandbox limited to the repository or folder you give it.
+
+That means it usually cannot touch files outside the project directory unless you explicitly allow it.
+
+Example:
+
+✔ Allowed
+
+/Muses3
+   Networking
+   Entities
+
+❌ Not allowed
+
+/Users/Kojo/Desktop/OtherProject
+How Codex Usually Applies Changes
+
+Typical workflow:
+
+You give Codex a task
+
+Move all Auth DTOs to Networking/Auth/DTOs
+Create an Auth Entities folder
+
+Codex generates the patch
+
+*** Add Directory: Networking/Auth/DTOs
+*** Move File: LoginRequestDTO.swift
+
+It applies the change to the repo
+
+It commits or opens a PR
+
+Example Task You Could Give Codex
+
+For your Muses architecture, you could literally prompt:
+
+Create a Domain/Entities/Auth folder.
+
+Move all authentication DTOs into Networking/Auth/DTOs.
+
+Ensure entity models are separated from DTOs.
+
+Update imports across the project.
+
+Codex will:
+
+create folders
+
+move files
+
+fix import paths
+
+commit the change
+
+Where Codex Works Best
+
+Codex is strongest when working on:
+
+GitHub repositories
+
+local repos through CLI
+
+VSCode extension
+
+ChatGPT Codex agent tasks
+
+It clones the repo into a sandbox and then edits the codebase there.
+
+Important Tip For Your Muses Project
+
+Since your project is already large:
+
+Let Codex do structural refactors, like:
+
+create module folders
+move DTOs
+fix imports
+generate mappers
+rename files
+
+This is exactly the kind of task Codex is good at.
+
+If you want, I can also show you the exact folder layout I would enforce for DTOs + Entities in your Muses project, because right now your architecture is very close to the structure used in massive apps, but one small tweak will prevent future dependency hell.
+
+lets see that one small tweak 
+
+The one tweak that prevents dependency hell in large VIPER apps is this:
+
+Do not organize DTOs by layer — organize them by feature module.
+
+Most people do this wrong.
+
+They build a structure like this:
+
+Networking
+   DTOs
+      LoginRequestDTO.swift
+      LoginResponseDTO.swift
+      UserDTO.swift
+      PostDTO.swift
+      MessageDTO.swift
+
+This works for small projects, but when your app hits 200k+ lines, this folder becomes a junk drawer of API models. Modules start importing each other's DTOs and the architecture collapses.
+
+The fix is simple but powerful.
+
+The Small Tweak
+
+Instead of this:
+
+Networking
+   DTOs
+
+You structure everything by feature module.
+
+Networking
+   Auth
+      DTOs
+      API
+      Mappers
+
+   User
+      DTOs
+      API
+      Mappers
+
+   Posts
+      DTOs
+      API
+      Mappers
+
+Each feature owns its own network models.
+
+Full Architecture Example (Scaled)
+
+For something like your Muses app, the structure should evolve toward this:
+
+Muses3
+
+Domain
+   Entities
+      Auth
+         AuthSession.swift
+         SignupDraft.swift
+
+      User
+         User.swift
+         Profile.swift
+
+      Posts
+         Post.swift
+         Comment.swift
+
+Networking
+   Auth
+      DTOs
+         LoginRequestDTO.swift
+         LoginResponseDTO.swift
+         SignupDraftDTO.swift
+
+      API
+         AuthAPI.swift
+
+      Mappers
+         AuthMapper.swift
+
+   User
+      DTOs
+         UserDTO.swift
+         ProfileDTO.swift
+
+      API
+         UserAPI.swift
+
+      Mappers
+         UserMapper.swift
+
+   Posts
+      DTOs
+         PostDTO.swift
+         CommentDTO.swift
+
+      API
+         PostAPI.swift
+
+      Mappers
+         PostMapper.swift
+
+Now every feature is self-contained.
+
+Why This Fix Matters
+
+Without module grouping:
+
+Auth code imports PostDTO
+Post code imports UserDTO
+User code imports MessageDTO
+
+Now everything depends on everything.
+
+Circular dependency nightmare.
+
+With feature grouping:
+
+Auth module → only touches Auth DTOs
+Post module → only touches Post DTOs
+User module → only touches User DTOs
+
+Clean boundaries.
+
+What This Enables Later
+
+This structure allows you to later convert the app into true modular architecture.
+
+Each feature becomes a package:
+
+AuthModule
+UserModule
+PostModule
+MessagingModule
+
+Large companies structure apps this way because it lets teams work independently.
+
+Another Rule That Goes With This
+
+DTOs should never be imported by the UI layer.
+
+Flow should always be:
+
+API JSON
+   ↓
+DTO
+   ↓
+Mapper
+   ↓
+Entity
+   ↓
+Presenter
+   ↓
+ViewModel
+   ↓
+View
+
+DTOs stay inside Networking.
+
+The Real Benefit For Your Project
+
+Your Muses project is already approaching the size where this matters.
+
+When the app eventually has modules like:
+
+Auth
+Profile
+Feed
+Moodboard
+Messaging
+Notifications
+Payments
+Search
+
+You will not survive with a single DTO folder.
+
+One More Tiny Tweak (Bonus)
+
+Inside each module, also split:
+
+Requests
+Responses
+
+Example:
+
+Networking
+   Auth
+      DTOs
+         Requests
+            LoginRequestDTO.swift
+         Responses
+            LoginResponseDTO.swift
+
+This makes backend contracts extremely clear.
+
+If you want, I can also show you the mistake almost every VIPER project makes once the codebase hits ~150k lines that causes architecture collapse even when DTOs are organized correctly. That one matters a lot for what you're building.
+
+yes please show me
+
+Yeah — here is the small tweak that makes your architecture much cleaner.
+
+Right now your project likely looks something like this:
+
+Infrastructure
+└── Networking
+    └── Auth
+        └── DTOs
+            ├── SignupRequestDTO.swift
+            ├── SignupResponseDTO.swift
+            ├── VerifyCodeDTO.swift
+            └── LoginResponseDTO.swift
+
+The tweak is not moving DTOs into Entities.
+
+Instead you co-locate DTOs with the feature they belong to.
+
+The Small Architectural Tweak
+
+Move DTOs from networking folders → into the feature module.
+
+Before
+Infrastructure
+└── Networking
+    └── Auth
+        └── DTOs
+            LoginRequestDTO.swift
+            LoginResponseDTO.swift
+            SignupRequestDTO.swift
+            SignupResponseDTO.swift
+After
+Features
+└── Auth
+    ├── Login
+    │   ├── LoginView.swift
+    │   ├── LoginPresenter.swift
+    │   ├── LoginInteractor.swift
+    │   ├── LoginRouter.swift
+    │   ├── LoginEntity.swift
+    │   └── LoginDTO.swift
+    │
+    ├── Signup
+    │   ├── SignupView.swift
+    │   ├── SignupPresenter.swift
+    │   ├── SignupInteractor.swift
+    │   ├── SignupRouter.swift
+    │   ├── SignupEntity.swift
+    │   └── SignupDTO.swift
+    │
+    └── Verification
+        ├── VerificationView.swift
+        ├── VerificationPresenter.swift
+        ├── VerificationInteractor.swift
+        ├── VerificationRouter.swift
+        ├── VerificationEntity.swift
+        └── VerificationDTO.swift
+Why This Is Better
+
+DTOs belong to the feature boundary, not networking.
+
+Networking should not know anything about features.
+
+Networking should only know:
+
+APIClient
+HTTPClient
+RequestBuilder
+ResponseDecoder
+
+Features know:
+
+what request DTO they send
+what response DTO they receive
+
+This dramatically reduces coupling.
+
+Correct Layer Responsibilities
+Entity (VIPER)
+
+Domain models.
+
+User
+SignupInput
+Session
+VerificationState
+
+These are business objects.
+
+DTO
+
+Transport models.
+
+SignupRequestDTO
+SignupResponseDTO
+LoginResponseDTO
+VerifyCodeDTO
+
+These represent JSON contracts with the server.
+
+APIClient
+
+The API client simply uses DTOs.
+
+Example:
+
+func signup(
+    _ dto: SignupRequestDTO
+) async throws -> SignupResponseDTO
+
+It should not define DTOs.
+
+Why This Structure Scales Better
+
+When your app grows you avoid this disaster:
+
+Networking
+└── DTOs
+    ├── Auth
+    ├── Feed
+    ├── Posts
+    ├── Groups
+    ├── Messaging
+    ├── Notifications
+    ├── Commerce
+    ├── Profiles
+
+Instead you get:
+
+Features
+├── Auth
+├── Feed
+├── Posts
+├── Groups
+├── Messaging
+├── Notifications
+├── Commerce
+└── Profiles
+
+Each feature contains everything it needs.
+
+This aligns with your assembly architecture decision where each feature module owns its components, maximizing scalability and readability. 
+
+Assembly-Decision
+
+One More Important Rule
+
+Keep Entities and DTOs separate.
+
+Example:
+
+SignupEntity
+
+Used internally.
+
+SignupRequestDTO
+SignupResponseDTO
+
+Used only for network transport.
+
+Never mix them.
+
+The Final Clean Pattern
+
+For each feature:
+
+Feature
+├── View
+├── Presenter
+├── Interactor
+├── Router
+├── Entity
+└── DTO
+Bonus Improvement (Highly Recommended)
+
+Instead of many DTO files, use one DTO file per feature:
+
+SignupDTO.swift
+LoginDTO.swift
+VerificationDTO.swift
+
+This keeps the module small and readable.
+
+If you'd like, I can also show you something extremely useful next:
+
+The correct VIPER folder structure for a massive app like Muses (Instagram-scale)
+
+It will show:
+
+Assemblies
+
+Dependency container
+
+Feature modules
+
+Infrastructure
+
+Application layer
+
+Networking layer
+
+Shared UI components
+
+Once you see that structure, the entire app architecture becomes way easier to reason about.
