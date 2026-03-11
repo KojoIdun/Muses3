@@ -61,6 +61,15 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         draftId: UUID, // Draft identity used by backend to resolve which signup draft should receive the display name.
         displayName: String // Raw display name typed by the user that must be sanitized and validated before transport.
     ) async throws -> SignupDisplayNameResponseDTO // Returns typed next-step metadata from the backend.
+
+    /// Attaches location permission choice and optional coarse location to the active signup draft on the backend.
+    func submitSignupLocation(
+        draftId: UUID, // Draft identity used by backend to resolve which signup draft should receive location-step data.
+        locationPermissionGranted: Bool, // Explicit user choice from the location prompt step.
+        countryCode: String?, // Optional coarse country code from reverse geocoding.
+        regionCode: String?, // Optional coarse region/state code from reverse geocoding.
+        city: String? // Optional coarse city/locality from reverse geocoding.
+    ) async throws -> SignupLocationResponseDTO // Returns typed accepted values and next-step metadata from the backend.
     
 }
 
