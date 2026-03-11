@@ -10,7 +10,8 @@ struct SignupResolvedLocation: Sendable {
 
 /// Result of requesting location permission and attempting a single coarse lookup.
 enum SignupLocationPermissionResult: Sendable {
-    case denied // User denied permission or location services are unavailable.
+    case denied // User denied permission for this app.
+    case servicesDisabled // Device-level location services are disabled.
     case authorized(location: SignupResolvedLocation?) // Permission granted; coarse location may still be unavailable.
 }
 
@@ -26,7 +27,7 @@ final class SignupLocationPermissionClient: NSObject, SignupLocationPermissionPr
 
     @MainActor
     func requestPermissionAndResolveLocation() async -> SignupLocationPermissionResult {
-        guard CLLocationManager.locationServicesEnabled() else { return .denied }
+        guard CLLocationManager.locationServicesEnabled() else { return .servicesDisabled }
 
         let bridge = LocationAuthorizationBridge()
         let authorizationStatus = await bridge.requestWhenInUseAuthorization()

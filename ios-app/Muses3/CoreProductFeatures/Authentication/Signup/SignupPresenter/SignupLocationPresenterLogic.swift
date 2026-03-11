@@ -29,12 +29,10 @@ extension SignupPresenter { // Extend existing presenter so location step follow
 
         switch permissionResult {
         case .denied:
-            await submitLocation(
-                locationPermissionGranted: false,
-                countryCode: nil,
-                regionCode: nil,
-                city: nil
-            )
+            errorMessage = "Location access is currently denied for Muses. Enable it in iPhone Settings, or tap Not now to continue without location."
+
+        case .servicesDisabled:
+            errorMessage = "Location Services are turned off on this device. Turn them on in Settings, or tap Not now to continue without location."
 
         case .authorized(let location):
             await submitLocation(
