@@ -59,6 +59,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
      let interactor: SignupInteracting // Interactor performs business logic and backend communication for signup start, verification, and username availability.
      let flow: SignupFlowState // Shared flow state stores cross-screen signup progress and draft identity.
      let router: any Routing // Router is injected now so future flow exits or safe reroutes can be centralized without rewriting this type.
+     let locationPermissionClient: any SignupLocationPermissionProviding // Location-permission boundary keeps CoreLocation details out of view logic.
 
     // MARK: - Published UI State
 
@@ -82,6 +83,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     @Published var displayNameInput: String // Shared display-name field state used by the display-name step.
     @Published var displayNameStatus: SignupDisplayNameStatus // Read-only from outside so display-name validation stays centralized in the presenter.
     @Published var displayNameBoundaryMessage: String? // Transient boundary message explains rejected display-name input such as blocked control characters or hard length cap.
+
+    @Published var isRequestingLocationPermission: Bool // Tracks whether the iOS location-permission prompt/lookup workflow is currently running.
     
 
     // MARK: - Request Coordination
@@ -94,11 +97,13 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     init(
         interactor: SignupInteracting, // Injected protocol keeps the presenter testable and decoupled from the concrete interactor.
         flow: SignupFlowState, // Injected shared flow state lets the presenter coordinate state across screens safely.
-        router: any Routing // Injected router keeps future routing extensible without pushing navigation into views.
+        router: any Routing, // Injected router keeps future routing extensible without pushing navigation into views.
+        locationPermissionClient: any SignupLocationPermissionProviding = SignupLocationPermissionClient() // Default live client requests iPhone location permission when user opts in.
     ) {
         self.interactor = interactor // Store business-logic dependency because signup flow work depends on it.
         self.flow = flow // Store shared flow dependency because successful calls must update draft and step state.
         self.router = router // Store router dependency for future flow exits and safe fallbacks.
+        self.locationPermissionClient = locationPermissionClient // Store permission boundary dependency so location prompt logic stays outside views.
         self.identifierInput = "" // Start identifier input empty so the identifier screen has deterministic initial state.
         self.verificationCodeInput = "" // Start verification input empty so the verify screen has deterministic initial state.
         self.usernameInput = "" // Start username input empty so the username screen has deterministic initial state.
@@ -119,6 +124,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.displayNameInput = "" // Start display-name input empty so the display-name screen has deterministic initial state.
         self.displayNameStatus = .idle // Display-name field should begin neutral before the user types.
         self.displayNameBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
+        self.isRequestingLocationPermission = false // No iOS permission request should be in flight initially.
     }
 
     // MARK: - Accessors
@@ -230,6 +236,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             flow.step = .displayName // Move to display-name step if instructed by backend.
         case "location":
             flow.step = .location
+        case "role":
+            flow.step = .role
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }

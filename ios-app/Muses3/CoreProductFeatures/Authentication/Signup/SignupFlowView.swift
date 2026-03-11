@@ -64,17 +64,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
                 SignupDisplayNameView() // Real display-name slice renders here once password success advances the shared flow to .displayName.
 
             case .location:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the location slice is fully implemented.
-                    Spacer()
-                    Text("Location") // Placeholder title for the upcoming location slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen will be added in a later slice.") // Placeholder explanation keeps the flow testable.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
+                SignupLocationView() // Real location step now renders here and handles allow/skip behavior through the shared presenter.
 
             case .role:
                 VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the role slice is fully implemented.

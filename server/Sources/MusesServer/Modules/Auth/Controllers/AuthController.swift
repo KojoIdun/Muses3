@@ -26,6 +26,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.
         auth.post("signup", "password", use: signupPassword)
         auth.post("signup", "display-name", use: signupDisplayName) // POST /auth/signup/display-name validates and stores a non-unique display name for the active signup draft.
+        auth.post("signup", "location", use: signupLocation) // POST /auth/signup/location stores explicit location permission choice and optional coarse location data for the active draft.
 
     }
 
@@ -130,6 +131,18 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         return response // Return DTO directly because Vapor will encode it as JSON for the client.
     }
 
+    /// Handles POST /auth/signup/location.
+    func signupLocation(req: Request) async throws -> SignupLocationResponseDTO { // Returns accepted location-permission state, optional coarse location values, and next-step metadata.
+
+        let body = try req.content.decode(SignupLocationRequestDTO.self) // Decode untrusted boundary payload into a typed DTO before business logic runs.
+
+        let response = try await AuthService.signupLocation( // Delegate validation, sanitization, persistence, and step progression to AuthService.
+            request: body, // Pass decoded DTO exactly once after boundary decoding.
+            req: req // Pass full request so service can use request-scoped dependencies.
+        )
+
+        return response // Return DTO directly because Vapor will encode it as JSON for the client.
+    }
 
 
         /// Handles POST /auth/signup/resend.

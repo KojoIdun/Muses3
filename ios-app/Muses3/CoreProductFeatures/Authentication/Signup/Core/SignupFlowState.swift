@@ -56,6 +56,18 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
     /// Draft display name collected during the signup profile-completion phase.
     @Published var displayName: String? // Stored centrally so the display-name step and later completion steps share one source of truth.
 
+    /// Draft location permission choice collected during the location step.
+    @Published var locationPermissionGranted: Bool? // Stored centrally so later steps can branch on whether location was explicitly allowed.
+
+    /// Draft coarse country code collected during location step when available.
+    @Published var locationCountryCode: String? // Stored centrally so role/guidelines completion can reference location context if needed.
+
+    /// Draft coarse region/state code collected during location step when available.
+    @Published var locationRegionCode: String? // Stored centrally so later steps can reuse the accepted value without duplicate lookup.
+
+    /// Draft coarse city/locality collected during location step when available.
+    @Published var locationCity: String? // Stored centrally so later steps can reuse the accepted value without duplicate lookup.
+
     // MARK: - Step Counter
 
     var stepIndex: Int { // Derived counter value used by the signup header.
@@ -94,6 +106,10 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         draftToken = nil // Clear resumable token because the flow is abandoning the draft.
         verificationMethod = nil // Clear verification metadata because the flow is resetting.
         displayName = nil // Clear display name because abandoned signup should not keep stale profile data in memory.
+        locationPermissionGranted = nil // Clear location permission choice because abandoned signup should not keep stale consent state in memory.
+        locationCountryCode = nil // Clear coarse location country because abandoned signup should not keep stale location data in memory.
+        locationRegionCode = nil // Clear coarse location region because abandoned signup should not keep stale location data in memory.
+        locationCity = nil // Clear coarse location city because abandoned signup should not keep stale location data in memory.
         step = .birthday // Reset to the first visible step so a future signup starts deterministically.
     }
 }
