@@ -63,8 +63,9 @@ struct SignupDisplayNameService { // Stateless namespace-style service is approp
             throw Abort(.conflict, reason: "Password step must be completed first.") // Conflict keeps step order deterministic and server-authoritative.
         }
 
-        guard draft.currentStep == "display_name" else { // Display-name submission should occur only when the draft is actually at this step.
-            throw Abort(.conflict, reason: "Draft is not ready for display name.") // Conflict prevents out-of-order step mutation from stale clients.
+        guard let current = SignupStep.from(draft.currentStep), 
+        current.hasReached(.display_name) else {
+            throw Abort(.conflict, reason: "Draft is not ready for display name.")
         }
 
         draft.displayName = sanitizedDisplayName // Persist the accepted visible display name exactly as the server approved it.
