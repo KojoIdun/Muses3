@@ -52,60 +52,6 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         self.bannerErrorText = nil // No banner error initially.
     }
 
-    // MARK: - Actions
-
-
-    // MARK: - Live Input Boundary
-
-    func updateUsernameInput(_ rawValue: String) { // Called on each username edit so invalid edits can be rejected without mutating field state.
-        bannerErrorText = nil // Clear stale banner-level errors while user is actively editing a field.
-
-        let stableLocale = Locale(identifier: "en_US_POSIX") // Stable locale avoids language-specific casing behavior drift.
-        let normalizedCandidate = rawValue.lowercased(with: stableLocale) // Keep login username normalization deterministic with submit-time rules.
-
-        guard normalizedCandidate.count <= AuthInputPolicy.Username.maximumLength else { // Reject oversized typed/pasted usernames rather than truncating silently.
-            usernameErrorText = "Username must be at most \(AuthInputPolicy.Username.maximumLength) characters."
-            return // Keep previous valid value unchanged so the field does not accept out-of-policy edits.
-        }
-
-        guard isAllowedUsernameInput(normalizedCandidate) else { // Reject disallowed characters without mutating the field value.
-            usernameErrorText = "Only lowercase letters, numbers, underscores, and periods are allowed."
-            return // Keep previous valid value unchanged so invalid characters never enter the field state.
-        }
-
-        username = normalizedCandidate // Accept candidate only when it satisfies field boundary policy.
-        usernameErrorText = nil // Clear stale username error after an accepted edit.
-    }
-
-    func updatePasswordInput(_ rawValue: String) { // Called on each password edit so oversized typed/pasted values are rejected without truncation.
-        bannerErrorText = nil // Clear stale banner-level errors while user is actively editing a field.
-
-        guard rawValue.count <= AuthInputPolicy.Password.maximumLength else { // Reject oversized typed/pasted passwords rather than truncating silently.
-            passwordErrorText = "Password must be at most \(AuthInputPolicy.Password.maximumLength) characters."
-            return // Keep previous valid value unchanged so the field does not accept out-of-policy edits.
-        }
-
-        password = rawValue // Accept candidate when it satisfies current password boundary policy.
-        passwordErrorText = nil // Clear stale password error after an accepted edit.
-    }
-
-    private func isAllowedUsernameInput(_ value: String) -> Bool { // Mirrors login username character policy for live field-boundary rejection.
-        for scalar in value.unicodeScalars { // Scalar-level checks ensure hidden/control Unicode is blocked consistently.
-            if scalar.properties.isJoinControl { return false } // Disallow join controls because they create invisible identifier variants.
-            if CharacterSet.controlCharacters.contains(scalar) { return false } // Disallow control characters to keep input deterministic.
-            if CharacterSet.whitespacesAndNewlines.contains(scalar) { return false } // Disallow whitespace anywhere in username.
-
-            let v = scalar.value
-            let isLowerAZ = (v >= 97 && v <= 122)
-            let isDigit = (v >= 48 && v <= 57)
-            let isUnderscore = (v == 95)
-            let isPeriod = (v == 46)
-
-            if !(isLowerAZ || isDigit || isUnderscore || isPeriod) { return false }
-        }
-        return true
-    }
-
     func onTapLogin() { // Called by view on login tap.
 
         clearErrors() // Clear previous errors for clean attempt UX.
