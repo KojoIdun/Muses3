@@ -54,6 +54,47 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     // MARK: - Actions
 
+
+    // MARK: - Live Input Boundary
+
+    func updateUsernameInput(_ rawValue: String) { // Called on each username edit so boundary sanitization happens before submit-time validation.
+        username = sanitizeUsernameInput(rawValue) // Keep presenter field state canonical and capped while typing.
+        usernameErrorText = nil // Clear stale field error as the user edits toward a valid value.
+        bannerErrorText = nil // Clear stale banner errors on fresh input activity.
+    }
+
+    func updatePasswordInput(_ rawValue: String) { // Called on each password edit so hard max-length policy is enforced at typing boundary.
+        password = sanitizePasswordInput(rawValue) // Keep presenter field state capped before submit-time validation.
+        passwordErrorText = nil // Clear stale field error as the user edits toward a valid value.
+        bannerErrorText = nil // Clear stale banner errors on fresh input activity.
+    }
+
+    private func sanitizeUsernameInput(_ rawValue: String) -> String { // Local helper keeps login-boundary normalization deterministic and reusable.
+        let stableLocale = Locale(identifier: "en_US_POSIX") // Stable locale avoids language-specific casing drift.
+        let lowered = rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(with: stableLocale)
+
+        let sanitizedScalars = lowered.unicodeScalars.filter { scalar in
+            scalar.properties.isJoinControl == false && CharacterSet.controlCharacters.contains(scalar) == false
+        }
+
+        let sanitized = String(String.UnicodeScalarView(sanitizedScalars))
+        let filtered = sanitized.filter { character in
+            character.isLetter || character.isNumber || character == "_" || character == "."
+        }
+
+        return String(filtered.prefix(AuthInputPolicy.Username.maximumLength))
+    }
+
+    private func sanitizePasswordInput(_ rawValue: String) -> String { // Local helper enforces only hard safety boundaries for password typing UX.
+        let sanitizedScalars = rawValue.unicodeScalars.filter { scalar in
+            CharacterSet.controlCharacters.contains(scalar) == false
+        }
+        let sanitized = String(String.UnicodeScalarView(sanitizedScalars))
+        return String(sanitized.prefix(AuthInputPolicy.Password.maximumLength))
+    }
+
     func onTapLogin() { // Called by view on login tap.
 
         clearErrors() // Clear previous errors for clean attempt UX.

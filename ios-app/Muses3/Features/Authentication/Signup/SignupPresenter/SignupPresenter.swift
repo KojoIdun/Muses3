@@ -111,7 +111,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.isLoading = false // No request is in flight initially.
         self.errorMessage = nil // No error should be shown initially.
         self.latestUsernameCheckValue = nil // No username availability request should be tracked initially.
-        self.resendCooldownRemaining = 30 // Verification screen should begin with a 30-second resend cooldown after signup start sends the initial code.
+        self.resendCooldownRemaining = Int(VerificationInputPolicy.resendCooldownSeconds) // Verification screen should begin with the configured resend cooldown after signup start sends the initial code.
         self.isResendingCode = false // No resend request is in flight initially.
 
         self.passwordInput = "" // Start password input empty so the password screen has deterministic initial state.
