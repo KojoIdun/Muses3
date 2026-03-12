@@ -109,7 +109,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             )
 
             verificationCodeInput = "" // Clear any partially entered old code because a fresh code has now been issued.
-            startResendCooldown(from: 30) // Begin the new 30-second resend cooldown immediately after successful resend.
+            startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Begin the configured resend cooldown immediately after successful resend.
         } catch { // Failures should surface through the existing user-safe error channel.
             errorMessage = map(error: error) // Surface resend failures through the existing user-safe error mapping.
         }

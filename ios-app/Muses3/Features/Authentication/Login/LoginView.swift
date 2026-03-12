@@ -41,7 +41,15 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             // MARK: - Username
 
             VStack(alignment: .leading, spacing: 6) { // Group username field and its error label.
-                TextField("Username", text: $presenter.username) // Two-way bind text to presenter state.
+                TextField(
+                    "Username",
+                    text: Binding<String>(
+                        get: { self.presenter.username },
+                        set: { newValue in
+                            self.presenter.updateUsernameInput(newValue)
+                        }
+                    )
+                ) // Route edits through presenter boundary sanitization so the field cannot exceed policy limits.
                     .textInputAutocapitalization(.never) // Prevent auto-caps because username must be lowercase.
                     .autocorrectionDisabled(true) // Disable correction so it doesn’t “helpfully” change usernames.
                     .keyboardType(.asciiCapable) // Prefer ASCII keyboard; matches allowed username policy.
@@ -62,7 +70,15 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             // MARK: - Password
 
             VStack(alignment: .leading, spacing: 6) { // Group password field and its error label.
-                SecureField("Password", text: $presenter.password) // Two-way bind secure input to presenter state.
+                SecureField(
+                    "Password",
+                    text: Binding<String>(
+                        get: { self.presenter.password },
+                        set: { newValue in
+                            self.presenter.updatePasswordInput(newValue)
+                        }
+                    )
+                ) // Route edits through presenter boundary sanitization so the field cannot exceed policy limits.
                     .textInputAutocapitalization(.never) // Avoid auto-caps even in password field.
                     .autocorrectionDisabled(true) // Disable correction to avoid altering secret input.
                     .padding(12) // Add padding for comfortable tap target.
@@ -114,4 +130,3 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
         .padding(24) // Screen padding.
     }
 }
-
