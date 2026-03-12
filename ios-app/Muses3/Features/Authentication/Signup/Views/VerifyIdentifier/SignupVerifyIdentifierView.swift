@@ -11,7 +11,7 @@
 //  - display the active verification destination context
 //  - call the shared signup presenter for draft-bound verification
 //  - render loading and error state coming from the presenter
-//  - render resend-code UI with a 30-second cooldown
+//  - render resend-code UI with a configured resend-cooldown cooldown
 //
 //  Important:
 //  - this view does not talk to the API client directly
@@ -110,7 +110,7 @@ struct SignupVerifyIdentifierView: View { // View responsible for collecting and
             presenter.errorMessage = nil // Clear stale error state so previous failures do not incorrectly persist after navigation changes.
             presenter.updateVerificationCodeInput(presenter.verificationCodeInput) // Re-sanitize any existing code state so pasted or stale invalid characters are removed.
             if presenter.resendCooldownRemaining == 0 { // Only seed cooldown on first appearance when no active countdown already exists.
-                presenter.startResendCooldown(from: 30) // Verify screen begins with a 30-second resend cooldown because the initial code was just sent.
+                presenter.startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Verify screen begins with the configured resend cooldown because the initial code was just sent.
             }
         }
     }

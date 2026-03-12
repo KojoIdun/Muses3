@@ -38,9 +38,12 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
 
         if method == "email" { // Email path should keep only simple boundary normalization while the user types.
-            identifierInput = rawValue // Boundary input is still untrusted and should be normalized consistently.
-                .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so pasted emails behave predictably.
-                .lowercased(with: Locale(identifier: "en_US_POSIX")) // Lowercase email because backend comparisons are case-insensitive.
+            identifierInput = String( // Keep email field state bounded so long pastes cannot exceed policy and create drift from submit-time checks.
+                rawValue // Boundary input is still untrusted and should be normalized consistently.
+                    .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so pasted emails behave predictably.
+                    .lowercased(with: Locale(identifier: "en_US_POSIX")) // Lowercase email because backend comparisons are case-insensitive.
+                    .prefix(SignupInputPolicy.maximumEmailLength) // Enforce the same practical email cap at typing boundary as submit-time validation.
+            )
             if errorMessage == "Enter a valid email address." { errorMessage = nil } // Clear this specific identifier error as the user edits toward a valid email.
             return // Stop because email-specific handling is complete.
         }
@@ -137,7 +140,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             flow.verificationMethod = response.verificationMethod // Store server-returned verification method because verification UI should reflect backend truth.
             verificationCodeInput = "" // Clear any stale code state before entering the verification screen.
 
-            startResendCooldown(from: 30) // Initial code was just sent, so begin the resend cooldown immediately on entering verify step.
+            startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Initial code was just sent, so begin the resend cooldown immediately on entering verify step.
             moveToStep(named: response.nextStep) // Advance flow according to backend next-step metadata rather than guessing client-side.
         } catch {
             errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
