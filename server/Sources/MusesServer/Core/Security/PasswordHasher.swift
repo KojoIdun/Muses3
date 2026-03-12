@@ -12,8 +12,8 @@ enum PasswordHasher { // Using an enum namespace prevents instantiation and keep
         guard trimmed.isEmpty == false else { // Prevents hashing empty passwords which would be a security hole
             throw Abort(.badRequest, reason: "Password must not be empty.") // Client-input validation error
         }
-        guard trimmed.count >= 8 else { // Basic security floor; adjust later via policy config
-            throw Abort(.badRequest, reason: "Password must be at least 8 characters.") // Enforces minimum complexity early
+        guard trimmed.count >= AuthPolicy.Signup.minimumPasswordLength else { // Basic security floor; adjust later via policy config
+            throw Abort(.badRequest, reason: "Password must be at least \(AuthPolicy.Signup.minimumPasswordLength) characters.") // Enforces minimum complexity early
         }
         
         return try Bcrypt.hash(trimmed) // Produces `$2b$...` hash string that we store in `users.password_hash`

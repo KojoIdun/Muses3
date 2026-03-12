@@ -58,7 +58,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so share
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing control characters so only safe visible content is transported.
         let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so storage remains consistent.
 
-        return String(collapsed.prefix(50)) // Cap at 50 characters so the transport payload stays inside the current local rule set.
+        return String(collapsed.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at configured display-name maximum so the transport payload stays inside the current local rule set.
     }
 
     // MARK: - Shared Password Rule Helpers

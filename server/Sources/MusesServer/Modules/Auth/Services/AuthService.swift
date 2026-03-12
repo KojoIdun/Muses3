@@ -15,42 +15,6 @@ import Vapor // Needed for Request, Abort, Bcrypt, and request-scoped dependenci
 /// still stays in `VerificationService`.
 struct AuthService { // Stateless namespace-style service is appropriate because logic is request-scoped and no mutable shared state is stored.
 
-    // MARK: - Constants
-
-    /// Minimum allowed age for signup.
-    ///
-    /// IMPORTANT:
-    /// This is a temporary policy constant until you finalize the exact age rule.
-    /// Change this in one place later rather than scattering age numbers throughout the codebase.
-    private static let minimumAllowedAgeYears = 13 // Placeholder policy value used to prevent underage account creation until final product/legal policy is confirmed.
-
-    /// Draft lifetime for abandoned or incomplete signup attempts.
-    ///
-    /// This must be long enough to support a realistic multi-screen signup flow
-    /// but short enough that dropped signups are cleaned up automatically.
-    private static let draftLifetime: TimeInterval = 60 * 20 /// 24 hours keeps resume possible while ensuring dropped signups expire.
-
-    /// Server-side resend cooldown for signup draft verification challenges.
-    ///
-    /// This should stay aligned with client countdown UX and future resend endpoints.
-    private static let signupChallengeResendCooldown: TimeInterval = 30 // 30 seconds reduces provider abuse and resend spam.
-
-    /// Temporary lock duration for accepted signup usernames.
-    /// This prevents two in-progress drafts from racing for the same username
-    /// between the check step and the later final account-promotion step.
-    private static let usernameReservationLifetime: TimeInterval = 60 * 15 // 15 minutes is long enough for the next screens while still releasing abandoned names quickly.
-
-    /// Minimum username length currently allowed by signup policy.
-    private static let minimumUsernameLength = 3 // Small lower bound keeps names usable while avoiding trivially short identifiers.
-
-    /// Maximum username length currently allowed by signup policy.
-    private static let maximumUsernameLength = 30 // Reasonable ceiling prevents abusive or unwieldy usernames.
-
-    /// Minimum password length allowed during signup.
-    private static let minimumPasswordLength = 8
-
-    /// Maximum password length allowed during signup.
-    private static let maximumPasswordLength = 32
     // MARK: - LOGIN
 
     /// Attempts login using username + password.
@@ -220,11 +184,11 @@ struct AuthService { // Stateless namespace-style service is appropriate because
             throw Abort(.badRequest, reason: "Username is required.") // Boundary validation failure.
         }
 
-        guard visibleUsername.count >= minimumUsernameLength else { // Too-short usernames reduce usability and namespace quality.
+        guard visibleUsername.count >= AuthPolicy.Signup.minimumUsernameLength else { // Too-short usernames reduce usability and namespace quality.
             throw Abort(.badRequest, reason: "Username is too short.") // Tell client current policy rejected the name.
         }
 
-        guard visibleUsername.count <= maximumUsernameLength else { // Excessively long usernames are unwieldy and can become abusive.
+        guard visibleUsername.count <= AuthPolicy.Signup.maximumUsernameLength else { // Excessively long usernames are unwieldy and can become abusive.
             throw Abort(.badRequest, reason: "Username is too long.") // Tell client current policy rejected the name.
         }
 
@@ -259,11 +223,11 @@ struct AuthService { // Stateless namespace-style service is appropriate because
             throw Abort(.badRequest, reason: "Password is required.") // Explicit user-safe server reason helps the client surface a clear boundary failure.
         }
 
-        guard password.count >= minimumPasswordLength else { // Minimum length requirement prevents trivially weak passwords from entering the system.
+        guard password.count >= AuthPolicy.Signup.minimumPasswordLength else { // Minimum length requirement prevents trivially weak passwords from entering the system.
             throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Single consolidated message matches the UX requirement for a requirements-style explanation.
         }
 
-        guard password.count <= maximumPasswordLength else { // Maximum length prevents pathological payloads and keeps hashing/storage behavior bounded.
+        guard password.count <= AuthPolicy.Signup.maximumPasswordLength else { // Maximum length prevents pathological payloads and keeps hashing/storage behavior bounded.
             throw Abort(.badRequest, reason: "Password is too long.") // Separate long-password reason keeps overflow failures easy to diagnose safely.
         }
 
@@ -326,7 +290,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         relativeTo now: Date // Current server time used as the reference point for age comparison.
     ) -> Bool {
         let calendar = Calendar(identifier: .gregorian) // Use a stable Gregorian calendar so age math remains predictable across environments.
-        guard let cutoffDate = calendar.date(byAdding: .year, value: -minimumAllowedAgeYears, to: now) else { // Compute the latest birthdate still allowed under current age policy.
+        guard let cutoffDate = calendar.date(byAdding: .year, value: -AuthPolicy.Signup.minimumAllowedAgeYears, to: now) else { // Compute the latest birthdate still allowed under current age policy.
             return false // Fail closed if date math somehow cannot be produced.
         }
         return birthday <= cutoffDate // User is old enough only if birthday is on or before the cutoff date.

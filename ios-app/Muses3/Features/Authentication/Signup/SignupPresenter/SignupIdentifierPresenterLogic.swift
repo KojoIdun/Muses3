@@ -100,7 +100,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         let sanitizedIdentifier = sanitizeIdentifier(identifierInput, for: method) // Normalize raw user input according to the selected identifier path.
 
         if method == "phone" { // Phone path requires a full 10-digit number before continue is allowed.
-            guard sanitizedIdentifier.count == 10 else { // Partial numbers like 3 digits should not be submittable.
+            guard sanitizedIdentifier.count == PhoneInputPolicy.maximumDigits else { // Partial numbers like 3 digits should not be submittable.
                 errorMessage = "Enter a valid 10-digit phone number." // User-safe validation message guides the user toward the exact requirement.
                 return // Stop because the phone number is incomplete or invalid.
             }

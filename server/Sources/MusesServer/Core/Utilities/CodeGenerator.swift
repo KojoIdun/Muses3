@@ -6,7 +6,7 @@ import Vapor // Provides secure random bytes utilities if needed later
 enum CodeGenerator { // Namespace to keep generation policy consistent
 
     /// Generates a numeric code with a fixed number of digits (default 6).
-    static func makeNumericCode(digits: Int = 6) throws -> String { // Throws when misconfigured
+    static func makeNumericCode(digits: Int = AuthPolicy.Verification.codeLength) throws -> String { // Throws when misconfigured
         guard digits >= 4 && digits <= 10 else { // Prevent silly/insecure configurations
             throw Abort(.internalServerError, reason: "Invalid verification code length.") // Developer error
         }

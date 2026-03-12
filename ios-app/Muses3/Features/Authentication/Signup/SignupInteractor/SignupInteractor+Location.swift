@@ -40,7 +40,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
         let lettersOnly = trimmed.unicodeScalars.filter { CharacterSet.letters.contains($0) }
         let normalized = String(String.UnicodeScalarView(lettersOnly)).uppercased(with: Locale(identifier: "en_US_POSIX"))
         guard normalized.isEmpty == false else { return nil }
-        return String(normalized.prefix(3))
+        return String(normalized.prefix(SignupInputPolicy.maximumCountryCodeLength))
     }
 
     private func sanitizeLocationText(_ raw: String?) -> String? {
@@ -54,7 +54,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
 
         let cleaned = String(String.UnicodeScalarView(filteredScalars))
         let collapsed = cleaned.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        let bounded = String(collapsed.prefix(80))
+        let bounded = String(collapsed.prefix(SignupInputPolicy.maximumLocationTextLength))
         return bounded.isEmpty ? nil : bounded
     }
 }

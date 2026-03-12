@@ -202,11 +202,11 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
     func validatePasswordLocally(_ password: String) -> String? { // Centralized local password validation keeps presenter and view behavior consistent.
 
-        guard password.count >= 8 else { // Minimum length should fail locally so the user sees feedback immediately.
+        guard password.count >= SignupInputPolicy.minimumPasswordLength else { // Minimum length should fail locally so the user sees feedback immediately.
             return "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol." // Requirements-style message matches the desired password-screen UX.
         }
 
-        guard password.count <= 32 else { // Maximum length should fail locally so oversized values do not proceed to submit and stay aligned with the active password-field cap.
+        guard password.count <= SignupInputPolicy.maximumPasswordLength else { // Maximum length should fail locally so oversized values do not proceed to submit and stay aligned with the active password-field cap.
             return "Password is too long." // Separate long-password message keeps overflow cases clearer.
         }
 

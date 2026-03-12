@@ -20,26 +20,6 @@ import Vapor // Needed for Request, Abort, Bcrypt, and request-scoped dependenci
 /// - later verification confirmation flows
 struct SignupDraftService { // Stateless namespace-style service is appropriate because all work is request-scoped.
 
-    // MARK: - Constants
-
-    /// Minimum allowed age for signup.
-    ///
-    /// IMPORTANT:
-    /// This is a temporary policy constant until you finalize the exact age rule.
-    /// Change this in one place later rather than scattering age numbers throughout the codebase.
-    private static let minimumAllowedAgeYears = 13 // Placeholder policy value used to prevent underage account creation until final product/legal policy is confirmed.
-
-    /// Draft lifetime for abandoned or incomplete signup attempts.
-    ///
-    /// This must be long enough to support a realistic multi-screen signup flow
-    /// but short enough that dropped signups are cleaned up automatically.
-    private static let draftLifetime: TimeInterval = 60 * 20 // 20 minutes keeps abandoned drafts short-lived and forces restart quickly.
-
-    /// Server-side resend cooldown for signup draft verification challenges.
-    ///
-    /// This should stay aligned with client countdown UX and future resend endpoints.
-    private static let signupChallengeResendCooldown: TimeInterval = 30 // 30 seconds reduces provider abuse and resend spam.
-
     // MARK: - Signup Start
 
     /// Starts a new multi-step signup draft.
@@ -121,8 +101,8 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
         let codeHash = try Bcrypt.hash(rawCode) // Hash the OTP before persistence so database leaks do not expose usable verification codes.
 
         let challengeExpiresAt = CodeGenerator.defaultExpiry() // Reuse centralized OTP expiry policy so challenge lifetime stays consistent with the rest of auth.
-        let resendAfter = now.addingTimeInterval(signupChallengeResendCooldown) // Compute resend cooldown boundary so immediate repeated requests can be throttled.
-        let draftExpiresAt = now.addingTimeInterval(draftLifetime) // Compute draft expiration so dropped signups can be cleaned up automatically.
+        let resendAfter = now.addingTimeInterval(AuthPolicy.Verification.resendCooldown) // Compute resend cooldown boundary so immediate repeated requests can be throttled.
+        let draftExpiresAt = now.addingTimeInterval(AuthPolicy.Signup.draftLifetime) // Compute draft expiration so dropped signups can be cleaned up automatically.
 
         let destination = normalizedMethod == "email" ? sanitizedEmail! : sanitizedPhone! // Select the authoritative destination based on the chosen signup method after validation guarantees it exists.
         let destinationHash = try Bcrypt.hash(destination) // Hash the destination before persistence so challenge records do not duplicate sensitive raw identifiers.
@@ -159,7 +139,7 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
             destinationHash: destinationHash, // Persist only the hashed destination so raw identifier duplication is minimized.
             codeHash: codeHash, // Persist only the hashed OTP so plaintext code never reaches the database.
             attemptCount: 0, // New challenge starts with zero consumed attempts.
-            maxAttempts: 5, // Reuse the same sensible bounded-attempt policy used elsewhere in auth.
+            maxAttempts: AuthPolicy.Verification.maxAttempts, // Reuse the same sensible bounded-attempt policy used elsewhere in auth.
             resendAfter: resendAfter, // Persist resend cooldown so abuse resistance survives across requests.
             expiresAt: challengeExpiresAt, // Persist OTP expiration so server validation remains authoritative.
             verifiedAt: nil // New challenge starts unverified.
@@ -239,7 +219,7 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
     ) -> Bool {
         let calendar = Calendar(identifier: .gregorian) // Stable Gregorian calendar keeps age calculation deterministic across environments.
 
-        guard let minimumBirthday = calendar.date(byAdding: .year, value: -minimumAllowedAgeYears, to: now) else { // Compute the latest allowed birthdate once from the current server time.
+        guard let minimumBirthday = calendar.date(byAdding: .year, value: -AuthPolicy.Signup.minimumAllowedAgeYears, to: now) else { // Compute the latest allowed birthdate once from the current server time.
             return false // Fail closed if date arithmetic somehow fails.
         }
 

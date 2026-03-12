@@ -29,7 +29,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
     // MARK: - Cooldown State
 
     private var lastResendTime: Date? // Tracks the last successful resend request so the UI can enforce a local cooldown immediately.
-    private let resendCooldown: TimeInterval = 30 // Must stay aligned with backend resend policy so client/server behavior feels consistent.
+    private let resendCooldown: TimeInterval = VerificationInputPolicy.resendCooldownSeconds // Must stay aligned with backend resend policy so client/server behavior feels consistent.
 
     // MARK: - Initialization
 
@@ -53,7 +53,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             let response = try await apiClient.confirmVerification( // Call the backend verification endpoint through the channel-aware API boundary.
                 userID: userID.rawUUID, // Pass the pending-verification user identifier exactly as the backend expects it.
                 code: code.value, // Pass the validated OTP value entered by the user.
-                type: "email" // Explicitly bind this module to the email verification channel.
+                type: VerificationInputPolicy.emailType // Explicitly bind this module to the email verification channel.
             )
 
             guard let token = response.token else { // Defensive unwrap ensures we never start a session without a real backend-issued token.
@@ -93,7 +93,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
         do {
             try await apiClient.resendVerification( // Call the backend resend endpoint through the channel-aware API boundary.
                 userID: userID.rawUUID, // Pass the pending-verification user identifier exactly as the backend expects it.
-                type: "email" // Explicitly bind this module to the email verification channel.
+                type: VerificationInputPolicy.emailType // Explicitly bind this module to the email verification channel.
             )
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect the local cooldown immediately.

@@ -17,14 +17,6 @@ import Vapor // Needed for Request, Abort, and Bcrypt used by server-side passwo
 /// - verification confirmation flows
 struct SignupPasswordService { // Stateless namespace-style service is appropriate because all work is request-scoped.
 
-    // MARK: - Constants
-
-    /// Minimum password length currently allowed by signup policy.
-    private static let minimumPasswordLength = 8 // Current UX and server rule require at least 8 characters before password is acceptable.
-
-    /// Maximum password length currently allowed by signup policy.
-    private static let maximumPasswordLength = 32 // Current client password field hard-caps at 32, so server should remain aligned.
-
     // MARK: - Signup Password
 
     /// Validates and stores a password for an in-progress signup draft.
@@ -83,11 +75,11 @@ struct SignupPasswordService { // Stateless namespace-style service is appropria
             throw Abort(.badRequest, reason: "Password is required.") // User-safe boundary failure keeps correction straightforward.
         }
 
-        guard password.count >= minimumPasswordLength else { // Minimum length requirement prevents trivially weak passwords from entering the system.
+        guard password.count >= AuthPolicy.Signup.minimumPasswordLength else { // Minimum length requirement prevents trivially weak passwords from entering the system.
             throw Abort(.badRequest, reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Reuse one requirements-style message for composition failures.
         }
 
-        guard password.count <= maximumPasswordLength else { // Maximum length keeps server behavior aligned with the active client field cap.
+        guard password.count <= AuthPolicy.Signup.maximumPasswordLength else { // Maximum length keeps server behavior aligned with the active client field cap.
             throw Abort(.badRequest, reason: "Password is too long.") // Separate overflow reason keeps max-length failures easy to diagnose.
         }
 

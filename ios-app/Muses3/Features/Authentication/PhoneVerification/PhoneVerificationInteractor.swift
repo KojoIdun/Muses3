@@ -57,7 +57,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     // MARK: - Cooldown State
 
     private var lastResendTime: Date? // Tracks the last successful resend so repeated taps can be throttled locally before hitting the server.
-    private let resendCooldown: TimeInterval = 30 // Must remain aligned with backend resend rules so local UX and server enforcement feel consistent.
+    private let resendCooldown: TimeInterval = VerificationInputPolicy.resendCooldownSeconds // Must remain aligned with backend resend rules so local UX and server enforcement feel consistent.
 
     // MARK: - Init
 
@@ -85,7 +85,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
             let response = try await apiClient.confirmVerification( // Submit the verification code to the backend using the shared channel-aware API.
                 userID: userID.rawUUID, // Pass the strongly typed user ID as the UUID the backend expects.
                 code: code.value, // Pass the already-validated 6-digit code to avoid duplicate low-level validation here.
-                type: "phone" // Explicitly bind this module to the phone verification channel.
+                type: VerificationInputPolicy.phoneType // Explicitly bind this module to the phone verification channel.
             )
 
             guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines), token.isEmpty == false else { // Verification success must return a usable token because successful verification completes login.
@@ -132,7 +132,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
         do {
             try await apiClient.resendVerification( // Request a fresh code using the same shared channel-aware API boundary.
                 userID: userID.rawUUID, // Pass the backend-facing UUID for the user whose verification is pending.
-                type: "phone" // Explicitly bind this resend request to the phone verification channel.
+                type: VerificationInputPolicy.phoneType // Explicitly bind this resend request to the phone verification channel.
             )
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect local cooldown immediately.

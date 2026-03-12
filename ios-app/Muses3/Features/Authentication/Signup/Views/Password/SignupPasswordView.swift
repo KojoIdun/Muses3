@@ -201,7 +201,7 @@ struct SignupPasswordView: View { // Concrete password screen for the signup flo
 
     // MARK: - Input Policy
 
-    private let maximumPasswordLength: Int = 32 // Shared hard password length cap keeps both fields behaviorally identical and aligned with the configured password limit.
+    private let maximumPasswordLength: Int = SignupInputPolicy.maximumPasswordLength // Shared hard password length cap keeps both fields behaviorally identical and aligned with the configured password limit.
 
     private let allowedPasswordCharacters: CharacterSet = { // Explicit allowed set prevents drift and makes blocked-input behavior deterministic.
         var allowed = CharacterSet.alphanumerics // Start with letters and numbers because those are core password characters.

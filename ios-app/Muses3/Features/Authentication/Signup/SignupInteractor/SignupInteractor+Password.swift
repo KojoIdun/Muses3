@@ -33,11 +33,11 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             throw APIClientError.invalidInput(reason: "Password is required.") // Typed invalid-input error keeps presenter behavior deterministic.
         }
 
-        guard sanitizedPassword.count >= 8 else { // Mirror baseline server minimum length locally so the user gets immediate feedback without an avoidable round trip.
+        guard sanitizedPassword.count >= SignupInputPolicy.minimumPasswordLength else { // Mirror baseline server minimum length locally so the user gets immediate feedback without an avoidable round trip.
             throw APIClientError.invalidInput(reason: "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol.") // Match the requirements-style UX message used by the password screen.
         }
 
-        guard sanitizedPassword.count <= 32 else { // Mirror the current field and presenter max length locally so oversized values never leave the interactor boundary.
+        guard sanitizedPassword.count <= SignupInputPolicy.maximumPasswordLength else { // Mirror the current field and presenter max length locally so oversized values never leave the interactor boundary.
             throw APIClientError.invalidInput(reason: "Password is too long.") // Typed invalid-input error keeps overflow cases deterministic.
         }
 

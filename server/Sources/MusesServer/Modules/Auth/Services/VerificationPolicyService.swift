@@ -19,10 +19,10 @@ struct VerificationPolicyService { // Stateless namespace-style service is appro
     // MARK: - Shared Limits
 
     /// Shared resend cooldown for verification challenges.
-    static let resendCooldown: TimeInterval = 30 // Current verification flows all use a 30-second cooldown and should stay aligned.
+    static let resendCooldown: TimeInterval = AuthPolicy.Verification.resendCooldown // Current verification flows all use a 30-second cooldown and should stay aligned.
 
     /// Shared maximum allowed failed verification attempts before a fresh code is required.
-    static let maxAttempts = 5 // Current verification flows all use a 5-attempt ceiling and should stay aligned.
+    static let maxAttempts = AuthPolicy.Verification.maxAttempts // Current verification flows all use a 5-attempt ceiling and should stay aligned.
 
     // MARK: - Channel Helpers
 
