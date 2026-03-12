@@ -18,14 +18,6 @@ import Vapor // Needed for Request and Abort so the service can enforce business
 /// - later onboarding steps
 struct SignupDisplayNameService { // Stateless namespace-style service is appropriate because all work is request-scoped.
 
-    // MARK: - Constants
-
-    /// Minimum visible display-name length currently allowed by signup policy.
-    private static let minimumDisplayNameLength = 1 // Display name must contain at least one real visible character after sanitization.
-
-    /// Maximum display-name length currently allowed by signup policy.
-    private static let maximumDisplayNameLength = 50 // Reasonable ceiling keeps UI, storage, and moderation behavior bounded.
-
     // MARK: - Signup Display Name
 
     /// Validates and stores a display name for an in-progress signup draft.
@@ -96,7 +88,7 @@ struct SignupDisplayNameService { // Stateless namespace-style service is approp
         let cleaned = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the visible string after removing disallowed scalars.
         let collapsedWhitespace = cleaned.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so storage remains consistent and readable.
 
-        return String(collapsedWhitespace.prefix(maximumDisplayNameLength)) // Hard-cap the value so oversized payloads cannot persist beyond current policy.
+        return String(collapsedWhitespace.prefix(AuthPolicy.Signup.maximumDisplayNameLength)) // Hard-cap the value so oversized payloads cannot persist beyond current policy.
     }
 
     /// Validates the sanitized display name against current server policy.
@@ -110,12 +102,12 @@ struct SignupDisplayNameService { // Stateless namespace-style service is approp
             throw Abort(.badRequest, reason: "Display name is required.") // User-safe boundary failure keeps correction straightforward.
         }
 
-        guard displayName.count >= minimumDisplayNameLength else { // Defensive lower-bound guard keeps policy explicit even though current sanitation already enforces visible content.
+        guard displayName.count >= AuthPolicy.Signup.minimumDisplayNameLength else { // Defensive lower-bound guard keeps policy explicit even though current sanitation already enforces visible content.
             throw Abort(.badRequest, reason: "Display name is required.") // User-safe message keeps the correction simple and predictable.
         }
 
-        guard displayName.count <= maximumDisplayNameLength else { // Defensive upper-bound guard protects against future sanitation drift.
-            throw Abort(.badRequest, reason: "Display name must be 50 characters or fewer.") // User-safe maximum-length message keeps client/server expectations aligned.
+        guard displayName.count <= AuthPolicy.Signup.maximumDisplayNameLength else { // Defensive upper-bound guard protects against future sanitation drift.
+            throw Abort(.badRequest, reason: "Display name must be \(AuthPolicy.Signup.maximumDisplayNameLength) characters or fewer.") // User-safe maximum-length message keeps client/server expectations aligned.
         }
     }
 }

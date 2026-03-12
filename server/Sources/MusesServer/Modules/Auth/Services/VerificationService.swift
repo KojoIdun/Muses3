@@ -171,7 +171,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         let db = req.db // Capture the request-scoped database handle so all reads/writes occur in the current request context.
         let sanitizedCode = submittedCode.trimmingCharacters(in: .whitespacesAndNewlines) // Trim code input so copy-paste whitespace does not break legitimate submissions.
         let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
-        guard sanitizedCode.count == 6 else { // Enforce expected OTP length before bcrypt work because bcrypt is intentionally expensive.
+        guard sanitizedCode.count == AuthPolicy.Verification.codeLength else { // Enforce expected OTP length before bcrypt work because bcrypt is intentionally expensive.
             throw Abort(.badRequest, reason: "Invalid verification code format.") // Reject malformed submissions early as client-side input issues.
         }
 
@@ -434,7 +434,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 destinationHash: destinationHash, // Persist the hashed destination as required by the model.
                 codeHash: codeHash, // Persist only the hashed OTP.
                 attemptCount: 0, // Fresh challenge starts with zero used attempts.
-                maxAttempts: 5, // Preserve the current brute-force ceiling.
+                maxAttempts: VerificationPolicyService.maxAttempts, // Preserve the current brute-force ceiling.
                 resendAfter: resendAfter, // Persist the resend cooldown boundary.
                 expiresAt: expiresAt, // Persist the code expiration timestamp.
                 verifiedAt: nil // Fresh resend challenge starts unverified.

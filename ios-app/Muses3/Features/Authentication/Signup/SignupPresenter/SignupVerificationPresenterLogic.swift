@@ -30,7 +30,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             character.isNumber // Keep only digits so letters never appear in the field.
         }
 
-        verificationCodeInput = String(digitsOnly.prefix(6)) // Limit to 6 digits because the current OTP flow expects a six-digit code.
+        verificationCodeInput = String(digitsOnly.prefix(SignupInputPolicy.verificationCodeLength)) // Limit to configured OTP length because the current flow expects a fixed-length code.
     }
 
     // MARK: - Draft Verification Submission
@@ -57,7 +57,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             return // Stop because there is no meaningful code to verify.
         }
 
-        guard sanitizedCode.count == 6 else { // Even if the field somehow drifts, submit should hard-refuse anything other than 6 digits.
+        guard sanitizedCode.count == SignupInputPolicy.verificationCodeLength else { // Even if the field somehow drifts, submit should hard-refuse anything other than configured OTP length.
             errorMessage = "Enter the 6-digit verification code." // Clear, specific guidance keeps the user on the happy path.
             return // Stop before the network call because incomplete codes are always invalid.
         }

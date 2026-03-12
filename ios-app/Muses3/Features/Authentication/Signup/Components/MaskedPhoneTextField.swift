@@ -82,7 +82,7 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
             let proposedDigits = Self.extractDigits(from: proposedText) // Keep only digits so letters never enter the canonical phone state.
 
             let currentDigits = Self.extractDigits(from: currentText) // Read current canonical digits so we can detect no-op invalid edits.
-            let limitedDigits = String(proposedDigits.prefix(10)) // Hard-cap to 10 digits because this field is explicitly US-phone-only right now.
+            let limitedDigits = String(proposedDigits.prefix(PhoneInputPolicy.maximumDigits)) // Hard-cap to configured max digits because this field is explicitly US-phone-only right now.
             let masked = Self.applyMask(to: limitedDigits) // Convert the canonical 0...10 digits into the exact visible phone mask.
 
             if limitedDigits == currentDigits && proposedDigits != currentDigits { // If the edit added only invalid extra input beyond the cap, do nothing visually.
@@ -99,7 +99,7 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
             let digitsOnly = value.filter { character in // Filtering at the character level is the strictest way to reject letters and punctuation.
                 character.isNumber // Keep only numeric characters because this field accepts digits only.
             }
-            return String(digitsOnly.prefix(10)) // Hard-cap to 10 digits so the field never exceeds a US phone number.
+            return String(digitsOnly.prefix(PhoneInputPolicy.maximumDigits)) // Hard-cap to configured max digits so the field never exceeds a US phone number.
         }
 
         private static func applyMask(to digits: String) -> String { // Converts the canonical 0...10 digits into the exact 123-456-7890 visible format.
@@ -109,19 +109,19 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
                 return "" // Clean empty state for a cleared field.
             }
 
-            if characters.count <= 3 { // First segment remains plain digits until the user exceeds three numbers.
+            if characters.count <= PhoneInputPolicy.firstSegmentLength { // First segment remains plain digits until the user exceeds three numbers.
                 return String(characters) // No dash yet because the first segment is still in progress.
             }
 
-            if characters.count <= 6 { // Second segment begins after the first three digits.
-                let firstGroup = String(characters[0..<3]) // First three digits become the area-code-style segment.
-                let secondGroup = String(characters[3..<characters.count]) // Remaining digits become the middle segment while in progress.
+            if characters.count <= (PhoneInputPolicy.firstSegmentLength + PhoneInputPolicy.secondSegmentLength) { // Second segment begins after the first three digits.
+                let firstGroup = String(characters[0..<PhoneInputPolicy.firstSegmentLength]) // First three digits become the area-code-style segment.
+                let secondGroup = String(characters[PhoneInputPolicy.firstSegmentLength..<characters.count]) // Remaining digits become the middle segment while in progress.
                 return "\(firstGroup)-\(secondGroup)" // Insert the first dash automatically after the third digit.
             }
 
-            let firstGroup = String(characters[0..<3]) // First three digits remain the first segment.
-            let secondGroup = String(characters[3..<6]) // Next three digits become the middle segment.
-            let thirdGroup = String(characters[6..<characters.count]) // Remaining digits become the final segment.
+            let firstGroup = String(characters[0..<PhoneInputPolicy.firstSegmentLength]) // First three digits remain the first segment.
+            let secondGroup = String(characters[PhoneInputPolicy.firstSegmentLength..<(PhoneInputPolicy.firstSegmentLength + PhoneInputPolicy.secondSegmentLength)]) // Next three digits become the middle segment.
+            let thirdGroup = String(characters[(PhoneInputPolicy.firstSegmentLength + PhoneInputPolicy.secondSegmentLength)..<characters.count]) // Remaining digits become the final segment.
             return "\(firstGroup)-\(secondGroup)-\(thirdGroup)" // Insert both dashes for the completed US-style phone mask.
         }
     }

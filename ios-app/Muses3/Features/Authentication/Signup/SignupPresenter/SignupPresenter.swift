@@ -137,7 +137,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         guard let method = flow.method else { return false } // Without a chosen method, the identifier screen should never be submittable.
 
         if method == "phone" { // Phone path should only enable continue when a full 10-digit US number exists.
-            return extractPhoneDigits(from: identifierInput).count == 10 // Exactly 10 digits means the current masked input is complete enough to submit.
+            return extractPhoneDigits(from: identifierInput).count == PhoneInputPolicy.maximumDigits // Exactly 10 digits means the current masked input is complete enough to submit.
         }
 
         if method == "email" { // Email path should only enable continue when the current text passes practical email validation.
@@ -148,7 +148,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     }
 
     var canSubmitVerificationCode: Bool { // Verify button should only enable when exactly 6 digits exist and no request is in flight.
-        verificationCodeInput.count == 6 && isLoading == false
+        verificationCodeInput.count == SignupInputPolicy.verificationCodeLength && isLoading == false
     }
 
     var canResendVerificationCode: Bool { // Resend should only enable when cooldown is over, a resend is not in flight, and verification context exists.
@@ -340,7 +340,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             character.isLetter || character.isNumber || character == "_" // Allow only letters, digits, and underscore for a conservative username policy aligned with a typical backend rule set.
         }
 
-        return String(filtered.prefix(30)) // Cap at 30 characters so the UI cannot exceed the current backend maximum length.
+        return String(filtered.prefix(SignupInputPolicy.maximumUsernameLength)) // Cap at 30 characters so the UI cannot exceed the current backend maximum length.
     }
     
     func sanitizeDisplayName(_ raw: String) -> String { // Centralized display-name sanitation ensures the field never stores control characters, newline junk, or oversized content.
@@ -354,21 +354,21 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing disallowed control characters so the field contains only safe visible content.
         let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so display names store consistently without weird spacing artifacts.
 
-        return String(collapsed.prefix(50)) // Cap at 50 characters so the UI cannot exceed the chosen display-name maximum length.
+        return String(collapsed.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 50 characters so the UI cannot exceed the chosen display-name maximum length.
     }
 
     func validateDisplayNameLocally(_ value: String) -> String? { // Local display-name validation prevents obviously invalid values from hitting the network.
         guard value.isEmpty == false else { return "Display name is required." } // Empty values should produce a direct actionable message.
         guard value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else { return "Display name is required." } // All-whitespace values should fail even if raw characters were entered.
-        guard value.count <= 50 else { return "Display name must be 50 characters or fewer." } // Maximum length must be enforced locally so the UI stays aligned with server truth.
+        guard value.count <= SignupInputPolicy.maximumDisplayNameLength else { return "Display name must be \(SignupInputPolicy.maximumDisplayNameLength) characters or fewer." } // Maximum length must be enforced locally so the UI stays aligned with server truth.
         return nil // Nil means local validation passed and the value may proceed to server submission.
     }
 
      func validateUsernameLocally(_ value: String) -> String? { // Local username validation prevents obvious invalid values from hitting the network.
 
         guard value.isEmpty == false else { return "Username is required." } // Empty values should produce a direct actionable message.
-        guard value.count >= 3 else { return "Username must be at least 3 characters." } // Mirror backend minimum length so the UI blocks too-short values immediately.
-        guard value.count <= 30 else { return "Username must be 30 characters or fewer." } // Mirror backend maximum length so the UI stays aligned with server truth.
+        guard value.count >= SignupInputPolicy.minimumUsernameLength else { return "Username must be at least \(SignupInputPolicy.minimumUsernameLength) characters." } // Mirror backend minimum length so the UI blocks too-short values immediately.
+        guard value.count <= SignupInputPolicy.maximumUsernameLength else { return "Username must be \(SignupInputPolicy.maximumUsernameLength) characters or fewer." } // Mirror backend maximum length so the UI stays aligned with server truth.
 
         let firstCharacter = value.first // Inspect the first character because many username policies require a letter at the start.
         guard let firstCharacterUnwrapped = firstCharacter else { return "Username is required." } // Defensive fallback handles impossible empty-state drift safely.
@@ -388,7 +388,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         let digitsOnly = raw.filter { character in // Filtering at the character level rejects letters and punctuation before they can affect phone state.
             character.isNumber // Keep only numeric characters because this field accepts digits only.
         }
-        return String(digitsOnly.prefix(10)) // Cap at 10 digits because the current slice supports a US 10-digit number only.
+        return String(digitsOnly.prefix(PhoneInputPolicy.maximumDigits)) // Cap at 10 digits because the current slice supports a US 10-digit number only.
     }
 
      func formatUSPhoneFromDigits(_ digits: String) -> String { // Converts 0...10 digits into the exact 123-456-7890 visible format.
@@ -399,19 +399,19 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             return "" // Clean empty state for a cleared field.
         }
 
-        if characters.count <= 3 { // First segment remains plain digits until the user exceeds three numbers.
+        if characters.count <= PhoneInputPolicy.firstSegmentLength { // First segment remains plain digits until the user exceeds three numbers.
             return String(characters) // No dash yet because the first segment is still in progress.
         }
 
-        if characters.count <= 6 { // Second segment begins after the first three digits.
-            let firstGroup = String(characters[0..<3]) // First three digits become the first segment.
-            let secondGroup = String(characters[3..<characters.count]) // Remaining digits become the middle segment while still in progress.
+        if characters.count <= (PhoneInputPolicy.firstSegmentLength + PhoneInputPolicy.secondSegmentLength) { // Second segment begins after the first three digits.
+            let firstGroup = String(characters[0..<PhoneInputPolicy.firstSegmentLength]) // First three digits become the first segment.
+            let secondGroup = String(characters[PhoneInputPolicy.firstSegmentLength..<characters.count]) // Remaining digits become the middle segment while still in progress.
             return "\(firstGroup)-\(secondGroup)" // Insert the first dash automatically after the third digit.
         }
 
-        let firstGroup = String(characters[0..<3]) // First three digits remain the first segment.
-        let secondGroup = String(characters[3..<6]) // Next three digits become the middle segment.
-        let thirdGroup = String(characters[6..<characters.count]) // Remaining digits become the final segment.
+        let firstGroup = String(characters[0..<PhoneInputPolicy.firstSegmentLength]) // First three digits remain the first segment.
+        let secondGroup = String(characters[PhoneInputPolicy.firstSegmentLength..<(PhoneInputPolicy.firstSegmentLength + PhoneInputPolicy.secondSegmentLength)]) // Next three digits become the middle segment.
+        let thirdGroup = String(characters[(PhoneInputPolicy.firstSegmentLength + PhoneInputPolicy.secondSegmentLength)..<characters.count]) // Remaining digits become the final segment.
         return "\(firstGroup)-\(secondGroup)-\(thirdGroup)" // Insert both dashes for the completed US-style phone mask.
     }
 
@@ -420,7 +420,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines) // Normalize edge whitespace before validation.
         guard trimmed.isEmpty == false else { return false } // Empty email must be rejected.
 
-        guard trimmed.count <= 254 else { return false } // Practical maximum email length prevents pathological input.
+        guard trimmed.count <= SignupInputPolicy.maximumEmailLength else { return false } // Practical maximum email length prevents pathological input.
         guard trimmed.contains(" ") == false else { return false } // Spaces should never appear in a valid email.
         guard trimmed.contains("..") == false else { return false } // Double dots are a common malformed pattern and should be rejected early.
 

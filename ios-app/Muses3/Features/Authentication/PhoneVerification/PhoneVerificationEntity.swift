@@ -33,7 +33,7 @@ enum PhoneVerificationEntity { // Enum namespace avoids polluting the global typ
             let trimmed = raw.value.trimmingCharacters(in: .whitespacesAndNewlines) // Remove surrounding whitespace so pasted codes behave predictably.
             let digitsOnly = CharacterSet.decimalDigits // Define the allowed character set because OTP codes must be numeric only.
 
-            guard trimmed.count == 6 else { // Enforce exactly 6 digits because the backend expects a 6-digit OTP.
+            guard trimmed.count == SignupInputPolicy.verificationCodeLength else { // Enforce configured OTP length because the backend expects a fixed-length code.
                 return nil // Refuse construction so invalid user input cannot move deeper into the pipeline.
             }
 

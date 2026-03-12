@@ -79,7 +79,7 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
                 return false // This gives the “no response at all” behavior you want.
             }
 
-            guard proposedText.count <= 6 else { // Hard-cap the field at exactly 6 digits.
+            guard proposedText.count <= SignupInputPolicy.verificationCodeLength else { // Hard-cap the field at configured verification code length.
                 return false // Reject the 7th character or oversized paste before it appears.
             }
 

@@ -5,9 +5,6 @@ import Vapor // Needed for Request and Abort.
 /// Service responsible only for signup location permission + optional coarse-location persistence.
 struct SignupLocationService { // Stateless namespace-style service keeps request scope explicit and testable.
 
-    /// Maximum stored length for coarse location fields.
-    private static let maximumLocationFieldLength = 80 // Conservative bound keeps storage and moderation predictable.
-
     /// Validates and stores location-step data for an in-progress signup draft.
     static func signupLocation(
         request: SignupLocationRequestDTO,
@@ -73,7 +70,7 @@ struct SignupLocationService { // Stateless namespace-style service keeps reques
             .uppercased(with: Locale(identifier: "en_US_POSIX"))
 
         guard normalized.isEmpty == false else { return nil }
-        return String(normalized.prefix(3)) // Supports ISO-2 and defensive ISO-3-like values.
+        return String(normalized.prefix(AuthPolicy.Signup.maximumCountryCodeLength)) // Supports ISO-2 and defensive ISO-3-like values.
     }
 
     /// Sanitizes optional region/city text.
@@ -89,7 +86,7 @@ struct SignupLocationService { // Stateless namespace-style service keeps reques
 
         let cleaned = String(String.UnicodeScalarView(filteredScalars))
         let collapsedWhitespace = cleaned.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        let bounded = String(collapsedWhitespace.prefix(maximumLocationFieldLength))
+        let bounded = String(collapsedWhitespace.prefix(AuthPolicy.Signup.maximumLocationFieldLength))
 
         return bounded.isEmpty ? nil : bounded
     }

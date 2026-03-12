@@ -19,20 +19,6 @@ import Vapor // Needed for Request and Abort so this service can enforce busines
 /// - verification confirmation flows
 struct SignupUsernameService { // Stateless namespace-style service is appropriate because all work is request-scoped.
 
-    // MARK: - Constants
-
-    /// Temporary lock duration for accepted signup usernames.
-    ///
-    /// This prevents two in-progress drafts from racing for the same username
-    /// between the username step and the later account-promotion step.
-    private static let usernameReservationLifetime: TimeInterval = 60 * 15 // 15 minutes is long enough for the next screens while still releasing abandoned names quickly.
-
-    /// Minimum username length currently allowed by signup policy.
-    private static let minimumUsernameLength = 3 // Small lower bound keeps names usable while avoiding trivially short identifiers.
-
-    /// Maximum username length currently allowed by signup policy.
-    private static let maximumUsernameLength = 30 // Reasonable ceiling prevents abusive or unwieldy usernames.
-
     // MARK: - Signup Username Check
 
     /// Validates and reserves a username for an in-progress signup draft.
@@ -85,7 +71,7 @@ struct SignupUsernameService { // Stateless namespace-style service is appropria
 
         // MARK: - Check collision with other active drafts
 
-        let reservationCutoff = now.addingTimeInterval(-usernameReservationLifetime) // Only recent active drafts should block reservation; abandoned stale drafts should release names.
+        let reservationCutoff = now.addingTimeInterval(-AuthPolicy.Signup.usernameReservationLifetime) // Only recent active drafts should block reservation; abandoned stale drafts should release names.
 
         let conflictingDraft = try await SignupDraft.query(on: db) // Query in-progress signup drafts because unfinished signups may temporarily hold names.
             .filter(\.$username == normalizedUsername) // Restrict lookup to the same normalized username.
@@ -102,7 +88,7 @@ struct SignupUsernameService { // Stateless namespace-style service is appropria
         draft.username = normalizedUsername // Persist the normalized reserved username so later steps and final account promotion use server truth.
         draft.currentStep = "password" // Advance the draft because username reservation is now complete.
         draft.lastInteractedAt = now // Update interaction time so this reservation remains fresh and does not get released prematurely.
-        draft.expiresAt = max(draft.expiresAt, now.addingTimeInterval(usernameReservationLifetime)) // Extend the draft lifetime at least through the temporary reservation window.
+        draft.expiresAt = max(draft.expiresAt, now.addingTimeInterval(AuthPolicy.Signup.usernameReservationLifetime)) // Extend the draft lifetime at least through the temporary reservation window.
 
         try await draft.save(on: db) // Save reservation changes before responding so the username lock is authoritative.
 
@@ -128,18 +114,18 @@ struct SignupUsernameService { // Stateless namespace-style service is appropria
             character.isLetter || character.isNumber || character == "_" // Current signup policy allows only letters, digits, and underscore.
         }
 
-        return String(filtered.prefix(maximumUsernameLength)) // Cap to maximum length so oversized usernames are normalized safely before validation.
+        return String(filtered.prefix(AuthPolicy.Signup.maximumUsernameLength)) // Cap to maximum length so oversized usernames are normalized safely before validation.
     }
 
     /// Validates the sanitized username against current server policy.
     private static func validateUsernameRules(_ username: String) throws {
 
-        guard username.count >= minimumUsernameLength else { // Reject too-short usernames before any persistence work.
-            throw Abort(.badRequest, reason: "Username must be at least \(minimumUsernameLength) characters.") // User-safe message guides correction.
+        guard username.count >= AuthPolicy.Signup.minimumUsernameLength else { // Reject too-short usernames before any persistence work.
+            throw Abort(.badRequest, reason: "Username must be at least \(AuthPolicy.Signup.minimumUsernameLength) characters.") // User-safe message guides correction.
         }
 
-        guard username.count <= maximumUsernameLength else { // Reject overlong usernames even if sanitization somehow drifted.
-            throw Abort(.badRequest, reason: "Username must be \(maximumUsernameLength) characters or fewer.") // User-safe message guides correction.
+        guard username.count <= AuthPolicy.Signup.maximumUsernameLength else { // Reject overlong usernames even if sanitization somehow drifted.
+            throw Abort(.badRequest, reason: "Username must be \(AuthPolicy.Signup.maximumUsernameLength) characters or fewer.") // User-safe message guides correction.
         }
 
         guard let firstCharacter = username.first else { // Defensive empty check protects against impossible state drift after sanitization.
