@@ -114,4 +114,3 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
         .padding(24) // Screen padding.
     }
 }
-
