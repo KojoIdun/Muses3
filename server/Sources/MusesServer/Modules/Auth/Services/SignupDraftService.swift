@@ -252,103 +252,113 @@ extension SignupDraftService {
         draftID: UUID,
         req: Request
     ) async throws -> SignupBackResponseDTO {
+        try await req.db.transaction { database in
 
-        let now = Date()
-        guard let draft = try await SignupDraft.find(draftID, on: req.db) else {
-            throw Abort(.notFound, reason: "Signup draft not found.")
-        }
+            let now = Date()
+            guard let draft = try await SignupDraft.find(draftID, on: database) else {
+                throw Abort(.notFound, reason: "Signup draft not found.")
+            }
 
-        guard draft.status != .completed else {
-            throw Abort(.conflict, reason: "Signup draft is already completed.")
-        }
+            guard draft.status != .completed else {
+                throw Abort(.conflict, reason: "Signup draft is already completed.")
+            }
 
-        guard draft.status != .cancelled else {
-            throw Abort(.conflict, reason: "Signup draft is cancelled.")
-        }
+            guard draft.status != .cancelled else {
+                throw Abort(.conflict, reason: "Signup draft is cancelled.")
+            }
 
-        guard draft.status != .expired, draft.expiresAt > now else {
-            draft.status = .expired
+            guard draft.status != .expired, draft.expiresAt > now else {
+                draft.status = .expired
+                draft.lastInteractedAt = now
+                try await draft.save(on: database)
+                throw Abort(.gone, reason: "Signup draft has expired.")
+            }
+
+            guard let currentStep = SignupStep.from(draft.currentStep) else {
+                throw Abort(.internalServerError, reason: "Signup draft step is invalid.")
+            }
+
+            switch currentStep {
+            case .profilePhoto:
+                draft.profilePhotoUploadKey = nil
+                draft.currentStep = SignupStep.guidelines.rawValue
+
+            case .guidelines:
+                draft.guidelinesVersionAccepted = nil
+                draft.guidelinesAcceptedAt = nil
+                draft.currentStep = SignupStep.role.rawValue
+
+            case .role:
+                draft.selectedRoleJSON = nil
+                draft.currentStep = SignupStep.location.rawValue
+
+            case .location:
+                draft.locationPermissionGranted = false
+                draft.locationCountryCode = nil
+                draft.locationRegionCode = nil
+                draft.locationCity = nil
+                draft.currentStep = SignupStep.display_name.rawValue
+
+            case .display_name:
+                draft.displayName = nil
+                draft.currentStep = SignupStep.password.rawValue
+
+            case .password:
+                draft.passwordHash = nil
+                draft.currentStep = SignupStep.username.rawValue
+
+            case .username:
+                draft.username = nil
+                draft.usernameNormalized = nil
+                draft.emailVerified = false
+                draft.phoneVerified = false
+                draft.status = .awaitingIdentifierVerification
+                draft.currentStep = SignupStep.verify_identifier.rawValue
+
+                let reservations = try await UsernameReservation.query(on: database)
+                    .filter(\.$signupDraft.$id == draftID)
+                    .all()
+
+                for reservation in reservations {
+                    try await reservation.delete(on: database)
+                }
+
+            case .verify_identifier:
+                draft.emailVerified = false
+                draft.phoneVerified = false
+                draft.status = .inProgress
+                draft.currentStep = SignupStep.identifier.rawValue
+
+            case .identifier:
+                draft.signupMethod = nil
+                draft.email = nil
+                draft.phone = nil
+                draft.emailVerified = false
+                draft.phoneVerified = false
+                draft.status = .inProgress
+                draft.currentStep = SignupStep.method.rawValue
+
+            case .method:
+                draft.signupMethod = nil
+                draft.email = nil
+                draft.phone = nil
+                draft.emailVerified = false
+                draft.phoneVerified = false
+                draft.status = .inProgress
+                draft.currentStep = SignupStep.birthday.rawValue
+
+            case .birthday:
+                throw Abort(.conflict, reason: "Signup is already at the first step.")
+            }
+
             draft.lastInteractedAt = now
-            try await draft.save(on: req.db)
-            throw Abort(.gone, reason: "Signup draft has expired.")
+            try await draft.save(on: database)
+
+            return SignupBackResponseDTO(
+                draftId: draftID,
+                currentStep: draft.currentStep,
+                expiresAt: draft.expiresAt
+            )
         }
-
-        guard let currentStep = SignupStep.from(draft.currentStep) else {
-            throw Abort(.internalServerError, reason: "Signup draft step is invalid.")
-        }
-
-        switch currentStep {
-        case .profilePhoto:
-            draft.profilePhotoUploadKey = nil
-            draft.currentStep = SignupStep.guidelines.rawValue
-
-        case .guidelines:
-            draft.guidelinesVersionAccepted = nil
-            draft.guidelinesAcceptedAt = nil
-            draft.currentStep = SignupStep.role.rawValue
-
-        case .role:
-            draft.selectedRoleJSON = nil
-            draft.currentStep = SignupStep.location.rawValue
-
-        case .location:
-            draft.locationPermissionGranted = false
-            draft.locationCountryCode = nil
-            draft.locationRegionCode = nil
-            draft.locationCity = nil
-            draft.currentStep = SignupStep.display_name.rawValue
-
-        case .display_name:
-            draft.displayName = nil
-            draft.currentStep = SignupStep.password.rawValue
-
-        case .password:
-            draft.passwordHash = nil
-            draft.currentStep = SignupStep.username.rawValue
-
-        case .username:
-            draft.username = nil
-            draft.usernameNormalized = nil
-            draft.emailVerified = false
-            draft.phoneVerified = false
-            draft.status = .awaitingIdentifierVerification
-            draft.currentStep = SignupStep.verify_identifier.rawValue
-
-        case .verify_identifier:
-            draft.emailVerified = false
-            draft.phoneVerified = false
-            draft.status = .inProgress
-            draft.currentStep = SignupStep.identifier.rawValue
-
-        case .identifier:
-            draft.signupMethod = nil
-            draft.email = nil
-            draft.phone = nil
-            draft.emailVerified = false
-            draft.phoneVerified = false
-            draft.status = .inProgress
-            draft.currentStep = SignupStep.method.rawValue
-
-        case .method:
-            draft.signupMethod = nil
-            draft.email = nil
-            draft.phone = nil
-            draft.emailVerified = false
-            draft.phoneVerified = false
-            draft.status = .inProgress
-            draft.currentStep = SignupStep.birthday.rawValue
-
-        case .birthday:
-            throw Abort(.conflict, reason: "Signup is already at the first step.")
-        }
-
-        draft.lastInteractedAt = now
-        try await draft.save(on: req.db)
-
-        return SignupBackResponseDTO(
-            draftId: draftID,
-            currentStep: draft.currentStep,
-            expiresAt: draft.expiresAt
-        )
     }
 }
