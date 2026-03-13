@@ -36,6 +36,7 @@
 				Domain/Recommendation/.gitkeep,
 				Domain/Relationships/.gitkeep,
 				Domain/Visibility/.gitkeep,
+				Features/Authentication/Login/Components/.gitkeep,
 				Features/Commerce/CreatorShop/.gitkeep,
 				Features/Commerce/GlobalCreatorStore/.gitkeep,
 				Features/Commerce/OrdersDisputes/.gitkeep,
@@ -144,11 +145,22 @@
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		61037F972F63EA53000E0929 /* Exceptions for "Muses3" folder in "Compile Sources" phase from "Muses3" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 6169D6FB2F10076F00AFDB8A /* Sources */;
+			membershipExceptions = (
+				Features/Authentication/Login/Components/.gitkeep,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		6181556D2F5D9458004D6E16 /* Muses3 */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				6181581B2F5E115E004D6E16 /* Exceptions for "Muses3" folder in "Muses3" target */,
+				61037F972F63EA53000E0929 /* Exceptions for "Muses3" folder in "Compile Sources" phase from "Muses3" target */,
 			);
 			path = Muses3;
 			sourceTree = "<group>";
