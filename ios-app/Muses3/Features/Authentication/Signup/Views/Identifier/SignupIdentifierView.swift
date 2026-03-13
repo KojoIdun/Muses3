@@ -40,13 +40,15 @@ struct SignupIdentifierView: View { // View responsible for collecting email or 
                     placeholder: "123-456-7890", // Exact visible phone format communicates the mask requirement immediately.
                     isEnabled: !presenter.isLoading // Disable editing while the signup-start request is in flight.
                 )
+                .frame(height: 50)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(lineWidth: 1))
                 .padding(.horizontal) // Horizontal inset keeps the UIKit field aligned with the rest of the layout.
             } else { // Email path can continue to use a standard SwiftUI TextField because it does not require hard character masking.
                 TextField(
                     "Email",
                     text: Binding( // Custom binding still normalizes email input through the presenter.
                         get: { presenter.identifierInput }, // Read current presenter-owned identifier state so the field stays synchronized.
-                        set: { newValue in
+                        set: {  newValue in
                             presenter.updateIdentifierInput(newValue) // Route edits through presenter normalization for consistent boundary behavior.
                         }
                     )
