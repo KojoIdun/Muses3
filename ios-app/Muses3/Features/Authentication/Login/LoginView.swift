@@ -74,6 +74,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
             VStack(alignment: .leading, spacing: 6) { // Group password field and its error label.
                 SecureField("Password", text: Binding(get: { presenter.password }, set: { presenter.updatePasswordInput($0) })) // Route edits through presenter boundary sanitization so the field cannot exceed policy limits.
+                    .textContentType(.password) // Mark as current-password field so keyboard/AutoFill traits stay stable during focus transitions.
                     .textInputAutocapitalization(.never) // Avoid auto-caps even in password field.
                     .autocorrectionDisabled(true) // Disable correction to avoid altering secret input.
                     .keyboardType(.asciiCapable) // Match username keyboard family to reduce keyboard-mode switching flicker when moving focus between fields.
