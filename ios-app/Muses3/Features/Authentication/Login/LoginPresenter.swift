@@ -58,7 +58,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     // MARK: - Live Input Boundary
 
     func updateUsernameInput(_ rawValue: String) { // Called on each username edit so invalid edits can be rejected without mutating field state.
-        bannerErrorText = nil // Clear stale banner-level errors while user is actively editing a field.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
         let stableLocale = Locale(identifier: "en_US_POSIX") // Stable locale avoids language-specific casing behavior drift.
         let normalizedCandidate = rawValue.lowercased(with: stableLocale) // Keep login username normalization deterministic with submit-time rules.
@@ -78,7 +78,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func updatePasswordInput(_ rawValue: String) { // Called on each password edit so oversized typed/pasted values are rejected without truncation.
-        bannerErrorText = nil // Clear stale banner-level errors while user is actively editing a field.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
         guard rawValue.count <= AuthInputPolicy.Password.maximumLength else { // Reject oversized typed/pasted passwords rather than truncating silently.
             passwordErrorText = "Password must be at most \(AuthInputPolicy.Password.maximumLength) characters."
@@ -87,6 +87,22 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
         password = rawValue // Accept candidate when it satisfies current password boundary policy.
         passwordErrorText = nil // Clear stale password error after an accepted edit.
+    }
+
+    func handleRejectedUsernameInput(maximumLength: Int, reason: LoginUsernameInputField.RejectionReason) { // Called by UIKit-backed field when a keystroke/paste is blocked before mutation.
+        bannerErrorText = nil // Keep banner clean because this is a field-level boundary event.
+
+        switch reason {
+        case .invalidCharacter:
+            usernameErrorText = "Only lowercase letters, numbers, underscores, and periods are allowed."
+        case .maximumLengthExceeded:
+            usernameErrorText = "Username must be at most \(maximumLength) characters."
+        }
+    }
+
+    func handleAcceptedUsernameInput() { // Called by UIKit-backed field after a valid edit is accepted.
+        if usernameErrorText != nil { usernameErrorText = nil } // Clear stale username boundary errors once the user makes a valid edit.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
     }
 
     private func isAllowedUsernameInput(_ value: String) -> Bool { // Mirrors login username character policy for live field-boundary rejection.
