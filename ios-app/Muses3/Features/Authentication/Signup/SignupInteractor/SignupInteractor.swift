@@ -71,6 +71,12 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         city: String? // Optional coarse city/locality from reverse geocoding.
     ) async throws -> SignupLocationResponseDTO // Returns typed accepted values and next-step metadata from the backend.
 
+    /// Attaches a selected role to the active signup draft on the backend.
+    func submitSignupRole(
+        draftId: UUID, // Draft identity used by backend to resolve which signup draft should receive the selected role.
+        role: String // Raw role value selected by the user that must be sanitized and validated before transport.
+    ) async throws -> SignupRoleResponseDTO // Returns typed accepted role and next-step metadata from the backend.
+
     /// Rolls the active signup draft backward by one server-authoritative step.
     func moveSignupDraftBack(
         draftId: UUID

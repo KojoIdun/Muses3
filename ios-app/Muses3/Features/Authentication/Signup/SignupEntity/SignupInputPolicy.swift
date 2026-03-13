@@ -21,6 +21,7 @@ enum SignupInputPolicy {
 
     static let maximumLocationTextLength = AuthInputPolicy.Location.maximumTextLength
     static let maximumCountryCodeLength = AuthInputPolicy.Location.maximumCountryCodeLength
+    static let maximumRoleLength = AuthInputPolicy.Role.maximumLength
 }
 
 enum PhoneInputPolicy {

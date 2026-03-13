@@ -45,5 +45,9 @@ enum AuthInputPolicy {
         static let maximumTextLength = 80
         static let maximumCountryCodeLength = 3
     }
+
+    enum Role {
+        static let maximumLength = 24
+    }
 }
 

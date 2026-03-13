@@ -134,6 +134,17 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
         _ request: SignupLocationRequestDTO
     ) async throws -> SignupLocationResponseDTO
 
+    /// Attaches a role to the active signup draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/role
+    ///
+    /// - Parameter request: Draft id plus selected role value.
+    /// - Returns: SignupRoleResponseDTO describing the accepted role and next step.
+    func submitSignupRole(
+        _ request: SignupRoleRequestDTO
+    ) async throws -> SignupRoleResponseDTO
+
     /// Rolls the active signup draft back by one server-authoritative step.
     func moveSignupDraftBack(
         _ request: SignupBackRequestDTO
