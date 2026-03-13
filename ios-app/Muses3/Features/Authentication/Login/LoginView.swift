@@ -55,6 +55,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         presenter.handleAcceptedUsernameInput()
                     }
                 )
+                    .frame(height: 22) // Constrain UIKit representable so it behaves like a single-line text input instead of stretching vertically.
                     .padding(12) // Add padding to make field comfortable.
                     .overlay( // Draw a border so the field is visible.
                         RoundedRectangle(cornerRadius: 10) // Rounded border shape.
