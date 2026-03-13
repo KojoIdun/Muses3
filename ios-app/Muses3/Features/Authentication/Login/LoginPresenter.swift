@@ -58,7 +58,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     // MARK: - Live Input Boundary
 
     func updateUsernameInput(_ rawValue: String) { // Called on each username edit so invalid edits can be rejected without mutating field state.
-        bannerErrorText = nil // Clear stale banner-level errors while user is actively editing a field.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
         let stableLocale = Locale(identifier: "en_US_POSIX") // Stable locale avoids language-specific casing behavior drift.
         let normalizedCandidate = rawValue.lowercased(with: stableLocale) // Keep login username normalization deterministic with submit-time rules.
@@ -78,7 +78,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func updatePasswordInput(_ rawValue: String) { // Called on each password edit so oversized typed/pasted values are rejected without truncation.
-        bannerErrorText = nil // Clear stale banner-level errors while user is actively editing a field.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
         guard rawValue.count <= AuthInputPolicy.Password.maximumLength else { // Reject oversized typed/pasted passwords rather than truncating silently.
             passwordErrorText = "Password must be at most \(AuthInputPolicy.Password.maximumLength) characters."
@@ -101,8 +101,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func handleAcceptedUsernameInput() { // Called by UIKit-backed field after a valid edit is accepted.
-        usernameErrorText = nil // Clear stale username boundary errors once the user makes a valid edit.
-        bannerErrorText = nil // Clear stale banner errors while the user is actively correcting input.
+        if usernameErrorText != nil { usernameErrorText = nil } // Clear stale username boundary errors once the user makes a valid edit.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
     }
 
     private func isAllowedUsernameInput(_ value: String) -> Bool { // Mirrors login username character policy for live field-boundary rejection.

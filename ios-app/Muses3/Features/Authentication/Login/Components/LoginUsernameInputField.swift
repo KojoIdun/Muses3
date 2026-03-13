@@ -43,10 +43,6 @@ struct LoginUsernameInputField: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextField, context: Context) {
         let normalized = context.coordinator.normalizeUsername(text)
-        if normalized != text {
-            text = normalized
-        }
-
         if uiView.text != normalized {
             context.coordinator.beginProgrammaticSync()
             uiView.text = normalized
@@ -103,16 +99,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
                 return false
             }
 
-            beginProgrammaticSync()
-            textField.text = normalized
-            endProgrammaticSync()
-
-            if text != normalized {
-                text = normalized
-            }
-
-            onAcceptedInput?()
-            return false
+            return true
         }
 
         @objc
@@ -128,6 +115,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
 
             if text != normalized {
                 text = normalized
+                onAcceptedInput?()
             }
         }
 
