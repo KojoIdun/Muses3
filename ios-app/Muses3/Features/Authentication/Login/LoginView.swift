@@ -41,10 +41,21 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             // MARK: - Username
 
             VStack(alignment: .leading, spacing: 6) { // Group username field and its error label.
-                TextField("Username", text: Binding(get: { presenter.username }, set: { presenter.updateUsernameInput($0) })) // Route edits through presenter boundary sanitization so the field cannot exceed policy limits.
-                    .textInputAutocapitalization(.never) // Prevent auto-caps because username must be lowercase.
-                    .autocorrectionDisabled(true) // Disable correction so it doesn’t “helpfully” change usernames.
-                    .keyboardType(.asciiCapable) // Prefer ASCII keyboard; matches allowed username policy.
+                LoginUsernameInputField(
+                    text: Binding(get: { presenter.username }, set: { presenter.updateUsernameInput($0) }),
+                    placeholder: "Username",
+                    maximumLength: AuthInputPolicy.Username.maximumLength,
+                    onRejectedInput: { reason in
+                        presenter.handleRejectedUsernameInput(
+                            maximumLength: AuthInputPolicy.Username.maximumLength,
+                            reason: reason
+                        )
+                    },
+                    onAcceptedInput: {
+                        presenter.handleAcceptedUsernameInput()
+                    }
+                )
+                    .frame(height: 22) // Constrain UIKit representable so it behaves like a single-line text input instead of stretching vertically.
                     .padding(12) // Add padding to make field comfortable.
                     .overlay( // Draw a border so the field is visible.
                         RoundedRectangle(cornerRadius: 10) // Rounded border shape.
@@ -65,6 +76,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                 SecureField("Password", text: Binding(get: { presenter.password }, set: { presenter.updatePasswordInput($0) })) // Route edits through presenter boundary sanitization so the field cannot exceed policy limits.
                     .textInputAutocapitalization(.never) // Avoid auto-caps even in password field.
                     .autocorrectionDisabled(true) // Disable correction to avoid altering secret input.
+                    .keyboardType(.asciiCapable) // Match username keyboard family to reduce keyboard-mode switching flicker when moving focus between fields.
                     .padding(12) // Add padding for comfortable tap target.
                     .overlay( // Draw a border so the field is visible.
                         RoundedRectangle(cornerRadius: 10) // Rounded border shape.
@@ -112,5 +124,6 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             }
         }
         .padding(24) // Screen padding.
+        .ignoresSafeArea(.keyboard, edges: .bottom) // Avoid full-screen layout jumps when switching focus between fields with different keyboard internals.
     }
 }
