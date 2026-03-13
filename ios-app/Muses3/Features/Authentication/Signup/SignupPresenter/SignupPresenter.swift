@@ -268,6 +268,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
                 flow.locationCountryCode = nil
                 flow.locationRegionCode = nil
                 flow.locationCity = nil
+            case .location:
+                flow.role = nil
             default:
                 break
             }

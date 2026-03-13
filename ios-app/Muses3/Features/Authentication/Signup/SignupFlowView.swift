@@ -68,17 +68,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
                 SignupLocationView() // Real location step now renders here and handles allow/skip behavior through the shared presenter.
 
             case .role:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the role slice is fully implemented.
-                    Spacer()
-                    Text("Role") // Placeholder title for the upcoming role slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen will be added in a later slice.") // Placeholder explanation keeps the flow testable.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
+                SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
 
             case .guidelines:
                 VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the guidelines slice is fully implemented.

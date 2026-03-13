@@ -71,6 +71,9 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
     /// Draft coarse city/locality collected during location step when available.
     @Published var locationCity: String? // Stored centrally so later steps can reuse the accepted value without duplicate lookup.
 
+    /// Draft role selected during role step.
+    @Published var role: String? // Stored centrally so later profile-completion steps can reference the selected role.
+
     // MARK: - Step Counter
 
     var stepIndex: Int { // Derived counter value used by the signup header.
@@ -114,6 +117,7 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         locationCountryCode = nil // Clear coarse location country because abandoned signup should not keep stale location data in memory.
         locationRegionCode = nil // Clear coarse location region because abandoned signup should not keep stale location data in memory.
         locationCity = nil // Clear coarse location city because abandoned signup should not keep stale location data in memory.
+        role = nil // Clear role because abandoned signup should not keep stale role-selection data in memory.
         step = .birthday // Reset to the first visible step so a future signup starts deterministically.
     }
 }
