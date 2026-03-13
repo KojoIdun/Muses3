@@ -30,8 +30,6 @@ struct SignupVerifyIdentifierView: View { // View responsible for collecting and
 
         VStack(spacing: 24) { // Vertical layout keeps title, helper text, field, error, resend action, and button visually separated.
 
-            Spacer() // Pushes content toward the center on taller screens for better visual balance.
-
             Text(titleText) // Screen title adapts to the active verification method so the user knows what they are confirming.
                 .font(.title2) // Prominent but secondary to app-level headings.
                 .fontWeight(.semibold) // Emphasizes the current task because verification is the primary action on this screen.
@@ -103,8 +101,8 @@ struct SignupVerifyIdentifierView: View { // View responsible for collecting and
             }
             .disabled(presenter.canResendVerificationCode == false) // Prevent resending while cooldown is active or request is in flight.
 
-            Spacer() // Balances the layout vertically on taller screens.
         }
+        .frame(maxHeight: .infinity, alignment: .top) // Keep content anchored near the top so the step does not look like one oversized centered box.
         .padding() // Adds outer spacing around the entire verification step.
         .onAppear { // Keep verification field state deterministic whenever this screen appears.
             presenter.errorMessage = nil // Clear stale error state so previous failures do not incorrectly persist after navigation changes.
