@@ -105,6 +105,20 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
     }
 
+    func handleRejectedPasswordInput(maximumLength: Int, reason: LoginPasswordInputField.RejectionReason) { // Called by UIKit-backed secure field when a keystroke/paste is blocked before mutation.
+        bannerErrorText = nil // Keep banner clean because this is a field-level boundary event.
+
+        switch reason {
+        case .maximumLengthExceeded:
+            passwordErrorText = "Password must be at most \(maximumLength) characters."
+        }
+    }
+
+    func handleAcceptedPasswordInput() { // Called by UIKit-backed secure field after a valid edit is accepted.
+        if passwordErrorText != nil { passwordErrorText = nil } // Clear stale password boundary errors once the user makes a valid edit.
+        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
+    }
+
     private func isAllowedUsernameInput(_ value: String) -> Bool { // Mirrors login username character policy for live field-boundary rejection.
         for scalar in value.unicodeScalars { // Scalar-level checks ensure hidden/control Unicode is blocked consistently.
             if scalar.properties.isJoinControl { return false } // Disallow join controls because they create invisible identifier variants.

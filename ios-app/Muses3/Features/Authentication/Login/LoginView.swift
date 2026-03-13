@@ -73,11 +73,21 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             // MARK: - Password
 
             VStack(alignment: .leading, spacing: 6) { // Group password field and its error label.
-                SecureField("Password", text: Binding(get: { presenter.password }, set: { presenter.updatePasswordInput($0) })) // Route edits through presenter boundary sanitization so the field cannot exceed policy limits.
-                    .textContentType(.password) // Mark as current-password field so keyboard/AutoFill traits stay stable during focus transitions.
-                    .textInputAutocapitalization(.never) // Avoid auto-caps even in password field.
-                    .autocorrectionDisabled(true) // Disable correction to avoid altering secret input.
-                    .keyboardType(.asciiCapable) // Match username keyboard family to reduce keyboard-mode switching flicker when moving focus between fields.
+                LoginPasswordInputField(
+                    text: Binding(get: { presenter.password }, set: { presenter.updatePasswordInput($0) }),
+                    placeholder: "Password",
+                    maximumLength: AuthInputPolicy.Password.maximumLength,
+                    onRejectedInput: { reason in
+                        presenter.handleRejectedPasswordInput(
+                            maximumLength: AuthInputPolicy.Password.maximumLength,
+                            reason: reason
+                        )
+                    },
+                    onAcceptedInput: {
+                        presenter.handleAcceptedPasswordInput()
+                    }
+                )
+                    .frame(height: 22) // Constrain UIKit representable so it behaves like a single-line text input instead of stretching vertically.
                     .padding(12) // Add padding for comfortable tap target.
                     .overlay( // Draw a border so the field is visible.
                         RoundedRectangle(cornerRadius: 10) // Rounded border shape.
