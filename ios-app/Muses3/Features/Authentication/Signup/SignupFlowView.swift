@@ -107,7 +107,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
         .onAppear {
             presenter.enforceDraftExpiryIfNeeded()
         }
-        .onChange(of: scenePhase) { newPhase in // Re-check expiry when app becomes active so stale drafts force restart immediately.
+        .onChange(of: scenePhase) { _, newPhase in // Re-check expiry when app becomes active so stale drafts force restart immediately.
             if newPhase == .active {
                 presenter.enforceDraftExpiryIfNeeded()
             }

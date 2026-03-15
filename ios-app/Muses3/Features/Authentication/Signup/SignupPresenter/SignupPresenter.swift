@@ -98,12 +98,12 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         interactor: SignupInteracting, // Injected protocol keeps the presenter testable and decoupled from the concrete interactor.
         flow: SignupFlowState, // Injected shared flow state lets the presenter coordinate state across screens safely.
         router: any Routing, // Injected router keeps future routing extensible without pushing navigation into views.
-        locationPermissionClient: any SignupLocationPermissionProviding = SignupLocationPermissionClient() // Default live client requests iPhone location permission when user opts in.
+        locationPermissionClient: (any SignupLocationPermissionProviding)? = nil // Optional override allows tests to inject a fake while defaulting to the live client inside the main-actor initializer.
     ) {
         self.interactor = interactor // Store business-logic dependency because signup flow work depends on it.
         self.flow = flow // Store shared flow dependency because successful calls must update draft and step state.
         self.router = router // Store router dependency for future flow exits and safe fallbacks.
-        self.locationPermissionClient = locationPermissionClient // Store permission boundary dependency so location prompt logic stays outside views.
+        self.locationPermissionClient = locationPermissionClient ?? SignupLocationPermissionClient() // Resolve default dependency on the main actor so actor-isolated construction stays valid.
         self.identifierInput = "" // Start identifier input empty so the identifier screen has deterministic initial state.
         self.verificationCodeInput = "" // Start verification input empty so the verify screen has deterministic initial state.
         self.usernameInput = "" // Start username input empty so the username screen has deterministic initial state.
