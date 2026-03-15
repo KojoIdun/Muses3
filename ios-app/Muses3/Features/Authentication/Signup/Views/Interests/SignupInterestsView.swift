@@ -1,33 +1,5 @@
 import SwiftUI
 
-private struct FashionTagPillGlass: View {
-
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(isSelected ? .black : .white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .padding(.horizontal, 18)
-                .background(
-                    RoundedRectangle(cornerRadius: 999)
-                        .fill(isSelected ? Color.white.opacity(0.92) : Color.white.opacity(0.08))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 999)
-                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
-                )
-                .shadow(color: Color.white.opacity(isSelected ? 0.2 : 0.05), radius: isSelected ? 14 : 6)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 struct SignupInterestsView: View {
 
     @EnvironmentObject private var flow: SignupFlowState
@@ -80,13 +52,7 @@ struct SignupInterestsView: View {
 
             Spacer()
 
-            Text("Step \(flow.stepIndex) / \(flow.totalSteps)")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(Color.white.opacity(0.12)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.25)))
+            GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
         }
     }
 
@@ -105,7 +71,7 @@ struct SignupInterestsView: View {
     }
 
     private var leftCategoryPane: some View {
-        ScrollView {
+        GlassListContainer(width: 200) {
             LazyVStack(spacing: 20) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     Button { selectedGroupIndex = index } label: {
@@ -122,13 +88,7 @@ struct SignupInterestsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.vertical, 20)
-            .padding(.horizontal, 16)
         }
-        .frame(width: 200)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.18)))
-        .shadow(color: Color.black.opacity(0.35), radius: 18, y: 10)
     }
 
     private var rightTagPane: some View {
@@ -149,18 +109,13 @@ struct SignupInterestsView: View {
         HStack {
             Spacer()
 
-            Button {
+            GlassButton(
+                title: "Continue",
+                isLoading: presenter.isLoading,
+                isEnabled: presenter.canContinueFromSignupInterests
+            ) {
                 Task { await presenter.submitSignupInterestsStep() }
-            } label: {
-                Text(presenter.isLoading ? "Saving..." : "Continue")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 14)
-                    .background(Capsule().fill(Color.white))
             }
-            .buttonStyle(.borderless)
-            .disabled(presenter.canContinueFromSignupInterests == false)
         }
     }
 }
