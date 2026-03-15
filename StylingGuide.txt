@@ -1,0 +1,307 @@
+1. Color System
+
+The UI follows a dark glass environment.
+
+Background Layer
+
+Primary background must be a soft black gradient, not flat color.
+
+Pattern:
+
+base_black → soft_blue_black → base_black
+
+Example structure:
+
+LinearGradient(
+    colors: [
+        Color.black,
+        Color(red:0.08, green:0.08, blue:0.12),
+        Color.black
+    ]
+)
+
+Principles:
+
+• Backgrounds are never flat
+• Slight chromatic tint is allowed
+• Gradients are very subtle
+
+2. Glass Surface System
+
+All UI surfaces follow a glass translucency rule.
+
+Surface Fill
+Color.white.opacity(0.08)
+Surface Border
+Color.white.opacity(0.18)
+Surface Radius
+cornerRadius = 20–24
+Surface Shadow
+shadow color: black.opacity(0.35)
+radius: 18
+y offset: 10
+
+This creates the floating glass card look.
+
+3. Interactive Glass Elements
+
+Buttons and selectable items follow a dual-state translucency model.
+
+Unselected State
+
+Fill
+
+white.opacity(0.08)
+
+Border
+
+white.opacity(0.28)
+
+Text
+
+white
+
+Shadow
+
+radius 6
+Selected State
+
+Fill
+
+white.opacity(0.92)
+
+Text
+
+black
+
+Shadow
+
+radius 14
+white.opacity(0.2)
+
+This creates the glass → solid inversion effect.
+
+4. Shape Language
+
+The UI uses three core shapes only.
+
+Pills
+cornerRadius = 999
+
+Used for:
+
+• selectable tags
+• counters
+• CTA buttons
+
+Capsules
+Capsule()
+
+Used for:
+
+• step indicators
+• small UI status elements
+
+Rounded Cards
+cornerRadius = 20–24
+
+Used for:
+
+• panels
+• containers
+
+5. Typography Rules
+
+Typography uses only semibold + regular weights.
+
+Heading
+size 20
+weight semibold
+color white
+UI Control
+size 17
+weight semibold
+Small UI Labels
+size 14
+weight semibold
+Micro Labels
+size 12
+weight semibold
+6. Spacing System
+
+Spacing uses fixed modular units.
+
+Primary unit:
+
+8pt
+
+Common spacings:
+
+8
+12
+16
+18
+20
+22
+24
+
+Outer padding:
+
+24
+
+This ensures consistent rhythm across the app.
+
+7. Layout System
+
+Views follow 3 structural zones.
+
+TOP BAR
+CONTENT
+BOTTOM ACTION
+
+Pattern:
+
+VStack
+    TopBar
+    Title
+    Content
+    Spacer
+    BottomControls
+
+This pattern should apply to all flow screens.
+
+8. Interaction Model
+
+All buttons use:
+
+.buttonStyle(.plain)
+
+This avoids SwiftUI default styling and preserves visual consistency.
+
+9. Container Hierarchy
+
+Visual hierarchy is created by opacity stacking.
+
+Layer stack:
+
+Background Gradient
+↓
+Glass Containers
+↓
+Interactive Glass Elements
+↓
+Text
+
+Each layer increases opacity or contrast slightly.
+
+10. State Visibility Rules
+
+The UI expresses state through inversion, not color changes.
+
+Instead of:
+
+selected = blue
+
+The system uses:
+
+selected = light glass
+unselected = dark glass
+
+This keeps the palette minimal.
+
+11. Motion Philosophy
+
+Although not explicitly shown in your code, this design implies:
+
+spring animations
+soft elevation transitions
+opacity interpolation
+
+Transitions should feel like glass shifting in space.
+
+12. Semantic Component Types
+
+AI can classify elements by function, not type.
+
+Example categories:
+
+Control Elements
+
+buttons
+toggles
+tags
+
+Follow:
+
+glass pill
+Structural Elements
+
+panels
+containers
+
+Follow:
+
+glass card
+Informational Elements
+
+labels
+step indicators
+
+Follow:
+
+glass capsule
+13. Design Tokens (Important)
+
+To make this AI-usable, convert everything into tokens.
+
+Example:
+
+GlassSurfaceFill = white.opacity(0.08)
+GlassSurfaceStroke = white.opacity(0.18)
+GlassInteractiveFill = white.opacity(0.08)
+GlassInteractiveSelectedFill = white.opacity(0.92)
+GlassShadowColor = black.opacity(0.35)
+
+Spacing tokens:
+
+SpacingXS = 8
+SpacingSM = 12
+SpacingMD = 16
+SpacingLG = 20
+SpacingXL = 24
+
+Typography tokens:
+
+FontHeading = 20 semibold
+FontBody = 17 semibold
+FontLabel = 14 semibold
+FontMicro = 12 semibold
+14. AI Generalization Rule
+
+An AI styling system should evaluate a component by asking:
+
+Is it structural or interactive?
+
+What shape category does it belong to?
+
+What interaction state exists?
+
+Which elevation layer does it occupy?
+
+Then apply tokens accordingly.
+
+Example reasoning:
+
+If component = interactive selection
+→ use glass pill
+→ apply selection inversion logic
+15. Core Visual Identity
+
+Your UI language can be summarized as:
+
+Minimal
+Glass-based
+Dark environment
+Opacity-driven hierarchy
+Shape-limited
+State inversion
