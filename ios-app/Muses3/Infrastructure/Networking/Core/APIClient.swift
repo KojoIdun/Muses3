@@ -145,6 +145,10 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
         _ request: SignupRoleRequestDTO
     ) async throws -> SignupRoleResponseDTO
 
+    func submitSignupInterests(
+        _ request: SignupInterestsRequestDTO
+    ) async throws -> SignupInterestsResponseDTO
+
     /// Rolls the active signup draft back by one server-authoritative step.
     func moveSignupDraftBack(
         _ request: SignupBackRequestDTO

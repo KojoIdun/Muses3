@@ -77,6 +77,11 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         role: String // Raw role value selected by the user that must be sanitized and validated before transport.
     ) async throws -> SignupRoleResponseDTO // Returns typed accepted role and next-step metadata from the backend.
 
+    func submitSignupInterests(
+        draftId: UUID,
+        interests: [String]
+    ) async throws -> SignupInterestsResponseDTO
+
     /// Rolls the active signup draft backward by one server-authoritative step.
     func moveSignupDraftBack(
         draftId: UUID

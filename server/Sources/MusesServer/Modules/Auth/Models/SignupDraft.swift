@@ -91,6 +91,9 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
     @OptionalField(key: "selected_role_json") // Optional because role selection happens later in signup.
     var selectedRoleJSON: String? // Stores serialized selected roles for the draft until user creation.
 
+    @OptionalField(key: "fashion_interests_json") // Optional because interests are selected in a later signup step.
+    var fashionInterestsJSON: String? // Stores serialized selected fashion-interest tags for the draft until user creation.
+
     @OptionalField(key: "guidelines_version_accepted") // Optional because terms/guidelines are accepted late in the flow.
     var guidelinesVersionAccepted: String? // Stores the accepted guidelines version for audit/promote logic.
 
@@ -139,6 +142,7 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
         locationRegionCode: String? = nil, // Optional because location can be skipped.
         locationCity: String? = nil, // Optional because location can be skipped.
         selectedRoleJSON: String? = nil, // Optional because role selection happens later.
+        fashionInterestsJSON: String? = nil, // Optional because interests are selected later.
         guidelinesVersionAccepted: String? = nil, // Optional because terms are accepted later.
         guidelinesAcceptedAt: Date? = nil, // Optional because terms may not yet have been accepted.
         profilePhotoUploadKey: String? = nil, // Optional because photo is skippable and later in flow.
@@ -164,6 +168,7 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
         self.locationRegionCode = locationRegionCode // Store region code if available and permitted.
         self.locationCity = locationCity // Store city if available and permitted.
         self.selectedRoleJSON = selectedRoleJSON // Store serialized roles until promotion to real user.
+        self.fashionInterestsJSON = fashionInterestsJSON // Store serialized fashion-interest tags until promotion to real user.
         self.guidelinesVersionAccepted = guidelinesVersionAccepted // Store accepted guidelines version if already accepted.
         self.guidelinesAcceptedAt = guidelinesAcceptedAt // Store guidelines acceptance timestamp if already accepted.
         self.profilePhotoUploadKey = profilePhotoUploadKey // Store temporary photo upload key if present.
