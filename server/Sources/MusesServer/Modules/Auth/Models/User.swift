@@ -44,6 +44,9 @@ final class User: Model { // final avoids subclassing and Model is required for 
     @OptionalField(key: "account_type") // Optional because older rows may predate this migration.
     var accountType: String? // Stores the single committed role/account type selected during signup.
 
+    @OptionalField(key: "fashion_interests_json") // Optional because older rows may predate this migration.
+    var fashionInterestsJSON: String? // Stores serialized selected fashion-interest tags committed at signup completion.
+
     @Field(key: "location_permission_granted") // Required bool column with a default false value in the migration.
     var locationPermissionGranted: Bool // True only when the user explicitly opted into location usage.
 
@@ -84,6 +87,7 @@ final class User: Model { // final avoids subclassing and Model is required for 
         birthday: Date? = nil, // Optional because account creation code may fill it during signup promotion only.
         displayName: String? = nil, // Optional because older or transitional users may not have it yet.
         accountType: String? = nil, // Optional because role/account type is committed during signup completion.
+        fashionInterestsJSON: String? = nil, // Optional because interests are committed later in signup completion.
         locationPermissionGranted: Bool = false, // Safe default because location is opt-in only.
         locationCountryCode: String? = nil, // Optional because location may be skipped.
         locationRegionCode: String? = nil, // Optional because location may be skipped.
@@ -102,6 +106,7 @@ final class User: Model { // final avoids subclassing and Model is required for 
         self.birthday = birthday // Store committed birthday from signup.
         self.displayName = displayName // Store committed display name from signup.
         self.accountType = accountType // Store committed single role/account classification.
+        self.fashionInterestsJSON = fashionInterestsJSON // Store committed serialized fashion-interest tags.
         self.locationPermissionGranted = locationPermissionGranted // Store whether user opted into location usage.
         self.locationCountryCode = locationCountryCode // Store optional country code.
         self.locationRegionCode = locationRegionCode // Store optional region/state code.

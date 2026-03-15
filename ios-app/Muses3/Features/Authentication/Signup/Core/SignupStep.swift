@@ -23,6 +23,7 @@ enum SignupStep: String, CaseIterable {
     case displayName
     case location
     case role
+    case signupInterests
     case guidelines
     case profilePhoto
 
@@ -45,5 +46,4 @@ extension SignupStep {
     
 
 }
-
 

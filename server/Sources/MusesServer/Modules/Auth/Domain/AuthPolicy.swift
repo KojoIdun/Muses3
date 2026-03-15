@@ -18,6 +18,7 @@ enum AuthPolicy {
 
         static let maximumLocationFieldLength = 80
         static let maximumCountryCodeLength = 3
+        static let maximumFashionInterests = 10
     }
 
     enum Verification {

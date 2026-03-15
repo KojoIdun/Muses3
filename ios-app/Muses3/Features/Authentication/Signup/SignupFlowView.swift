@@ -39,7 +39,9 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
 
         VStack(spacing: 0) { // Vertical stack keeps the header fixed above the active step content.
 
-            SignupHeader() // Shared signup header provides back navigation and step counter for every signup screen.
+            if flow.step != .signupInterests {
+                SignupHeader() // Shared signup header provides back navigation and step counter for every signup screen except the custom interests glass layout.
+            }
 
             switch flow.step { // Switch on the shared current step so the correct screen is rendered from one centralized source of truth.
 
@@ -69,6 +71,9 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
 
             case .role:
                 SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
+
+            case .signupInterests:
+                SignupInterestsView()
 
             case .guidelines:
                 VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the guidelines slice is fully implemented.
