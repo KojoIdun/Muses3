@@ -26,7 +26,7 @@ struct SignupHeader: View {
 
             Spacer()
 
-            Text("\(flow.stepIndex) / \(flow.totalSteps)")
+            Text("Step \(flow.stepIndex) / \(flow.totalSteps)")
                 .font(.subheadline)
 
         }
