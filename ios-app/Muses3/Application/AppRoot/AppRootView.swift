@@ -126,9 +126,7 @@ public struct AppRootView: View {
         case .login:
             LoginAssembly.build(
                 sessionManager: rootState.sessionManager, // Pass the shared session boundary so login can create app-wide authenticated state.
-                apiClient: VaporAPIClient(
-                    tokenStore: AuthTokenStore() // Construct networking token storage here because SessionManaging does not and should not expose token-store internals.
-                ),
+                apiClient: rootState.authAPIClient, // Reuse shared auth API client so route rendering does not recreate transport dependencies.
                 router: router // Pass the shared router so the login module can request navigation through the central routing system.
             )
             
@@ -148,14 +146,14 @@ public struct AppRootView: View {
             EmailVerificationAssembly.build(
                 userID: userID, // Pass the verification target user identity required by the feature module.
                 sessionManager: rootState.sessionManager, // Pass the shared session boundary so successful verification can establish authenticated app state.
-                tokenStore: AuthTokenStore() // Provide token storage directly rather than reaching through the session protocol boundary.
+                apiClient: rootState.authAPIClient // Reuse shared auth API client so route rendering does not recreate transport dependencies.
             )
             
         case .phoneVerification(let userID):
             PhoneVerificationAssembly.build(
                 userID: userID, // Pass the verification target user identity required by the feature module.
                 sessionManager: rootState.sessionManager, // Pass the shared session boundary so successful verification can establish authenticated app state.
-                tokenStore: AuthTokenStore() // Provide token storage directly rather than violating the session abstraction boundary.
+                apiClient: rootState.authAPIClient // Reuse shared auth API client so route rendering does not recreate transport dependencies.
             )
             
         case .verificationMethodSelection(let userID, let methods):
@@ -163,13 +161,12 @@ public struct AppRootView: View {
                 userID: userID, // Pass the authenticated-but-unverified user identity for method-selection continuation.
                 methods: methods, // Pass the available verification methods the screen must display.
                 router: router, // Pass the shared router so selection can route into the chosen verification module.
-                sessionManager: rootState.sessionManager, // Pass the shared session boundary because downstream verification flow may complete authentication.
-                tokenStore: AuthTokenStore() // Construct token storage directly instead of depending on hidden session-manager implementation details.
+                apiClient: rootState.authAPIClient // Reuse shared auth API client so route rendering does not recreate transport dependencies.
             )
         
         case .signupBirthday:
             SignupAssembly.build(
-                router: router
+                module: rootState.signupModule
             )
         }
         

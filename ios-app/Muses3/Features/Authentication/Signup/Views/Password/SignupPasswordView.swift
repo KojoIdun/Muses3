@@ -54,6 +54,7 @@ struct SignupPasswordView: View { // Concrete password screen for the signup flo
                             placeholder: "Password", // Placeholder identifies the first secure field for the user.
                             allowedCharacterSet: allowedPasswordCharacters, // Allowed character set enforces password input policy at the field boundary.
                             maximumLength: maximumPasswordLength, // Hard cap prevents additional characters from being typed once the configured password length limit is reached.
+                            enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields, // Shared toggle allows performance-focused mode that avoids credential autofill overhead on first focus.
                             onRejectedInput: { reason in // Capture the precise input-boundary rejection reason so the presenter can choose the correct message.
                                 presenter.handleRejectedPasswordInput(
                                     reason: reason, // Forward the exact rejection reason rather than collapsing all failures into one generic path.
@@ -99,6 +100,7 @@ struct SignupPasswordView: View { // Concrete password screen for the signup flo
                             placeholder: "Confirm password", // Placeholder identifies the second secure field for the user.
                             allowedCharacterSet: allowedPasswordCharacters, // Confirm field must use the exact same allowed-character policy as the primary password field.
                             maximumLength: maximumPasswordLength, // Confirm field must use the same hard cap as the primary password field so both rows behave identically.
+                            enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields, // Shared toggle keeps both secure fields behaviorally identical and performance-tuned.
                             onRejectedInput: { reason in // Capture the precise input-boundary rejection reason so the presenter can choose the correct message.
                                 presenter.handleRejectedConfirmPasswordInput(
                                     reason: reason, // Forward the exact rejection reason rather than collapsing all failures into one generic path.

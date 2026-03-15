@@ -12,6 +12,7 @@ struct LoginPasswordInputField: UIViewRepresentable {
 
     let placeholder: String
     let maximumLength: Int
+    let enableCredentialAutofill: Bool
     let onRejectedInput: ((RejectionReason) -> Void)?
     let onAcceptedInput: (() -> Void)?
 
@@ -34,7 +35,7 @@ struct LoginPasswordInputField: UIViewRepresentable {
         textField.autocapitalizationType = .none
         textField.spellCheckingType = .no
         textField.keyboardType = .asciiCapable
-        textField.textContentType = .password
+        textField.textContentType = enableCredentialAutofill ? .password : .none
         textField.borderStyle = .none
         textField.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         return textField

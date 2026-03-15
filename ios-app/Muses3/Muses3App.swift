@@ -26,9 +26,10 @@ struct Muses3App: App {
     /// Initializes the app and builds the minimal dependency graph
     /// required for the vertical login slice.
     init() {
+        let sharedAuthTokenStore = AuthTokenStore() // Create one shared auth token store so session and networking read/write the same persisted token.
         /// Construct the concrete session manager.
         /// This is the runtime auth state engine.
-        let sessionManager = SessionManager(tokenStore: AuthTokenStore(), initialSession: nil)
+        let sessionManager = SessionManager(tokenStore: sharedAuthTokenStore, initialSession: nil)
         /// Construct the concrete router.
         /// This owns the navigation stack path.
         let router = AppRouter()
@@ -40,7 +41,8 @@ struct Muses3App: App {
         /// This retains the coordinator which bridges session → router.
         self.rootState = AppRootState(
             sessionManager: sessionManager,
-            router: router
+            router: router,
+            authTokenStore: sharedAuthTokenStore
         )
     }
 
@@ -55,6 +57,5 @@ struct Muses3App: App {
         }
     }
 }
-
 
 
