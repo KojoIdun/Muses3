@@ -37,6 +37,19 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// - AppRootView will bind into its published root/path state,
     /// - router lifetime must match the app lifetime.
     public let router: AppRouter
+
+    /// Shared auth token store retained for the entire app lifetime.
+    ///
+    /// Keeping one instance avoids recreating keychain-wrapper dependencies during route rendering.
+    public let authTokenStore: AuthTokenStore
+
+    /// Shared auth API client retained for the entire app lifetime.
+    ///
+    /// This keeps transport dependencies stable and avoids per-route client reconstruction.
+    public let authAPIClient: any APIClient
+
+    /// Retained signup module graph so signup flow objects are not rebuilt on every root view redraw.
+    public let signupModule: SignupAssembly.Module
     
     
     // MARK: - Coordinator
@@ -59,10 +72,19 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     ///   - router: Long-lived root/navigation router.
     public init(
         sessionManager: any SessionManaging,
-        router: AppRouter
+        router: AppRouter,
+        authTokenStore: AuthTokenStore
     ) {
         self.sessionManager = sessionManager // Store the injected session boundary because the entire app depends on one shared auth truth source.
         self.router = router // Store the injected router because root view rendering and navigation binding depend on one shared router instance.
+
+        let sharedAuthAPIClient = VaporAPIClient(tokenStore: authTokenStore) // Build one shared auth API client so root routing can reuse transport dependencies safely.
+        self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
+        self.authAPIClient = sharedAuthAPIClient // Retain shared auth API client for app lifetime reuse.
+        self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
+            router: router,
+            apiClient: sharedAuthAPIClient
+        )
         
         self.coordinator = AppCoordinator(
             sessionManager: sessionManager, // Pass the same shared session boundary so coordinator routing reflects the exact app-wide auth state.

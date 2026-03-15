@@ -21,16 +21,8 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
     static func build(
         userID: UserID,
         sessionManager: SessionManaging,
-        tokenStore: AuthTokenStore
+        apiClient: any APIClient
     ) -> some View {
-
-        // MARK: API Client
-
-        // Create the networking client used by the interactor.
-        // This is the boundary to the Vapor backend.
-        let apiClient = VaporAPIClient(
-            tokenStore: tokenStore
-        )
 
         // MARK: Interactor
 

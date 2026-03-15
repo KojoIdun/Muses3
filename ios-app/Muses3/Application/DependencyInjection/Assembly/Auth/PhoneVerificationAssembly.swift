@@ -17,12 +17,8 @@ enum PhoneVerificationAssembly { // Enum namespace keeps module construction sco
     static func build(
         userID: UserID, // Pending-verification user identity required by the interactor.
         sessionManager: SessionManaging, // Global session boundary required so successful verification can complete authenticated app state.
-        tokenStore: AuthTokenStore // Token store required by VaporAPIClient construction to match the current assembly pattern.
+        apiClient: any APIClient // Shared API boundary injected from app root so module construction does not recreate transport dependencies.
     ) -> some View {
-
-        let apiClient = VaporAPIClient(
-            tokenStore: tokenStore // Inject token store so networking stays aligned with the rest of the app's dependency graph.
-        )
 
         let interactor = PhoneVerificationInteractor(
             userID: userID, // Inject the pending-verification user identity because backend verification calls depend on it.

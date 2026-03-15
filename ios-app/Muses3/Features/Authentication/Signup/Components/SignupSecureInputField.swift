@@ -38,6 +38,7 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
     let placeholder: String // Placeholder identifies the purpose of this specific secure field instance.
     let allowedCharacterSet: CharacterSet // Allowed character set defines the exact characters that may be entered.
     let maximumLength: Int // Maximum length defines the hard cap that cannot be exceeded even by paste or autofill.
+    let enableCredentialAutofill: Bool // Controls whether system credential/new-password autofill metadata is enabled for this field.
     let onRejectedInput: ((SecureFieldRejection) -> Void)? // Optional callback lets the parent react to blocked input without embedding business logic here.
     let onAcceptedInput: (() -> Void)? // Optional callback lets the parent clear transient blocked-input messaging after a valid edit.
 
@@ -63,7 +64,7 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
         textField.autocorrectionType = .no // Passwords must never be autocorrected because that changes intended secrets.
         textField.autocapitalizationType = .none // Passwords must never auto-capitalize because case changes alter the secret value.
         textField.spellCheckingType = .no // Spell checking is inappropriate for passwords and can create unwanted text behavior.
-        textField.textContentType = .newPassword // New-password content type helps the system understand this field’s secure signup role.
+        textField.textContentType = enableCredentialAutofill ? .newPassword : .none // Toggle allows performance-focused mode that avoids credential/autofill work during first focus.
         textField.keyboardType = .asciiCapable // ASCII-capable keyboard reduces unsupported or policy-disallowed exotic input.
         textField.borderStyle = .none // Visual border styling is intentionally owned by the surrounding SwiftUI container instead of UIKit chrome.
         textField.clearButtonMode = .never // Clear button is disabled to avoid accidental secret deletion and keep the UI simple.

@@ -6,13 +6,8 @@ enum VerificationMethodSelectionAssembly {
         userID: UserID,
         methods: [String],
         router: any Routing,
-        sessionManager: any SessionManaging,
-        tokenStore: AuthTokenStore
+        apiClient: any APIClient
     ) -> some View {
-
-        let apiClient = VaporAPIClient(
-            tokenStore: tokenStore
-        )
 
         let interactor = VerificationMethodSelectionInteractor(
             userID: userID,

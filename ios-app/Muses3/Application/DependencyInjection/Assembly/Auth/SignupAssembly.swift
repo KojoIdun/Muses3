@@ -21,12 +21,17 @@ import SwiftUI // Needed because the assembly returns a SwiftUI view and constru
 
 enum SignupAssembly { // Enum namespace avoids accidental instantiation and keeps assembly API clean.
 
-    static func build(router: any Routing) -> some View { // Returns the fully wired signup flow root view.
+    struct Module { // Retained signup module graph keeps flow objects stable across root view redraws.
+        let flowState: SignupFlowState
+        let presenter: SignupPresenter
+    }
+
+    static func makeModule(
+        router: any Routing,
+        apiClient: any APIClient
+    ) -> Module { // Builds and returns the retained signup graph without constructing a view yet.
 
         let flowState = SignupFlowState() // Shared flow state must live for the lifetime of the signup flow and be observable by all signup screens.
-
-        let tokenStore = AuthTokenStore() // Token store is required by the concrete API client constructor even though signup start itself is unauthenticated.
-        let apiClient = VaporAPIClient(tokenStore: tokenStore) // Concrete networking client is built here so views and presenters stay transport-agnostic.
         let interactor = SignupInteractor(apiClient: apiClient) // Interactor owns signup business logic and outbound API calls.
         let presenter = SignupPresenter( // Presenter coordinates flow state, validation, and server draft creation.
             interactor: interactor,
@@ -34,11 +39,16 @@ enum SignupAssembly { // Enum namespace avoids accidental instantiation and keep
             router: router
         )
 
+        return Module(flowState: flowState, presenter: presenter)
+    }
+
+    static func build(module: Module) -> some View { // Returns the fully wired signup flow root view from a retained module graph.
+
         let view = SignupFlowView( // Root signup flow view renders the current step and forwards user actions through the presenter.
-            presenter: presenter
+            presenter: module.presenter
         )
-        .environmentObject(flowState) // Flow state must be injected once at the root so every signup step reads the same state object.
-        .environmentObject(presenter) // Presenter is injected as shared observable state so step views can call into the same business coordinator.
+        .environmentObject(module.flowState) // Flow state must be injected once at the root so every signup step reads the same state object.
+        .environmentObject(module.presenter) // Presenter is injected as shared observable state so step views can call into the same business coordinator.
 
         return view // Return the fully wired flow root so the app router can present it.
     }

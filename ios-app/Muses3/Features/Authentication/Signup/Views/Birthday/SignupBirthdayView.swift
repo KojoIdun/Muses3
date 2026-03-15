@@ -24,19 +24,8 @@ struct SignupBirthdayView: View {
     /// Error shown if the user is too young.
     @State private var errorMessage: String? // Stores the local validation message so the UI can show immediate feedback.
 
-    /// Hardcoded minimum selectable birthday.
-    ///
-    /// This prevents users from scrolling earlier than January 1, 1950.
-    private static let minimumBirthday: Date = Calendar(identifier: .gregorian).date( // Uses a fixed Gregorian calendar so the constructed date is predictable.
-        from: DateComponents(year: 1950, month: 1, day: 1) // The earliest birthday allowed by the picker UI.
-    )! // Safe because this is a valid hardcoded calendar date.
-
-    /// Hardcoded maximum selectable birthday.
-    ///
-    /// This prevents users from scrolling later than December 31, 2100.
-    private static let maximumBirthday: Date = Calendar(identifier: .gregorian).date( // Uses the same fixed Gregorian calendar for consistency with the minimum bound.
-        from: DateComponents(year: 2100, month: 12, day: 31) // The latest birthday allowed by the picker UI.
-    )! // Safe because this is a valid hardcoded calendar date.
+    private static let minimumYear: Int = 1950 // Year wheel starts here so out-of-range years never appear at all.
+    private static let maximumYear: Int = 2100 // Year wheel ends here so out-of-range years never appear at all.
 
     var body: some View { // Main UI for the birthday step.
 
@@ -48,14 +37,12 @@ struct SignupBirthdayView: View {
                 .font(.title) // Makes the prompt visually prominent.
                 .fontWeight(.semibold) // Gives the prompt stronger emphasis.
 
-            DatePicker( // Native iOS date picker used for birthday selection.
-                "", // Empty label because the UI already has a visible prompt above.
-                selection: $birthday, // Two-way binding so picker changes update local state.
-                in: Self.minimumBirthday...Self.maximumBirthday, // Restricts the wheel to dates between 1950 and 2100.
-                displayedComponents: .date // Only date is needed here, not time.
+            SignupDateOfBirthPicker(
+                date: $birthday,
+                minimumYear: Self.minimumYear,
+                maximumYear: Self.maximumYear
             )
-            .datePickerStyle(.wheel) // Uses the wheel style for a birthday picker experience.
-            .labelsHidden() // Hides the empty internal label so the layout stays clean.
+            .frame(height: 220) // Fixed height keeps the three-wheel DOB picker stable across devices.
 
             if let errorMessage { // Only shows an error message when local validation fails.
                 Text(errorMessage) // Displays the current validation message to the user.
@@ -88,6 +75,11 @@ struct SignupBirthdayView: View {
 
         }
         .padding() // Adds safe breathing room around the whole screen.
+        .onAppear {
+            if let existingBirthday = flow.birthday {
+                birthday = existingBirthday
+            }
+        }
 
     }
 
