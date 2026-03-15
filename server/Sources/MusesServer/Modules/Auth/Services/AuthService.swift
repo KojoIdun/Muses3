@@ -120,6 +120,20 @@ struct AuthService { // Stateless namespace-style service is appropriate because
     }
 
 
+
+    // MARK: - SIGNUP ROLE
+
+    /// Stores selected role on an existing signup draft and advances the flow to interests.
+    static func signupRole(
+        request: SignupRoleRequestDTO,
+        req: Request
+    ) async throws -> SignupRoleResponseDTO {
+        try await SignupRoleService.signupRole(
+            request: request,
+            req: req
+        )
+    }
+
     // MARK: - SIGNUP INTERESTS
 
     static func signupInterests(
