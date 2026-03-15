@@ -286,6 +286,10 @@ extension SignupDraftService {
             case .guidelines:
                 draft.guidelinesVersionAccepted = nil
                 draft.guidelinesAcceptedAt = nil
+                draft.currentStep = SignupStep.signup_interests.rawValue
+
+            case .signup_interests:
+                draft.fashionInterestsJSON = nil
                 draft.currentStep = SignupStep.role.rawValue
 
             case .role:

@@ -73,6 +73,7 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
 
     /// Draft role selected during role step.
     @Published var role: String? // Stored centrally so later profile-completion steps can reference the selected role.
+    @Published var fashionInterests: [String] = [] // Stored centrally so interests step and downstream signup completion can share one source of truth.
 
     // MARK: - Step Counter
 
@@ -118,6 +119,7 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         locationRegionCode = nil // Clear coarse location region because abandoned signup should not keep stale location data in memory.
         locationCity = nil // Clear coarse location city because abandoned signup should not keep stale location data in memory.
         role = nil // Clear role because abandoned signup should not keep stale role-selection data in memory.
+        fashionInterests = [] // Clear selected interests because abandoned signup should not keep stale preference data in memory.
         step = .birthday // Reset to the first visible step so a future signup starts deterministically.
     }
 }
