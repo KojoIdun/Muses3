@@ -125,7 +125,7 @@ struct LearnMoreAboutRolesView: View { // View renders paged role cards with wra
             .onAppear {
                 selection = 1
             }
-            .onChange(of: selection) { newValue in
+            .onChange(of: selection) { _, newValue in
                 let lastRealIndex = cards.count
                 if newValue == 0 {
                     DispatchQueue.main.async {

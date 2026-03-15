@@ -30,16 +30,16 @@ struct SignupDateOfBirthPicker: View {
         .onAppear {
             synchronizeFromBoundDate(date)
         }
-        .onChange(of: selectedYear) { _ in
+        .onChange(of: selectedYear) { _, _ in
             normalizeAndCommitSelection()
         }
-        .onChange(of: selectedMonth) { _ in
+        .onChange(of: selectedMonth) { _, _ in
             normalizeAndCommitSelection()
         }
-        .onChange(of: selectedDay) { _ in
+        .onChange(of: selectedDay) { _, _ in
             normalizeAndCommitSelection()
         }
-        .onChange(of: date) { newDate in
+        .onChange(of: date) { _, newDate in
             synchronizeFromBoundDate(newDate)
         }
     }
