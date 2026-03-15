@@ -46,10 +46,10 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// Shared auth API client retained for the entire app lifetime.
     ///
     /// This keeps transport dependencies stable and avoids per-route client reconstruction.
-    public let authAPIClient: any APIClient
+    let authAPIClient: any APIClient
 
     /// Retained signup module graph so signup flow objects are not rebuilt on every root view redraw.
-    public let signupModule: SignupAssembly.Module
+    let signupModule: SignupAssembly.Module
     
     
     // MARK: - Coordinator
