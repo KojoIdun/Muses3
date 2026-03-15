@@ -1,0 +1,378 @@
+well we havent done the layout stuff like you said including folder structure etc --> so one after another previously proposed layout stuff firs t
+
+Good — let’s do the safe layout layer only, the one that does not predict future complexity and simply standardizes how screens are built.
+
+We will implement layout primitives, not a layout engine.
+
+This layer sits between Components and Screens.
+
+Your architecture becomes:
+
+Theme Engine
+↓
+Design Tokens
+↓
+Glass Primitives
+↓
+Glass Components
+↓
+Layout Primitives
+↓
+Screens
+
+These layout primitives enforce spacing rhythm, safe padding, scroll behavior, and screen structure without deciding how layouts should evolve.
+
+Layout System Folder Structure
+UI
+ ├─ Layout
+ │   ├─ Containers
+ │   │   ├─ ScreenContainer.swift
+ │   │   ├─ ModalScreenContainer.swift
+ │   │   └─ PanelContainer.swift
+ │   │
+ │   ├─ Stacks
+ │   │   ├─ VerticalSection.swift
+ │   │   ├─ HorizontalGroup.swift
+ │   │   └─ CenteredStack.swift
+ │   │
+ │   ├─ Scroll
+ │   │   ├─ ContentScroll.swift
+ │   │   └─ KeyboardAwareScroll.swift
+ │   │
+ │   └─ Helpers
+ │       ├─ LayoutSpacer.swift
+ │       └─ SafeAreaInsetContainer.swift
+
+These are thin wrappers around SwiftUI layout primitives.
+
+1 ScreenContainer
+
+This becomes the default root container for screens.
+
+Layout/Containers/ScreenContainer.swift
+
+import SwiftUI
+
+/// Standard root container used by most screens.
+/// Responsible only for:
+/// - applying the global background
+/// - applying consistent outer padding
+/// - enforcing vertical layout rhythm
+/// - not interfering with layout decisions of the screen
+
+struct ScreenContainer<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        ZStack {
+
+            GlassBackground()
+
+            VStack(spacing: theme.spacing.lg) {
+                content
+            }
+            .padding(theme.spacing.xl)
+        }
+    }
+}
+2 ModalScreenContainer
+
+Used for sheets and modal flows.
+
+Layout/Containers/ModalScreenContainer.swift
+
+import SwiftUI
+
+/// Container used for modal presentations.
+/// Differs from ScreenContainer because
+/// modals typically have tighter padding
+/// and different safe-area behavior.
+
+struct ModalScreenContainer<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        ZStack {
+
+            GlassBackground()
+
+            VStack(spacing: theme.spacing.md) {
+                content
+            }
+            .padding(theme.spacing.lg)
+        }
+    }
+}
+3 PanelContainer
+
+Used for side panels, forms, and grouped content.
+
+Layout/Containers/PanelContainer.swift
+
+import SwiftUI
+
+/// Layout wrapper that combines
+/// structural layout with the GlassPanel component.
+/// Useful for sidebars, grouped content,
+/// or form sections.
+
+struct PanelContainer<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        GlassPanel {
+
+            VStack(spacing: theme.spacing.md) {
+                content
+            }
+        }
+    }
+}
+4 VerticalSection
+
+A consistent vertical stack used for screen sections.
+
+Layout/Stacks/VerticalSection.swift
+
+import SwiftUI
+
+/// Standard vertical section.
+/// Used to group related elements
+/// with consistent spacing.
+
+struct VerticalSection<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        VStack(alignment: .leading, spacing: theme.spacing.md) {
+            content
+        }
+    }
+}
+5 HorizontalGroup
+
+Standard horizontal grouping.
+
+Layout/Stacks/HorizontalGroup.swift
+
+import SwiftUI
+
+/// Standard horizontal grouping
+/// used for toolbars, button groups,
+/// and inline controls.
+
+struct HorizontalGroup<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        HStack(spacing: theme.spacing.md) {
+            content
+        }
+    }
+}
+6 CenteredStack
+
+Used when content must be centered.
+
+Layout/Stacks/CenteredStack.swift
+
+import SwiftUI
+
+/// Centers content horizontally
+/// while maintaining vertical spacing.
+
+struct CenteredStack<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        VStack(spacing: theme.spacing.lg) {
+
+            Spacer()
+
+            VStack(spacing: theme.spacing.md) {
+                content
+            }
+
+            Spacer()
+        }
+    }
+}
+7 ContentScroll
+
+Standard scroll container.
+
+Layout/Scroll/ContentScroll.swift
+
+import SwiftUI
+
+/// Standard vertical scrolling container
+/// used for most long content screens.
+
+struct ContentScroll<Content: View>: View {
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        ScrollView {
+            LazyVStack(spacing: 16) {
+                content
+            }
+        }
+    }
+}
+8 LayoutSpacer
+
+A consistent spacer.
+
+Layout/Helpers/LayoutSpacer.swift
+
+import SwiftUI
+
+/// Named spacer used to clarify layout intent.
+
+struct LayoutSpacer: View {
+
+    var body: some View {
+        Spacer()
+    }
+}
+Example Screen Using The Layout System
+
+Your signup screen becomes very clean:
+
+ScreenContainer {
+
+    HorizontalGroup {
+
+        BackButton()
+
+        LayoutSpacer()
+
+        GlassStepIndicator(
+            step: flow.stepIndex,
+            total: flow.totalSteps
+        )
+    }
+
+    VerticalSection {
+
+        Text("Select your Fashion Interests")
+            .font(theme.typography.heading)
+    }
+
+    PanelContainer {
+
+        ContentScroll {
+
+            ForEach(tags, id: \.self) { tag in
+
+                GlassTag(
+                    title: tag,
+                    isSelected: selectedTags.contains(tag)
+                ) {
+                    toggleTag(tag)
+                }
+            }
+        }
+    }
+
+    LayoutSpacer()
+
+    GlassButton(
+        title: "Continue",
+        action: submit,
+        isEnabled: canContinue
+    )
+}
+
+Notice how the screen is now almost pure composition.
+
+Why This Layout Layer Is Safe
+
+It does not predict layout complexity.
+
+It only standardizes:
+
+screen container
+section grouping
+scroll behavior
+spacing rhythm
+
+Those things are extremely stable across apps.
+
+Where Layout Evolution Happens Later
+
+If later you discover patterns like:
+
+feed layout
+grid layout
+masonry layout
+story carousel
+
+Those become separate layout components, not replacements for this system.
+
+Result
+
+Your UI architecture is now fully layered and scalable:
+
+Theme Engine
+Design Tokens
+Glass Primitives
+Glass Components
+Layout Primitives
+Screens
+
+This is already closer to how large apps structure UI systems than most SwiftUI projects.

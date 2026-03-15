@@ -1,0 +1,606 @@
+I’m going to define the role layer as a semantic system, not a styling hack, so components can interpret intent consistently across the app.
+
+Thought for a couple of seconds
+
+Good. We’ll define View Roles as a semantic layer between components and screens.
+
+That means a screen says:
+
+this is a primary action
+this is a navigation action
+this is a destructive action
+
+and the component decides how that should look under the current theme.
+
+So the stack is now:
+
+Theme Engine
+↓
+Design Tokens
+↓
+Glass Components
+↓
+Layout Primitives
+↓
+View Roles
+↓
+Screens
+What View Roles Are
+
+A role is the job a view is performing, not its shape.
+
+That distinction matters.
+
+Bad:
+
+white button
+outlined button
+red button
+small pill button
+
+Good:
+
+primary action
+secondary action
+destructive action
+navigation action
+selection action
+
+The first is appearance-driven.
+The second is meaning-driven.
+
+That is what makes the system scalable and AI-usable.
+
+Why This Matters
+
+Without roles, your app eventually grows into this mess:
+
+PrimaryButton
+SecondaryButton
+DangerButton
+ToolbarButton
+BackButton
+IconButton
+SettingsButton
+PanelButton
+PillButton
+
+That becomes unmaintainable.
+
+With roles, you have:
+
+GlassButton(role: .primary)
+GlassButton(role: .secondary)
+GlassButton(role: .destructive)
+GlassButton(role: .navigation)
+
+The component stays stable.
+Only the semantic role changes.
+
+Folder Structure
+
+Put this under your UI layer.
+
+Muses
+ ├─ UI
+ │   ├─ Roles
+ │   │   ├─ ViewRole.swift
+ │   │   ├─ ActionRole.swift
+ │   │   ├─ SelectionRole.swift
+ │   │   ├─ RoleStyleResolver.swift
+ │   │   └─ RoleState.swift
+
+You can keep this simple at first.
+You do not need 20 role files immediately.
+
+A good minimal version is:
+
+Muses
+ ├─ UI
+ │   ├─ Roles
+ │   │   ├─ ViewRole.swift
+ │   │   ├─ RoleState.swift
+ │   │   └─ RoleStyleResolver.swift
+
+That is the version I recommend first.
+
+1. Core Role Enum
+
+UI/Roles/ViewRole.swift
+
+import SwiftUI // Needed because some role consumers will map role meaning into SwiftUI view styling.
+
+/// Semantic role describing the job a view is performing.
+///
+/// A role is intentionally not a concrete appearance.
+/// Instead, the role communicates intent so that components
+/// can derive appearance from the active theme plus role meaning.
+///
+/// This keeps screens declarative and prevents the component
+/// library from exploding into many one-off variants.
+enum ViewRole {
+
+    /// The main affirmative action on a screen.
+    /// Examples:
+    /// - Continue
+    /// - Save
+    /// - Submit
+    case primary
+
+    /// A lower-emphasis supporting action.
+    /// Examples:
+    /// - Cancel
+    /// - Maybe later
+    /// - Edit
+    case secondary
+
+    /// An action that changes navigation state or moves the user.
+    /// Examples:
+    /// - Back
+    /// - Next
+    /// - Open profile
+    case navigation
+
+    /// An action that is dangerous or irreversible.
+    /// Examples:
+    /// - Delete account
+    /// - Remove post
+    /// - Sign out everywhere
+    case destructive
+
+    /// An action that toggles or marks something as selected.
+    /// Examples:
+    /// - Interest tag
+    /// - Filter chip
+    /// - Category option
+    case selection
+
+    /// A subtle inline action that should not dominate hierarchy.
+    /// Examples:
+    /// - See all
+    /// - Retry
+    /// - Learn more
+    case inline
+}
+2. Role State
+
+Role meaning alone is not enough.
+Components also need state.
+
+UI/Roles/RoleState.swift
+
+import SwiftUI // Needed because role state will be consumed by SwiftUI components.
+
+/// Interaction state shared across role-aware components.
+///
+/// This keeps the role system semantic while still allowing
+/// components to render state-dependent visuals consistently.
+struct RoleState {
+
+    /// Whether the component is interactive right now.
+    /// Disabled state affects opacity and interaction affordance.
+    let isEnabled: Bool
+
+    /// Whether the component is currently selected.
+    /// Used mainly for selection-oriented components such as tags.
+    let isSelected: Bool
+
+    /// Creates a default neutral interaction state.
+    init(
+        isEnabled: Bool = true,
+        isSelected: Bool = false
+    ) {
+        self.isEnabled = isEnabled
+        self.isSelected = isSelected
+    }
+}
+3. Resolved Role Style
+
+This is the bridge between semantic meaning and visual output.
+
+UI/Roles/RoleStyleResolver.swift
+
+import SwiftUI // Needed for Color values returned to role-aware components.
+
+/// Concrete style values derived from semantic role + state + theme.
+///
+/// Components consume this resolved form so screens never have to
+/// hand-author styling decisions.
+struct ResolvedRoleStyle {
+
+    /// Foreground color to use for text or symbols.
+    let foregroundColor: Color
+
+    /// Background color to use for filled surfaces.
+    let backgroundColor: Color
+
+    /// Border color to use for outlined shapes.
+    let borderColor: Color
+
+    /// Optional shadow or glow color that reinforces state and emphasis.
+    let shadowColor: Color
+
+    /// Whether the element should be visually deemphasized.
+    let opacity: Double
+}
+4. Role Style Resolver
+
+This is the core logic.
+It takes:
+
+theme
+
+role
+
+state
+
+and returns a visual result.
+
+UI/Roles/RoleStyleResolver.swift
+
+import SwiftUI // Needed for theme-driven Color resolution.
+
+/// Resolves semantic roles into concrete visual values.
+///
+/// This centralizes role styling rules so that:
+/// - components remain simple
+/// - screens remain semantic
+/// - theme switching remains automatic
+enum RoleStyleResolver {
+
+    /// Maps a semantic role plus current state into concrete style values.
+    static func resolve(
+        theme: AppTheme,
+        role: ViewRole,
+        state: RoleState
+    ) -> ResolvedRoleStyle {
+
+        let opacity: Double = state.isEnabled ? 1.0 : 0.5
+
+        switch role {
+
+        case .primary:
+            return ResolvedRoleStyle(
+                foregroundColor: theme.colors.textSelected,
+                backgroundColor: theme.colors.interactiveSelectedFill,
+                borderColor: theme.colors.interactiveSelectedFill,
+                shadowColor: theme.elevation.selectedGlow,
+                opacity: opacity
+            )
+
+        case .secondary:
+            return ResolvedRoleStyle(
+                foregroundColor: theme.colors.textPrimary,
+                backgroundColor: theme.colors.interactiveFill,
+                borderColor: theme.colors.interactiveStroke,
+                shadowColor: Color.white.opacity(0.05),
+                opacity: opacity
+            )
+
+        case .navigation:
+            return ResolvedRoleStyle(
+                foregroundColor: theme.colors.textPrimary,
+                backgroundColor: theme.colors.surfaceFill,
+                borderColor: theme.colors.surfaceStroke,
+                shadowColor: theme.elevation.containerShadow.opacity(0.35),
+                opacity: opacity
+            )
+
+        case .destructive:
+            return ResolvedRoleStyle(
+                foregroundColor: Color.white,
+                backgroundColor: Color.red.opacity(0.88),
+                borderColor: Color.red.opacity(0.95),
+                shadowColor: Color.red.opacity(0.22),
+                opacity: opacity
+            )
+
+        case .selection:
+            return ResolvedRoleStyle(
+                foregroundColor: state.isSelected ? theme.colors.textSelected : theme.colors.textPrimary,
+                backgroundColor: state.isSelected ? theme.colors.interactiveSelectedFill : theme.colors.interactiveFill,
+                borderColor: theme.colors.interactiveStroke,
+                shadowColor: state.isSelected ? theme.elevation.selectedGlow : Color.white.opacity(0.05),
+                opacity: opacity
+            )
+
+        case .inline:
+            return ResolvedRoleStyle(
+                foregroundColor: theme.colors.textPrimary,
+                backgroundColor: Color.clear,
+                borderColor: Color.clear,
+                shadowColor: Color.clear,
+                opacity: opacity
+            )
+        }
+    }
+}
+5. How Components Use Roles
+
+Now components stop owning their own appearance rules.
+
+Instead of a button deciding this:
+
+I am always white-filled
+
+it decides this:
+
+I render whatever .primary means in the active theme
+
+That is the entire point.
+
+6. Role-Aware GlassButton
+
+Here is the correct upgrade path for GlassButton.
+
+UI/Components/GlassButton.swift
+
+import SwiftUI // Needed for building the themed role-aware button component.
+
+/// Reusable action button whose appearance is derived from semantic role.
+///
+/// The screen provides intent through `role`.
+/// The role resolver and active theme provide appearance.
+struct GlassButton: View {
+
+    /// Active app theme injected from the environment so the button
+    /// automatically changes appearance when the theme changes.
+    @Environment(\.theme) private var theme
+
+    /// Button title displayed to the user.
+    let title: String
+
+    /// Semantic role describing what job this action performs.
+    let role: ViewRole
+
+    /// Whether the action is currently allowed.
+    let isEnabled: Bool
+
+    /// Closure executed when the button is tapped.
+    let action: () -> Void
+
+    var body: some View {
+
+        let resolvedStyle = RoleStyleResolver.resolve(
+            theme: theme,
+            role: role,
+            state: RoleState(
+                isEnabled: isEnabled,
+                isSelected: false
+            )
+        )
+
+        Button(action: action) {
+            Text(title)
+                .font(theme.typography.body)
+                .foregroundColor(resolvedStyle.foregroundColor)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 14)
+                .background(
+                    Capsule()
+                        .fill(resolvedStyle.backgroundColor)
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(resolvedStyle.borderColor)
+                )
+                .shadow(
+                    color: resolvedStyle.shadowColor,
+                    radius: role == .primary ? 12 : 6
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(resolvedStyle.opacity)
+    }
+}
+7. Role-Aware GlassTag
+
+This is where roles become especially useful for your SignupInterestsView.
+
+UI/Components/GlassTag.swift
+
+import SwiftUI // Needed for rendering the selectable role-aware tag.
+
+/// Selectable glass tag whose appearance is derived from role + state.
+///
+/// Even though tags are visually pill-shaped, their true semantic meaning
+/// is selection, not "pillness". That is why the screen passes `.selection`.
+struct GlassTag: View {
+
+    /// Active theme used to resolve the final styling values.
+    @Environment(\.theme) private var theme
+
+    /// Display title for the tag.
+    let title: String
+
+    /// Semantic role for the tag. Default is `.selection`
+    /// because most tags in the app represent selectable state.
+    let role: ViewRole
+
+    /// Whether the tag is currently selected.
+    let isSelected: Bool
+
+    /// Closure invoked when the tag is tapped.
+    let action: () -> Void
+
+    var body: some View {
+
+        let resolvedStyle = RoleStyleResolver.resolve(
+            theme: theme,
+            role: role,
+            state: RoleState(
+                isEnabled: true,
+                isSelected: isSelected
+            )
+        )
+
+        Button(action: action) {
+            Text(title)
+                .font(theme.typography.micro)
+                .foregroundColor(resolvedStyle.foregroundColor)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .padding(.horizontal, 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 999)
+                        .fill(resolvedStyle.backgroundColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 999)
+                        .stroke(resolvedStyle.borderColor)
+                )
+                .shadow(
+                    color: resolvedStyle.shadowColor,
+                    radius: isSelected ? 14 : 6
+                )
+        }
+        .buttonStyle(.plain)
+        .opacity(resolvedStyle.opacity)
+    }
+}
+8. How Screens Use This
+
+Now screens become very clean.
+
+Instead of:
+
+GlassButton(
+    title: "Continue",
+    action: submit,
+    isEnabled: canContinue
+)
+
+you write:
+
+GlassButton(
+    title: "Continue",
+    role: .primary,
+    isEnabled: canContinue,
+    action: submit
+)
+
+For a cancel button:
+
+GlassButton(
+    title: "Cancel",
+    role: .secondary,
+    isEnabled: true,
+    action: cancel
+)
+
+For a delete action:
+
+GlassButton(
+    title: "Delete Post",
+    role: .destructive,
+    isEnabled: true,
+    action: deletePost
+)
+
+For an interest tag:
+
+GlassTag(
+    title: tag,
+    role: .selection,
+    isSelected: selectedTags.contains(tag),
+    action: { toggleTag(tag) }
+)
+
+For a back button wrapper later:
+
+GlassIconButton(
+    systemName: "chevron.left",
+    role: .navigation,
+    action: goBack
+)
+9. Why This Is Better Than Variants
+
+Because this is scalable across the whole app.
+
+Instead of inventing components like:
+
+PrimaryGlassButton
+SecondaryGlassButton
+DeleteGlassButton
+ContinueGlassButton
+BackCircleButton
+FilterPillButton
+
+you keep one semantic interface:
+
+component + role + state
+
+That is much more stable.
+
+10. AI-Understandable Rule
+
+This is the rule an AI can follow:
+
+Step 1: identify what job the view performs
+Step 2: assign semantic role
+Step 3: resolve role through active theme
+Step 4: render through shared component
+
+That is exactly what you wanted earlier:
+a styling system an AI can understand and apply broadly without ad-hoc branching by component name.
+
+11. What You Should Actually Implement First
+
+Implement exactly these first:
+
+UI/Roles/ViewRole.swift
+UI/Roles/RoleState.swift
+UI/Roles/RoleStyleResolver.swift
+
+Then update these components first:
+
+GlassButton
+GlassTag
+
+Those two will give you the most immediate value.
+
+Do not refactor every component at once.
+
+12. Practical First Scope
+
+Use roles only for:
+
+.primary
+.secondary
+.navigation
+.destructive
+.selection
+
+That is enough for now.
+
+Do not add 20 roles early.
+
+Keep the role set small until real screens force expansion.
+
+13. What Comes After This
+
+After roles are in place, the next layer is the one we already separated:
+
+Flow Layout
+
+That will handle multi-screen things like:
+
+signup
+onboarding
+post creation
+profile editing
+
+which is different from both layout primitives and view roles.
+
+14. Final Mental Model
+
+Use this rule:
+
+Layout primitives decide where views go.
+View roles decide what job views perform.
+Themes decide how roles look.
+Components render the result.
+Screens compose everything.
+
+That is the clean architecture.

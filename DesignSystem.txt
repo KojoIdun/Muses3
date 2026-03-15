@@ -1,0 +1,334 @@
+What we want is a design system layer that sits under all views so that styling is not written inside individual views.
+Every view simply declares its intent, and the system applies style automatically.
+
+This makes the UI AI-understandable, because style becomes tokens + primitives, not ad-hoc modifiers.
+
+Below is a clean production-grade SwiftUI design system extracted from your view.
+
+Folder Structure (Design System Layer)
+
+Place this in your UI Design System layer.
+
+Muses
+ ├─ UI
+ │   ├─ DesignSystem
+ │   │   ├─ Tokens
+ │   │   │   ├─ GlassColorTokens.swift
+ │   │   │   ├─ GlassTypographyTokens.swift
+ │   │   │   ├─ GlassSpacingTokens.swift
+ │   │   │   └─ GlassElevationTokens.swift
+ │   │   │
+ │   │   ├─ Primitives
+ │   │   │   ├─ GlassSurface.swift
+ │   │   │   ├─ GlassPill.swift
+ │   │   │   ├─ GlassCapsule.swift
+ │   │   │   └─ GlassBackground.swift
+ │   │   │
+ │   │   └─ Components
+ │   │       ├─ GlassButton.swift
+ │   │       ├─ GlassTag.swift
+ │   │       └─ GlassStepIndicator.swift
+1. Color Tokens
+
+GlassColorTokens.swift
+
+import SwiftUI
+
+/// Centralized color system for the entire app.
+/// Tokens ensure every component shares the same visual language.
+/// Changing a token updates the entire UI automatically.
+
+enum GlassColor {
+
+    /// Main background gradient colors.
+    /// These define the dark glass environment of the application.
+    static let backgroundStart = Color.black
+    static let backgroundMid = Color(red: 0.08, green: 0.08, blue: 0.12)
+    static let backgroundEnd = Color.black
+
+    /// Base translucent surface fill used for glass panels.
+    static let surfaceFill = Color.white.opacity(0.08)
+
+    /// Border around glass panels.
+    static let surfaceStroke = Color.white.opacity(0.18)
+
+    /// Fill for interactive elements when not selected.
+    static let interactiveFill = Color.white.opacity(0.08)
+
+    /// Fill when a selectable element becomes active.
+    static let interactiveSelectedFill = Color.white.opacity(0.92)
+
+    /// Border for buttons and interactive items.
+    static let interactiveStroke = Color.white.opacity(0.28)
+
+    /// Primary text color in dark environment.
+    static let textPrimary = Color.white
+
+    /// Text color when element becomes selected.
+    static let textSelected = Color.black
+}
+2. Typography Tokens
+
+GlassTypographyTokens.swift
+
+import SwiftUI
+
+/// Typography tokens describe hierarchy.
+/// This prevents arbitrary font sizes appearing across the app.
+
+enum GlassFont {
+
+    /// Screen titles.
+    static let heading = Font.system(size: 20, weight: .semibold)
+
+    /// Major controls and interactive elements.
+    static let body = Font.system(size: 17, weight: .semibold)
+
+    /// Small UI labels.
+    static let label = Font.system(size: 14, weight: .semibold)
+
+    /// Very small tags and metadata.
+    static let micro = Font.system(size: 12, weight: .semibold)
+}
+3. Spacing Tokens
+
+GlassSpacingTokens.swift
+
+import SwiftUI
+
+/// Spacing tokens enforce consistent rhythm across layouts.
+
+enum GlassSpacing {
+
+    static let xs: CGFloat = 8
+    static let sm: CGFloat = 12
+    static let md: CGFloat = 16
+    static let lg: CGFloat = 20
+    static let xl: CGFloat = 24
+}
+4. Elevation Tokens
+
+GlassElevationTokens.swift
+
+import SwiftUI
+
+/// Elevation tokens control visual depth.
+
+enum GlassElevation {
+
+    /// Shadow used for floating containers.
+    static let containerShadow = Color.black.opacity(0.35)
+
+    /// Light glow used when items become selected.
+    static let selectedGlow = Color.white.opacity(0.2)
+}
+5. Glass Background Primitive
+
+GlassBackground.swift
+
+import SwiftUI
+
+/// Provides the standard application background.
+/// Every major screen should use this.
+
+struct GlassBackground: View {
+
+    var body: some View {
+
+        LinearGradient(
+            colors: [
+                GlassColor.backgroundStart,
+                GlassColor.backgroundMid,
+                GlassColor.backgroundEnd
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
+    }
+}
+6. Glass Surface Primitive
+
+GlassSurface.swift
+
+import SwiftUI
+
+/// Generic glass container.
+/// Used for panels, cards, and structural containers.
+
+struct GlassSurface: ViewModifier {
+
+    func body(content: Content) -> some View {
+
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 22)
+                    .fill(GlassColor.surfaceFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(GlassColor.surfaceStroke)
+            )
+            .shadow(
+                color: GlassElevation.containerShadow,
+                radius: 18,
+                y: 10
+            )
+    }
+}
+
+extension View {
+
+    /// Applies the glass panel style.
+    func glassSurface() -> some View {
+        modifier(GlassSurface())
+    }
+}
+7. Glass Pill Primitive
+
+GlassPill.swift
+
+import SwiftUI
+
+/// Generic pill element used for selectable tags or small controls.
+
+struct GlassPill: ViewModifier {
+
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+
+        content
+            .padding(.vertical, 16)
+            .padding(.horizontal, 18)
+            .background(
+                RoundedRectangle(cornerRadius: 999)
+                    .fill(
+                        selected
+                        ? GlassColor.interactiveSelectedFill
+                        : GlassColor.interactiveFill
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 999)
+                    .stroke(GlassColor.interactiveStroke)
+            )
+            .shadow(
+                color: selected
+                ? GlassElevation.selectedGlow
+                : Color.white.opacity(0.05),
+                radius: selected ? 14 : 6
+            )
+    }
+}
+
+extension View {
+
+    func glassPill(selected: Bool) -> some View {
+        modifier(GlassPill(selected: selected))
+    }
+}
+8. Glass Button Component
+
+GlassButton.swift
+
+import SwiftUI
+
+/// Standard primary action button used across the app.
+
+struct GlassButton: View {
+
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+
+        Button(action: action) {
+
+            Text(title)
+                .font(GlassFont.body)
+                .foregroundColor(.black)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 14)
+                .background(
+                    Capsule()
+                        .fill(Color.white)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+9. Example Usage in a Screen
+
+Your views now become extremely simple.
+
+ZStack {
+
+    GlassBackground()
+
+    VStack(spacing: GlassSpacing.lg) {
+
+        Text("Select your Fashion Interests")
+            .font(GlassFont.heading)
+            .foregroundColor(GlassColor.textPrimary)
+
+        ScrollView {
+            VStack(spacing: GlassSpacing.md) {
+
+                Text("Streetwear")
+                    .font(GlassFont.micro)
+                    .foregroundColor(GlassColor.textPrimary)
+                    .glassPill(selected: true)
+
+                Text("Minimalist")
+                    .font(GlassFont.micro)
+                    .foregroundColor(GlassColor.textPrimary)
+                    .glassPill(selected: false)
+            }
+        }
+        .glassSurface()
+
+        GlassButton(title: "Continue") {
+
+        }
+    }
+    .padding(GlassSpacing.xl)
+}
+Why This Works
+
+This approach gives you:
+
+Consistency
+
+Every view inherits the same tokens.
+
+AI Understandability
+
+Instead of:
+
+.opacity(0.08)
+.stroke(...)
+.shadow(...)
+
+the AI sees:
+
+.glassSurface()
+.glassPill()
+GlassFont.heading
+GlassSpacing.lg
+
+which makes style semantic.
+
+How Big Apps Do This
+
+Companies like Apple, Airbnb, Uber, Stripe all follow the same architecture:
+
+Tokens
+↓
+Primitives
+↓
+Components
+↓
+Screens
+
+Screens never define style.

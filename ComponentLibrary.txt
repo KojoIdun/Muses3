@@ -1,0 +1,355 @@
+Now we add the Glass Component Library layer.
+
+Your UI stack becomes:
+
+Theme
+↓
+Tokens
+↓
+Primitives
+↓
+Components
+↓
+Screens
+
+This is the exact structure used by large-scale apps because:
+
+• tokens define values
+• primitives define shapes
+• components define behavior
+• screens only compose components
+
+Your screens should eventually contain almost zero styling code.
+
+Component Library Folder
+UI
+ ├─ Components
+ │   ├─ GlassPanel.swift
+ │   ├─ GlassTag.swift
+ │   ├─ GlassButton.swift
+ │   ├─ GlassCard.swift
+ │   ├─ GlassStepIndicator.swift
+ │   ├─ GlassInputField.swift
+ │   └─ GlassListContainer.swift
+
+These components automatically read from the Theme Engine.
+
+1 GlassPanel (Base Structural Container)
+
+GlassPanel.swift
+
+import SwiftUI
+
+/// Generic glass container used for panels, sidebars,
+/// content blocks, and scroll containers.
+///
+/// This is the primary structural building block for
+/// most screens in the application.
+
+struct GlassPanel<Content: View>: View {
+
+    /// Theme injected from environment.
+    @Environment(\.theme) private var theme
+
+    /// Content placed inside the panel.
+    let content: Content
+
+    /// Generic initializer allowing the panel
+    /// to wrap any type of view hierarchy.
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        content
+            .padding(theme.spacing.md)
+            .background(
+                RoundedRectangle(cornerRadius: 22)
+                    .fill(theme.colors.surfaceFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(theme.colors.surfaceStroke)
+            )
+            .shadow(
+                color: theme.elevation.containerShadow,
+                radius: 18,
+                y: 10
+            )
+    }
+}
+2 GlassTag (Selectable Pill)
+
+This replaces your FashionTagPillGlass.
+
+GlassTag.swift
+
+import SwiftUI
+
+/// Generic selectable tag used for filters,
+/// categories, and preference selections.
+
+struct GlassTag: View {
+
+    @Environment(\.theme) private var theme
+
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+
+        Button(action: action) {
+
+            Text(title)
+                .font(theme.typography.micro)
+                .foregroundColor(
+                    isSelected
+                    ? theme.colors.textSelected
+                    : theme.colors.textPrimary
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .padding(.horizontal, 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 999)
+                        .fill(
+                            isSelected
+                            ? theme.colors.interactiveSelectedFill
+                            : theme.colors.interactiveFill
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 999)
+                        .stroke(theme.colors.interactiveStroke)
+                )
+                .shadow(
+                    color: isSelected
+                    ? theme.elevation.selectedGlow
+                    : Color.white.opacity(0.05),
+                    radius: isSelected ? 14 : 6
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+3 GlassButton (Primary Action)
+
+GlassButton.swift
+
+import SwiftUI
+
+/// Primary action button used for navigation
+/// and major screen actions.
+
+struct GlassButton: View {
+
+    @Environment(\.theme) private var theme
+
+    let title: String
+    let action: () -> Void
+    let isEnabled: Bool
+
+    var body: some View {
+
+        Button(action: action) {
+
+            Text(title)
+                .font(theme.typography.body)
+                .foregroundColor(theme.colors.textSelected)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 14)
+                .background(
+                    Capsule()
+                        .fill(theme.colors.interactiveSelectedFill)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+4 GlassCard (Content Card)
+
+GlassCard.swift
+
+import SwiftUI
+
+/// Card container used for feed items,
+/// media blocks, and modular UI content.
+
+struct GlassCard<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        content
+            .padding(theme.spacing.md)
+            .background(
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(theme.colors.surfaceFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .stroke(theme.colors.surfaceStroke)
+            )
+            .shadow(
+                color: theme.elevation.containerShadow,
+                radius: 12
+            )
+    }
+}
+5 GlassStepIndicator
+
+GlassStepIndicator.swift
+
+import SwiftUI
+
+/// Displays the progress of a multi-step flow.
+
+struct GlassStepIndicator: View {
+
+    @Environment(\.theme) private var theme
+
+    let step: Int
+    let total: Int
+
+    var body: some View {
+
+        Text("Step \(step) / \(total)")
+            .font(theme.typography.label)
+            .foregroundColor(theme.colors.textPrimary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(theme.colors.surfaceFill)
+            )
+            .overlay(
+                Capsule()
+                    .stroke(theme.colors.surfaceStroke)
+            )
+    }
+}
+6 GlassInputField
+
+GlassInputField.swift
+
+import SwiftUI
+
+/// Standardized text input used across forms.
+
+struct GlassInputField: View {
+
+    @Environment(\.theme) private var theme
+
+    @Binding var text: String
+
+    let placeholder: String
+
+    var body: some View {
+
+        TextField(placeholder, text: $text)
+            .font(theme.typography.body)
+            .padding(theme.spacing.md)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(theme.colors.surfaceFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(theme.colors.surfaceStroke)
+            )
+    }
+}
+Example: Rewriting Your Signup Screen
+
+Now your original screen becomes much simpler.
+
+ZStack {
+
+    GlassBackground()
+
+    VStack(spacing: theme.spacing.lg) {
+
+        GlassStepIndicator(
+            step: flow.stepIndex,
+            total: flow.totalSteps
+        )
+
+        GlassPanel {
+
+            ScrollView {
+
+                VStack(spacing: theme.spacing.md) {
+
+                    ForEach(tags, id: \.self) { tag in
+
+                        GlassTag(
+                            title: tag,
+                            isSelected: selectedTags.contains(tag)
+                        ) {
+                            toggleTag(tag)
+                        }
+                    }
+                }
+            }
+        }
+
+        GlassButton(
+            title: "Continue",
+            action: submit,
+            isEnabled: canContinue
+        )
+    }
+}
+Why This Architecture Is Powerful
+Screens become declarative
+
+Instead of:
+
+background
+overlay
+stroke
+opacity
+shadow
+padding
+font
+
+You just say:
+
+GlassPanel
+GlassTag
+GlassButton
+GlassInput
+Your entire UI becomes theme-driven
+
+Switching theme automatically restyles everything.
+
+AI systems can reason about UI
+
+Because components represent semantic roles:
+
+Panel = structural container
+Tag = selectable item
+Button = primary action
+Input = form field
+Final Result
+
+Your app now has:
+
+Theme Engine
+Design Tokens
+Glass Primitives
+Glass Components
+Screen Composition
+
+This is production-grade UI architecture.

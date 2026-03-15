@@ -1,0 +1,345 @@
+What you want is a theme engine, not just style tokens.
+
+The architecture becomes:
+
+Theme
+↓
+Tokens
+↓
+Primitives
+↓
+Components
+↓
+Screens
+
+A theme provides the tokens.
+Every view reads tokens from the environment, so switching theme instantly updates the entire app.
+
+This is exactly how large production apps support multiple design systems.
+
+1. Folder Structure
+Muses
+ ├─ UI
+ │   ├─ ThemeEngine
+ │   │   ├─ ThemeProtocol.swift
+ │   │   ├─ ThemeManager.swift
+ │   │   ├─ Environment+Theme.swift
+ │   │
+ │   │   ├─ Themes
+ │   │   │   ├─ DarkGlassTheme.swift
+ │   │   │   ├─ LightGlassTheme.swift
+ │   │   │   ├─ FrostedGlassTheme.swift
+ │   │   │   └─ BrandTheme.swift
+ │   │
+ │   │   └─ Tokens
+ │   │       ├─ ThemeColors.swift
+ │   │       ├─ ThemeTypography.swift
+ │   │       ├─ ThemeSpacing.swift
+ │   │       └─ ThemeElevation.swift
+2. Theme Protocol
+
+ThemeProtocol.swift
+
+import SwiftUI
+
+/// Describes a UI theme.
+/// Each theme supplies a full set of visual tokens.
+/// Views never depend on concrete themes, only on this protocol.
+
+protocol AppTheme {
+
+    var colors: ThemeColors { get }
+
+    var typography: ThemeTypography { get }
+
+    var spacing: ThemeSpacing { get }
+
+    var elevation: ThemeElevation { get }
+}
+3. Theme Token Definitions
+
+ThemeColors.swift
+
+import SwiftUI
+
+/// Defines all color tokens required by the UI.
+/// Every theme must supply these values.
+
+struct ThemeColors {
+
+    let backgroundStart: Color
+    let backgroundMid: Color
+    let backgroundEnd: Color
+
+    let surfaceFill: Color
+    let surfaceStroke: Color
+
+    let interactiveFill: Color
+    let interactiveSelectedFill: Color
+    let interactiveStroke: Color
+
+    let textPrimary: Color
+    let textSelected: Color
+}
+4. Typography Tokens
+
+ThemeTypography.swift
+
+import SwiftUI
+
+/// Defines font hierarchy used throughout the app.
+
+struct ThemeTypography {
+
+    let heading: Font
+    let body: Font
+    let label: Font
+    let micro: Font
+}
+5. Spacing Tokens
+
+ThemeSpacing.swift
+
+import SwiftUI
+
+/// Defines layout rhythm.
+
+struct ThemeSpacing {
+
+    let xs: CGFloat
+    let sm: CGFloat
+    let md: CGFloat
+    let lg: CGFloat
+    let xl: CGFloat
+}
+6. Elevation Tokens
+
+ThemeElevation.swift
+
+import SwiftUI
+
+/// Defines shadow and depth properties.
+
+struct ThemeElevation {
+
+    let containerShadow: Color
+    let selectedGlow: Color
+}
+7. Dark Glass Theme
+
+DarkGlassTheme.swift
+
+import SwiftUI
+
+/// Default Muses theme.
+/// Matches the UI you already built.
+
+struct DarkGlassTheme: AppTheme {
+
+    let colors = ThemeColors(
+
+        backgroundStart: .black,
+        backgroundMid: Color(red: 0.08, green: 0.08, blue: 0.12),
+        backgroundEnd: .black,
+
+        surfaceFill: Color.white.opacity(0.08),
+        surfaceStroke: Color.white.opacity(0.18),
+
+        interactiveFill: Color.white.opacity(0.08),
+        interactiveSelectedFill: Color.white.opacity(0.92),
+        interactiveStroke: Color.white.opacity(0.28),
+
+        textPrimary: .white,
+        textSelected: .black
+    )
+
+    let typography = ThemeTypography(
+
+        heading: .system(size: 20, weight: .semibold),
+        body: .system(size: 17, weight: .semibold),
+        label: .system(size: 14, weight: .semibold),
+        micro: .system(size: 12, weight: .semibold)
+    )
+
+    let spacing = ThemeSpacing(
+        xs: 8,
+        sm: 12,
+        md: 16,
+        lg: 20,
+        xl: 24
+    )
+
+    let elevation = ThemeElevation(
+        containerShadow: Color.black.opacity(0.35),
+        selectedGlow: Color.white.opacity(0.2)
+    )
+}
+8. Light Glass Theme
+
+LightGlassTheme.swift
+
+import SwiftUI
+
+struct LightGlassTheme: AppTheme {
+
+    let colors = ThemeColors(
+
+        backgroundStart: Color.white,
+        backgroundMid: Color(red: 0.96, green: 0.96, blue: 0.98),
+        backgroundEnd: Color.white,
+
+        surfaceFill: Color.black.opacity(0.04),
+        surfaceStroke: Color.black.opacity(0.08),
+
+        interactiveFill: Color.black.opacity(0.05),
+        interactiveSelectedFill: Color.black.opacity(0.85),
+        interactiveStroke: Color.black.opacity(0.12),
+
+        textPrimary: .black,
+        textSelected: .white
+    )
+
+    let typography = DarkGlassTheme().typography
+    let spacing = DarkGlassTheme().spacing
+
+    let elevation = ThemeElevation(
+        containerShadow: Color.black.opacity(0.15),
+        selectedGlow: Color.black.opacity(0.15)
+    )
+}
+9. Frosted Glass Theme
+
+FrostedGlassTheme.swift
+
+import SwiftUI
+
+struct FrostedGlassTheme: AppTheme {
+
+    let colors = ThemeColors(
+
+        backgroundStart: Color.blue.opacity(0.15),
+        backgroundMid: Color.white.opacity(0.25),
+        backgroundEnd: Color.blue.opacity(0.15),
+
+        surfaceFill: Color.white.opacity(0.25),
+        surfaceStroke: Color.white.opacity(0.45),
+
+        interactiveFill: Color.white.opacity(0.3),
+        interactiveSelectedFill: Color.white.opacity(0.9),
+        interactiveStroke: Color.white.opacity(0.5),
+
+        textPrimary: .white,
+        textSelected: .black
+    )
+
+    let typography = DarkGlassTheme().typography
+    let spacing = DarkGlassTheme().spacing
+    let elevation = DarkGlassTheme().elevation
+}
+10. Brand Theme (Example)
+
+BrandTheme.swift
+
+import SwiftUI
+
+struct BrandTheme: AppTheme {
+
+    let colors = ThemeColors(
+
+        backgroundStart: Color.black,
+        backgroundMid: Color.purple.opacity(0.4),
+        backgroundEnd: Color.black,
+
+        surfaceFill: Color.purple.opacity(0.15),
+        surfaceStroke: Color.purple.opacity(0.35),
+
+        interactiveFill: Color.purple.opacity(0.2),
+        interactiveSelectedFill: Color.white,
+        interactiveStroke: Color.purple.opacity(0.4),
+
+        textPrimary: .white,
+        textSelected: .black
+    )
+
+    let typography = DarkGlassTheme().typography
+    let spacing = DarkGlassTheme().spacing
+    let elevation = DarkGlassTheme().elevation
+}
+11. Theme Manager
+
+ThemeManager.swift
+
+import SwiftUI
+
+/// Controls which theme is active.
+/// Switching theme updates the entire UI instantly.
+
+final class ThemeManager: ObservableObject {
+
+    @Published var theme: AppTheme = DarkGlassTheme()
+
+    func setDarkGlass() {
+        theme = DarkGlassTheme()
+    }
+
+    func setLightGlass() {
+        theme = LightGlassTheme()
+    }
+
+    func setFrostedGlass() {
+        theme = FrostedGlassTheme()
+    }
+
+    func setBrand() {
+        theme = BrandTheme()
+    }
+}
+12. Inject Theme Into SwiftUI
+
+Environment+Theme.swift
+
+import SwiftUI
+
+private struct ThemeKey: EnvironmentKey {
+
+    static let defaultValue: AppTheme = DarkGlassTheme()
+}
+
+extension EnvironmentValues {
+
+    var theme: AppTheme {
+
+        get { self[ThemeKey.self] }
+
+        set { self[ThemeKey.self] = newValue }
+    }
+}
+13. Using the Theme in Views
+
+Example usage:
+
+struct ExampleView: View {
+
+    @Environment(\.theme) var theme
+
+    var body: some View {
+
+        Text("Hello Muses")
+            .font(theme.typography.heading)
+            .foregroundColor(theme.colors.textPrimary)
+    }
+}
+Result
+
+Now your app can switch instantly:
+
+Dark Glass
+Light Glass
+Frosted Glass
+Brand Theme
+
+by doing:
+
+themeManager.setBrand()
+
+The entire UI updates automatically.

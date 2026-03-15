@@ -1,0 +1,87 @@
+Why ScreenContainer Is Safe
+
+Because almost every screen repeats this skeleton:
+
+Background
+↓
+Top controls
+↓
+Content
+↓
+Spacer
+↓
+Primary action
+
+This pattern shows up in:
+
+onboarding
+
+forms
+
+settings
+
+flows
+
+modals
+
+So extracting it reduces duplication without predicting future complexity.
+
+Example ScreenContainer
+import SwiftUI
+
+/// Standard container used by most full screens.
+/// Provides background, safe padding, and vertical flow.
+
+struct ScreenContainer<Content: View>: View {
+
+    @Environment(\.theme) private var theme
+
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+
+        ZStack {
+
+            GlassBackground()
+
+            VStack(spacing: theme.spacing.lg) {
+
+                content
+            }
+            .padding(theme.spacing.xl)
+        }
+    }
+}
+Usage
+
+Your screen becomes:
+
+ScreenContainer {
+
+    GlassStepIndicator(
+        step: flow.stepIndex,
+        total: flow.totalSteps
+    )
+
+    GlassPanel {
+        tagSelectionContent
+    }
+
+    Spacer()
+
+    GlassButton(
+        title: "Continue",
+        action: submit,
+        isEnabled: canContinue
+    )
+}
+
+Notice:
+
+Screen still controls layout
+
+Container just enforces structure + theme.
