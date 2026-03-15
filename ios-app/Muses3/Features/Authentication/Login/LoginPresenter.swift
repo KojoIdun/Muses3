@@ -73,8 +73,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             return // Keep previous valid value unchanged so invalid characters never enter the field state.
         }
 
-        username = normalizedCandidate // Accept candidate only when it satisfies field boundary policy.
-        usernameErrorText = nil // Clear stale username error after an accepted edit.
+        if username != normalizedCandidate { username = normalizedCandidate } // Publish only when value really changed to reduce avoidable view invalidations.
+        if usernameErrorText != nil { usernameErrorText = nil } // Clear stale username error after an accepted edit while avoiding redundant publishes.
     }
 
     func updatePasswordInput(_ rawValue: String) { // Called on each password edit so oversized typed/pasted values are rejected without truncation.
@@ -85,12 +85,12 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             return // Keep previous valid value unchanged so the field does not accept out-of-policy edits.
         }
 
-        password = rawValue // Accept candidate when it satisfies current password boundary policy.
-        passwordErrorText = nil // Clear stale password error after an accepted edit.
+        if password != rawValue { password = rawValue } // Publish only when value really changed to reduce avoidable view invalidations.
+        if passwordErrorText != nil { passwordErrorText = nil } // Clear stale password error after an accepted edit while avoiding redundant publishes.
     }
 
     func handleRejectedUsernameInput(maximumLength: Int, reason: LoginUsernameInputField.RejectionReason) { // Called by UIKit-backed field when a keystroke/paste is blocked before mutation.
-        bannerErrorText = nil // Keep banner clean because this is a field-level boundary event.
+        if bannerErrorText != nil { bannerErrorText = nil } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
 
         switch reason {
         case .invalidCharacter:
@@ -106,7 +106,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func handleRejectedPasswordInput(maximumLength: Int, reason: LoginPasswordInputField.RejectionReason) { // Called by UIKit-backed secure field when a keystroke/paste is blocked before mutation.
-        bannerErrorText = nil // Keep banner clean because this is a field-level boundary event.
+        if bannerErrorText != nil { bannerErrorText = nil } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
 
         switch reason {
         case .maximumLengthExceeded:

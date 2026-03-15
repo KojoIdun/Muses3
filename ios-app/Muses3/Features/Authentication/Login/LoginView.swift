@@ -45,6 +45,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                     text: Binding(get: { presenter.username }, set: { presenter.updateUsernameInput($0) }),
                     placeholder: "Username",
                     maximumLength: AuthInputPolicy.Username.maximumLength,
+                    enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
                     onRejectedInput: { reason in
                         presenter.handleRejectedUsernameInput(
                             maximumLength: AuthInputPolicy.Username.maximumLength,
@@ -77,6 +78,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                     text: Binding(get: { presenter.password }, set: { presenter.updatePasswordInput($0) }),
                     placeholder: "Password",
                     maximumLength: AuthInputPolicy.Password.maximumLength,
+                    enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
                     onRejectedInput: { reason in
                         presenter.handleRejectedPasswordInput(
                             maximumLength: AuthInputPolicy.Password.maximumLength,

@@ -13,6 +13,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
 
     let placeholder: String
     let maximumLength: Int
+    let enableCredentialAutofill: Bool
     let onRejectedInput: ((RejectionReason) -> Void)?
     let onAcceptedInput: (() -> Void)?
 
@@ -34,7 +35,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
         textField.autocapitalizationType = .none
         textField.spellCheckingType = .no
         textField.keyboardType = .asciiCapable
-        textField.textContentType = .username
+        textField.textContentType = enableCredentialAutofill ? .username : .none
         textField.clearButtonMode = .whileEditing
         textField.borderStyle = .none
         textField.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
