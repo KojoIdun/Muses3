@@ -28,53 +28,41 @@ struct SignupBirthdayView: View {
     private static let maximumYear: Int = 2100 // Year wheel ends here so out-of-range years never appear at all.
 
     var body: some View { // Main UI for the birthday step.
+        ScreenContainer {
+            CenteredStack(spacing: 24) {
+                VerticalSection(alignment: .center, spacing: 24) {
+                    Text("When is your birthday?") // Primary prompt for this signup step.
+                        .font(.title) // Makes the prompt visually prominent.
+                        .fontWeight(.semibold) // Gives the prompt stronger emphasis.
 
-        VStack(spacing: 24) { // Vertical layout for title, picker, error, and continue button.
+                    GlassPanel {
+                        SignupDateOfBirthPicker(
+                            date: $birthday,
+                            minimumYear: Self.minimumYear,
+                            maximumYear: Self.maximumYear
+                        )
+                        .frame(height: 220) // Fixed height keeps the three-wheel DOB picker stable across devices.
+                    }
 
-            Spacer() // Pushes the main content toward the middle of the screen.
-
-            Text("When is your birthday?") // Primary prompt for this signup step.
-                .font(.title) // Makes the prompt visually prominent.
-                .fontWeight(.semibold) // Gives the prompt stronger emphasis.
-
-            SignupDateOfBirthPicker(
-                date: $birthday,
-                minimumYear: Self.minimumYear,
-                maximumYear: Self.maximumYear
-            )
-            .frame(height: 220) // Fixed height keeps the three-wheel DOB picker stable across devices.
-
-            if let errorMessage { // Only shows an error message when local validation fails.
-                Text(errorMessage) // Displays the current validation message to the user.
-                    .foregroundColor(.red) // Makes the error visually clear.
-                    .font(.footnote) // Keeps the error secondary to the main form controls.
-            }
-
-            Button { // Continue action for advancing the signup flow.
-
-                if validateBirthday(birthday) { // Only proceeds when the selected birthday passes validation.
-
-                    flow.birthday = birthday // Persists the chosen birthday into the shared signup flow state.
-                    flow.next() // Advances the signup process to the next screen.
-
+                    if let errorMessage { // Only shows an error message when local validation fails.
+                        Text(errorMessage) // Displays the current validation message to the user.
+                            .foregroundColor(.red) // Makes the error visually clear.
+                            .font(.footnote) // Keeps the error secondary to the main form controls.
+                    }
                 }
 
-            } label: { // Button label content.
+                GlassButton(title: "Continue", role: .primary) { // Continue action for advancing the signup flow.
 
-                Text("Continue") // Visible button title.
-                    .frame(maxWidth: .infinity) // Expands the button content to full available width.
-                    .padding() // Adds tappable space and visual balance.
-                    .background(Color.black) // Uses a strong solid background for the primary action.
-                    .foregroundColor(.white) // Ensures the text contrasts against the dark background.
-                    .cornerRadius(8) // Softens corners to match the rest of the UI style.
+                    if validateBirthday(birthday) { // Only proceeds when the selected birthday passes validation.
 
+                        flow.birthday = birthday // Persists the chosen birthday into the shared signup flow state.
+                        flow.next() // Advances the signup process to the next screen.
+
+                    }
+
+                }
             }
-            .padding(.horizontal) // Keeps the button from touching the edges of the screen.
-
-            Spacer() // Balances the top spacer and centers the content vertically.
-
         }
-        .padding() // Adds safe breathing room around the whole screen.
         .onAppear {
             if let existingBirthday = flow.birthday {
                 birthday = existingBirthday
