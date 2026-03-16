@@ -1,6 +1,8 @@
 import SwiftUI
 
-struct GlassStepIndicator: View {
+/// Design-system reference implementation kept for parity previews.
+/// App call sites should use `UI/Components/GlassStepIndicator`.
+struct DSGlassStepIndicator: View {
     let title: String
     let isSelected: Bool
     let isEnabled: Bool
@@ -39,9 +41,9 @@ struct GlassStepIndicator: View {
     GlassBackground()
         .overlay {
             VStack(spacing: GlassSpacing.md) {
-                GlassStepIndicator(title: "Step 1 / 4")
-                GlassStepIndicator(title: "Step 2 / 4", isSelected: true)
-                GlassStepIndicator(title: "Step 3 / 4", isEnabled: false)
+                DSGlassStepIndicator(title: "Step 1 / 4")
+                DSGlassStepIndicator(title: "Step 2 / 4", isSelected: true)
+                DSGlassStepIndicator(title: "Step 3 / 4", isEnabled: false)
             }
             .padding(GlassSpacing.xl)
         }

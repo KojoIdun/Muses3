@@ -1,35 +1,12 @@
 import SwiftUI
 
-struct GlassBackground: View {
-
-    var body: some View {
-        LinearGradient(
-            colors: [Color.black, Color(red: 0.08, green: 0.08, blue: 0.12), Color.black],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .ignoresSafeArea()
-    }
-}
-
 struct ScreenContainer<Content: View>: View {
 
-    enum Theme {
-        static let verticalStackSpacing: CGFloat = 22
-        static let outerPadding: CGFloat = 24
-    }
+    @Environment(\.theme) private var theme
 
-    private let spacing: CGFloat
-    private let outerPadding: CGFloat
     private let content: Content
 
-    init(
-        spacing: CGFloat = Theme.verticalStackSpacing,
-        outerPadding: CGFloat = Theme.outerPadding,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.spacing = spacing
-        self.outerPadding = outerPadding
+    init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 
@@ -37,10 +14,10 @@ struct ScreenContainer<Content: View>: View {
         ZStack {
             GlassBackground()
 
-            VStack(spacing: spacing) {
+            VStack(spacing: theme.spacing.sectionSpacing) {
                 content
             }
-            .padding(outerPadding)
+            .padding(theme.spacing.screenPadding)
         }
     }
 }

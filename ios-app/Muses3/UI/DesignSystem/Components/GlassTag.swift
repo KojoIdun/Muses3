@@ -1,6 +1,8 @@
 import SwiftUI
 
-struct GlassTag: View {
+/// Design-system reference implementation kept for parity previews.
+/// App call sites should use `UI/Components/GlassTag`.
+struct DSGlassTag: View {
     let title: String
     let isSelected: Bool
     let isEnabled: Bool
@@ -40,9 +42,9 @@ struct GlassTag: View {
     GlassBackground()
         .overlay {
             VStack(spacing: GlassSpacing.md) {
-                GlassTag(title: "Unselected") {}
-                GlassTag(title: "Selected", isSelected: true) {}
-                GlassTag(title: "Disabled", isEnabled: false) {}
+                DSGlassTag(title: "Unselected") {}
+                DSGlassTag(title: "Selected", isSelected: true) {}
+                DSGlassTag(title: "Disabled", isEnabled: false) {}
             }
             .padding(GlassSpacing.xl)
         }
