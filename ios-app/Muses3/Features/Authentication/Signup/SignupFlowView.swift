@@ -39,7 +39,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
 
         VStack(spacing: 0) { // Vertical stack keeps the header fixed above the active step content.
 
-            if flow.step != .signupInterests {
+            if flow.step != .interests {
                 SignupHeader() // Shared signup header provides back navigation and step counter for every signup screen except the custom interests glass layout.
             }
 
@@ -72,21 +72,9 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
             case .role:
                 SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
 
-            case .signupInterests:
+            case .interests:
                 SignupInterestsView()
 
-            case .guidelines:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the guidelines slice is fully implemented.
-                    Spacer()
-                    Text("Guidelines") // Placeholder title for the upcoming guidelines slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen will be added in a later slice.") // Placeholder explanation keeps the flow testable.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
 
             case .profilePhoto:
                 VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the profile-photo slice is fully implemented.
@@ -100,6 +88,20 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
                     Spacer()
                 }
                 .padding()
+                
+            case .guidelines:
+                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the guidelines slice is fully implemented.
+                    Spacer()
+                    Text("Guidelines") // Placeholder title for the upcoming guidelines slice.
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    Text("This screen will be added in a later slice.") // Placeholder explanation keeps the flow testable.
+                        .font(.body)
+                        .multilineTextAlignment(.center)
+                    Spacer()
+                }
+                .padding()
+                
             }
         }
         .environmentObject(presenter) // Inject the shared presenter once so active signup step views can call into it without reconstructing it.

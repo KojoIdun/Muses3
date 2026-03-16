@@ -272,7 +272,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
                 flow.role = nil
             case .role:
                 flow.fashionInterests = []
-            case .signupInterests:
+            case .interests:
                 break
             default:
                 break
@@ -310,7 +310,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         case "role":
             flow.step = .role
         case "signup_interests", "signupinterests", "signup-interests":
-            flow.step = .signupInterests
+            flow.step = .interests
         case "guidelines":
             flow.step = .guidelines
         case "profilephoto", "profile_photo", "profile-photo":
