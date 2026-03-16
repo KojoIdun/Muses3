@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Named spacer that makes layout intent explicit in composed screens.
 struct LayoutSpacer: View {

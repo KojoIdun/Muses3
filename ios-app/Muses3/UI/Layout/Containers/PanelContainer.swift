@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Reusable panel wrapper for grouped content.
 /// Provides panel background, border, and internal spacing defaults.

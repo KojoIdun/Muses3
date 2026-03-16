@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 @main
 struct Muses3App: App {
     
