@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 protocol ThemeProtocol {
     var id: String { get }
