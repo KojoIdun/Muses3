@@ -1,7 +1,14 @@
 import SwiftUI
 
-enum RoleState {
-    case enabled
-    case disabled
-    case selected
+struct RoleState {
+    let isEnabled: Bool
+    let isSelected: Bool
+
+    init(
+        isEnabled: Bool = true,
+        isSelected: Bool = false
+    ) {
+        self.isEnabled = isEnabled
+        self.isSelected = isSelected
+    }
 }

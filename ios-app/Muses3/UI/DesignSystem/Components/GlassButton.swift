@@ -1,6 +1,8 @@
 import SwiftUI
 
-struct GlassButton: View {
+/// Design-system reference implementation kept for parity previews.
+/// App call sites should use `UI/Components/GlassButton`.
+struct DSGlassButton: View {
     let title: String
     let isEnabled: Bool
     let action: () -> Void
@@ -31,8 +33,8 @@ struct GlassButton: View {
     GlassBackground()
         .overlay {
             VStack(spacing: GlassSpacing.md) {
-                GlassButton(title: "Selected") {}
-                GlassButton(title: "Disabled", isEnabled: false) {}
+                DSGlassButton(title: "Selected") {}
+                DSGlassButton(title: "Disabled", isEnabled: false) {}
             }
             .padding(GlassSpacing.xl)
         }

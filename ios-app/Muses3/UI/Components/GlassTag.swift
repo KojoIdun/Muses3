@@ -2,28 +2,60 @@ import SwiftUI
 
 struct GlassTag: View {
 
+    @Environment(\.theme) private var theme
+
     let title: String
+    let role: ViewRole
     let isSelected: Bool
+    let isEnabled: Bool
     let action: () -> Void
 
+    init(
+        title: String,
+        role: ViewRole = .selection,
+        isSelected: Bool = false,
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.role = role
+        self.isSelected = isSelected
+        self.isEnabled = isEnabled
+        self.action = action
+    }
+
     var body: some View {
+        let resolvedStyle = RoleStyleResolver.resolve(
+            theme: theme,
+            role: role,
+            state: RoleState(
+                isEnabled: isEnabled,
+                isSelected: isSelected
+            )
+        )
+
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(isSelected ? .black : .white)
+                .font(theme.typography.caption)
+                .foregroundColor(resolvedStyle.foregroundColor)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .padding(.horizontal, 18)
                 .background(
                     RoundedRectangle(cornerRadius: 999)
-                        .fill(isSelected ? Color.white.opacity(0.92) : Color.white.opacity(0.08))
+                        .fill(resolvedStyle.backgroundColor)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 999)
-                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                        .stroke(resolvedStyle.borderColor, lineWidth: 1)
                 )
-                .shadow(color: Color.white.opacity(isSelected ? 0.2 : 0.05), radius: isSelected ? 14 : 6)
+                .shadow(
+                    color: resolvedStyle.shadowColor,
+                    radius: isSelected ? theme.elevation.selectedTagShadowRadius : theme.elevation.unselectedTagShadowRadius
+                )
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(resolvedStyle.opacity)
     }
 }
