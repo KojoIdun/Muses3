@@ -20,12 +20,14 @@ struct Muses3App: App {
     ///
     /// This prevents subtle bugs where coordinators deallocate.
     private let rootState: AppRootState
+    @StateObject private var themeManager: ThemeManager
 
     // MARK: - Init
 
     /// Initializes the app and builds the minimal dependency graph
     /// required for the vertical login slice.
     init() {
+        _themeManager = StateObject(wrappedValue: ThemeManager())
         let sharedAuthTokenStore = AuthTokenStore() // Create one shared auth token store so session and networking read/write the same persisted token.
         /// Construct the concrete session manager.
         /// This is the runtime auth state engine.
@@ -54,8 +56,9 @@ struct Muses3App: App {
             /// Inject the already-constructed rootState.
             /// AppRootView requires this parameter by design.
             AppRootView(rootState: rootState)
+                .environment(\.theme, themeManager.theme)
+                .environmentObject(themeManager)
         }
     }
 }
-
 
