@@ -11,27 +11,39 @@ struct SignupHeader: View {
 
     @EnvironmentObject var flow: SignupFlowState
     @EnvironmentObject var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
 
     var body: some View {
+        let backStyle = RoleStyleResolver.resolve(
+            theme: theme,
+            role: .navigation,
+            state: RoleState()
+        )
 
         HStack {
-
             Button {
                 Task {
                     await presenter.onTapSignupBack()
                 }
             } label: {
                 Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(backStyle.foregroundColor)
+                    .frame(width: 40, height: 40)
+                    .background(
+                        Circle().fill(backStyle.backgroundColor)
+                    )
+                    .overlay(
+                        Circle().stroke(backStyle.borderColor, lineWidth: 1)
+                    )
             }
+            .buttonStyle(.plain)
 
             Spacer()
 
-            Text("Step \(flow.stepIndex) / \(flow.totalSteps)")
-                .font(.subheadline)
-
+            GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
         }
-        .padding()
-
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
-
 }
