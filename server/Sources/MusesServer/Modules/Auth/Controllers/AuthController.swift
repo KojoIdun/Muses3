@@ -28,7 +28,9 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("signup", "display-name", use: signupDisplayName) // POST /auth/signup/display-name validates and stores a non-unique display name for the active signup draft.
         auth.post("signup", "location", use: signupLocation) // POST /auth/signup/location stores explicit location permission choice and optional coarse location data for the active draft.
         auth.post("signup", "role", use: signupRole) // POST /auth/signup/role stores selected role and advances to interests.
-        auth.post("signup", "interests", use: signupInterests) // POST /auth/signup/interests stores selected fashion interests and advances to guidelines.
+        auth.post("signup", "interests", use: signupInterests) // POST /auth/signup/interests stores selected fashion interests and advances to profile photo.
+        auth.post("signup", "profile-photo", use: signupProfilePhoto) // POST /auth/signup/profile-photo stores optional profile-photo state and advances to guidelines.
+        auth.post("signup", "guidelines", "accept", use: signupAcceptGuidelines) // POST /auth/signup/guidelines/accept captures legal acceptance and finalizes draft->user promotion.
         auth.post("signup", "back", use: signupBack) // POST /auth/signup/back rolls the draft backward by one step and reverts step-owned data.
 
     }
@@ -167,6 +169,32 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         let body = try req.content.decode(SignupInterestsRequestDTO.self)
 
         let response = try await AuthService.signupInterests(
+            request: body,
+            req: req
+        )
+
+        return response
+    }
+
+    /// Handles POST /auth/signup/profile-photo.
+    func signupProfilePhoto(req: Request) async throws -> SignupProfilePhotoResponseDTO {
+
+        let body = try req.content.decode(SignupProfilePhotoRequestDTO.self)
+
+        let response = try await AuthService.signupProfilePhoto(
+            request: body,
+            req: req
+        )
+
+        return response
+    }
+
+    /// Handles POST /auth/signup/guidelines/accept.
+    func signupAcceptGuidelines(req: Request) async throws -> SignupGuidelinesAcceptResponseDTO {
+
+        let body = try req.content.decode(SignupGuidelinesAcceptRequestDTO.self)
+
+        let response = try await AuthService.signupAcceptGuidelines(
             request: body,
             req: req
         )

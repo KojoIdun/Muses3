@@ -77,30 +77,10 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
 
 
             case .profilePhoto:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the profile-photo slice is fully implemented.
-                    Spacer()
-                    Text("Profile Photo") // Placeholder title for the upcoming profile-photo slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen will be added in a later slice.") // Placeholder explanation keeps the flow testable.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
+                SignupProfilePhotoView()
                 
             case .guidelines:
-                VStack(spacing: 12) { // Temporary placeholder keeps the flow compiling until the guidelines slice is fully implemented.
-                    Spacer()
-                    Text("Guidelines") // Placeholder title for the upcoming guidelines slice.
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("This screen will be added in a later slice.") // Placeholder explanation keeps the flow testable.
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Spacer()
-                }
-                .padding()
+                SignupGuidelinesView()
                 
             }
         }

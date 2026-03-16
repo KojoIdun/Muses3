@@ -30,8 +30,8 @@ enum SignupStep: String, CaseIterable, Codable, Sendable { // Codable allows DTO
     case location
     case role
     case signup_interests
+    case profile_photo
     case guidelines
-    case profilePhoto
 
 }
 

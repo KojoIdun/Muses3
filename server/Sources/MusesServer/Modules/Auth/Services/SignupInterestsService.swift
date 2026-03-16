@@ -40,7 +40,7 @@ struct SignupInterestsService {
         }
 
         draft.fashionInterestsJSON = json
-        draft.currentStep = SignupStep.guidelines.rawValue
+        draft.currentStep = SignupStep.profile_photo.rawValue
         draft.lastInteractedAt = now
 
         try await draft.save(on: db)
@@ -48,7 +48,7 @@ struct SignupInterestsService {
         return SignupInterestsResponseDTO(
             draftId: request.draftId,
             interests: sanitized,
-            nextStep: SignupStep.guidelines.rawValue
+            nextStep: SignupStep.profile_photo.rawValue
         )
     }
 

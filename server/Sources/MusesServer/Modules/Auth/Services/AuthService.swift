@@ -146,6 +146,32 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         )
     }
 
+    // MARK: - SIGNUP PROFILE PHOTO
+
+    /// Stores optional profile photo metadata (or explicit skip) and advances the flow to guidelines.
+    static func signupProfilePhoto(
+        request: SignupProfilePhotoRequestDTO,
+        req: Request
+    ) async throws -> SignupProfilePhotoResponseDTO {
+        try await SignupProfilePhotoService.signupProfilePhoto(
+            request: request,
+            req: req
+        )
+    }
+
+    // MARK: - SIGNUP GUIDELINES ACCEPTANCE
+
+    /// Accepts legal checkbox + guidelines, finalizes draft, and promotes to committed user.
+    static func signupAcceptGuidelines(
+        request: SignupGuidelinesAcceptRequestDTO,
+        req: Request
+    ) async throws -> SignupGuidelinesAcceptResponseDTO {
+        try await SignupGuidelinesService.acceptGuidelines(
+            request: request,
+            req: req
+        )
+    }
+
     // MARK: - SIGNUP LOCATION
 
     /// Stores location permission choice and optional coarse location on an existing signup draft and advances the flow to role.

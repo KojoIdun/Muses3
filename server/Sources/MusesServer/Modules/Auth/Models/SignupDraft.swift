@@ -100,6 +100,9 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
     @OptionalField(key: "guidelines_accepted_at") // Optional because guidelines may not yet have been accepted.
     var guidelinesAcceptedAt: Date? // Timestamp of acceptance used during promotion to a real user.
 
+    @Field(key: "has_accepted_tc_pp") // Required boolean because legal acknowledgement must be explicitly tracked server-side.
+    var hasAcceptedTermsConditionsPrivacyPolicy: Bool // True only after the user explicitly checks acceptance for terms+privacy in the guidelines step.
+
     @OptionalField(key: "profile_photo_upload_key") // Optional because profile photo is later and skippable.
     var profilePhotoUploadKey: String? // Temporary storage key if photo upload begins before final completion.
 
@@ -145,6 +148,7 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
         fashionInterestsJSON: String? = nil, // Optional because interests are selected later.
         guidelinesVersionAccepted: String? = nil, // Optional because terms are accepted later.
         guidelinesAcceptedAt: Date? = nil, // Optional because terms may not yet have been accepted.
+        hasAcceptedTermsConditionsPrivacyPolicy: Bool = false, // Defaults to false because legal acknowledgement must be an explicit opt-in action.
         profilePhotoUploadKey: String? = nil, // Optional because photo is skippable and later in flow.
         currentStep: String, // Required because resume behavior depends on knowing the current step.
         lastInteractedAt: Date, // Required because inactivity cleanup depends on this timestamp.
@@ -171,6 +175,7 @@ final class SignupDraft: Model { // final avoids subclassing and Model is requir
         self.fashionInterestsJSON = fashionInterestsJSON // Store serialized fashion-interest tags until promotion to real user.
         self.guidelinesVersionAccepted = guidelinesVersionAccepted // Store accepted guidelines version if already accepted.
         self.guidelinesAcceptedAt = guidelinesAcceptedAt // Store guidelines acceptance timestamp if already accepted.
+        self.hasAcceptedTermsConditionsPrivacyPolicy = hasAcceptedTermsConditionsPrivacyPolicy // Store whether the legal terms/privacy acknowledgement checkbox has been accepted.
         self.profilePhotoUploadKey = profilePhotoUploadKey // Store temporary photo upload key if present.
         self.currentStep = currentStep // Store the current step for resume and flow recovery.
         self.lastInteractedAt = lastInteractedAt // Store activity timestamp for inactivity-aware expiration.
