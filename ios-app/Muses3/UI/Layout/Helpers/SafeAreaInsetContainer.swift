@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Wraps content and applies a consistent safe-area inset payload.
 struct SafeAreaInsetContainer<Content: View, Inset: View>: View {

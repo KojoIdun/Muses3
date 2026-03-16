@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct RoleState {
     let isEnabled: Bool

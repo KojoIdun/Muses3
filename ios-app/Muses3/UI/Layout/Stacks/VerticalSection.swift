@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Consistent vertical stack for related screen sections.
 struct VerticalSection<Content: View>: View {

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Consistent horizontal stack for controls and compact groups.
 struct HorizontalGroup<Content: View>: View {

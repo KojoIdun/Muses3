@@ -32,7 +32,7 @@ struct GlassPill: ViewModifier {
     }
 
     private var shadowColor: Color {
-        guard isEnabled else { return GlassColor.unselectedGlowColor }
+        guard isEnabled else { return GlassElevation.unselectedGlowColor }
         return isSelected ? GlassElevation.selectedGlowColor : GlassElevation.unselectedGlowColor
     }
 
