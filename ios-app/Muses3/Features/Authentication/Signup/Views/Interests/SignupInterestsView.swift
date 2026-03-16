@@ -68,6 +68,22 @@ struct SignupInterestsView: View {
                 }
             }
             .padding(theme.spacing.screenPadding)
+    private let outerSpacing: CGFloat = ScreenContainer.Theme.outerPadding
+
+    var body: some View {
+        ScreenContainer {
+            topBar
+            title
+            mainContent
+            Spacer()
+            bottomControls
+
+            if let errorMessage = presenter.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+            }
         }
     }
 
@@ -94,6 +110,7 @@ struct SignupInterestsView: View {
                 .padding(.vertical, 8)
                 .background(Capsule().fill(theme.colors.iconButtonFill))
                 .overlay(Capsule().stroke(theme.colors.iconButtonStroke))
+            GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
         }
     }
 
@@ -144,6 +161,8 @@ struct SignupInterestsView: View {
     private var leftCategoryPane: some View {
         ScrollView {
             LazyVStack(spacing: theme.spacing.sidePanelRowSpacing) {
+        GlassListContainer(width: 200) {
+            LazyVStack(spacing: 20) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     Button { selectedGroupIndex = index } label: {
                         Text(group.name)
@@ -159,8 +178,6 @@ struct SignupInterestsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.vertical, 20)
-            .padding(.horizontal, 16)
         }
         .frame(width: theme.spacing.sidePanelWidth)
         .background(RoundedRectangle(cornerRadius: 22).fill(theme.colors.glassSurface))
@@ -172,7 +189,7 @@ struct SignupInterestsView: View {
         ScrollView {
             LazyVStack(spacing: 18) {
                 ForEach(groups[selectedGroupIndex].tags, id: \.self) { tag in
-                    FashionTagPillGlass(title: tag, isSelected: flow.fashionInterests.contains(tag)) {
+                    GlassTag(title: tag, role: .selection, isSelected: flow.fashionInterests.contains(tag)) {
                         presenter.toggleSignupInterest(tag)
                     }
                 }
@@ -186,7 +203,11 @@ struct SignupInterestsView: View {
         HStack {
             Spacer()
 
-            Button {
+            GlassButton(
+                title: "Continue",
+                isLoading: presenter.isLoading,
+                isEnabled: presenter.canContinueFromSignupInterests
+            ) {
                 Task { await presenter.submitSignupInterestsStep() }
             } label: {
                 Text(presenter.isLoading ? "Saving..." : "Continue")
@@ -196,8 +217,6 @@ struct SignupInterestsView: View {
                     .padding(.vertical, 14)
                     .background(Capsule().fill(theme.colors.primaryActionFill))
             }
-            .buttonStyle(.borderless)
-            .disabled(presenter.canContinueFromSignupInterests == false)
         }
     }
 }
