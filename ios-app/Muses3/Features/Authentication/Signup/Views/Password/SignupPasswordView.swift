@@ -45,7 +45,7 @@ struct SignupPasswordView: View {
                                     }
                                 )
 
-                                if let passwordMessage = presenter.passwordMessage {
+                                if let passwordMessage = presenter.passwordRequirementsMessage {
                                     Text(passwordMessage)
                                         .font(.footnote)
                                         .foregroundStyle(passwordMessageColor)
@@ -117,7 +117,7 @@ struct SignupPasswordView: View {
         text: Binding<String>,
         borderColor: Color,
         indicatorColor: Color,
-        onRejectedInput: @escaping (SecureFieldRejection) -> Void,
+        onRejectedInput: @escaping (SignupSecureInputField.SecureFieldRejection) -> Void,
         onAcceptedInput: @escaping () -> Void
     ) -> some View {
         HStack(alignment: .center, spacing: 12) {
