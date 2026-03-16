@@ -58,25 +58,15 @@ struct SignupRoleView: View { // View renders role-selection UI and links to lea
                 }
             }
 
-            Button {
+            GlassButton(
+                title: presenter.isLoading ? "Saving..." : "Continue",
+                role: .primary,
+                isEnabled: presenter.canContinueFromRole
+            ) {
                 Task {
                     await presenter.submitRoleStep()
                 }
-            } label: {
-                HStack {
-                    Spacer()
-                    if presenter.isLoading {
-                        ProgressView()
-                    } else {
-                        Text("Continue")
-                            .fontWeight(.semibold)
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 14)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(presenter.canContinueFromRole == false)
 
             if let errorMessage = presenter.errorMessage {
                 Text(errorMessage)

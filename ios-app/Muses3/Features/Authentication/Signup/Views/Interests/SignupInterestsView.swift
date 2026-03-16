@@ -95,7 +95,7 @@ struct SignupInterestsView: View {
         ScrollView {
             LazyVStack(spacing: 18) {
                 ForEach(groups[selectedGroupIndex].tags, id: \.self) { tag in
-                    FashionTagPillGlass(title: tag, isSelected: flow.fashionInterests.contains(tag)) {
+                    GlassTag(title: tag, role: .selection, isSelected: flow.fashionInterests.contains(tag)) {
                         presenter.toggleSignupInterest(tag)
                     }
                 }
