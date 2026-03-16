@@ -2,37 +2,56 @@ import SwiftUI
 
 struct GlassButton: View {
 
-    let title: String
-    let role: ViewRole
-    let isEnabled: Bool
-    let action: () -> Void
-
-    private var state: RoleState {
-        isEnabled ? .enabled : .disabled
+    enum Role {
+        case primary
+        case secondary
     }
 
-    private var style: ResolvedRoleStyle {
-        RoleStyleResolver.resolve(role: role, state: state)
+    let title: String
+    let isLoading: Bool
+    let isEnabled: Bool
+    let role: Role
+    let action: () -> Void
+
+    init(
+        title: String,
+        isLoading: Bool = false,
+        isEnabled: Bool = true,
+        role: Role = .primary,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.isLoading = isLoading
+        self.isEnabled = isEnabled
+        self.role = role
+        self.action = action
     }
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            Text(isLoading ? "Saving..." : title)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(style.foregroundColor)
-                .frame(maxWidth: .infinity)
+                .foregroundColor(foregroundColor)
+                .padding(.horizontal, 28)
                 .padding(.vertical, 14)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(style.backgroundColor)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(style.borderColor, lineWidth: style.borderWidth)
-                )
-                .shadow(color: style.shadowColor, radius: style.shadowRadius)
+                .background(Capsule().fill(backgroundColor))
         }
         .buttonStyle(.plain)
-        .disabled(isEnabled == false)
+        .disabled(!isEnabled || isLoading)
+        .opacity(isEnabled ? 1 : 0.6)
+    }
+
+    private var backgroundColor: Color {
+        switch role {
+        case .primary: return .white
+        case .secondary: return Color.white.opacity(0.12)
+        }
+    }
+
+    private var foregroundColor: Color {
+        switch role {
+        case .primary: return .black
+        case .secondary: return .white
+        }
     }
 }

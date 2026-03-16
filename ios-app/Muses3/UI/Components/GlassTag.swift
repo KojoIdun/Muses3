@@ -3,31 +3,26 @@ import SwiftUI
 struct GlassTag: View {
 
     let title: String
-    let role: ViewRole
     let isSelected: Bool
     let action: () -> Void
-
-    private var style: ResolvedRoleStyle {
-        RoleStyleResolver.resolve(role: role, state: isSelected ? .selected : .enabled)
-    }
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(style.foregroundColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundColor(isSelected ? .black : .white)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .padding(.horizontal, 18)
                 .background(
-                    RoundedRectangle(cornerRadius: 999, style: .continuous)
-                        .fill(style.backgroundColor)
+                    RoundedRectangle(cornerRadius: 999)
+                        .fill(isSelected ? Color.white.opacity(0.92) : Color.white.opacity(0.08))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 999, style: .continuous)
-                        .stroke(style.borderColor, lineWidth: style.borderWidth)
+                    RoundedRectangle(cornerRadius: 999)
+                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
                 )
-                .shadow(color: style.shadowColor, radius: style.shadowRadius)
+                .shadow(color: Color.white.opacity(isSelected ? 0.2 : 0.05), radius: isSelected ? 14 : 6)
         }
         .buttonStyle(.plain)
     }
