@@ -149,12 +149,27 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
         _ request: SignupInterestsRequestDTO
     ) async throws -> SignupInterestsResponseDTO
 
+    /// Submits signup profile-photo step data.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/profile-photo
+    func submitSignupProfilePhoto(
+        _ request: SignupProfilePhotoRequestDTO
+    ) async throws -> SignupProfilePhotoResponseDTO
+
+    /// Accepts signup guidelines/legal gate and finalizes draft.
+    ///
+    /// Endpoint:
+    /// POST /auth/signup/guidelines/accept
+    func acceptSignupGuidelines(
+        _ request: SignupGuidelinesAcceptRequestDTO
+    ) async throws -> SignupGuidelinesAcceptResponseDTO
+
     /// Rolls the active signup draft back by one server-authoritative step.
     func moveSignupDraftBack(
         _ request: SignupBackRequestDTO
     ) async throws -> SignupBackResponseDTO
 }
-
 
 
 

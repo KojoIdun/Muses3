@@ -1,0 +1,126 @@
+import SwiftUI
+
+/// Final signup guidelines screen.
+///
+/// Product behaviors implemented:
+/// - centered screen layout
+/// - nested scrollable card for the rules list
+/// - checkbox gate for legal acceptance copy
+/// - legal links to placeholder terms/privacy views
+/// - accept button enabled only after checkbox checked
+struct SignupGuidelinesView: View {
+
+    @EnvironmentObject private var flow: SignupFlowState
+    @EnvironmentObject private var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
+
+    private let guidelines = CommunityGuidelineRule.rules
+
+    var body: some View {
+        ScreenContainer {
+            CenteredStack(spacing: theme.spacing.sectionSpacing) {
+                GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
+
+                GlassCard(
+                    title: "Community Guidelines",
+                    subtitle: "Please read and accept before finishing signup."
+                ) {
+                    GlassListContainer {
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(guidelines) { rule in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(rule.title)
+                                        .font(theme.typography.button)
+                                        .foregroundColor(theme.colors.textPrimary)
+
+                                    Text(rule.description)
+                                        .font(theme.typography.body)
+                                        .foregroundColor(theme.colors.textPrimary.opacity(0.92))
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: 290)
+                }
+                .frame(maxWidth: 560)
+
+                VStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Button {
+                            flow.hasAcceptedTCPP.toggle()
+                        } label: {
+                            Image(systemName: flow.hasAcceptedTCPP ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(theme.colors.textPrimary)
+                        }
+                        .buttonStyle(.plain)
+
+                        legalAcknowledgementText
+                    }
+                    .frame(maxWidth: 560, alignment: .leading)
+
+                    GlassButton(
+                        title: "Accept",
+                        role: .primary,
+                        isLoading: presenter.isLoading,
+                        isEnabled: presenter.canAcceptGuidelines
+                    ) {
+                        Task { await presenter.acceptSignupGuidelinesStep() }
+                    }
+                }
+
+                if let errorMessage = presenter.errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(theme.colors.error)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 560)
+                }
+            }
+        }
+    }
+
+    private var legalAcknowledgementText: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("I have also read the official")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundColor(theme.colors.textPrimary)
+
+            HStack(spacing: 4) {
+                NavigationLink("terms and conditions") {
+                    TermsAndConditionsPlaceholderView()
+                }
+                .font(.system(size: 12, weight: .regular))
+
+                Text("as well as the")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundColor(theme.colors.textPrimary)
+
+                NavigationLink("privacy policy") {
+                    PrivacyPolicyPlaceholderView()
+                }
+                .font(.system(size: 12, weight: .regular))
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+}
+
+private struct CommunityGuidelineRule: Identifiable {
+    let id: Int
+    let title: String
+    let description: String
+
+    static let rules: [CommunityGuidelineRule] = [
+        .init(id: 1, title: "1. Stay Relevant", description: "Share content that contributes to fashion, creativity, or the community. Avoid spam, unrelated posts, or excessive low-effort content."),
+        .init(id: 2, title: "2. Keep It Respectful", description: "Treat others with respect. Harassment, bullying, hate speech, or abusive behavior is not allowed."),
+        .init(id: 3, title: "3. No Explicit Content", description: "Pornography, explicit sexual material, or excessive nudity is strictly prohibited."),
+        .init(id: 4, title: "4. No Profanity or Toxic Language", description: "Posts and comments should remain clean and professional. Offensive or vulgar language is not allowed."),
+        .init(id: 5, title: "5. No Scams or Deceptive Activity", description: "Do not impersonate others, run scams, or mislead users in transactions or interactions."),
+        .init(id: 6, title: "6. Protect the Creative Community", description: "Respect intellectual property and the work of other creators. Do not steal designs, repost without permission, or falsely claim authorship."),
+        .init(id: 7, title: "7. No Trolls or Disruptive Behavior", description: "Deliberate attempts to provoke, spam, or disrupt the community may result in removal or bans."),
+        .init(id: 8, title: "8. Keep Politics and Polarizing Topics Off the Platform", description: "This community is focused on fashion and creativity. Political campaigning or debate is not permitted."),
+        .init(id: 9, title: "9. Maintain Content Quality", description: "Posts should be thoughtful, meaningful, and contribute to the aesthetic and creative goals of the platform."),
+        .init(id: 10, title: "10. Help Maintain a Positive Environment", description: "If you see harmful or inappropriate behavior, report it so moderators can keep the community safe.")
+    ]
+}

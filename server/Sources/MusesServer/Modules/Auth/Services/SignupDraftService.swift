@@ -279,14 +279,15 @@ extension SignupDraftService {
             }
 
             switch currentStep {
-            case .profilePhoto:
+            case .profile_photo:
                 draft.profilePhotoUploadKey = nil
-                draft.currentStep = SignupStep.guidelines.rawValue
+                draft.currentStep = SignupStep.signup_interests.rawValue
 
             case .guidelines:
                 draft.guidelinesVersionAccepted = nil
                 draft.guidelinesAcceptedAt = nil
-                draft.currentStep = SignupStep.signup_interests.rawValue
+                draft.hasAcceptedTermsConditionsPrivacyPolicy = false
+                draft.currentStep = SignupStep.profile_photo.rawValue
 
             case .signup_interests:
                 draft.fashionInterestsJSON = nil

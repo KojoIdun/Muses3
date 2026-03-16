@@ -74,6 +74,8 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
     /// Draft role selected during role step.
     @Published var role: String? // Stored centrally so later profile-completion steps can reference the selected role.
     @Published var fashionInterests: [String] = [] // Stored centrally so interests step and downstream signup completion can share one source of truth.
+    @Published var profilePhotoUploadKey: String? // Stored centrally so profile-photo step can express continue-vs-skip and keep draft in sync.
+    @Published var hasAcceptedTCPP: Bool = false // Stored centrally so guidelines accept button state and draft finalization state stay synchronized.
 
     // MARK: - Step Counter
 
@@ -120,6 +122,8 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         locationCity = nil // Clear coarse location city because abandoned signup should not keep stale location data in memory.
         role = nil // Clear role because abandoned signup should not keep stale role-selection data in memory.
         fashionInterests = [] // Clear selected interests because abandoned signup should not keep stale preference data in memory.
+        profilePhotoUploadKey = nil // Clear optional profile-photo key because abandoned signup should not keep stale media linkage in memory.
+        hasAcceptedTCPP = false // Reset legal acceptance state because a fresh signup must require explicit acceptance again.
         step = .birthday // Reset to the first visible step so a future signup starts deterministically.
     }
 }

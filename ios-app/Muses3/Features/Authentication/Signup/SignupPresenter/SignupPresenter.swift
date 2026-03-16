@@ -273,6 +273,10 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             case .role:
                 flow.fashionInterests = []
             case .interests:
+                flow.profilePhotoUploadKey = nil
+            case .profilePhoto:
+                flow.hasAcceptedTCPP = false
+            case .guidelines:
                 break
             default:
                 break
@@ -311,10 +315,12 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             flow.step = .role
         case "signup_interests", "signupinterests", "signup-interests":
             flow.step = .interests
+        case "profile_photo", "profilephoto", "profile-photo":
+            flow.step = .profilePhoto
         case "guidelines":
             flow.step = .guidelines
-        case "profilephoto", "profile_photo", "profile-photo":
-            flow.step = .profilePhoto
+        case "completed":
+            router.pop()
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }

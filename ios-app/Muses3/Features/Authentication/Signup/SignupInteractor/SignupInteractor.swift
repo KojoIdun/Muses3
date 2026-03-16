@@ -82,6 +82,20 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         interests: [String]
     ) async throws -> SignupInterestsResponseDTO
 
+    /// Submits profile-photo step state to the active signup draft.
+    func submitSignupProfilePhoto(
+        draftId: UUID,
+        hasProfilePhoto: Bool,
+        profilePhotoUploadKey: String?
+    ) async throws -> SignupProfilePhotoResponseDTO
+
+    /// Accepts guidelines/legal gate and finalizes signup draft.
+    func acceptSignupGuidelines(
+        draftId: UUID,
+        hasAcceptedTCPP: Bool,
+        guidelinesVersion: String
+    ) async throws -> SignupGuidelinesAcceptResponseDTO
+
     /// Rolls the active signup draft backward by one server-authoritative step.
     func moveSignupDraftBack(
         draftId: UUID
