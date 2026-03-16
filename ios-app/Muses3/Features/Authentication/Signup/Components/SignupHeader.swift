@@ -20,7 +20,7 @@ struct SignupHeader: View {
             state: RoleState()
         )
 
-        HStack {
+        HStack(spacing: 12) {
             Button {
                 Task {
                     await presenter.onTapSignupBack()
@@ -31,17 +31,22 @@ struct SignupHeader: View {
                     .foregroundStyle(backStyle.foregroundColor)
                     .frame(width: 40, height: 40)
                     .background(
-                        Circle().fill(backStyle.backgroundColor)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(backStyle.backgroundColor)
                     )
                     .overlay(
-                        Circle().stroke(backStyle.borderColor, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(backStyle.borderColor, lineWidth: 1)
+                    )
+                    .shadow(
+                        color: backStyle.shadowColor,
+                        radius: theme.elevation.unselectedTagShadowRadius
                     )
             }
             .buttonStyle(.plain)
 
-            Spacer()
-
             GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal)
         .padding(.top, 8)
