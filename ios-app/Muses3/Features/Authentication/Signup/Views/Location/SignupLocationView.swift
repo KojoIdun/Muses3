@@ -1,61 +1,52 @@
-import SwiftUI // Needed because this file defines the SwiftUI view for the signup location step.
+import SwiftUI
 
-struct SignupLocationView: View { // View renders the location permission choice UI for signup.
+struct SignupLocationView: View {
 
-    @EnvironmentObject private var presenter: SignupPresenter // Shared presenter owns location step behavior and submit flow.
+    @EnvironmentObject private var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Add your location?")
-                .font(.title2)
-                .fontWeight(.semibold)
+        ScreenContainer {
+            CenteredStack(spacing: 24) {
+                VerticalSection(alignment: .leading, spacing: 14) {
+                    Text("Add your location?")
+                        .font(theme.typography.title)
 
-            Text("If you allow location, we'll ask iPhone permission and use coarse location (city/region/country) to personalize your experience. You can skip this step.")
-                .font(.body)
-                .foregroundStyle(.secondary)
+                    Text("If you allow location, we'll ask iPhone permission and use coarse location (city/region/country) to personalize your experience. You can skip this step.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
 
-            Button {
-                Task {
-                    await presenter.allowLocationStep()
-                }
-            } label: {
-                HStack {
-                    Spacer()
-                    if presenter.isLoading || presenter.isRequestingLocationPermission {
-                        ProgressView()
-                    } else {
-                        Text("Allow location")
-                            .fontWeight(.semibold)
+                    if let errorMessage = presenter.errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(theme.colors.error)
                     }
-                    Spacer()
                 }
-                .padding(.vertical, 14)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(presenter.canAllowLocation == false)
 
-            Button {
-                Task {
-                    await presenter.skipLocationStep()
+                VerticalSection(alignment: .center, spacing: 12) {
+                    GlassButton(
+                        title: "Allow location",
+                        role: .primary,
+                        isLoading: presenter.isLoading || presenter.isRequestingLocationPermission,
+                        isEnabled: presenter.canAllowLocation
+                    ) {
+                        Task {
+                            await presenter.allowLocationStep()
+                        }
+                    }
+
+                    GlassButton(
+                        title: "Not now",
+                        role: .secondary,
+                        isLoading: false,
+                        isEnabled: presenter.canSkipLocation
+                    ) {
+                        Task {
+                            await presenter.skipLocationStep()
+                        }
+                    }
                 }
-            } label: {
-                Text("Not now")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
             }
-            .buttonStyle(.bordered)
-            .disabled(presenter.canSkipLocation == false)
-
-            if let errorMessage = presenter.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
-
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
     }
 }

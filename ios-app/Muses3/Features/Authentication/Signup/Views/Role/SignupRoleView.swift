@@ -1,91 +1,74 @@
-import SwiftUI // Needed because this file defines SwiftUI views for signup role selection and learn-more UX.
+import SwiftUI
 
-struct SignupRoleView: View { // View renders role-selection UI and links to learn-more cards.
+struct SignupRoleView: View {
 
-    @EnvironmentObject private var presenter: SignupPresenter // Shared presenter owns role step behavior and submit flow.
-    @State private var showsLearnMore = false // Local state drives navigation to learn-more detail view.
+    @EnvironmentObject private var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
+    @State private var showsLearnMore = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Select your fashion role")
-                .font(.title2)
-                .fontWeight(.semibold)
+        ScreenContainer {
+            CenteredStack(spacing: 24) {
+                VerticalSection(alignment: .leading, spacing: 14) {
+                    Text("Select your fashion role")
+                        .font(theme.typography.title)
 
-            HStack {
-                Spacer()
-                Button("Learn more about roles") {
-                    showsLearnMore = true
-                }
-                .font(.footnote)
-                .fontWeight(.semibold)
-                Spacer()
-            }
-            .padding(.bottom, 4)
+                    GlassButton(
+                        title: "Learn more about roles",
+                        role: .inline,
+                        isEnabled: true
+                    ) {
+                        showsLearnMore = true
+                    }
+                    .frame(maxWidth: .infinity)
 
-            ScrollView {
-                VStack(spacing: 10) {
-                    ForEach(SignupRoleOption.allCases) { role in
-                        Button {
-                            presenter.selectRole(role)
-                        } label: {
-                            HStack {
-                                Text(role.rawValue)
-                                    .font(.body)
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(.primary)
-
-                                Spacer()
-
-                                if presenter.selectedRole == role {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.green)
+                    ContentScroll {
+                        VerticalSection(alignment: .leading, spacing: 10) {
+                            ForEach(SignupRoleOption.allCases) { role in
+                                GlassTag(
+                                    title: role.rawValue,
+                                    role: .selection,
+                                    isSelected: presenter.selectedRole == role,
+                                    isEnabled: !presenter.isLoading
+                                ) {
+                                    presenter.selectRole(role)
                                 }
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .frame(maxWidth: .infinity)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(presenter.selectedRole == role ? Color.accentColor.opacity(0.12) : Color(.secondarySystemBackground))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .stroke(presenter.selectedRole == role ? Color.accentColor : Color.clear, lineWidth: 1)
-                            )
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .frame(maxHeight: 260)
+
+                    if let errorMessage = presenter.errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(theme.colors.error)
+                    }
+                }
+
+                GlassButton(
+                    title: "Continue",
+                    role: .primary,
+                    isLoading: presenter.isLoading,
+                    isEnabled: presenter.canContinueFromRole
+                ) {
+                    Task {
+                        await presenter.submitRoleStep()
                     }
                 }
             }
-
-            GlassButton(
-                title: presenter.isLoading ? "Saving..." : "Continue",
-                role: .primary,
-                isEnabled: presenter.canContinueFromRole
-            ) {
-                Task {
-                    await presenter.submitRoleStep()
-                }
-            }
-
-            if let errorMessage = presenter.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
         .navigationDestination(isPresented: $showsLearnMore) {
             LearnMoreAboutRolesView()
         }
     }
 }
 
-struct LearnMoreAboutRolesView: View { // View renders paged role cards with wrap-around behavior.
+struct LearnMoreAboutRolesView: View {
 
-    private let cards = SignupRoleOption.allCases // Canonical role order must match role-selection list order.
-    @State private var selection: Int = 1 // Sentinel-aware page selection where 0 and end+1 are wrap sentinels.
+    @Environment(\.theme) private var theme
+
+    private let cards = SignupRoleOption.allCases
+    @State private var selection: Int = 1
 
     private var wrappedCards: [SignupRoleOption] {
         guard let first = cards.first, let last = cards.last else { return [] }
@@ -93,76 +76,64 @@ struct LearnMoreAboutRolesView: View { // View renders paged role cards with wra
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Learn more about roles")
-                .font(.title3)
-                .fontWeight(.semibold)
-                .padding(.horizontal, 20)
+        ScreenContainer {
+            VerticalSection(alignment: .leading, spacing: 14) {
+                Text("Learn more about roles")
+                    .font(theme.typography.title)
 
-            Text("Swipe horizontally to explore each role")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
+                Text("Swipe horizontally to explore each role")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
 
-            TabView(selection: $selection) {
-                ForEach(Array(wrappedCards.enumerated()), id: \.offset) { index, card in
-                    RoleInfoCardView(role: card)
-                        .padding(.horizontal, 20)
-                        .tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .onAppear {
-                selection = 1
-            }
-            .onChange(of: selection) { _, newValue in
-                let lastRealIndex = cards.count
-                if newValue == 0 {
-                    DispatchQueue.main.async {
-                        selection = lastRealIndex
-                    }
-                } else if newValue == lastRealIndex + 1 {
-                    DispatchQueue.main.async {
-                        selection = 1
+                TabView(selection: $selection) {
+                    ForEach(Array(wrappedCards.enumerated()), id: \.offset) { index, card in
+                        RoleInfoCardView(role: card)
+                            .padding(.horizontal, 6)
+                            .tag(index)
                     }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .onAppear {
+                    selection = 1
+                }
+                .onChange(of: selection) { _, newValue in
+                    let lastRealIndex = cards.count
+                    if newValue == 0 {
+                        DispatchQueue.main.async {
+                            selection = lastRealIndex
+                        }
+                    } else if newValue == lastRealIndex + 1 {
+                        DispatchQueue.main.async {
+                            selection = 1
+                        }
+                    }
+                }
             }
-
-            Spacer(minLength: 0)
         }
-        .padding(.top, 12)
     }
 }
 
-private struct RoleInfoCardView: View { // Reusable rounded card with internal divider separating compact header from body.
+private struct RoleInfoCardView: View {
+
+    @Environment(\.theme) private var theme
 
     let role: SignupRoleOption
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(role.rawValue)
-                .font(.headline)
-                .fontWeight(.semibold)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+        GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(role.rawValue)
+                    .font(theme.typography.button)
 
-            Divider()
+                Divider()
 
-            Text(role.description)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(16)
+                Text(role.description)
+                    .font(theme.typography.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 250, maxHeight: 280)
         }
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: 250, maxHeight: 280)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color(.secondarySystemBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(Color(.separator).opacity(0.4), lineWidth: 1)
-        )
     }
 }
