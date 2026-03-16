@@ -7,32 +7,22 @@ struct SignupInterestsView: View {
 
     private let groups = FashionTaxonomyData.allGroups
     @State private var selectedGroupIndex = 0
-    private let outerSpacing: CGFloat = 24
+    private let outerSpacing: CGFloat = ScreenContainer.Theme.outerPadding
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color.black, Color(red: 0.08, green: 0.08, blue: 0.12), Color.black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        ScreenContainer {
+            topBar
+            title
+            mainContent
+            Spacer()
+            bottomControls
 
-            VStack(spacing: 22) {
-                topBar
-                title
-                mainContent
-                Spacer()
-                bottomControls
-
-                if let errorMessage = presenter.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundColor(.red)
-                        .multilineTextAlignment(.center)
-                }
+            if let errorMessage = presenter.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
             }
-            .padding(outerSpacing)
         }
     }
 

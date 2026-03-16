@@ -1,31 +1,46 @@
 import SwiftUI
 
-/// Standard root container used by most screens.
-/// Applies a safe-area-aware frame and consistent outer padding.
+struct GlassBackground: View {
+
+    var body: some View {
+        LinearGradient(
+            colors: [Color.black, Color(red: 0.08, green: 0.08, blue: 0.12), Color.black],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
+    }
+}
+
 struct ScreenContainer<Content: View>: View {
-    private let horizontalPadding: CGFloat
-    private let verticalPadding: CGFloat
+
+    enum Theme {
+        static let verticalStackSpacing: CGFloat = 22
+        static let outerPadding: CGFloat = 24
+    }
+
     private let spacing: CGFloat
+    private let outerPadding: CGFloat
     private let content: Content
 
     init(
-        horizontalPadding: CGFloat = 20,
-        verticalPadding: CGFloat = 20,
-        spacing: CGFloat = 16,
+        spacing: CGFloat = Theme.verticalStackSpacing,
+        outerPadding: CGFloat = Theme.outerPadding,
         @ViewBuilder content: () -> Content
     ) {
-        self.horizontalPadding = horizontalPadding
-        self.verticalPadding = verticalPadding
         self.spacing = spacing
+        self.outerPadding = outerPadding
         self.content = content()
     }
 
     var body: some View {
-        VStack(spacing: spacing) {
-            content
+        ZStack {
+            GlassBackground()
+
+            VStack(spacing: spacing) {
+                content
+            }
+            .padding(outerPadding)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.horizontal, horizontalPadding)
-        .padding(.vertical, verticalPadding)
     }
 }
