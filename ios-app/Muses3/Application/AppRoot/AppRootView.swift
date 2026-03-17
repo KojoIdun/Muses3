@@ -168,6 +168,12 @@ public struct AppRootView: View {
             SignupAssembly.build(
                 module: rootState.signupModule
             )
+
+        case .forgotPasswordPlaceholder:
+            Text("Forgot Password placeholder view") // Temporary placeholder until backend endpoint is available.
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .padding()
         }
         
     }
