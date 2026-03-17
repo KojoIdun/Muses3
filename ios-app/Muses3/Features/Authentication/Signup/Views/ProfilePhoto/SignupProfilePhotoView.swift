@@ -129,10 +129,12 @@ struct SignupProfilePhotoView: View {
                 editableCircle(image: editingImage, scale: editScale, offset: editOffset, diameter: editorDiameter)
                     .contentShape(Rectangle())
                     .gesture(editingGesture)
+                    .padding(.top, 90)
 
-                Text("Use two fingers to pinch and drag")
+                Text("Use two fingers to pinch and zoom then drag to reposition image.")
                     .font(theme.typography.caption)
                     .foregroundColor(theme.colors.textPrimary.opacity(0.9))
+                    .padding(.top, 40)
 
                 HStack(spacing: 10) {
                     GlassButton(
@@ -153,6 +155,7 @@ struct SignupProfilePhotoView: View {
                         saveEditedPhoto()
                     }
                 }
+                .padding(.top, 40)
             }
             .padding(24)
         }
