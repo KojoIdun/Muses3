@@ -7,20 +7,12 @@ struct SignupInterestsView: View {
     @EnvironmentObject private var presenter: SignupPresenter
     @Environment(\.theme) private var theme
 
-    #if DEBUG
-    @EnvironmentObject private var themeManager: ThemeManager
-    #endif
-
     private let groups = FashionTaxonomyData.allGroups
     @State private var selectedGroupIndex = 0
 
     var body: some View {
         ScreenContainer {
             topBar
-
-            #if DEBUG
-            debugThemePicker
-            #endif
 
             title
             mainContent
@@ -57,35 +49,6 @@ struct SignupInterestsView: View {
             GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
         }
     }
-
-    #if DEBUG
-    private var debugThemePicker: some View {
-        HStack(spacing: 10) {
-            Text("Theme")
-                .font(theme.typography.caption)
-                .foregroundColor(theme.colors.textPrimary)
-
-            ForEach(themeManager.availableThemes, id: \.id) { candidate in
-                Button {
-                    themeManager.setTheme(candidate)
-                } label: {
-                    Text(candidate.displayName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(theme.id == candidate.id ? theme.colors.textOnAccent : theme.colors.textPrimary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule().fill(theme.id == candidate.id ? theme.colors.primaryActionFill : theme.colors.iconButtonFill)
-                        )
-                        .overlay(Capsule().stroke(theme.colors.iconButtonStroke, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer()
-        }
-    }
-    #endif
 
     private var title: some View {
         Text("Select your Fashion Interests\n(Up to 10)")
