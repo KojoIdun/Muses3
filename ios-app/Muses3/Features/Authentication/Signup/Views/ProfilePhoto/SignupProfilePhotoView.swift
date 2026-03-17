@@ -34,76 +34,77 @@ struct SignupProfilePhotoView: View {
     private let maximumScale: CGFloat = 4
 
     var body: some View {
-        ScreenContainer {
-            CenteredStack(spacing: theme.spacing.sectionSpacing) {
+        ZStack {
+            ScreenContainer {
+                CenteredStack(spacing: theme.spacing.sectionSpacing) {
 
-                GlassCard(
-                    title: "Add a profile photo",
-                    subtitle: "You can skip this and add one later, or continue after selecting a photo now."
-                ) {
-                    VerticalSection(alignment: .center, spacing: 14) {
-                        profilePreview
+                    GlassCard(
+                        title: "Add a profile photo",
+                        subtitle: "You can skip this and add one later, or continue after selecting a photo now."
+                    ) {
+                        VerticalSection(alignment: .center, spacing: 14) {
+                            profilePreview
+
+                            GlassButton(
+                                title: previewImage == nil ? "Upload profile photo" : "Choose another photo",
+                                role: .secondary,
+                                isLoading: false,
+                                isEnabled: true
+                            ) {
+                                isPhotoPickerPresented = true
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .frame(maxWidth: 420)
+
+                    HStack(spacing: 12) {
+                        GlassButton(
+                            title: "Not now",
+                            role: .secondary,
+                            isLoading: presenter.isLoading,
+                            isEnabled: presenter.isLoading == false
+                        ) {
+                            Task { await presenter.skipSignupProfilePhotoStep() }
+                        }
 
                         GlassButton(
-                            title: previewImage == nil ? "Upload profile photo" : "Choose another photo",
-                            role: .secondary,
-                            isLoading: false,
-                            isEnabled: true
+                            title: "Continue",
+                            role: .primary,
+                            isLoading: presenter.isLoading,
+                            isEnabled: presenter.canContinueFromProfilePhoto
                         ) {
-                            isPhotoPickerPresented = true
+                            Task { await presenter.continueSignupProfilePhotoStep() }
                         }
                     }
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(maxWidth: 420)
 
-                HStack(spacing: 12) {
-                    GlassButton(
-                        title: "Not now",
-                        role: .secondary,
-                        isLoading: presenter.isLoading,
-                        isEnabled: presenter.isLoading == false
-                    ) {
-                        Task { await presenter.skipSignupProfilePhotoStep() }
-                    }
-
-                    GlassButton(
-                        title: "Continue",
-                        role: .primary,
-                        isLoading: presenter.isLoading,
-                        isEnabled: presenter.canContinueFromProfilePhoto
-                    ) {
-                        Task { await presenter.continueSignupProfilePhotoStep() }
-                    }
-                }
-
-                if let errorMessage = presenter.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundColor(theme.colors.error)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 420)
-                }
-            }
-        }
-        .onChange(of: pickerItem) { _, newItem in
-            guard let newItem else { return }
-
-            Task {
-                if let data = try? await newItem.loadTransferable(type: Data.self),
-                   let uiImage = UIImage(data: data) {
-                    await MainActor.run {
-                        beginEditing(with: uiImage)
+                    if let errorMessage = presenter.errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundColor(theme.colors.error)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 420)
                     }
                 }
             }
-        }
-        .photosPicker(
-            isPresented: $isPhotoPickerPresented,
-            selection: $pickerItem,
-            matching: .images
-        )
-        .overlay {
+            .onChange(of: pickerItem) { _, newItem in
+                guard let newItem else { return }
+
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let uiImage = UIImage(data: data) {
+                        await MainActor.run {
+                            beginEditing(with: uiImage)
+                        }
+                    }
+                }
+            }
+            .photosPicker(
+                isPresented: $isPhotoPickerPresented,
+                selection: $pickerItem,
+                matching: .images
+            )
+
             if isEditingPhoto {
                 photoEditorOverlay
             }
