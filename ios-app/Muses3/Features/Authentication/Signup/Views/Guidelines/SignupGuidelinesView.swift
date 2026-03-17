@@ -118,7 +118,7 @@ private struct CommunityGuidelineRule: Identifiable {
         .init(id: 5, title: "5. No Scams or Deceptive Activity", description: "Do not impersonate others, run scams, or mislead users in transactions or interactions."),
         .init(id: 6, title: "6. Protect the Creative Community", description: "Respect intellectual property and the work of other creators. Do not steal designs, repost without permission, or falsely claim authorship."),
         .init(id: 7, title: "7. No Trolls or Disruptive Behavior", description: "Deliberate attempts to provoke, spam, or disrupt the community may result in removal or bans."),
-        .init(id: 8, title: "8. Keep Politics and Polarizing Topics Off the Platform", description: "This community is focused on fashion and creativity. Political campaigning or debate is not permitted."),
+        .init(id: 8, title: "8. Keep Politics Clean", description: "This community is focused on fashion and creativity. Political campaigning or debate should not be at a maximum."),
         .init(id: 9, title: "9. Maintain Content Quality", description: "Posts should be thoughtful, meaningful, and contribute to the aesthetic and creative goals of the platform."),
         .init(id: 10, title: "10. Help Maintain a Positive Environment", description: "If you see harmful or inappropriate behavior, report it so moderators can keep the community safe.")
     ]
