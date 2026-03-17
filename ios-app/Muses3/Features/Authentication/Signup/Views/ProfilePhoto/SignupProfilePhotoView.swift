@@ -14,7 +14,22 @@ struct SignupProfilePhotoView: View {
     @Environment(\.theme) private var theme
 
     @State private var pickerItem: PhotosPickerItem?
-    @State private var previewImage: Image?
+    @State private var previewImage: UIImage?
+
+    @State private var editingImage: UIImage?
+    @State private var isEditingPhoto = false
+
+    @State private var editScale: CGFloat = 1
+    @State private var accumulatedScale: CGFloat = 1
+    @State private var editOffset: CGSize = .zero
+    @State private var accumulatedOffset: CGSize = .zero
+
+    @State private var savedScale: CGFloat = 1
+    @State private var savedOffset: CGSize = .zero
+
+    private let previewDiameter: CGFloat = 148
+    private let minimumScale: CGFloat = 1
+    private let maximumScale: CGFloat = 4
 
     var body: some View {
         ScreenContainer {
@@ -25,11 +40,15 @@ struct SignupProfilePhotoView: View {
                     subtitle: "You can skip this and add one later, or continue after selecting a photo now."
                 ) {
                     VerticalSection(alignment: .center, spacing: 14) {
-                        profilePreview
+                        if isEditingPhoto {
+                            photoEditor
+                        } else {
+                            profilePreview
+                        }
 
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             GlassButton(
-                                title: "Upload profile photo",
+                                title: previewImage == nil ? "Upload profile photo" : "Choose another photo",
                                 role: .secondary,
                                 isLoading: false,
                                 isEnabled: true
@@ -77,23 +96,56 @@ struct SignupProfilePhotoView: View {
                 if let data = try? await newItem.loadTransferable(type: Data.self),
                    let uiImage = UIImage(data: data) {
                     await MainActor.run {
-                        previewImage = Image(uiImage: uiImage)
-                        // For this slice we persist a deterministic placeholder upload key.
-                        // Backend now supports the key contract end-to-end and can be swapped
-                        // to real media upload keys later without changing flow behavior.
-                        flow.profilePhotoUploadKey = "local-photo-selected"
+                        beginEditing(with: uiImage)
                     }
                 }
             }
         }
     }
 
+    private var photoEditor: some View {
+        VStack(spacing: 12) {
+            editableCircle(image: editingImage, scale: editScale, offset: editOffset)
+                .gesture(editingGesture)
+
+            Text("Drag to reposition and pinch to zoom")
+                .font(theme.typography.caption)
+                .foregroundColor(theme.colors.textPrimary.opacity(0.85))
+
+            HStack(spacing: 10) {
+                GlassButton(
+                    title: "Cancel",
+                    role: .secondary,
+                    isLoading: false,
+                    isEnabled: true
+                ) {
+                    cancelEditing()
+                }
+
+                GlassButton(
+                    title: "Save",
+                    role: .primary,
+                    isLoading: false,
+                    isEnabled: editingImage != nil
+                ) {
+                    saveEditedPhoto()
+                }
+            }
+        }
+    }
+
     private var profilePreview: some View {
+        editableCircle(image: previewImage, scale: savedScale, offset: savedOffset)
+    }
+
+    private func editableCircle(image: UIImage?, scale: CGFloat, offset: CGSize) -> some View {
         Group {
-            if let previewImage {
-                previewImage
+            if let image {
+                Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .scaleEffect(scale)
+                    .offset(offset)
             } else {
                 Image(systemName: "person.crop.circle.fill")
                     .resizable()
@@ -102,9 +154,88 @@ struct SignupProfilePhotoView: View {
                     .foregroundColor(theme.colors.textPrimary.opacity(0.72))
             }
         }
-        .frame(width: 148, height: 148)
+        .frame(width: previewDiameter, height: previewDiameter)
         .clipShape(Circle())
         .overlay(Circle().stroke(theme.colors.iconButtonStroke, lineWidth: 1))
         .background(Circle().fill(theme.colors.iconButtonFill))
+    }
+
+    private var editingGesture: some Gesture {
+        SimultaneousGesture(
+            DragGesture()
+                .onChanged { value in
+                    guard let editingImage else { return }
+                    let proposed = CGSize(
+                        width: accumulatedOffset.width + value.translation.width,
+                        height: accumulatedOffset.height + value.translation.height
+                    )
+                    editOffset = clampOffset(proposed, image: editingImage, scale: editScale)
+                }
+                .onEnded { _ in
+                    accumulatedOffset = editOffset
+                },
+            MagnificationGesture()
+                .onChanged { value in
+                    guard let editingImage else { return }
+                    let proposedScale = max(minimumScale, min(maximumScale, accumulatedScale * value))
+                    editScale = proposedScale
+                    editOffset = clampOffset(editOffset, image: editingImage, scale: proposedScale)
+                }
+                .onEnded { _ in
+                    accumulatedScale = editScale
+                    if let editingImage {
+                        accumulatedOffset = clampOffset(editOffset, image: editingImage, scale: editScale)
+                        editOffset = accumulatedOffset
+                    }
+                }
+        )
+    }
+
+    private func beginEditing(with image: UIImage) {
+        editingImage = image
+        isEditingPhoto = true
+        editScale = max(minimumScale, savedScale)
+        accumulatedScale = editScale
+        editOffset = .zero
+        accumulatedOffset = .zero
+    }
+
+    private func cancelEditing() {
+        isEditingPhoto = false
+        editingImage = nil
+        editScale = minimumScale
+        accumulatedScale = minimumScale
+        editOffset = .zero
+        accumulatedOffset = .zero
+    }
+
+    private func saveEditedPhoto() {
+        guard let editingImage else { return }
+
+        previewImage = editingImage
+        savedScale = editScale
+        savedOffset = clampOffset(editOffset, image: editingImage, scale: editScale)
+
+        flow.profilePhotoUploadKey = "local-photo-selected"
+
+        isEditingPhoto = false
+        self.editingImage = nil
+    }
+
+    private func clampOffset(_ proposedOffset: CGSize, image: UIImage, scale: CGFloat) -> CGSize {
+        let imageSize = image.size
+        guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
+
+        let baseScale = max(previewDiameter / imageSize.width, previewDiameter / imageSize.height)
+        let renderedWidth = imageSize.width * baseScale * scale
+        let renderedHeight = imageSize.height * baseScale * scale
+
+        let maxX = max(0, (renderedWidth - previewDiameter) / 2)
+        let maxY = max(0, (renderedHeight - previewDiameter) / 2)
+
+        return CGSize(
+            width: min(max(proposedOffset.width, -maxX), maxX),
+            height: min(max(proposedOffset.height, -maxY), maxY)
+        )
     }
 }
