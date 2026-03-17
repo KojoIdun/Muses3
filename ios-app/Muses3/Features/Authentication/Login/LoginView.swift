@@ -123,6 +123,14 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
                 HorizontalGroup(spacing: 12) {
                     GlassButton(
+                        title: "Sign Up",
+                        role: .secondary,
+                        isEnabled: presenter.isLoading == false
+                    ) {
+                        presenter.onTapSignup()
+                    }
+                    
+                    GlassButton(
                         title: presenter.isLoading ? "Logging in..." : "Login",
                         role: .primary,
                         isLoading: presenter.isLoading,
@@ -131,13 +139,6 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         presenter.onTapLogin() // Delegate to presenter; view never calls interactor directly.
                     }
 
-                    GlassButton(
-                        title: "Sign Up",
-                        role: .secondary,
-                        isEnabled: presenter.isLoading == false
-                    ) {
-                        presenter.onTapSignup()
-                    }
                 }
 
                 Button("Forgot password?") { // Temporary route until a real endpoint-backed flow is available.

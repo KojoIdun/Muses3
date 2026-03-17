@@ -51,6 +51,19 @@ struct SignupVerifyIdentifierView: View {
                 }
 
                 HStack(spacing: 12) {
+                    
+                    GlassButton(
+                        title: presenter.resendButtonTitle,
+                        role: .secondary,
+                        isLoading: presenter.isResendingCode,
+                        isEnabled: presenter.canResendVerificationCode
+                    ) {
+                        Task {
+                            await presenter.resendSignupVerificationCode()
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                     
                     GlassButton(
                         title: presenter.isLoading ? "Verifying..." : "Verify",
                         role: .primary,
@@ -63,17 +76,6 @@ struct SignupVerifyIdentifierView: View {
                     }
                     .frame(maxWidth: .infinity)
 
-                    GlassButton(
-                        title: presenter.resendButtonTitle,
-                        role: .secondary,
-                        isLoading: presenter.isResendingCode,
-                        isEnabled: presenter.canResendVerificationCode
-                    ) {
-                        Task {
-                            await presenter.resendSignupVerificationCode()
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
                 }
                 .frame(maxWidth: 420)
             }
