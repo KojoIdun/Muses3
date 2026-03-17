@@ -50,7 +50,7 @@ struct SignupVerifyIdentifierView: View {
                     }
                 }
 
-                VerticalSection(spacing: 10) {
+                HStack(spacing: 12) {
                     GlassButton(
                         title: presenter.isLoading ? "Verifying..." : "Verify",
                         role: .primary,
@@ -61,6 +61,7 @@ struct SignupVerifyIdentifierView: View {
                             await presenter.submitSignupVerificationCode()
                         }
                     }
+                    .frame(maxWidth: .infinity)
 
                     GlassButton(
                         title: presenter.resendButtonTitle,
@@ -72,7 +73,9 @@ struct SignupVerifyIdentifierView: View {
                             await presenter.resendSignupVerificationCode()
                         }
                     }
+                    .frame(maxWidth: .infinity)
                 }
+                .frame(maxWidth: 420)
             }
         }
         .onAppear {
