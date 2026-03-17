@@ -14,6 +14,7 @@ struct SignupProfilePhotoView: View {
     @Environment(\.theme) private var theme
 
     @State private var pickerItem: PhotosPickerItem?
+    @State private var isPhotoPickerPresented = false
     @State private var previewImage: UIImage?
 
     @State private var editingImage: UIImage?
@@ -46,15 +47,14 @@ struct SignupProfilePhotoView: View {
                             profilePreview
                         }
 
-                        PhotosPicker(selection: $pickerItem, matching: .images) {
-                            GlassButton(
-                                title: previewImage == nil ? "Upload profile photo" : "Choose another photo",
-                                role: .secondary,
-                                isLoading: false,
-                                isEnabled: true
-                            ) {}
+                        GlassButton(
+                            title: previewImage == nil ? "Upload profile photo" : "Choose another photo",
+                            role: .secondary,
+                            isLoading: false,
+                            isEnabled: true
+                        ) {
+                            isPhotoPickerPresented = true
                         }
-                        .buttonStyle(.plain)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -101,6 +101,11 @@ struct SignupProfilePhotoView: View {
                 }
             }
         }
+        .photosPicker(
+            isPresented: $isPhotoPickerPresented,
+            selection: $pickerItem,
+            matching: .images
+        )
     }
 
     private var photoEditor: some View {
