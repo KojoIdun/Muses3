@@ -199,6 +199,10 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         router.push(.signupBirthday)
     }
 
+    func onTapForgotPassword() { // Route to a temporary placeholder until a real forgot-password endpoint is implemented.
+        router.push(.forgotPasswordPlaceholder)
+    }
+
     // MARK: - Error Mapping
 
     private func clearErrors() { // Centralized reset of error state.

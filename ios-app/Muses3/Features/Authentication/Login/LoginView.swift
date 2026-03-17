@@ -139,6 +139,15 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         presenter.onTapSignup()
                     }
                 }
+
+                Button("Forgot password?") { // Temporary route until a real endpoint-backed flow is available.
+                    presenter.onTapForgotPassword()
+                }
+                .buttonStyle(.plain)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .underline()
+                .disabled(presenter.isLoading)
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom) // Avoid full-screen layout jumps when switching focus between fields with different keyboard internals.

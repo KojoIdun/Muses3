@@ -29,4 +29,7 @@ public enum AppRoute: Hashable, Sendable { // Hashable supports navigation state
     case verificationMethodSelection(userID: UserID, methods:[String])
     
     case signupBirthday
+
+    /// Temporary placeholder route for forgot-password flow until backend endpoint is available.
+    case forgotPasswordPlaceholder
 }
