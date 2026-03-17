@@ -19,7 +19,6 @@ struct SignupGuidelinesView: View {
     var body: some View {
         ScreenContainer {
             CenteredStack(spacing: theme.spacing.sectionSpacing) {
-                GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
 
                 GlassCard(
                     title: "Community Guidelines",

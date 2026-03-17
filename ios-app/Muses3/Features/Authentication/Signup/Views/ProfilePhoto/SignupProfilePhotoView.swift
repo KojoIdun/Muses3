@@ -19,7 +19,6 @@ struct SignupProfilePhotoView: View {
     var body: some View {
         ScreenContainer {
             CenteredStack(spacing: theme.spacing.sectionSpacing) {
-                GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
 
                 GlassCard(
                     title: "Add a profile photo",
