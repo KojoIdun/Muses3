@@ -12,6 +12,12 @@ import Foundation
 
 enum AuthInputPolicy {
 
+    enum LoginIdentifier {
+        static let maximumLength = 254
+        static let minimumPhoneDigits = 7
+        static let maximumPhoneDigits = 15
+    }
+
     enum Username {
         static let minimumLength = 3
         static let maximumLength = 30
@@ -50,4 +56,3 @@ enum AuthInputPolicy {
         static let maximumLength = 24
     }
 }
-

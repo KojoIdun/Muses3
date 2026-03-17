@@ -13,6 +13,7 @@
 //
 
 import SwiftUI // Required for building the view layer.
+import UIKit // Needed for keyboard dismissal via first-responder resignation.
 
 // MARK: - LoginView
 
@@ -45,12 +46,12 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         VerticalSection(alignment: .leading, spacing: 6) { // Group username field and its error label.
                             LoginUsernameInputField(
                                 text: Binding(get: { presenter.username }, set: { presenter.updateUsernameInput($0) }),
-                                placeholder: "Username",
-                                maximumLength: AuthInputPolicy.Username.maximumLength,
+                                placeholder: "Enter username/email/or phone",
+                                maximumLength: AuthInputPolicy.LoginIdentifier.maximumLength,
                                 enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
                                 onRejectedInput: { reason in
                                     presenter.handleRejectedUsernameInput(
-                                        maximumLength: AuthInputPolicy.Username.maximumLength,
+                                        maximumLength: AuthInputPolicy.LoginIdentifier.maximumLength,
                                         reason: reason
                                     )
                                 },
@@ -58,7 +59,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedUsernameInput()
                                 }
                             )
-                                .frame(height: 22) // Constrain UIKit representable so it behaves like a single-line text input instead of stretching vertically.
+                                .frame(height: 44) // Keep a stable explicit text-field height to avoid focus-time layout jitter.
                                 .padding(12) // Add padding to make field comfortable.
                                 .overlay( // Draw a border so the field is visible.
                                     RoundedRectangle(cornerRadius: 10) // Rounded border shape.
@@ -91,7 +92,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedPasswordInput()
                                 }
                             )
-                                .frame(height: 22) // Constrain UIKit representable so it behaves like a single-line text input instead of stretching vertically.
+                                .frame(height: 44) // Keep a stable explicit text-field height to avoid focus-time layout jitter.
                                 .padding(12) // Add padding for comfortable tap target.
                                 .overlay( // Draw a border so the field is visible.
                                     RoundedRectangle(cornerRadius: 10) // Rounded border shape.
@@ -120,24 +121,30 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
                 // MARK: - Login Button
 
-                GlassButton(
-                    title: presenter.isLoading ? "Logging in..." : "Login",
-                    role: .primary,
-                    isLoading: presenter.isLoading,
-                    isEnabled: presenter.isLoading == false
-                ) { // Button action triggers presenter event.
-                    presenter.onTapLogin() // Delegate to presenter; view never calls interactor directly.
-                }
+                HorizontalGroup(spacing: 12) {
+                    GlassButton(
+                        title: presenter.isLoading ? "Logging in..." : "Login",
+                        role: .primary,
+                        isLoading: presenter.isLoading,
+                        isEnabled: presenter.isLoading == false
+                    ) { // Button action triggers presenter event.
+                        presenter.onTapLogin() // Delegate to presenter; view never calls interactor directly.
+                    }
 
-                GlassButton(
-                    title: "Sign Up",
-                    role: .secondary,
-                    isEnabled: presenter.isLoading == false
-                ) {
-                    presenter.onTapSignup()
+                    GlassButton(
+                        title: "Sign Up",
+                        role: .secondary,
+                        isEnabled: presenter.isLoading == false
+                    ) {
+                        presenter.onTapSignup()
+                    }
                 }
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom) // Avoid full-screen layout jumps when switching focus between fields with different keyboard internals.
+        .contentShape(Rectangle())
+        .onTapGesture {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
 }

@@ -29,7 +29,7 @@ enum LoginEntity { // This scopes all login entities together so other modules d
     /// Raw user input for login (unsafe by default).
     /// This is what the View collects before we sanitize/validate.
     struct RawInput: Sendable, Equatable { // Sendable helps concurrency safety; Equatable helps testing.
-        let username: String // Raw username text as typed/pasted by the user (untrusted).
+        let username: String // Raw login identifier text as typed/pasted by the user (username/email/phone).
         let password: String // Raw password text as typed/pasted by the user (untrusted).
     }
 
@@ -38,7 +38,7 @@ enum LoginEntity { // This scopes all login entities together so other modules d
     /// Validated + normalized login input (safe enough to use for business logic).
     /// The Interactor should require this type (not RawInput).
     struct ValidatedInput: Sendable, Equatable { // Value type snapshot for predictable behavior.
-        let username: String // Normalized username (lowercase, stripped, validated).
+        let username: String // Normalized login identifier (lowercase, stripped, validated).
         let password: String // Password after basic validation (kept as-is except trimming rules we define).
     }
 
@@ -48,7 +48,6 @@ enum LoginEntity { // This scopes all login entities together so other modules d
     /// Conforming to Error fixes the “does not conform to protocol 'Error'” problem.
     enum ValidationError: Error, Sendable, Equatable { // Error conformance allows throwing; Equatable helps tests.
         case emptyUsername // Username missing after trimming/sanitization.
-        case invalidUsernameCharacters // Username contains characters we forbid (spaces, control chars, etc.).
         case usernameTooShort(min: Int) // Username length below our minimum.
         case usernameTooLong(max: Int) // Username length above our maximum.
         case emptyPassword // Password missing after trimming/sanitization.
@@ -71,7 +70,7 @@ enum LoginEntity { // This scopes all login entities together so other modules d
     // MARK: - Validation Policy Constants
 
     private static let usernameMinLength: Int = AuthInputPolicy.Username.minimumLength // Minimum username length stays aligned with shared auth policy.
-    private static let usernameMaxLength: Int = AuthInputPolicy.Username.maximumLength // Maximum username length stays aligned with shared auth policy.
+    private static let usernameMaxLength: Int = AuthInputPolicy.LoginIdentifier.maximumLength // Maximum login identifier length stays aligned with shared auth policy.
     private static let passwordMinLength: Int = AuthInputPolicy.Password.minimumLength // Minimum password length stays aligned with shared auth policy.
     private static let passwordMaxLength: Int = AuthInputPolicy.Password.maximumLength // Maximum password length stays aligned with shared auth policy.
 
@@ -94,9 +93,6 @@ enum LoginEntity { // This scopes all login entities together so other modules d
             }
             if normalizedUsername.count > usernameMaxLength { // Enforce upper bound to prevent abuse/layout issues.
                 issues.append(.usernameTooLong(max: usernameMaxLength)) // Report max allowed.
-            }
-            if !isUsernameAllowed(normalizedUsername) { // Reject illegal characters / invisible separators / spaces.
-                issues.append(.invalidUsernameCharacters) // Report invalid charset policy breach.
             }
         }
 
@@ -145,39 +141,6 @@ enum LoginEntity { // This scopes all login entities together so other modules d
     }
 
     // MARK: - Allowed Username Character Policy
-
-    /// Returns true if username contains only allowed characters.
-    /// Policy (for now):
-    /// - ASCII lowercase letters a-z
-    /// - digits 0-9
-    /// - underscore _
-    /// - period .
-    ///
-    /// NOTE: Because we *normalize to lowercase*, we only accept lowercase here.
-    private static func isUsernameAllowed(_ username: String) -> Bool { // Pure policy check.
-        for scalar in username.unicodeScalars { // UnicodeScalar iteration ensures we see hidden/control characters too.
-            if scalar.properties.isJoinControl { // Reject join controls (ZWJ/ZWNJ) which create invisible differences.
-                return false // Hard fail: invisible joiners are not allowed in usernames.
-            }
-            if CharacterSet.controlCharacters.contains(scalar) { // Reject all control characters.
-                return false // Hard fail: control characters are never valid in identifiers.
-            }
-            if CharacterSet.whitespacesAndNewlines.contains(scalar) { // Reject whitespace anywhere in username.
-                return false // Hard fail: usernames cannot include spaces/newlines/tabs.
-            }
-
-            let v = scalar.value // Access the scalar numeric value for ASCII range checks.
-            let isLowerAZ = (v >= 97 && v <= 122) // 'a'...'z' in ASCII.
-            let isDigit = (v >= 48 && v <= 57) // '0'...'9' in ASCII.
-            let isUnderscore = (v == 95) // '_' ASCII.
-            let isPeriod = (v == 46) // '.' ASCII.
-
-            if !(isLowerAZ || isDigit || isUnderscore || isPeriod) { // Anything else is forbidden by current policy.
-                return false // Hard fail: this would cause inconsistent routing/URLs/search keys later.
-            }
-        }
-        return true // All scalars passed our policy checks.
-    }
 
     // MARK: - Invisible / Control Stripping
 

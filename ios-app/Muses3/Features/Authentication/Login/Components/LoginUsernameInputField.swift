@@ -1,11 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// UIKit-backed username input that blocks invalid characters and oversize input before they appear.
+/// UIKit-backed login identifier input that enforces only length boundaries while preserving user-entered casing until normalization.
 struct LoginUsernameInputField: UIViewRepresentable {
 
     enum RejectionReason {
-        case invalidCharacter
         case maximumLengthExceeded
     }
 
@@ -32,9 +31,9 @@ struct LoginUsernameInputField: UIViewRepresentable {
         textField.placeholder = placeholder
         textField.text = text
         textField.autocorrectionType = .no
-        textField.autocapitalizationType = .none
+        textField.autocapitalizationType = .sentences
         textField.spellCheckingType = .no
-        textField.keyboardType = .asciiCapable
+        textField.keyboardType = .emailAddress
         textField.textContentType = enableCredentialAutofill ? .username : .none
         textField.clearButtonMode = .whileEditing
         textField.borderStyle = .none
@@ -43,7 +42,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UITextField, context: Context) {
-        let normalized = context.coordinator.normalizeUsername(text)
+        let normalized = context.coordinator.normalizeIdentifier(text)
         if uiView.text != normalized {
             context.coordinator.beginProgrammaticSync()
             uiView.text = normalized
@@ -83,17 +82,12 @@ struct LoginUsernameInputField: UIViewRepresentable {
             let currentText = textField.text ?? ""
 
             guard let swiftRange = Range(range, in: currentText) else {
-                onRejectedInput?(.invalidCharacter)
+                onRejectedInput?(.maximumLengthExceeded)
                 return false
             }
 
             let proposed = currentText.replacingCharacters(in: swiftRange, with: string)
-            let normalized = normalizeUsername(proposed)
-
-            guard normalized == proposed else {
-                onRejectedInput?(.invalidCharacter)
-                return false
-            }
+            let normalized = normalizeIdentifier(proposed)
 
             guard normalized.count <= maximumLength else {
                 onRejectedInput?(.maximumLengthExceeded)
@@ -106,7 +100,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
         @objc
         func editingChanged(_ textField: UITextField) {
             guard isProgrammaticSyncInFlight == false else { return }
-            let normalized = normalizeUsername(textField.text ?? "")
+            let normalized = normalizeIdentifier(textField.text ?? "")
 
             if textField.text != normalized {
                 beginProgrammaticSync()
@@ -120,20 +114,13 @@ struct LoginUsernameInputField: UIViewRepresentable {
             }
         }
 
-        func normalizeUsername(_ raw: String) -> String {
-            let stableLocale = Locale(identifier: "en_US_POSIX")
-            let lowered = raw.lowercased(with: stableLocale)
-            let filteredScalars = lowered.unicodeScalars.filter { scalar in
+        func normalizeIdentifier(_ raw: String) -> String {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let filteredScalars = trimmed.unicodeScalars.filter { scalar in
                 if scalar.properties.isJoinControl { return false }
                 if CharacterSet.controlCharacters.contains(scalar) { return false }
                 if CharacterSet.whitespacesAndNewlines.contains(scalar) { return false }
-
-                let v = scalar.value
-                let isLowerAZ = (v >= 97 && v <= 122)
-                let isDigit = (v >= 48 && v <= 57)
-                let isUnderscore = (v == 95)
-                let isPeriod = (v == 46)
-                return isLowerAZ || isDigit || isUnderscore || isPeriod
+                return true
             }
 
             let cleaned = String(String.UnicodeScalarView(filteredScalars))

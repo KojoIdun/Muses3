@@ -49,14 +49,23 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic error reduces credential-enumeration risk.
         }
 
-        let normalizedUsername = username.lowercased() // Normalize username to keep database lookups stable and aligned with your lowercase username policy.
+        let stableLocale = Locale(identifier: "en_US_POSIX") // Stable locale avoids language-specific casing behavior drift when normalizing identifiers.
+        let normalizedIdentifier = username.lowercased(with: stableLocale) // Canonicalize identifier once so every lookup path uses the same value.
+        let digitsOnlyIdentifier = normalizedIdentifier.filter(\.isNumber) // Phone lookup path uses digits-only normalization to match persisted phone shape.
 
         // MARK: - Fetch user
 
-        guard let user = try await User.query(on: db) // Query the user table using the normalized username.
-            .filter(\.$username == normalizedUsername) // Restrict lookup to the exact normalized username.
-            .first() else { // Missing user is intentionally handled the same as wrong password.
-            throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic unauthorized prevents account enumeration.
+        let userQuery = User.query(on: db) // Build a single query so identifier matching stays server-authoritative.
+            .group(.or) { group in // Allow login by username, email, or phone within one deterministic lookup.
+                group.filter(\.$username == normalizedIdentifier)
+                group.filter(\.$email == normalizedIdentifier)
+                if digitsOnlyIdentifier.isEmpty == false {
+                    group.filter(\.$phone == digitsOnlyIdentifier)
+                }
+            }
+
+        guard let user = try await userQuery.first() else { // Missing user should produce a dedicated not-found message for identifier errors.
+            throw Abort(.notFound, reason: "No account found for that username, email, or phone.")
         }
 
         // MARK: - Verify password
@@ -67,7 +76,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         )
 
         guard passwordMatches else { // Stop login immediately if the password does not match.
-            throw Abort(.unauthorized, reason: "Invalid credentials.") // Same generic error avoids telling attackers which part failed.
+            throw Abort(.unauthorized, reason: "Incorrect password.")
         }
 
         // MARK: - Ensure persisted identity exists
