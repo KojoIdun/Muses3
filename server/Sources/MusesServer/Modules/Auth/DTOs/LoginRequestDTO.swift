@@ -6,8 +6,8 @@ import Vapor // Provides `Content` so Vapor can decode this DTO from JSON reques
 /// Later we can evolve this to `identifier` (username/email/phone) without changing internal VIPER naming.
 struct LoginRequestDTO: Content, Sendable {
 
-    /// Username login identifier (lowercased on iOS after validation).
-    /// Keeping the field name `username` for compatibility with your current iOS code.
+    /// Login identifier (username/email/phone) normalized on the client and server before lookup.
+    /// Keeping the field name `username` for request-body compatibility with existing clients.
     let username: String
 
     /// Raw password sent over HTTPS.

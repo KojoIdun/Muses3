@@ -60,17 +60,11 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     func updateUsernameInput(_ rawValue: String) { // Called on each username edit so invalid edits can be rejected without mutating field state.
         if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
-        let stableLocale = Locale(identifier: "en_US_POSIX") // Stable locale avoids language-specific casing behavior drift.
-        let normalizedCandidate = rawValue.lowercased(with: stableLocale) // Keep login username normalization deterministic with submit-time rules.
+        let normalizedCandidate = normalizeLoginIdentifier(rawValue) // Keep login identifier normalization deterministic with submit-time rules while accepting uppercase typing.
 
-        guard normalizedCandidate.count <= AuthInputPolicy.Username.maximumLength else { // Reject oversized typed/pasted usernames rather than truncating silently.
-            usernameErrorText = "Username must be at most \(AuthInputPolicy.Username.maximumLength) characters."
+        guard normalizedCandidate.count <= AuthInputPolicy.LoginIdentifier.maximumLength else { // Reject oversized typed/pasted identifiers rather than truncating silently.
+            usernameErrorText = "Login identifier must be at most \(AuthInputPolicy.LoginIdentifier.maximumLength) characters."
             return // Keep previous valid value unchanged so the field does not accept out-of-policy edits.
-        }
-
-        guard isAllowedUsernameInput(normalizedCandidate) else { // Reject disallowed characters without mutating the field value.
-            usernameErrorText = "Only lowercase letters, numbers, underscores, and periods are allowed."
-            return // Keep previous valid value unchanged so invalid characters never enter the field state.
         }
 
         if username != normalizedCandidate { username = normalizedCandidate } // Publish only when value really changed to reduce avoidable view invalidations.
@@ -89,14 +83,12 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if passwordErrorText != nil { passwordErrorText = nil } // Clear stale password error after an accepted edit while avoiding redundant publishes.
     }
 
-    func handleRejectedUsernameInput(maximumLength: Int, reason: LoginUsernameInputField.RejectionReason) { // Called by UIKit-backed field when a keystroke/paste is blocked before mutation.
+    func handleRejectedUsernameInput(maximumLength: Int, reason: LoginUsernameInputField.RejectionReason) { // Called by UIKit-backed field when an oversize keystroke/paste is blocked before mutation.
         if bannerErrorText != nil { bannerErrorText = nil } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
 
         switch reason {
-        case .invalidCharacter:
-            usernameErrorText = "Only lowercase letters, numbers, underscores, and periods are allowed."
         case .maximumLengthExceeded:
-            usernameErrorText = "Username must be at most \(maximumLength) characters."
+            usernameErrorText = "Login identifier must be at most \(maximumLength) characters."
         }
     }
 
@@ -119,21 +111,17 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
     }
 
-    private func isAllowedUsernameInput(_ value: String) -> Bool { // Mirrors login username character policy for live field-boundary rejection.
-        for scalar in value.unicodeScalars { // Scalar-level checks ensure hidden/control Unicode is blocked consistently.
-            if scalar.properties.isJoinControl { return false } // Disallow join controls because they create invisible identifier variants.
-            if CharacterSet.controlCharacters.contains(scalar) { return false } // Disallow control characters to keep input deterministic.
-            if CharacterSet.whitespacesAndNewlines.contains(scalar) { return false } // Disallow whitespace anywhere in username.
-
-            let v = scalar.value
-            let isLowerAZ = (v >= 97 && v <= 122)
-            let isDigit = (v >= 48 && v <= 57)
-            let isUnderscore = (v == 95)
-            let isPeriod = (v == 46)
-
-            if !(isLowerAZ || isDigit || isUnderscore || isPeriod) { return false }
+    private func normalizeLoginIdentifier(_ rawValue: String) -> String { // Shared normalization keeps live edits and submit-time behavior deterministic.
+        let stableLocale = Locale(identifier: "en_US_POSIX")
+        let stripped = rawValue.unicodeScalars.filter { scalar in
+            if scalar.properties.isJoinControl { return false }
+            if CharacterSet.controlCharacters.contains(scalar) { return false }
+            if CharacterSet.whitespacesAndNewlines.contains(scalar) { return false }
+            return true
         }
-        return true
+
+        let cleaned = String(String.UnicodeScalarView(stripped)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.lowercased(with: stableLocale)
     }
 
     func onTapLogin() { // Called by view on login tap.
@@ -239,8 +227,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                 bannerErrorText = "Network error. Check your connection and try again." // Friendly network messaging.
             case .server(_, let reason):
                 bannerErrorText = reason // This is where "Wrong Password" will show.
-            case .unauthorized:
-                    bannerErrorText = "Your session expired. Please login again." // Covers expired or missing auth tokens.
+            case .unauthorized(let reason):
+                bannerErrorText = reason // Preserve server-authored credential error so users get the correct message.
             case .decoding:
                 bannerErrorText = "App/server mismatch. Please update and try again." // Contract mismatch hint.
             }
@@ -270,13 +258,11 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     private func apply(singleValidationError: LoginEntity.ValidationError) { // Map a single validation issue.
         switch singleValidationError {
         case .emptyUsername:
-            usernameErrorText = "Username is required."
+            usernameErrorText = "Username, email, or phone is required."
         case .usernameTooShort(let min):
-            usernameErrorText = "Username must be at least \(min) characters."
+            usernameErrorText = "Login identifier must be at least \(min) characters."
         case .usernameTooLong(let max):
-            usernameErrorText = "Username must be at most \(max) characters."
-        case .invalidUsernameCharacters:
-            usernameErrorText = "Only lowercase letters, numbers, underscores, and periods are allowed."
+            usernameErrorText = "Login identifier must be at most \(max) characters."
         case .emptyPassword:
             passwordErrorText = "Password is required."
         case .passwordTooShort(let min):

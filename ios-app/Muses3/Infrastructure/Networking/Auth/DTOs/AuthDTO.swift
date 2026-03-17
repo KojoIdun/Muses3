@@ -19,7 +19,7 @@ import Foundation // Needed for Date and Codable support.
 /// before being used inside the app domain.
 struct LoginRequestDTO: Codable, Sendable {
 
-    /// Lowercased username from validated input.
+    /// Lowercased login identifier from validated input (username/email/phone).
     let username: String
 
     /// Raw password from the user.
