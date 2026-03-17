@@ -20,6 +20,7 @@ enum FashionTaxonomyData {
         FashionCategoryGroup(name: "Minimal & Polished", tags: ["Minimal","Normcore","Clean Girl","Capsule Wardrobe","Tailored Minimalism","Elevated Basics"]),
         FashionCategoryGroup(name: "Athleisure & Sport", tags: ["Athleisure","Pink Pilates Princess","Tenniscore","Sporty chic"]),
         FashionCategoryGroup(name: "Vintage & Nostalgia", tags: ["Vintage","Thrifted","Y2K","Grandpacore"]),
+        FashionCategoryGroup(name: "Outspoken", tags: ["Statement Piece","Political Fashion", "Revolutionary"]),
         FashionCategoryGroup(name: "Romantic & Pastoral", tags: ["Cottagecore","Coquette","Balletcore","Fairycore"]),
         FashionCategoryGroup(name: "Preppy & Classic", tags: ["Preppy","Ivy Style","Business Casual"]),
         FashionCategoryGroup(name: "Sustainable & Conscious", tags: ["Sustainable Fashion","Circular Fashion","Upcycled"]),
