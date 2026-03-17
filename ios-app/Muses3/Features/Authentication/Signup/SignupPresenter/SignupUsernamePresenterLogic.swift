@@ -27,6 +27,8 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         errorMessage = nil // Clear any stale screen-level error because the user is actively correcting input.
         latestUsernameCheckValue = nil // Invalidate any prior request token because the input has changed and older results must not overwrite new state.
+        usernameAvailabilityTask?.cancel() // Cancel any pending/debounced check because the user changed the value.
+        usernameAvailabilityTask = nil // Clear task reference to avoid leaking stale work.
 
         let sanitized = sanitizeUsername(rawValue) // Normalize the typed username immediately so the UI state stays deterministic and safe.
         usernameInput = sanitized // Publish the sanitized value so the field never stores disallowed characters or oversized content.
@@ -41,10 +43,22 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             return // Stop because invalid local input should never transition to a checking state.
         }
 
-        usernameStatus = .idle // Input is locally valid, so clear any stale unavailable message and return to a clean pre-check state.
+        usernameStatus = .checking // Input is locally valid, so show immediate in-progress feedback while a debounced backend check is scheduled.
+        usernameAvailabilityTask = Task { [weak self] in // Fire a debounced async check so availability updates continuously as the user types.
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000) // Small debounce reduces backend chatter while still checking after nearly every keystroke pause.
+            } catch {
+                return // Task cancellation is expected when the user keeps typing; no UI work is needed.
+            }
+
+            guard Task.isCancelled == false else { return } // Stop if the task was cancelled during debounce.
+            await self?.checkUsernameAvailability() // Run the real server-backed reservation/availability check.
+        }
     }
 
     func checkUsernameAvailability() async { // Called when the username field reaches a locally valid state and should be checked against the server.
+
+        usernameAvailabilityTask = nil // Clear task handle now that work is executing directly.
 
         errorMessage = nil // Clear any stale screen-level error because this is a field-scoped async action.
 

@@ -90,6 +90,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     // MARK: - Request Coordination
 
      var latestUsernameCheckValue: String? // Tracks the exact sanitized username currently being checked so stale async responses can be ignored safely.
+     var usernameAvailabilityTask: Task<Void, Never>? // Debounced username-check task so typing continuously rechecks without flooding the backend.
      var resendCooldownTimer: AnyCancellable? // One-second timer used to drive the resend cooldown label while the verify screen is active.
 
     // MARK: - Init
@@ -111,6 +112,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.isLoading = false // No request is in flight initially.
         self.errorMessage = nil // No error should be shown initially.
         self.latestUsernameCheckValue = nil // No username availability request should be tracked initially.
+        self.usernameAvailabilityTask = nil // No debounced username-check task should exist initially.
         self.resendCooldownRemaining = Int(VerificationInputPolicy.resendCooldownSeconds) // Verification screen should begin with the configured resend cooldown after signup start sends the initial code.
         self.isResendingCode = false // No resend request is in flight initially.
 
