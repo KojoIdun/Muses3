@@ -109,6 +109,11 @@ struct SignupProfilePhotoView: View {
                 photoEditorOverlay
             }
         }
+        .photosPicker(
+            isPresented: $isPhotoPickerPresented,
+            selection: $pickerItem,
+            matching: .images
+        )
     }
 
     private var photoEditorOverlay: some View {
