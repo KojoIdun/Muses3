@@ -53,6 +53,7 @@ struct SignupProfilePhotoView: View {
                                 isLoading: false,
                                 isEnabled: true
                             ) {}
+                            .allowsHitTesting(false)
                         }
                         .buttonStyle(.plain)
                     }
