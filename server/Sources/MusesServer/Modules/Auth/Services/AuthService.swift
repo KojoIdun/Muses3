@@ -195,7 +195,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
             .first() // Only existence matters for collision handling.
 
         guard existingUser == nil else { // Stop draft creation if the identifier already belongs to a real account.
-            throw Abort(.conflict, reason: "An account already exists for that identifier.") // Conflict expresses identifier ownership collision clearly.
+            throw Abort(.conflict, reason: "An account already exists for that email. Please Login") // Conflict expresses identifier ownership collision clearly.
         }
     }
 
@@ -209,7 +209,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
             .first() // Only existence matters for collision handling.
 
         guard existingUser == nil else { // Stop draft creation if the identifier already belongs to a real account.
-            throw Abort(.conflict, reason: "An account already exists for that identifier.") // Conflict expresses identifier ownership collision clearly.
+            throw Abort(.conflict, reason: "An account already exists for that phone number.\nPlease login.") // Conflict expresses identifier ownership collision clearly.
         }
     }
 

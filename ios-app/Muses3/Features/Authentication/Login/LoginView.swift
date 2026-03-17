@@ -46,7 +46,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         VerticalSection(alignment: .leading, spacing: 6) { // Group username field and its error label.
                             LoginUsernameInputField(
                                 text: Binding(get: { presenter.username }, set: { presenter.updateUsernameInput($0) }),
-                                placeholder: "Enter username/email/or phone",
+                                placeholder: "username/email/phone",
                                 maximumLength: AuthInputPolicy.LoginIdentifier.maximumLength,
                                 enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
                                 onRejectedInput: { reason in
