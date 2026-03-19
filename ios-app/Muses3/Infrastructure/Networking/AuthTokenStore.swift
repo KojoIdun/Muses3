@@ -84,6 +84,9 @@ public final class AuthTokenStore {
             // Specific key under the service namespace.
             kSecAttrAccount as String: account,
 
+            // Keep the token on-device and unavailable to backups or other devices.
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+
             // The actual token payload stored as binary data.
             kSecValueData as String: tokenData
         ]

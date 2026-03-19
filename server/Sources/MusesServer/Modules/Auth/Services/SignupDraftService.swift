@@ -162,7 +162,7 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
 
         if normalizedMethod == "phone" { // Phone delivery uses the same SMS service pattern as the existing verification flow.
 
-            let smsService = SMSService(client: req.client) // Build the SMS service from the request-scoped client so transport stays injectable and testable.
+            let smsService = try SMSService(client: req.client) // Build the SMS service from the request-scoped client so transport stays injectable and testable.
             try await smsService.sendVerificationCode(
                 to: destination, // Pass the sanitized normalized phone destination so provider calls use deterministic input.
                 code: rawCode // Pass raw code only to the delivery layer because only the recipient should ever see it in plaintext.

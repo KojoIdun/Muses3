@@ -4,13 +4,13 @@ struct SMSService {
 
     let transport: any SMSTransport
 
-    init(client: any Client) {
+    init(client: any Client) throws {
 
         /// Choose transport depending on environment
 
         if Environment.get("SMS_PROVIDER") == "twilio" {
 
-            transport = TwilioSMSTransport(client: client)
+            transport = try TwilioSMSTransport(client: client)
 
         } else {
 

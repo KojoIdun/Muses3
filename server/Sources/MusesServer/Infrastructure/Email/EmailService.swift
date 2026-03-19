@@ -23,9 +23,6 @@ struct EmailService {
         let sanitizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        print("EmailService sending verification email to:", sanitizedEmail)
-        print("Verification code:", sanitizedCode)
-
         guard sanitizedEmail.isEmpty == false else {
             throw Abort(.internalServerError, reason: "Verification email destination missing.")
         }
@@ -61,16 +58,6 @@ struct EmailService {
             request.headers.bearerAuthorization = BearerAuthorization(token: apiKey)
             request.headers.contentType = .json
             request.body = .init(data: encodedBody)
-        }
-
-        // DEBUG LOGGING
-        print("SendGrid status:", response.status)
-
-        if let responseBody = response.body {
-            let buffer = responseBody.readableBytesView
-            if let string = String(bytes: buffer, encoding: .utf8) {
-                print("SendGrid response body:", string)
-            }
         }
 
         guard response.status == HTTPResponseStatus.accepted else {

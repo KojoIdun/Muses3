@@ -99,7 +99,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         if normalizedType == VerificationPolicyService.phoneType { // Phone transport is handled here so the same verification service can support SMS without duplicating verification logic.
 
-            let smsService = SMSService(client: req.client) // Build the SMS service using the request-scoped client so outbound transport remains injectable and testable.
+            let smsService = try SMSService(client: req.client) // Build the SMS service using the request-scoped client so outbound transport remains injectable and testable.
             try await smsService.sendVerificationCode( // Send the code through the SMS service for phone verification.
                 to: sanitizedDestination, // Use the sanitized phone destination so provider calls are made with normalized data.
                 code: rawCode // Pass the raw verification code only to the delivery layer because only the user should receive it in plaintext.
@@ -454,7 +454,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                     )
                 )
             } else { // SMS delivery path for signup draft resend.
-                let smsService = SMSService(client: req.client) // Build SMS service from the request-scoped client so transport remains injectable/testable.
+                let smsService = try SMSService(client: req.client) // Build SMS service from the request-scoped client so transport remains injectable/testable.
                 try await smsService.sendVerificationCode( // Send the fresh OTP through the SMS provider path.
                     to: destination, // Send to the persisted draft phone destination.
                     code: rawCode // Pass raw OTP only to the delivery layer because only the recipient should receive it in plaintext.

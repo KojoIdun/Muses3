@@ -19,6 +19,10 @@ import Foundation // Needed for URL, URLSession, JSONEncoder, JSONDecoder, TimeI
 
 final class VaporAPIClient: APIClient { // Concrete implementation of the app's networking boundary for the current auth slice.
 
+    private static let defaultBaseURL = TransportSecurityPolicy.validatedBaseURL(
+        NetworkEnvironment.resolveBaseURL()
+    )
+
     // MARK: - Dependencies
 
      let session: URLSession // Injected session keeps networking testable and prevents hidden global transport coupling.
@@ -38,7 +42,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
 
     init(
         session: URLSession = .shared, // Shared session is acceptable for runtime while still allowing tests to inject a mocked session.
-        baseURL: URL = URL(string: "http://10.0.0.219:8080")!, // Current local backend root remains the default development target.
+        baseURL: URL = VaporAPIClient.defaultBaseURL, // Read the API root from environment first so non-local builds do not depend on a developer workstation IP.
         tokenStore: AuthTokenStore // Token store is injected so the client never reaches into global state.
     ) {
         self.session = session // Persist transport dependency because every request execution depends on it.

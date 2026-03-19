@@ -8,7 +8,7 @@ struct TwilioSMSTransport: SMSTransport {
     let authToken: String
     let fromNumber: String
 
-    init(client: any Client) {
+    init(client: any Client) throws {
 
         self.client = client
 
@@ -17,7 +17,7 @@ struct TwilioSMSTransport: SMSTransport {
             let token = Environment.get("TWILIO_AUTH_TOKEN"),
             let from = Environment.get("TWILIO_PHONE_NUMBER")
         else {
-            fatalError("Missing Twilio environment variables")
+            throw Abort(.internalServerError, reason: "Twilio SMS transport is not fully configured.")
         }
 
         self.accountSID = sid

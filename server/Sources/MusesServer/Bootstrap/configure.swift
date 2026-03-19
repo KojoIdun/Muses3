@@ -7,6 +7,7 @@ import Vapor // Core Vapor framework
 /// This function runs during server startup and configures
 /// databases, migrations, middleware, and routes.
 public func configure(_ app: Application) async throws {
+    let config = try AppConfig.load(from: app.environment)
 
     // MARK: Database Configuration
 
@@ -16,24 +17,8 @@ public func configure(_ app: Application) async throws {
 // These lines isolate the optional logic so the Swift type-checker
 // does not have to resolve everything inside one giant expression.
 
-app.http.server.configuration.hostname = "0.0.0.0" // This changes the bind address from local-only to all network interfaces so your phone can connect.
-app.http.server.configuration.port = 8080 // This keeps the API reachable on port 8080, which your iPhone client will call.
-
-// Database host (default: localhost for local development)
-let hostname = Environment.get("DATABASE_HOST") ?? "127.0.0.1"
-
-// Database port (default: PostgreSQL standard port 5432)
-let port = Environment.get("DATABASE_PORT")
-    .flatMap { Int($0) } ?? SQLPostgresConfiguration.ianaPortNumber
-
-// Database username (local postgres user)
-let username = Environment.get("DATABASE_USERNAME") ?? "kashk"
-
-// Database password (empty for local development if none set)
-let password = Environment.get("DATABASE_PASSWORD") ?? ""
-
-// Database name
-let database = Environment.get("DATABASE_NAME") ?? "muses"
+app.http.server.configuration.hostname = config.server.hostname // Bind host is now environment-aware so production can avoid exposing all interfaces by default.
+app.http.server.configuration.port = config.server.port // Bind port is now centralized in AppConfig so deployment-time overrides stay explicit.
 
 
 // MARK: - Create Postgres configuration
@@ -41,12 +26,12 @@ let database = Environment.get("DATABASE_NAME") ?? "muses"
 // Creating it separately dramatically reduces compiler type-checking complexity.
 
 let postgresConfig = SQLPostgresConfiguration(
-    hostname: hostname,
-    port: port,
-    username: username,
-    password: password,
-    database: database,
-    tls: .disable // TLS disabled for local development
+    hostname: config.database.hostname,
+    port: config.database.port,
+    username: config.database.username,
+    password: config.database.password,
+    database: config.database.database,
+    tls: config.database.tls // TLS policy is now environment-aware and defaults to being required in production.
 )
 
 
