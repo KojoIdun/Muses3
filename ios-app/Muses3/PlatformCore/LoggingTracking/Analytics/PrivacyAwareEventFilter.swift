@@ -1,7 +1,32 @@
-//
-//  PrivacyAwareEventFilter.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/8/26.
-//
+import Foundation
 
+public struct PrivacyAwareEventFilter: Sendable {
+    private let redactor: SecretRedactor
+
+    public init(redactor: SecretRedactor = SecretRedactor()) {
+        self.redactor = redactor
+    }
+
+    public func sanitize(_ event: AnalyticsEvent) -> AnalyticsEvent {
+        AnalyticsEvent(
+            id: event.id,
+            name: event.name,
+            type: event.type,
+            payload: AnalyticsPayload(attributes: redactor.redact(metadata: event.payload.attributes)),
+            context: AnalyticsContext(
+                featureArea: event.context.featureArea,
+                correlation: redactor.redact(correlation: event.context.correlation),
+                privacyClassification: event.context.privacyClassification,
+                metadata: redactor.redact(metadata: event.context.metadata)
+            ),
+            occurredAt: event.occurredAt,
+            funnel: event.funnel,
+            step: event.step,
+            outcome: event.outcome
+        )
+    }
+
+    public func allows(_ event: AnalyticsEvent) -> Bool {
+        event.context.privacyClassification != .highlySensitive
+    }
+}
