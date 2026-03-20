@@ -73,6 +73,14 @@ app.databases.use(
     app.migrations.add(AddFashionInterestsToSignupDraftAndUser()) // Adds fashion-interest draft/user columns for the signup interests step.
     app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser()) // Adds explicit legal acceptance boolean required by profile-photo/guidelines finalization.
 
+    registerServices(app)
+
+    app.middleware.use(RequestIDMiddleware())
+    app.middleware.use(AuthenticatedActorMiddleware())
+    app.middleware.use(LoggingContextMiddleware())
+    app.middleware.use(TrackingMiddleware())
+    app.middleware.use(ErrorCaptureMiddleware())
+
     // MARK: Views (Leaf)
 
     /// Leaf is installed but unused for the API backend.
