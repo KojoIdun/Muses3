@@ -28,8 +28,7 @@ struct ErrorMapper: Sendable {
     }
 
     func fingerprint(for error: AppError) -> String {
-        let basis = "\(error.classification.rawValue)|\(error.status.code)|\(error.reason)"
-        String(abs(basis.hashValue), radix: 16)
+        TriageFingerprinting.apiErrorFingerprint(for: error)
     }
 
     private func classify(status: HTTPStatus) -> ServerErrorClassification {

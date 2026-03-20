@@ -34,9 +34,16 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         try await createIncidentTimelineEvent(on: database)
         try await createEventCatalog(on: database)
         try await createErrorCodeCatalog(on: database)
+        try await createRuntimeHealthDashboards(on: database)
+        try await seedTriageCatalog(on: database)
+        try await seedAlertRules(on: database)
     }
 
     func revert(on database: any Database) async throws {
+        try await dropViewIfExists(on: database, name: "dependency_health_dashboard")
+        try await dropViewIfExists(on: database, name: "worker_job_health_dashboard")
+        try await dropViewIfExists(on: database, name: "api_route_health_dashboard")
+        try await dropViewIfExists(on: database, name: "ios_release_health_dashboard")
         try await database.schema("error_code_catalog").delete()
         try await database.schema("event_catalog").delete()
         try await database.schema("incident_timeline_event").delete()
@@ -439,6 +446,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("title", .string, .required)
             .field("owning_team", .string, .required)
             .field("runbook_url", .string)
+            .field("runbook_owner", .string, .required)
             .field("latest_error_code", .string, .required)
             .field("latest_message_sanitized", .string, .required)
             .field("regression_count", .int, .required)
@@ -577,9 +585,115 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("retryable_default", .bool, .required)
             .field("user_visible_default", .bool, .required)
             .field("runbook_url", .string)
+            .field("runbook_owner", .string, .required)
             .field("owner_team", .string, .required)
             .unique(on: "error_code")
             .create()
+    }
+
+    private func createRuntimeHealthDashboards(on database: any Database) async throws {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return
+        }
+
+        try await sqlDatabase.raw(#"""
+        CREATE VIEW ios_release_health_dashboard AS
+        SELECT
+            day_bucket,
+            release_version AS app_version,
+            requests_or_sessions AS sessions,
+            error_events,
+            critical_error_events,
+            budget_consumed,
+            budget_remaining
+        FROM release_error_budget_daily
+        WHERE runtime = 'ios'
+        """#).run()
+
+        try await sqlDatabase.raw(#"""
+        CREATE VIEW api_route_health_dashboard AS
+        SELECT
+            COALESCE(route_or_screen, 'unknown') AS route_name,
+            COUNT(*) AS error_events,
+            COUNT(DISTINCT fingerprint) AS unique_fingerprints,
+            MAX(occurred_at) AS last_seen_at,
+            SUM(CASE WHEN severity IN ('critical', 'error') THEN 1 ELSE 0 END) AS actionable_events
+        FROM error_event
+        WHERE source_runtime = 'api'
+        GROUP BY COALESCE(route_or_screen, 'unknown')
+        """#).run()
+
+        try await sqlDatabase.raw(#"""
+        CREATE VIEW worker_job_health_dashboard AS
+        SELECT
+            COALESCE(metadata_json->>'worker_name', metadata_json->>'job_name', route_or_screen, 'unknown') AS worker_name,
+            COUNT(*) AS failure_events,
+            COUNT(DISTINCT fingerprint) AS unique_fingerprints,
+            SUM(CASE WHEN retryable THEN 1 ELSE 0 END) AS retryable_failures,
+            MAX(occurred_at) AS last_seen_at
+        FROM error_event
+        WHERE source_runtime = 'worker'
+        GROUP BY COALESCE(metadata_json->>'worker_name', metadata_json->>'job_name', route_or_screen, 'unknown')
+        """#).run()
+
+        try await sqlDatabase.raw(#"""
+        CREATE VIEW dependency_health_dashboard AS
+        SELECT
+            COALESCE(metadata_json->>'dependency', metadata_json->>'dependency_name', error_code) AS dependency_name,
+            COUNT(*) AS failure_events,
+            COUNT(DISTINCT fingerprint) AS unique_fingerprints,
+            SUM(CASE WHEN retryable THEN 1 ELSE 0 END) AS retryable_failures,
+            MAX(occurred_at) AS last_seen_at
+        FROM error_event
+        WHERE source_runtime = 'dependency'
+        GROUP BY COALESCE(metadata_json->>'dependency', metadata_json->>'dependency_name', error_code)
+        """#).run()
+    }
+
+    private func seedTriageCatalog(on database: any Database) async throws {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return
+        }
+
+        try await sqlDatabase.raw(#"""
+        INSERT INTO error_code_catalog
+            (id, error_code, error_category, severity_default, retryable_default, user_visible_default, runbook_url, runbook_owner, owner_team)
+        VALUES
+            ('11111111-1111-1111-1111-111111111111', 'AUTH_VERIFICATION_FAILED', 'authentication', 'error', false, true, '/runbooks/identity/auth-failures', 'identity-oncall', 'identity'),
+            ('22222222-2222-2222-2222-222222222222', 'MESSAGE_SEND_FAILED', 'dependency', 'critical', true, true, '/runbooks/messaging/retry-exhaustion', 'messaging-oncall', 'messaging'),
+            ('33333333-3333-3333-3333-333333333333', 'QUEUE_DEAD_LETTER_GROWTH', 'system', 'critical', true, false, '/runbooks/platform/queue-dead-letter', 'platform-oncall', 'platform'),
+            ('44444444-4444-4444-4444-444444444444', 'SEARCH_FRESHNESS_LAG', 'performance', 'error', true, false, '/runbooks/search/freshness-lag', 'search-oncall', 'search'),
+            ('55555555-5555-5555-5555-555555555555', 'PAYMENT_DECLINED', 'dependency', 'error', false, true, '/runbooks/commerce/payment-failures', 'commerce-oncall', 'commerce'),
+            ('66666666-6666-6666-6666-666666666666', 'IOS_CRASH_FREE_SESSION_REGRESSION', 'system', 'critical', false, false, '/runbooks/mobile/release-health', 'mobile-oncall', 'mobile')
+        ON CONFLICT (error_code) DO NOTHING
+        """#).run()
+    }
+
+    private func seedAlertRules(on database: any Database) async throws {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return
+        }
+
+        try await sqlDatabase.raw(#"""
+        INSERT INTO error_alert_rule
+            (id, rule_name, source_runtime, match_expression_json, threshold_count, threshold_window_minutes, severity, destination, enabled)
+        VALUES
+            ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'auth failure spikes', 'api', '{"error_code":"AUTH_VERIFICATION_FAILED","group_by":"error_fingerprint","comparison":"spike"}', 25, 15, 'error', 'pagerduty:identity', true),
+            ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'message-send retry exhaustion', 'worker', '{"error_code":"MESSAGE_SEND_FAILED","worker_name":"NotificationDeliveryWorker","retry_state":"exhausted"}', 10, 10, 'critical', 'pagerduty:messaging', true),
+            ('aaaaaaa3-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'queue dead-letter growth', 'worker', '{"error_code":"QUEUE_DEAD_LETTER_GROWTH","metric":"dead_letter_depth","comparison":"growth"}', 50, 15, 'critical', 'pagerduty:platform', true),
+            ('aaaaaaa4-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'search freshness lag', 'dependency', '{"error_code":"SEARCH_FRESHNESS_LAG","dependency":"search-index","lag_minutes":">=15"}', 5, 30, 'error', 'slack:search-ops', true),
+            ('aaaaaaa5-aaaa-aaaa-aaaa-aaaaaaaaaaa5', 'payment failure spikes', 'dependency', '{"error_code":"PAYMENT_DECLINED","dependency":"payments","comparison":"spike"}', 20, 15, 'critical', 'pagerduty:commerce', true),
+            ('aaaaaaa6-aaaa-aaaa-aaaa-aaaaaaaaaaa6', 'crash-free session regression by app version', 'ios', '{"error_code":"IOS_CRASH_FREE_SESSION_REGRESSION","group_by":"app_version","metric":"crash_free_sessions"}', 3, 60, 'critical', 'pagerduty:mobile', true)
+        ON CONFLICT DO NOTHING
+        """#).run()
+    }
+
+    private func dropViewIfExists(on database: any Database, name: String) async throws {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return
+        }
+
+        try await sqlDatabase.raw("DROP VIEW IF EXISTS \(raw: name)").run()
     }
 
     private func createIndex(on database: any Database, name: String, table: String, columns: [String]) async throws {
