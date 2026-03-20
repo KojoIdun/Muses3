@@ -43,6 +43,7 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// Keeping one instance avoids recreating keychain-wrapper dependencies during route rendering.
     public let authTokenStore: AuthTokenStore
     public let observability: ObservabilityCenter
+    public let infrastructureTelemetry: InfrastructureTelemetry
 
     /// Shared auth API client retained for the entire app lifetime.
     ///
@@ -82,12 +83,14 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
 
         self.observability = observability
         let infrastructureTelemetry = InfrastructureTelemetry(analytics: observability.analytics, diagnostics: observability.diagnostics)
+        self.infrastructureTelemetry = infrastructureTelemetry
         let sharedAuthAPIClient = VaporAPIClient(tokenStore: authTokenStore, telemetry: infrastructureTelemetry) // Build one shared auth API client so root routing can reuse transport dependencies safely.
         self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
         self.authAPIClient = sharedAuthAPIClient // Retain shared auth API client for app lifetime reuse.
         self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
             router: router,
-            apiClient: sharedAuthAPIClient
+            apiClient: sharedAuthAPIClient,
+            telemetry: infrastructureTelemetry
         )
         
         self.coordinator = AppCoordinator(

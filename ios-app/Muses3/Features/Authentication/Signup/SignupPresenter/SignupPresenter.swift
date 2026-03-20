@@ -59,6 +59,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
      let interactor: SignupInteracting // Interactor performs business logic and backend communication for signup start, verification, and username availability.
      let flow: SignupFlowState // Shared flow state stores cross-screen signup progress and draft identity.
      let router: any Routing // Router is injected now so future flow exits or safe reroutes can be centralized without rewriting this type.
+     let telemetry: AuthenticationFeatureTelemetry
      let locationPermissionClient: any SignupLocationPermissionProviding // Location-permission boundary keeps CoreLocation details out of view logic.
 
     // MARK: - Published UI State
@@ -99,11 +100,13 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         interactor: SignupInteracting, // Injected protocol keeps the presenter testable and decoupled from the concrete interactor.
         flow: SignupFlowState, // Injected shared flow state lets the presenter coordinate state across screens safely.
         router: any Routing, // Injected router keeps future routing extensible without pushing navigation into views.
+        telemetry: AuthenticationFeatureTelemetry,
         locationPermissionClient: (any SignupLocationPermissionProviding)? = nil // Optional override allows tests to inject a fake while defaulting to the live client inside the main-actor initializer.
     ) {
         self.interactor = interactor // Store business-logic dependency because signup flow work depends on it.
         self.flow = flow // Store shared flow dependency because successful calls must update draft and step state.
         self.router = router // Store router dependency for future flow exits and safe fallbacks.
+        self.telemetry = telemetry
         self.locationPermissionClient = locationPermissionClient ?? SignupLocationPermissionClient() // Resolve default dependency on the main actor so actor-isolated construction stays valid.
         self.identifierInput = "" // Start identifier input empty so the identifier screen has deterministic initial state.
         self.verificationCodeInput = "" // Start verification input empty so the verify screen has deterministic initial state.
@@ -220,15 +223,21 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     }
 
 
+    func trackScreenEntered(for step: SignupStep) {
+        telemetry.presenterScreenEntered(flow: "signup", screen: String(describing: step))
+    }
+
     func enforceDraftExpiryIfNeeded() { // Called when signup flow becomes active so expired drafts force a deterministic restart.
         guard let expiresAt = flow.draftExpiresAt else { return }
         guard Date() >= expiresAt else { return }
 
         flow.cancel()
         errorMessage = "Your signup draft expired. Please restart signup."
+        telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "flow", reason: "draft_expired")
     }
 
     func onTapSignupBack() async { // Handles header back action using server-authoritative rollback when a draft already exists.
+        telemetry.presenterCTATapped(flow: "signup", screen: String(describing: flow.step), cta: "back")
 
         errorMessage = nil
 
@@ -285,6 +294,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             }
         } catch {
             errorMessage = map(error: error)
+            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: String(describing: flow.step), reason: "move_back_failed")
         }
     }
 
@@ -292,6 +302,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
      func moveToStep(named rawStep: String) { // Converts backend next-step strings into local SignupStep values.
 
+        let previousStep = String(describing: flow.step)
         let sanitizedStep = rawStep // Backend step names are still untrusted input at the decoding boundary and should be normalized before matching.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental outer whitespace so comparisons remain deterministic.
             .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so matching is deterministic across devices.
@@ -326,6 +337,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }
+
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step))
     }
 
      func sanitizeMethod(_ raw: String) -> String { // Centralized method normalization avoids duplicated logic and future inconsistencies.

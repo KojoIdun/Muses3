@@ -26,21 +26,24 @@ enum LoginAssembly { // Enum-as-namespace prevents instantiation and keeps API c
     static func build(
         sessionManager: any SessionManaging,
         apiClient: any APIClient,
-        router: Routing
+        router: Routing,
+        telemetry: InfrastructureTelemetry
     ) -> some View { // We return some View so callers don’t need to know concrete view types.
 
         // MARK: - Interactor
 
         let interactor = LoginInteractor( // Construct the interactor first because presenter depends on it.
             sessionManager: sessionManager, // Inject session manager so login can start sessions.
-            apiClient: apiClient // Inject API client so login can call backend.
+            apiClient: apiClient, // Inject API client so login can call backend.
+            telemetry: .login(telemetry)
         )
 
         // MARK: - Presenter
 
         let presenter = LoginPresenter( // Presenter owns UI state and talks to interactor.
             interactor: interactor,
-            router: router// Inject interactor dependency.
+            router: router,
+            telemetry: .login(telemetry)
         )
 
         // MARK: - View

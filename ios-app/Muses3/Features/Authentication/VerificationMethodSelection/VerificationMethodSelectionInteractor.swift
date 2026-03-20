@@ -15,24 +15,29 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
 
     private let apiClient: any APIClient
     private let userID: UserID
+    private let telemetry: AuthenticationFeatureTelemetry
 
     weak var presenter: VerificationMethodSelectionInteractorOutput?
 
     init(
         userID: UserID,
-        apiClient: any APIClient
+        apiClient: any APIClient,
+        telemetry: AuthenticationFeatureTelemetry
     ) {
         self.userID = userID
         self.apiClient = apiClient
+        self.telemetry = telemetry
     }
 
     func startVerification(method: String) async {
+        telemetry.interactorOperationStarted(flow: "verification_method_selection", operation: "start_verification", metadata: ["requested_method": method])
 
         let normalizedMethod = method
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased(with: Locale(identifier: "en_US_POSIX"))
 
         guard normalizedMethod == "email" || normalizedMethod == "phone" else {
+            telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "unsupported_method")
             await presenter?.verificationFailed(message: "Unsupported verification method.")
             return
         }
@@ -43,8 +48,10 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 type: normalizedMethod
             )
 
+            telemetry.interactorOperationSucceeded(flow: "verification_method_selection", operation: "start_verification", metadata: ["method": normalizedMethod])
             await presenter?.verificationStarted(method: normalizedMethod)
         } catch {
+            telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "request_failed")
             await presenter?.verificationFailed(message: error.localizedDescription)
         }
     }

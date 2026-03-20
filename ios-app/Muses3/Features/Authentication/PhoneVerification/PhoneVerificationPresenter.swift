@@ -46,18 +46,26 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
 
     /// Interactor performs business logic, backend calls, and session completion.
     private let interactor: PhoneVerificationInteracting
+    private let telemetry: AuthenticationFeatureTelemetry
 
 
     // MARK: - Init
 
-    init(interactor: PhoneVerificationInteracting) {
+    init(interactor: PhoneVerificationInteracting, telemetry: AuthenticationFeatureTelemetry) {
         self.interactor = interactor
+        self.telemetry = telemetry
     }
 
 
     // MARK: - Submit Code
 
+    func onScreenEntered() {
+        telemetry.presenterScreenEntered(flow: "phone_verification", screen: "phone_verification")
+    }
+
     func submitCode(_ code: String) {
+        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "verify")
+        telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "idle", to: "submitting")
 
         isLoading = true
         message = nil
@@ -68,6 +76,8 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
         ) else {
             isLoading = false
             message = "Invalid verification code."
+            telemetry.presenterValidationFailed(flow: "phone_verification", screen: "phone_verification", field: "code", reason: "invalid_code")
+            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "invalid_code")
             return
         }
 
@@ -80,6 +90,7 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     // MARK: - Resend Code
 
     func resendCode() {
+        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "resend_code")
 
         message = nil
 
@@ -105,6 +116,7 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
             isLoading = false
             message = nil
             didVerifySuccessfully = true
+            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "verified")
         }
     }
 
@@ -113,6 +125,8 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
             isLoading = false
             self.message = message
             didVerifySuccessfully = false
+            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "verification_failed")
+            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "failed")
         }
     }
 

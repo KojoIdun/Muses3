@@ -54,7 +54,8 @@ public struct AppRootView: View {
                 LoginAssembly.build(
                     sessionManager: rootState.sessionManager,
                     apiClient: rootState.authAPIClient,
-                    router: router
+                    router: router,
+                    telemetry: rootState.infrastructureTelemetry
                 )
             }
         case .home(let userID):
@@ -77,7 +78,8 @@ public struct AppRootView: View {
                 EmailVerificationAssembly.build(
                     userID: userID,
                     sessionManager: rootState.sessionManager,
-                    apiClient: rootState.authAPIClient
+                    apiClient: rootState.authAPIClient,
+                    telemetry: rootState.infrastructureTelemetry
                 )
             }
         case .phoneVerification(let userID):
@@ -85,7 +87,8 @@ public struct AppRootView: View {
                 PhoneVerificationAssembly.build(
                     userID: userID,
                     sessionManager: rootState.sessionManager,
-                    apiClient: rootState.authAPIClient
+                    apiClient: rootState.authAPIClient,
+                    telemetry: rootState.infrastructureTelemetry
                 )
             }
         case .verificationMethodSelection(let userID, let methods):
@@ -94,7 +97,8 @@ public struct AppRootView: View {
                     userID: userID,
                     methods: methods,
                     router: router,
-                    apiClient: rootState.authAPIClient
+                    apiClient: rootState.authAPIClient,
+                    telemetry: rootState.infrastructureTelemetry
                 )
             }
         case .signupBirthday:

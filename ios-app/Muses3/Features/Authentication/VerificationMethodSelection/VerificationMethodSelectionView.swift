@@ -43,5 +43,8 @@ struct VerificationMethodSelectionView: View {
             }
         }
         .padding()
+        .onAppear {
+            presenter.onScreenEntered()
+        }
     }
 }

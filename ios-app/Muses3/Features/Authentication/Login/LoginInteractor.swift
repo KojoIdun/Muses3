@@ -21,20 +21,24 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
 
     private let sessionManager: any SessionManaging // Session manager is the single source of truth for auth state.
     private let apiClient: any APIClient // API client performs the actual network call to Vapor.
+    private let telemetry: AuthenticationFeatureTelemetry
 
     // MARK: - Init
 
     init( // Dedicated init ensures dependencies are always injected.
         sessionManager: any SessionManaging, // Injected so interactor doesn’t depend on concrete SessionManager.
-        apiClient: any APIClient // Injected so we can swap real network with mocks in unit tests.
+        apiClient: any APIClient, // Injected so we can swap real network with mocks in unit tests.
+        telemetry: AuthenticationFeatureTelemetry
     ) {
         self.sessionManager = sessionManager // Store dependency for mutating global session.
         self.apiClient = apiClient // Store dependency for performing login request.
+        self.telemetry = telemetry
     }
 
     // MARK: - Use Case
 
     func login(rawUsername: String, rawPassword: String) async throws -> LoginResponseDTO{ // Presenter calls when user taps login.
+        telemetry.interactorOperationStarted(flow: "login", operation: "authenticate")
 
         // 1) Build raw input snapshot (untrusted).
         let raw = LoginEntity.RawInput( // Centralize validation rules in the entity.
@@ -52,7 +56,13 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         )
 
         // 4) Call backend.
-        let responseDTO = try await apiClient.authenticate(requestDTO) // Real call to /auth/login.
+        let responseDTO: LoginResponseDTO
+        do {
+            responseDTO = try await apiClient.authenticate(requestDTO) // Real call to /auth/login.
+        } catch {
+            telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "authenticate_request_failed")
+            throw error
+        }
 
         // 5) Map DTO -> Domain/Application boundary types.
         guard let userID = UserID(responseDTO.userId) else { // Enforce strong typing for IDs.
@@ -69,6 +79,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
             /// Ensure the backend actually returned a token.
             /// If not, something is inconsistent in the server contract.
             guard let token = responseDTO.token else {
+                telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "missing_token")
                 throw LoginError.invalidServerResponse
             }
 
@@ -81,6 +92,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         }
          
         
+        telemetry.interactorOperationSucceeded(flow: "login", operation: "authenticate", metadata: ["verification_required": String(responseDTO.verificationRequired)])
         return responseDTO
     }
 }
