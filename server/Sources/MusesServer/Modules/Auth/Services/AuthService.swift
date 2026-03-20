@@ -28,10 +28,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: LoginRequestDTO,
         req: Request
     ) async throws -> LoginResponseDTO {
-        try await LoginService.login(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "login", req: req, metadata: [:]) {
+            try await LoginService.login(
+                request: request,
+                req: req
+            )
+        }
     }
 
     // MARK: - SIGNUP START
@@ -51,10 +53,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupStartRequestDTO,
         req: Request
     ) async throws -> SignupStartResponseDTO {
-        try await SignupDraftService.signupStart(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_start", req: req, metadata: [:]) {
+            try await SignupDraftService.signupStart(
+                request: request,
+                req: req
+            )
+        }
     }
 
         // MARK: - SIGNUP USERNAME CHECK
@@ -75,10 +79,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupUsernameCheckRequestDTO,
         req: Request
     ) async throws -> SignupUsernameCheckResponseDTO {
-        try await SignupUsernameService.signupUsernameCheck(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_username_check", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupUsernameService.signupUsernameCheck(
+                request: request,
+                req: req
+            )
+        }
     }
 
         // MARK: - SIGNUP PASSWORD
@@ -88,10 +94,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupPasswordRequestDTO,
         req: Request
     ) async throws -> SignupPasswordResponseDTO {
-        try await SignupPasswordService.signupPassword(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_password", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupPasswordService.signupPassword(
+                request: request,
+                req: req
+            )
+        }
     }
         // MARK: - SIGNUP DISPLAY NAME
 
@@ -100,10 +108,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupDisplayNameRequestDTO, // Typed DTO carrying the draft id and raw display-name candidate.
         req: Request // Request is needed so the delegated service can use request-scoped dependencies like req.db.
     ) async throws -> SignupDisplayNameResponseDTO { // Returns accepted display-name value plus next-step metadata for the client.
-        try await SignupDisplayNameService.signupDisplayName( // Delegate slice-specific rules to the focused service so AuthService stays a thin orchestration facade.
-            request: request, // Pass the decoded DTO exactly once after controller boundary decoding.
-            req: req // Pass the current request through so downstream work remains request-scoped.
-        )
+        try await perform(operation: "signup_display_name", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupDisplayNameService.signupDisplayName( // Delegate slice-specific rules to the focused service so AuthService stays a thin orchestration facade.
+                request: request, // Pass the decoded DTO exactly once after controller boundary decoding.
+                req: req // Pass the current request through so downstream work remains request-scoped.
+            )
+        }
     }
 
 
@@ -113,10 +123,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupBackRequestDTO,
         req: Request
     ) async throws -> SignupBackResponseDTO {
-        try await SignupDraftService.moveBackOneStep(
-            draftID: request.draftId,
-            req: req
-        )
+        try await perform(operation: "signup_back", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupDraftService.moveBackOneStep(
+                draftID: request.draftId,
+                req: req
+            )
+        }
     }
 
 
@@ -128,10 +140,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupRoleRequestDTO,
         req: Request
     ) async throws -> SignupRoleResponseDTO {
-        try await SignupRoleService.signupRole(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_role", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupRoleService.signupRole(
+                request: request,
+                req: req
+            )
+        }
     }
 
     // MARK: - SIGNUP INTERESTS
@@ -140,10 +154,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupInterestsRequestDTO,
         req: Request
     ) async throws -> SignupInterestsResponseDTO {
-        try await SignupInterestsService.signupInterests(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_interests", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupInterestsService.signupInterests(
+                request: request,
+                req: req
+            )
+        }
     }
 
     // MARK: - SIGNUP PROFILE PHOTO
@@ -153,10 +169,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupProfilePhotoRequestDTO,
         req: Request
     ) async throws -> SignupProfilePhotoResponseDTO {
-        try await SignupProfilePhotoService.signupProfilePhoto(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_profile_photo", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupProfilePhotoService.signupProfilePhoto(
+                request: request,
+                req: req
+            )
+        }
     }
 
     // MARK: - SIGNUP GUIDELINES ACCEPTANCE
@@ -166,10 +184,12 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupGuidelinesAcceptRequestDTO,
         req: Request
     ) async throws -> SignupGuidelinesAcceptResponseDTO {
-        try await SignupGuidelinesService.acceptGuidelines(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_guidelines_accept", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupGuidelinesService.acceptGuidelines(
+                request: request,
+                req: req
+            )
+        }
     }
 
     // MARK: - SIGNUP LOCATION
@@ -179,12 +199,33 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         request: SignupLocationRequestDTO,
         req: Request
     ) async throws -> SignupLocationResponseDTO {
-        try await SignupLocationService.signupLocation(
-            request: request,
-            req: req
-        )
+        try await perform(operation: "signup_location", req: req, metadata: ["draft_id": request.draftId.uuidString]) {
+            try await SignupLocationService.signupLocation(
+                request: request,
+                req: req
+            )
+        }
     }
     
+
+    private static func perform<T>(operation: String, req: Request, metadata: [String: String], work: () async throws -> T) async throws -> T {
+        let correlation = req.correlationContext
+        await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: "auth.service.operation.started", correlation: correlation, metadata: metadata.merging(["operation": operation]) { _, new in new })
+        do {
+            let result = try await work()
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: "auth.service.operation.completed", correlation: correlation, metadata: metadata.merging(["operation": operation]) { _, new in new })
+            if operation == "signup_guidelines_accept" {
+                await Observability.recordAudit(on: req.application, action: "auth.signup.complete", correlation: correlation, metadata: metadata)
+            }
+            return result
+        } catch {
+            let status = (error as? AbortError)?.status
+            let eventName = status == .forbidden ? "auth.service.policy.blocked" : "auth.service.operation.failed"
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status == .forbidden ? .warning : .error, correlation: correlation, metadata: metadata.merging(["operation": operation, "error": String(describing: error)]) { _, new in new })
+            throw error
+        }
+    }
+
     /// Ensures no real user already owns the provided email.
     private static func ensureEmailIsAvailableForSignup(
         _ email: String,
