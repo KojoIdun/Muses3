@@ -77,3 +77,55 @@ public struct AppError: Codable, Sendable, Error {
         self.metadata = metadata
     }
 }
+
+public struct AppErrorClassifier: Sendable {
+    public init() {}
+
+    public func classify(_ error: Error, correlation: CorrelationContext = CorrelationContext()) -> AppError {
+        if let appError = error as? AppError { return appError }
+        if error is URLError {
+            return AppError(code: .networkUnavailable, category: .network, severity: .error, retryPolicy: .afterBackoff, userVisibility: .banner, retryable: true, correlation: correlation, message: "Network unavailable")
+        }
+        if error is DecodingError || error is EncodingError {
+            return AppError(code: .persistenceWriteFailed, category: .persistence, severity: .error, retryPolicy: .never, userVisibility: .inline, retryable: false, correlation: correlation, message: "Persistence operation failed")
+        }
+        return AppError(code: .unknown, category: .system, severity: .error, retryPolicy: .never, userVisibility: .banner, retryable: false, correlation: correlation, message: String(describing: error))
+    }
+}
+
+public actor ErrorReporter {
+    private let classifier: AppErrorClassifier
+    private let crashStore: CrashStagingReportStoring
+    private let breadcrumbs: BreadcrumbRingBufferStoring
+    private let redactor: SecretRedactor
+
+    public init(
+        classifier: AppErrorClassifier = AppErrorClassifier(),
+        crashStore: CrashStagingReportStoring,
+        breadcrumbs: BreadcrumbRingBufferStoring,
+        redactor: SecretRedactor = SecretRedactor()
+    ) {
+        self.classifier = classifier
+        self.crashStore = crashStore
+        self.breadcrumbs = breadcrumbs
+        self.redactor = redactor
+    }
+
+    public func report(_ error: Error, correlation: CorrelationContext = CorrelationContext(), attachments: [String: Data] = [:]) async -> AppError {
+        let classified = classifier.classify(error, correlation: correlation)
+        let sanitized = AppError(
+            code: classified.code,
+            category: classified.category,
+            severity: classified.severity,
+            retryPolicy: classified.retryPolicy,
+            userVisibility: classified.userVisibility,
+            retryable: classified.retryable,
+            correlation: redactor.redact(correlation: classified.correlation),
+            message: redactor.redact(classified.message),
+            metadata: redactor.redact(metadata: classified.metadata)
+        )
+        let recentBreadcrumbs = (try? await breadcrumbs.recent(limit: 25)) ?? []
+        try? await crashStore.stage(CrashStagingReportRecord(error: sanitized, breadcrumbs: recentBreadcrumbs, attachmentPayloads: attachments))
+        return sanitized
+    }
+}
