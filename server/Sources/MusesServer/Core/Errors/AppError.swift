@@ -9,7 +9,7 @@ public enum ServerErrorClassification: String, Codable, Sendable {
     case conflict
     case rateLimited
     case infrastructure
-    case internal
+    case internalError = "internal"
 }
 
 public enum TelemetrySeverity: String, Codable, CaseIterable, Sendable {
@@ -141,7 +141,7 @@ public struct AppError: Codable, Sendable, Error {
         correlation: CorrelationContext = CorrelationContext(),
         message: String,
         metadata: [String: String] = [:],
-        classification: ServerErrorClassification = .internal,
+        classification: ServerErrorClassification = .internalError,
         status: HTTPStatus = .internalServerError,
         validationErrors: [ValidationErrorDetail]? = nil
     ) {
@@ -196,7 +196,7 @@ public struct AppError: Codable, Sendable, Error {
         case .notFound, .conflict: return .businessRule
         case .rateLimited: return .dependency
         case .infrastructure: return .dependency
-        case .internal: return .system
+        case .internalError: return .system
         }
     }
 
@@ -204,13 +204,13 @@ public struct AppError: Codable, Sendable, Error {
         switch classification {
         case .validation, .unauthorized, .forbidden, .notFound, .conflict: return .warning
         case .rateLimited: return .error
-        case .infrastructure, .internal: return .critical
+        case .infrastructure, .internalError: return .critical
         }
     }
 
     private static func defaultRetryable(for classification: ServerErrorClassification) -> Bool {
         switch classification {
-        case .rateLimited, .infrastructure, .internal: return true
+        case .rateLimited, .infrastructure, .internalError: return true
         case .validation, .unauthorized, .forbidden, .notFound, .conflict: return false
         }
     }
