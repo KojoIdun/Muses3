@@ -1,14 +1,22 @@
 import Foundation
 import Vapor
 
-struct CorrelationContext: Content {
+public struct CorrelationContext: Content, Codable, Sendable {
     let requestID: String
     let traceID: String
     let actorID: UUID?
     let actorType: String?
     let source: String
 
-    static func worker(named name: String) -> CorrelationContext {
+    public init(requestID: String = UUID().uuidString.lowercased(), traceID: String = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(), actorID: UUID? = nil, actorType: String? = nil, source: String = "server") {
+        self.requestID = requestID
+        self.traceID = traceID
+        self.actorID = actorID
+        self.actorType = actorType
+        self.source = source
+    }
+
+    public static func worker(named name: String) -> CorrelationContext {
         .init(requestID: UUID().uuidString.lowercased(), traceID: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(), actorID: nil, actorType: nil, source: "worker:\(name)")
     }
 }

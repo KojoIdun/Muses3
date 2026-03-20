@@ -16,10 +16,14 @@ struct ErrorMapper: Sendable {
             errorID: UUID().uuidString.lowercased(),
             fingerprint: fingerprint(for: mapped),
             classification: mapped.classification,
+            code: mapped.code,
+            category: mapped.category,
             message: mapped.reason,
             requestID: correlation.requestID,
             traceID: correlation.traceID,
-            status: mapped.status
+            status: mapped.status,
+            retryable: mapped.retryable,
+            validationErrors: mapped.validationErrors
         )
     }
 
