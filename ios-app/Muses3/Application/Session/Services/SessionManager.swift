@@ -25,6 +25,7 @@ public final class SessionManager: SessionManaging {
     /// This remains isolated from session logic so Keychain behavior stays
     /// in Infrastructure rather than leaking into the rest of the app.
     public let tokenStore: AuthTokenStore
+    private let telemetry: InfrastructureTelemetry
     
     
     // MARK: - Stored State
@@ -47,10 +48,13 @@ public final class SessionManager: SessionManaging {
     ///   - initialSession: Optional initial session for previews/tests.
     public init(
         tokenStore: AuthTokenStore,
-        initialSession: AuthSession? = nil
+        initialSession: AuthSession? = nil,
+        telemetry: InfrastructureTelemetry
     ) {
         self.tokenStore = tokenStore // Store the secure token dependency because session start/end depends on it.
         self.session = initialSession // Seed initial runtime state so previews/tests can start from a known session.
+        self.telemetry = telemetry
+        if initialSession != nil { Task { await telemetry.track("session.restored", featureArea: .authentication, metadata: ["source": "initial_session"], outcome: "restored") } }
     }
     
     
@@ -99,11 +103,14 @@ public final class SessionManager: SessionManaging {
         guard session.isExpired == false else { // Never adopt an already-expired session because that would instantly put navigation into an inconsistent state.
             tokenStore.clear() // Defensive cleanup ensures no stale token remains persisted if an invalid session was attempted.
             self.session = nil // Clear in-memory session so auth state remains truthful.
+            Task { await telemetry.track("session.refresh.failed", featureArea: .authentication, severity: .warning, metadata: ["reason": "expired_session"], outcome: "failure") }
             return
         }
         
+        Task { await telemetry.track("session.refresh.started", featureArea: .authentication, metadata: ["user_id": session.userID.stringValue], outcome: "started") }
         tokenStore.save(sanitizedToken) // Persist token first so networking can immediately attach Authorization on subsequent requests.
         self.session = session // Publish the fully-defined runtime session once secure persistence succeeded.
+        Task { await telemetry.track("session.refresh.succeeded", featureArea: .authentication, metadata: ["user_id": session.userID.stringValue], outcome: "success") }
     }
     
     /// Starts a session by constructing a runtime snapshot internally.
@@ -157,6 +164,7 @@ public final class SessionManager: SessionManaging {
         
         if clearPersistedToken { // Only clear secure storage when the caller explicitly wants full auth teardown.
             tokenStore.clear() // Remove the persisted token so future authenticated requests cannot continue.
+            Task { await telemetry.track("session.logout", featureArea: .authentication, metadata: ["clear_persisted_token": String(clearPersistedToken)], outcome: "logout") }
         }
         
         session = nil // Clear in-memory session and publish logged-out state to the rest of the app.
@@ -173,6 +181,7 @@ public final class SessionManager: SessionManaging {
         
         guard session.isExpired else { return } // Only perform teardown when the current runtime session is actually expired.
         
+        Task { await telemetry.track("session.forced_signout", featureArea: .authentication, severity: .warning, metadata: ["reason": "expired_session"], outcome: "forced_signout") }
         endSession(clearPersistedToken: true) // Expired authenticated state must be removed from both memory and token storage.
     }
 }

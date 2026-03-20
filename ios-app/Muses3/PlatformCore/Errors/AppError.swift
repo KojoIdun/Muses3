@@ -15,7 +15,11 @@ public enum AppErrorCode: String, Codable, CaseIterable, Sendable {
     case persistenceWriteFailed = "PERSISTENCE_WRITE_FAILED"
     case validationFailed = "VALIDATION_FAILED"
     case unknown = "UNKNOWN"
+    case realtimeConnectionFailed = "REALTIME_CONNECTION_FAILED"
+    case offlineQueueReplayFailed = "OFFLINE_QUEUE_REPLAY_FAILED"
+    case routeResolutionFailed = "ROUTE_RESOLUTION_FAILED"
 }
+
 
 public enum ErrorCategory: String, Codable, CaseIterable, Sendable {
     case authentication
@@ -83,6 +87,9 @@ public struct AppErrorClassifier: Sendable {
 
     public func classify(_ error: Error, correlation: CorrelationContext = CorrelationContext()) -> AppError {
         if let appError = error as? AppError { return appError }
+        if let convertible = error as? any AppErrorConvertible {
+            return convertible.asAppError(correlation: correlation)
+        }
         if error is URLError {
             return AppError(code: .networkUnavailable, category: .network, severity: .error, retryPolicy: .afterBackoff, userVisibility: .banner, retryable: true, correlation: correlation, message: "Network unavailable")
         }
