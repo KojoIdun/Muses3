@@ -209,16 +209,16 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     private func withControllerTelemetry<T>(req: Request, action: String, operation: () async throws -> T) async throws -> T {
         let correlation = req.correlationContext
         let startedAt = DispatchTime.now()
-        await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: "auth.controller.request.accepted", correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.string])
+        await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: "auth.controller.request.accepted", correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.rawValue])
 
         do {
             let result = try await operation()
             let durationMs = Double(DispatchTime.now().uptimeNanoseconds - startedAt.uptimeNanoseconds) / 1_000_000
-            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: "auth.controller.response.completed", correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.string, "status": "200", "duration_ms": String(format: "%.2f", durationMs)])
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: "auth.controller.response.completed", correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.rawValue, "status": "200", "duration_ms": String(format: "%.2f", durationMs)])
             return result
         } catch {
             let durationMs = Double(DispatchTime.now().uptimeNanoseconds - startedAt.uptimeNanoseconds) / 1_000_000
-            let status = (error as? AbortError)?.status ?? .internalServerError
+            let status = (error as? any AbortError)?.status ?? .internalServerError
             let eventName: String
             if status == .badRequest {
                 eventName = "auth.controller.validation.failed"
@@ -227,7 +227,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
             } else {
                 eventName = "auth.controller.response.failed"
             }
-            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status.code >= 500 ? .error : .warning, correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.string, "status": String(status.code), "duration_ms": String(format: "%.2f", durationMs), "error": String(describing: error)])
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status.code >= 500 ? .error : .warning, correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.rawValue, "status": String(status.code), "duration_ms": String(format: "%.2f", durationMs), "error": String(describing: error)])
             throw error
         }
     }

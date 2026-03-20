@@ -1,7 +1,7 @@
 import Foundation
 import Fluent
 
-protocol AuditWriter {
+protocol AuditWriter: Sendable {
     func append(_ event: AuditEvent, on db: (any Database)?) async throws
     func allEvents() async -> [AuditEvent]
 }

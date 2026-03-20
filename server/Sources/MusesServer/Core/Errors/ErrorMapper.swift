@@ -4,7 +4,7 @@ import Vapor
 struct ErrorMapper: Sendable {
     func map(_ error: any Error) -> AppError {
         if let appError = error as? AppError { return appError }
-        if let abort = error as? AbortError {
+        if let abort = error as? any AbortError {
             return AppError(classify(status: abort.status), reason: abort.reason, status: abort.status)
         }
         return AppError(.internalError, reason: "An unexpected server error occurred.", status: .internalServerError)
