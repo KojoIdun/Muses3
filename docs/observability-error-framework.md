@@ -31,6 +31,66 @@ They are platform capabilities that span:
 
 ---
 
+## 1B. Completeness rules pulled from the project guidance corpus
+
+After reviewing the `ChatGPTDataSources` material, the observability/error framework needs a few explicit completeness rules so it matches the rest of the app philosophy:
+
+1. **Treat every feature as a distributed system.**
+   Network loss, retries, stale cache, local persistence, and server truth reconciliation are first-class concerns, not edge cases.
+2. **Instrument state transitions, not just failures.**
+   Every feature should emit transitions such as `idle -> loading -> loaded`, `loading -> offline`, `syncing -> failed`, `failed -> retrying`, or `pendingUpload -> uploaded`.
+3. **Cover full vertical slices, not isolated screens.**
+   Logging/error handling must describe the full pipeline for a feature: UI action -> local state mutation -> network request -> backend processing -> async follow-up jobs -> final user-visible state.
+4. **Make sanitization observable.**
+   Since the broader repo guidance emphasizes input sanitization at every boundary, the framework should log sanitization outcomes, validation rejects, and policy blocks without leaking raw secrets/PII.
+5. **Support offline continuity.**
+   A serious implementation must observe queue depth, retry age, local draft state, replay attempts, conflict outcomes, and idempotency behavior.
+6. **Correlate client and server truth.**
+   Every important flow should be joinable through request ids, trace ids, session ids, device ids, idempotency keys, and draft/job identifiers.
+
+Those rules change the framework from “good logging” into a platform-grade reliability system for a social app.
+
+## 1C. Feature-pipeline coverage required for completeness
+
+A complete framework for this app cannot stop at generic app logs. It must explicitly support the major feature pipelines suggested by the repo structure and planning docs:
+
+- **Authentication pipeline**: login, signup, verification, session refresh, logout, lockout, fraud checks.
+- **Feed pipeline**: feed request, ranking version, pagination, hydration, impression tracking, creator/post actions.
+- **Explore/search pipeline**: query submission, ranking source, filters, result impressions, clickthrough, no-result diagnostics.
+- **Messaging pipeline**: thread open, websocket connect/disconnect, send enqueue, delivery, read receipt, retry queue, moderation block.
+- **Groups pipeline**: membership changes, task updates, group feed actions, admin actions, invitation flows.
+- **Commerce pipeline**: store view, item exposure, purchase attempt, payment result, refund/dispute, purchase-to-DM handoff.
+- **Moodboard/media pipeline**: draft creation, asset import, transform/edit operations, upload/processing, export/post handoff.
+- **Notifications pipeline**: notification produced, fanout scheduled, delivery attempted, opened, deep-link routed, dismiss/mark-read.
+- **Profiles/social graph pipeline**: profile load, follow/request state changes, block/report actions, tab impressions.
+- **Recommendation/search-indexing platform pipelines**: candidate generation, ranking, freshness lag, invalidation, experiment assignment.
+- **Moderation/safety pipeline**: report intake, automatic classifier signals, review queue placement, enforcement action, appeal outcome.
+- **Background-job pipeline**: enqueue, dequeue, attempt count, failure class, retry schedule, dead-letter handling.
+
+If any of those pipelines are invisible in telemetry or unclassifiable in the error framework, the implementation is not complete enough for the product you are building.
+
+## 1D. Required local client persistence tables / stores
+
+The earlier table section focused on canonical server storage, but completeness for this app also requires client-local persistence for unstable network conditions. The iOS app should eventually have local stores equivalent to:
+
+- `telemetry_outbox`
+  - queued analytics/diagnostic/error payloads waiting for upload
+  - columns/fields: `id`, `event_type`, `priority`, `enqueued_at`, `next_retry_at`, `attempt_count`, `payload_json`, `privacy_class`
+- `breadcrumb_ring_buffer`
+  - rolling local context before crash/error flush
+  - fields: `sequence`, `occurred_at`, `screen`, `action`, `request_id`, `trace_id`, `metadata_json`
+- `feature_state_snapshot`
+  - last-known state machine snapshot for fragile flows like signup, media upload, composer drafts, purchases
+  - fields: `feature_key`, `entity_id`, `state_name`, `captured_at`, `snapshot_json`
+- `retry_operation_queue`
+  - canonical local queue for idempotent retries
+  - fields: `id`, `operation_type`, `entity_id`, `idempotency_key`, `status`, `attempt_count`, `next_retry_at`, `request_json`
+- `crash_staging_report`
+  - persisted unsent crash/error reports after relaunch
+  - fields: `id`, `captured_at`, `fingerprint`, `context_json`, `stacktrace_sanitized`
+
+These do not replace server truth; they are what let the client survive partial failure long enough to report and recover correctly.
+
 ## 2. Logging / tracking framework: what lives on the client
 
 The client logging/tracking framework should not try to be the source of truth for the whole platform. Its job is to capture what only the device can know and to ship that data safely and reliably.
@@ -129,6 +189,32 @@ The client should capture:
 - rendering/performance anomalies,
 - media pipeline failures,
 - local database/keychain failures.
+
+### F. State-machine observability
+
+Because the planning docs repeatedly emphasize deterministic state continuity, each feature should define explicit observable state transitions.
+
+Examples that should be first-class telemetry and error context:
+
+- `signup.identifier.entered -> signup.verification.pending -> signup.verification.verified`
+- `postComposer.draftSaved -> media.pendingUpload -> media.retryQueued -> media.uploaded`
+- `messaging.socket.connected -> messaging.send.pending -> messaging.send.delivered`
+- `purchase.pending -> purchase.processorAwaiting -> purchase.completed`
+- `feed.loading -> feed.loaded` or `feed.loading -> feed.offline_stale`
+
+This matters because many serious bugs are not single exceptions; they are invalid or stuck transitions.
+
+### G. Sanitization and validation telemetry
+
+The client should emit privacy-safe events for:
+
+- input normalization applied,
+- validation rejected before request send,
+- local policy block (rate limit, unsupported media, invalid state),
+- payload trimmed/redacted before telemetry upload,
+- replay prevented because an idempotency key already exists.
+
+Those events should record rule identifiers and outcome categories, not raw secret values.
 
 ### What should **not** live only on the client
 
@@ -238,6 +324,21 @@ The server is the only safe place to enforce:
 - region-aware storage rules,
 - export/delete workflows,
 - PII minimization policy.
+
+### F. Server-side pipeline ownership by feature
+
+To be complete, the server observability platform should expose dedicated ownership for:
+
+- auth/security telemetry and audit events,
+- feed/ranking telemetry and experiment joins,
+- realtime delivery diagnostics,
+- queue/worker execution traces,
+- moderation and abuse signal events,
+- commerce/payment/dispute audit trails,
+- notification fanout and delivery metrics,
+- media processing and derivative-generation diagnostics.
+
+In other words, the server platform should provide the common ingestion/fingerprinting/storage machinery, while each product pipeline registers its own canonical event families, error codes, and alert thresholds.
 
 ---
 
@@ -780,6 +881,22 @@ Robust server error handling must feed:
 - search freshness SLO,
 - realtime connection success SLO.
 
+### F. Error framework completeness checklist
+
+A complete error platform for this app must cover more than thrown exceptions. It must also capture:
+
+- failed state transitions,
+- retry exhaustion,
+- dead-lettered operations,
+- partial-success flows (for example upload succeeded but post publish failed),
+- moderation/policy denials,
+- dependency degradation (email, SMS, payment, push, search, storage),
+- data consistency conflicts between local and remote truth,
+- release-specific regressions,
+- high-volume “soft failures” that harm UX without crashing.
+
+If those are missing, the system will look healthy on paper while users still experience broken flows.
+
 ---
 
 ## 8. Database tables for a robust error framework
@@ -998,6 +1115,37 @@ These folders should own:
 - release health rollups,
 - error mapping and canonical API error envelopes,
 - incident linkage.
+
+## 9B. Registry tables needed for long-term maintainability
+
+Beyond event/error rows, a mature system should also maintain metadata registries so teams can evolve the framework safely.
+
+### `event_catalog`
+
+- `id`
+- `event_name`
+- `event_family`
+- `owning_team`
+- `feature_area`
+- `schema_version`
+- `privacy_class`
+- `retention_policy`
+- `sampling_policy`
+- `status`
+
+### `error_code_catalog`
+
+- `id`
+- `error_code`
+- `error_category`
+- `severity_default`
+- `retryable_default`
+- `user_visible_default`
+- `runbook_url` nullable
+- `owner_team`
+- `notes` nullable
+
+These registries stop the platform from becoming an ungoverned pile of ad hoc event names and inconsistent error codes.
 
 ---
 
