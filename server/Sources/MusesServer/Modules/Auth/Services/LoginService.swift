@@ -42,10 +42,12 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         let password = rawPassword.trimmingCharacters(in: .whitespacesAndNewlines) // Trim surrounding whitespace so copied passwords behave consistently with current credential policy.
 
         guard username.isEmpty == false else { // Reject empty username before any database work.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user_identifier", targetID: AuditRedaction.hash(rawUsername) ?? "unknown", result: "failure", reasonCode: "empty_username", metadata: AuditRedaction.sanitize(["identifier": rawUsername])), on: req)
             throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic error avoids leaking which field failed.
         }
 
         guard password.isEmpty == false else { // Reject empty password before any hash comparison work.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user_identifier", targetID: AuditRedaction.hash(rawUsername) ?? "unknown", result: "failure", reasonCode: "empty_password", metadata: AuditRedaction.sanitize(["identifier": rawUsername])), on: req)
             throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic error reduces credential-enumeration risk.
         }
 
@@ -65,6 +67,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             }
 
         guard let user = try await userQuery.first() else { // Missing user should produce a dedicated not-found message for identifier errors.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user_identifier", targetID: AuditRedaction.hash(normalizedIdentifier) ?? "unknown", result: "failure", reasonCode: "account_not_found", metadata: AuditRedaction.sanitize(["identifier": normalizedIdentifier])), on: req)
             throw Abort(.notFound, reason: "No account found for that username, email, or phone.")
         }
 
@@ -76,6 +79,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         )
 
         guard passwordMatches else { // Stop login immediately if the password does not match.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: user.requireID().uuidString, result: "failure", actorUserID: user.id, actorType: "user", reasonCode: "invalid_password", metadata: AuditRedaction.sanitize(["identifier": normalizedIdentifier])), on: req)
             throw Abort(.unauthorized, reason: "Incorrect password.")
         }
 
@@ -100,6 +104,8 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         // MARK: - Multiple channels available → user must choose
 
         if availableVerificationTypes.count > 1 { // If more than one channel is available, the client must ask the user which one they want to verify with.
+
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "verification_required", actorUserID: userId, actorType: "user", after: ["verification_options": availableVerificationTypes.joined(separator: ",")], metadata: ["verification_options": availableVerificationTypes.joined(separator: ",")]), on: req)
 
             return LoginResponseDTO(
                 userId: userId, // Client needs the user ID so the next step can start verification for the selected channel.
@@ -144,6 +150,8 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 )
             }
 
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "verification_required", actorUserID: userId, actorType: "user", after: AuditRedaction.sanitize(["verification_type": chosenType]), metadata: ["verification_type": chosenType]), on: req)
+
             return LoginResponseDTO(
                 userId: userId, // Client needs the user ID for follow-up verification requests.
                 token: nil, // No session token is issued until verification succeeds.
@@ -165,6 +173,8 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         )
 
         try await session.save(on: db) // Save the session before returning the token so the client can begin using it immediately.
+
+        try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "success", actorUserID: userId, actorType: "user", metadata: ["session_issued": "true"]), on: req)
 
         return LoginResponseDTO(
             userId: userId, // Provide the user ID for client-side authenticated state.

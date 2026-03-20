@@ -37,6 +37,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         let sanitizedDestination = destination.trimmingCharacters(in: .whitespacesAndNewlines) // Trim invisible surrounding whitespace so stored destinations behave predictably.
         let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
         guard sanitizedDestination.isEmpty == false else { // Reject empty destinations because sending a verification message without a real destination is invalid server state.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.request", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "missing_destination", metadata: ["channel": normalizedType]), on: req)
             throw Abort(.internalServerError, reason: "Verification destination missing.") // Internal error is appropriate because this should never happen in a healthy persisted user record.
         }
 
@@ -49,6 +50,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             .first() { // Only the most recent matching code is relevant to resend pacing.
 
             if existing.resendAfter > Date() { // If resendAfter is still in the future, this request is too soon.
+                try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.request", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "cooldown_active", metadata: ["channel": normalizedType]), on: req)
                 throw Abort(.tooManyRequests, reason: "Verification cooldown active.") // Rate-limit response protects providers and reduces spam abuse.
             }
         }
@@ -81,6 +83,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         )
 
         try await verificationCode.save(on: db) // Save before sending the message so the server state remains authoritative even if transport succeeds but response handling fails.
+        try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.request", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", metadata: AuditRedaction.sanitize(["channel": normalizedType, "destination": sanitizedDestination])), on: req)
 
         // MARK: Send verification message
 
@@ -122,6 +125,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         let db = req.db // Capture the request-scoped database handle for user lookup and any downstream verification work.
         let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
         guard let user = try await User.find(userID, on: db) else { // Load the user so the service can determine which destination should receive the resend.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.resend", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "user_not_found"), on: req)
             throw Abort(.notFound, reason: "User not found.") // If the user does not exist, resend cannot proceed.
         }
 
@@ -137,6 +141,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 type: VerificationPolicyService.emailType, // Preserve explicit channel type so the correct records are affected.
                 req: req // Pass through the request so downstream dependencies remain request-scoped.
             )
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.resend", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", metadata: ["channel": VerificationPolicyService.emailType]), on: req)
 
             return // Stop after successful resend so no unsupported-type error is thrown.
         }
@@ -153,6 +158,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 type: VerificationPolicyService.phoneType, // Preserve explicit channel type so the correct records are affected.
                 req: req // Pass through the request so downstream dependencies remain request-scoped.
             )
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.resend", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", metadata: ["channel": VerificationPolicyService.phoneType]), on: req)
 
             return // Stop after successful resend so no unsupported-type error is thrown.
         }
@@ -172,6 +178,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         let sanitizedCode = submittedCode.trimmingCharacters(in: .whitespacesAndNewlines) // Trim code input so copy-paste whitespace does not break legitimate submissions.
         let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
         guard sanitizedCode.count == AuthPolicy.Verification.codeLength else { // Enforce expected OTP length before bcrypt work because bcrypt is intentionally expensive.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "invalid_code_format", metadata: ["channel": normalizedType]), on: req)
             throw Abort(.badRequest, reason: "Invalid verification code format.") // Reject malformed submissions early as client-side input issues.
         }
 
@@ -183,10 +190,12 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             .sort(\.$createdAt, .descending) // Newest first so the most recent issuance is authoritative.
             .first() // Fetch the single current authoritative code.
         else {
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "active_code_missing", metadata: ["channel": normalizedType]), on: req)
             throw Abort(.notFound, reason: "Invalid verification code.") // If no active code exists, the user must request a fresh one.
         }
 
         if verification.attemptCount >= VerificationPolicyService.maxAttempts { // Enforce brute-force threshold to prevent unlimited guessing.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "max_attempts_exceeded", metadata: ["channel": normalizedType]), on: req)
             throw Abort(.tooManyRequests, reason: "Too many verification attempts.") // The user must request a new code after too many failures.
         }
 
@@ -196,6 +205,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
             verification.attemptCount += 1 // Increment attempt count to harden the endpoint against brute-force abuse.
             try await verification.save(on: db) // Persist the increment immediately so repeated bad submissions accumulate across requests.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "invalid_code", metadata: ["channel": normalizedType]), on: req)
 
             throw Abort(.unauthorized, reason: "Invalid verification code.") // Return generic invalid-code error after state was safely updated.
         }
@@ -225,6 +235,8 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         )
 
         try await session.save(on: db) // Save the session before returning so the client can use the token immediately without race conditions.
+
+        try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", before: normalizedType == VerificationPolicyService.emailType ? ["email_verified": "false"] : ["phone_verified": "false"], after: normalizedType == VerificationPolicyService.emailType ? ["email_verified": "true"] : ["phone_verified": "true"], metadata: ["channel": normalizedType, "session_issued": "true"]), on: req)
 
         return LoginResponseDTO( // Return the same response shape used by login so the client auth pipeline stays simple.
             userId: userID, // The client needs the user ID for authenticated state.
@@ -258,6 +270,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         let normalizedCode = submittedCode.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental boundary whitespace so copied codes behave predictably.
         guard normalizedCode.isEmpty == false else { // Reject empty codes before touching the database.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.signup.verification", targetType: "signup_draft", targetID: draftID.uuidString, result: "failure", reasonCode: "missing_code"), on: req)
             throw Abort(.badRequest, reason: "Verification code is required.") // Client sent an invalid boundary payload.
         }
 
@@ -320,6 +333,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 draft.lastInteractedAt = now // Record that the user interacted with the draft even though verification failed.
                 try await challenge.save(on: database) // Persist the incremented attempt count inside the same transaction.
                 try await draft.save(on: database) // Persist updated last interaction timestamp for cleanup/resume accuracy.
+                try await req.application.auditService.record(AuditDescriptor(action: "auth.signup.verification", targetType: "signup_draft", targetID: draftID.uuidString, result: "failure", reasonCode: "invalid_code", metadata: ["channel": normalizedType]), on: req)
                 throw Abort(.unauthorized, reason: "Invalid verification code.") // Tell the client the submitted code was wrong.
             }
 
@@ -339,6 +353,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
             try await challenge.save(on: database) // Persist challenge completion before returning.
             try await draft.save(on: database) // Persist draft advancement before returning.
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.signup.verification", targetType: "signup_draft", targetID: draftID.uuidString, result: "success", after: ["status": draft.status.rawValue, "current_step": draft.currentStep], metadata: ["channel": normalizedType]), on: req)
 
             return SignupVerifyCodeResponseDTO( // Return minimal continuation data for the client routing layer.
                 draftId: draftID, // Echo the authoritative draft identifier for client continuity.
