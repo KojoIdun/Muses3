@@ -1146,6 +1146,7 @@ Beyond event/error rows, a mature system should also maintain metadata registrie
 - `notes` nullable
 
 These registries stop the platform from becoming an ungoverned pile of ad hoc event names and inconsistent error codes.
+The repository-level catalog in `docs/observability-catalog.md` should be updated first whenever new canonical event names or stable error codes are introduced so the client and server stay aligned.
 
 ---
 
