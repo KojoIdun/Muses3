@@ -1,22 +1,29 @@
 import SwiftUI
 
+private let defaultDependencyContainer = DependencyContainer()
+private let defaultInfrastructureTelemetry = InfrastructureTelemetry(
+    analytics: defaultDependencyContainer.observability.analytics,
+    diagnostics: defaultDependencyContainer.observability.diagnostics
+)
+
 private struct SessionManagerKey: EnvironmentKey {
     static let defaultValue: any SessionManaging = SessionManager(
         tokenStore: AuthTokenStore(),
-        initialSession: nil
+        initialSession: nil,
+        telemetry: defaultInfrastructureTelemetry
     )
 }
 
 private struct AppRouterKey: EnvironmentKey {
-    static let defaultValue: any Routing = AppRouter()
+    static let defaultValue: any Routing = AppRouter(telemetry: defaultInfrastructureTelemetry)
 }
 
 private struct DependencyContainerKey: EnvironmentKey {
-    static let defaultValue = DependencyContainer()
+    static let defaultValue = defaultDependencyContainer
 }
 
 private struct ObservabilityKey: EnvironmentKey {
-    static let defaultValue = DependencyContainer().observability
+    static let defaultValue = defaultDependencyContainer.observability
 }
 
 public extension EnvironmentValues {
