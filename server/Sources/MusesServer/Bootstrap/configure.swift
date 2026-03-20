@@ -72,6 +72,7 @@ app.databases.use(
     app.migrations.add(CreateUsernameReservation()) // Adds the temporary username reservation table used by the signup username-check step.
     app.migrations.add(AddFashionInterestsToSignupDraftAndUser()) // Adds fashion-interest draft/user columns for the signup interests step.
     app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser()) // Adds explicit legal acceptance boolean required by profile-photo/guidelines finalization.
+    app.migrations.add(CreateObservabilityErrorPlatformSchema()) // Builds the canonical observability, analytics, tracing, audit, and error schema for fresh environments.
 
     registerServices(app)
 
