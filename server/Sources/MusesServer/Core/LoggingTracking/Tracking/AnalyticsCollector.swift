@@ -1,9 +1,9 @@
 import Foundation
 import Vapor
 
-struct TelemetryIngestionService {
+struct TelemetryIngestionService: Sendable {
     let writer: any EventWriter
-    let logger: StructuredLogger
+    let logger: any StructuredLogger
     let samplingPolicy: SamplingPolicy
     private let validator = TelemetryEventValidator()
     private let enricher = TelemetryEventEnricher()

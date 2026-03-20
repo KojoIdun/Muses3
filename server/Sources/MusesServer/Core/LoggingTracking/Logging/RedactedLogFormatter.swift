@@ -1,6 +1,6 @@
 import Foundation
 
-struct RedactedLogFormatter {
+struct RedactedLogFormatter: Sendable {
     private let sensitiveKeys: Set<String> = ["authorization", "password", "token", "email", "phone", "cookie", "set-cookie"]
 
     func redact(_ value: String, for key: String) -> String {
