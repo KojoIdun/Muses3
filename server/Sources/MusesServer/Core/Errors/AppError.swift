@@ -1,4 +1,24 @@
 import Foundation
+import Vapor
+
+public enum ServerErrorClassification: String, Codable, Sendable {
+    case validation
+    case unauthorized
+    case forbidden
+    case notFound
+    case conflict
+    case rateLimited
+    case infrastructure
+    case internal
+}
+
+public enum TelemetrySeverity: String, Codable, CaseIterable, Sendable {
+    case debug
+    case info
+    case warning
+    case error
+    case critical
+}
 
 public enum AppErrorCode: String, Codable, CaseIterable, Sendable {
     case authSessionExpired = "AUTH_SESSION_EXPIRED"
@@ -44,40 +64,6 @@ public enum UserVisibilityPolicy: String, Codable, CaseIterable, Sendable {
     case blocking
 }
 
-public struct AppError: Codable, Sendable, Error {
-    public let code: AppErrorCode
-    public let category: ErrorCategory
-    public let severity: TelemetrySeverity
-    public let retryPolicy: RetryPolicy
-    public let userVisibility: UserVisibilityPolicy
-    public let retryable: Bool
-    public let correlation: CorrelationContext
-    public let message: String
-    public let metadata: [String: String]
-
-    public init(
-        code: AppErrorCode,
-        category: ErrorCategory,
-        severity: TelemetrySeverity,
-        retryPolicy: RetryPolicy,
-        userVisibility: UserVisibilityPolicy,
-        retryable: Bool,
-        correlation: CorrelationContext = CorrelationContext(),
-        message: String,
-        metadata: [String: String] = [:]
-    ) {
-        self.code = code
-        self.category = category
-        self.severity = severity
-        self.retryPolicy = retryPolicy
-        self.userVisibility = userVisibility
-        self.retryable = retryable
-        self.correlation = correlation
-        self.message = message
-        self.metadata = metadata
-    }
-}
-
 public struct ValidationErrorDetail: Codable, Sendable {
     public let field: String
     public let reason: String
@@ -88,6 +74,20 @@ public struct ValidationErrorDetail: Codable, Sendable {
         self.reason = reason
         self.code = code
     }
+}
+
+struct ServerErrorEnvelope: Content {
+    let errorID: String
+    let fingerprint: String
+    let classification: ServerErrorClassification
+    let code: AppErrorCode
+    let category: ErrorCategory
+    let message: String
+    let requestID: String
+    let traceID: String
+    let status: HTTPStatus
+    let retryable: Bool
+    let validationErrors: [ValidationErrorDetail]?
 }
 
 public struct APIErrorResponseEnvelope: Codable, Sendable {
@@ -112,5 +112,106 @@ public struct APIErrorResponseEnvelope: Codable, Sendable {
         self.traceId = traceId
         self.retryable = retryable
         self.validationErrors = validationErrors
+    }
+}
+
+public struct AppError: Codable, Sendable, Error {
+    public let code: AppErrorCode
+    public let category: ErrorCategory
+    public let severity: TelemetrySeverity
+    public let retryPolicy: RetryPolicy
+    public let userVisibility: UserVisibilityPolicy
+    public let retryable: Bool
+    public let correlation: CorrelationContext
+    public let message: String
+    public let metadata: [String: String]
+    public let classification: ServerErrorClassification
+    public let status: HTTPStatus
+    public let validationErrors: [ValidationErrorDetail]?
+
+    public var reason: String { message }
+
+    public init(
+        code: AppErrorCode,
+        category: ErrorCategory,
+        severity: TelemetrySeverity,
+        retryPolicy: RetryPolicy,
+        userVisibility: UserVisibilityPolicy,
+        retryable: Bool,
+        correlation: CorrelationContext = CorrelationContext(),
+        message: String,
+        metadata: [String: String] = [:],
+        classification: ServerErrorClassification = .internal,
+        status: HTTPStatus = .internalServerError,
+        validationErrors: [ValidationErrorDetail]? = nil
+    ) {
+        self.code = code
+        self.category = category
+        self.severity = severity
+        self.retryPolicy = retryPolicy
+        self.userVisibility = userVisibility
+        self.retryable = retryable
+        self.correlation = correlation
+        self.message = message
+        self.metadata = metadata
+        self.classification = classification
+        self.status = status
+        self.validationErrors = validationErrors
+    }
+
+    init(
+        _ classification: ServerErrorClassification,
+        reason: String,
+        status: HTTPStatus,
+        metadata: [String: String] = [:],
+        code: AppErrorCode = .unknown,
+        category: ErrorCategory? = nil,
+        retryPolicy: RetryPolicy = .never,
+        userVisibility: UserVisibilityPolicy = .inline,
+        retryable: Bool? = nil,
+        validationErrors: [ValidationErrorDetail]? = nil,
+        correlation: CorrelationContext = CorrelationContext()
+    ) {
+        self.init(
+            code: code,
+            category: category ?? AppError.defaultCategory(for: classification),
+            severity: AppError.defaultSeverity(for: classification),
+            retryPolicy: retryPolicy,
+            userVisibility: userVisibility,
+            retryable: retryable ?? AppError.defaultRetryable(for: classification),
+            correlation: correlation,
+            message: reason,
+            metadata: metadata,
+            classification: classification,
+            status: status,
+            validationErrors: validationErrors
+        )
+    }
+
+    private static func defaultCategory(for classification: ServerErrorClassification) -> ErrorCategory {
+        switch classification {
+        case .validation: return .validation
+        case .unauthorized: return .authentication
+        case .forbidden: return .authorization
+        case .notFound, .conflict: return .businessRule
+        case .rateLimited: return .dependency
+        case .infrastructure: return .dependency
+        case .internal: return .system
+        }
+    }
+
+    private static func defaultSeverity(for classification: ServerErrorClassification) -> TelemetrySeverity {
+        switch classification {
+        case .validation, .unauthorized, .forbidden, .notFound, .conflict: return .warning
+        case .rateLimited: return .error
+        case .infrastructure, .internal: return .critical
+        }
+    }
+
+    private static func defaultRetryable(for classification: ServerErrorClassification) -> Bool {
+        switch classification {
+        case .rateLimited, .infrastructure, .internal: return true
+        case .validation, .unauthorized, .forbidden, .notFound, .conflict: return false
+        }
     }
 }
