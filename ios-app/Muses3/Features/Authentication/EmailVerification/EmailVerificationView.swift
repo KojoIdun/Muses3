@@ -113,5 +113,8 @@ struct EmailVerificationView: View {
             }
         }
         .padding()
+        .onAppear {
+            presenter.onScreenEntered()
+        }
     }
 }

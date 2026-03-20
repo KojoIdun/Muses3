@@ -28,6 +28,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         code: String, // Raw verification code typed by the user.
         type: String // Verification channel such as email or phone.
     ) async throws -> SignupVerifyCodeResponseDTO { // Verifies the draft-bound signup code after boundary sanitization.
+        telemetry.interactorOperationStarted(flow: "signup", operation: "verify_signup_code", metadata: ["type": type])
 
         let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental outer whitespace so pasted codes behave predictably.
         let sanitizedType = type // Normalize verification type once at the interactor boundary so networking receives canonical values.
@@ -48,13 +49,21 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             type: sanitizedType // Send normalized verification channel.
         )
 
-        return try await apiClient.confirmSignupVerification(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+        do {
+            let response = try await apiClient.confirmSignupVerification(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+            telemetry.interactorOperationSucceeded(flow: "signup", operation: "verify_signup_code", metadata: ["type": sanitizedType])
+            return response
+        } catch {
+            telemetry.interactorOperationFailed(flow: "signup", operation: "verify_signup_code", reason: "request_failed")
+            throw error
+        }
     }
 
     func resendSignupVerificationCode(
         draftId: UUID, // Draft identity used by the backend to resolve which signup challenge should be reissued.
         type: String // Verification channel such as email or phone.
     ) async throws -> SignupResendCodeResponseDTO { // Requests a fresh signup verification challenge after boundary sanitization.
+        telemetry.interactorOperationStarted(flow: "signup", operation: "resend_signup_code", metadata: ["type": type])
 
         let sanitizedType = type // Normalize verification type once at the interactor boundary so networking receives canonical values.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from picker or flow-derived values.
@@ -69,6 +78,13 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             type: sanitizedType // Send normalized verification channel.
         )
 
-        return try await apiClient.resendSignupVerificationCode(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+        do {
+            let response = try await apiClient.resendSignupVerificationCode(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+            telemetry.interactorOperationSucceeded(flow: "signup", operation: "resend_signup_code", metadata: ["type": sanitizedType])
+            return response
+        } catch {
+            telemetry.interactorOperationFailed(flow: "signup", operation: "resend_signup_code", reason: "request_failed")
+            throw error
+        }
     }
 }

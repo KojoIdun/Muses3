@@ -6,18 +6,21 @@ enum VerificationMethodSelectionAssembly {
         userID: UserID,
         methods: [String],
         router: any Routing,
-        apiClient: any APIClient
+        apiClient: any APIClient,
+        telemetry: InfrastructureTelemetry
     ) -> some View {
 
         let interactor = VerificationMethodSelectionInteractor(
             userID: userID,
-            apiClient: apiClient
+            apiClient: apiClient,
+            telemetry: .verificationMethodSelection(telemetry)
         )
 
         let presenter = VerificationMethodSelectionPresenter(
             interactor: interactor,
             router: router,
-            userID: userID
+            userID: userID,
+            telemetry: .verificationMethodSelection(telemetry)
         )
 
         interactor.presenter = presenter
