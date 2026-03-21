@@ -19,10 +19,12 @@ struct CreateRequestTrace: Migration {
             .field("rate_limited", .bool, .required, .sql(.default(false)))
             .field("error_fingerprint", .string)
             .unique(on: "request_id")
+            .ignoreExisting()
             .create()
     }
 
     func revert(on database: any Database) -> EventLoopFuture<Void> {
-        database.schema(RequestTraceRecord.schema).delete()
+        database.schema(RequestTraceRecord.schema).ignoreMissing()
+            .delete()
     }
 }

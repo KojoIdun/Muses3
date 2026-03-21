@@ -1,3 +1,7 @@
+struct NoOpEventWriter: EventWriter {
+    func write(_ event: AnalyticsEvent) async throws {}
+}
+
 struct TelemetryIngestionService: Sendable {
     private let writer: any EventWriter
     private let sampling: SamplingPolicy

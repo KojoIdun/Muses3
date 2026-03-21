@@ -48,18 +48,30 @@ extension Application {
         }
     }
 
-    var telemetryService: TelemetryIngestionService? {
+    var telemetryService: TelemetryIngestionService {
         get {
-            storage[TelemetryServiceKey.self]
+            if let existing = storage[TelemetryServiceKey.self] {
+                return existing
+            }
+
+            let created = TelemetryIngestionService(writer: NoOpEventWriter())
+            storage[TelemetryServiceKey.self] = created
+            return created
         }
         set {
             storage[TelemetryServiceKey.self] = newValue
         }
     }
 
-    var auditService: AuditTrailService? {
+    var auditService: AuditTrailService {
         get {
-            storage[AuditServiceKey.self]
+            if let existing = storage[AuditServiceKey.self] {
+                return existing
+            }
+
+            let created = AuditTrailService(writer: NoOpAuditWriter())
+            storage[AuditServiceKey.self] = created
+            return created
         }
         set {
             storage[AuditServiceKey.self] = newValue

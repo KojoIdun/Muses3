@@ -29,10 +29,12 @@ struct CreateErrorEvent: Migration {
             .field("message_sanitized", .string, .required)
             .field("debug_message_sanitized", .string)
             .field("metadata_json", .string, .required)
+            .ignoreExisting()
             .create()
     }
 
     func revert(on database: any Database) -> EventLoopFuture<Void> {
-        database.schema(ErrorEventRecord.schema).delete()
+        database.schema(ErrorEventRecord.schema).ignoreMissing()
+            .delete()
     }
 }
