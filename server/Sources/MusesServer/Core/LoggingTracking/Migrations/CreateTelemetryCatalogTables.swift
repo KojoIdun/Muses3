@@ -1,4 +1,5 @@
 import Fluent
+import Foundation
 import SQLKit
 
 struct CreateTelemetryCatalogTables: Migration {
@@ -58,7 +59,7 @@ struct CreateTelemetryCatalogTables: Migration {
 
             let statements = eventSeeds + errorSeeds
             return database.eventLoop.flatten(
-                statements.map { sqlDatabase.raw($0).run() }
+                statements.map { sqlDatabase.raw("\(unsafeRaw: $0)").run() }
             ).transform(to: ())
         }
     }
