@@ -32,6 +32,10 @@ private enum ErrorEventWriterStorageKey: StorageKey {
     typealias Value = any ErrorEventWriter
 }
 
+private enum TelemetryIngestionAttemptWriterStorageKey: StorageKey {
+    typealias Value = any TelemetryIngestionAttemptWriter
+}
+
 extension Application {
     var appLogger: AppLogger {
         get {
@@ -126,6 +130,15 @@ extension Application {
         }
         set {
             storage[ErrorEventWriterStorageKey.self] = newValue
+        }
+    }
+
+    var telemetryIngestionAttemptWriter: (any TelemetryIngestionAttemptWriter)? {
+        get {
+            storage[TelemetryIngestionAttemptWriterStorageKey.self]
+        }
+        set {
+            storage[TelemetryIngestionAttemptWriterStorageKey.self] = newValue
         }
     }
 }

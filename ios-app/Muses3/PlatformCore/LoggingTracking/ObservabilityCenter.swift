@@ -6,19 +6,22 @@ public struct ObservabilityCenter: Sendable {
     public let diagnostics: DiagnosticsCenter
     public let errorReporter: ErrorReporter
     public let errorPresenter: ErrorPresenter
+    public let lifecycle: ObservabilityLifecycleCoordinator
 
     public init(
         logger: AppLogger,
         analytics: AnalyticsEngine,
         diagnostics: DiagnosticsCenter,
         errorReporter: ErrorReporter,
-        errorPresenter: ErrorPresenter = ErrorPresenter()
+        errorPresenter: ErrorPresenter = ErrorPresenter(),
+        lifecycle: ObservabilityLifecycleCoordinator? = nil
     ) {
         self.logger = logger
         self.analytics = analytics
         self.diagnostics = diagnostics
         self.errorReporter = errorReporter
         self.errorPresenter = errorPresenter
+        self.lifecycle = lifecycle ?? ObservabilityLifecycleCoordinator(analytics: analytics, errorReporter: errorReporter)
     }
 
     public static func live(
@@ -35,6 +38,7 @@ public struct ObservabilityCenter: Sendable {
             filter: PrivacyAwareEventFilter(),
             samplingPolicy: AnalyticsSamplingPolicy(defaultRate: 1.0),
             outbox: stores.telemetryOutbox,
+            deliverer: HTTPTelemetryBatchDeliverer(),
             logger: logger
         )
         let diagnostics = DiagnosticsCenter(
@@ -45,7 +49,8 @@ public struct ObservabilityCenter: Sendable {
         )
         let errorReporter = ErrorReporter(
             crashStore: stores.crashStagingReport,
-            breadcrumbs: stores.breadcrumbRingBuffer
+            breadcrumbs: stores.breadcrumbRingBuffer,
+            deliverer: HTTPCrashReportDeliverer()
         )
         return ObservabilityCenter(
             logger: logger,

@@ -39,7 +39,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
 
     init(
         session: URLSession = .shared, // Shared session is acceptable for runtime while still allowing tests to inject a mocked session.
-        baseURL: URL = URL(string: "http://10.0.0.219:8080")!, // Current local backend root remains the default development target.
+        baseURL: URL = NetworkEnvironment.currentBaseURL, // Shared network environment keeps API and observability delivery pointed at the same backend root by default.
         tokenStore: AuthTokenStore, // Token store is injected so the client never reaches into global state.
         telemetry: InfrastructureTelemetry
     ) {

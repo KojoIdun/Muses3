@@ -1,0 +1,120 @@
+import Foundation
+import XCTest
+@testable import MusesServer
+
+final class TelemetryIngressSupportTests: XCTestCase {
+    func testMakeAnalyticsEventBuildsTelemetryContextAndKind() {
+        let actorID = UUID()
+        let incoming = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "navigation.route_transition",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_100),
+            payload: [
+                "route": "/feed",
+                "worker_name": "fanout",
+                "runtime": "ios"
+            ],
+            requestID: "req-1",
+            traceID: "trace-1",
+            actorID: actorID
+        )
+
+        let event = TelemetryIngressSupport.makeAnalyticsEvent(from: incoming, kind: "event")
+
+        XCTAssertEqual(event.name, incoming.name)
+        XCTAssertEqual(event.context.requestID, "req-1")
+        XCTAssertEqual(event.context.traceID, "trace-1")
+        XCTAssertEqual(event.context.actorID, actorID)
+        XCTAssertEqual(event.context.route, "/feed")
+        XCTAssertEqual(event.context.workerName, "fanout")
+        XCTAssertEqual(event.context.source, "ios")
+        XCTAssertEqual(event.payload["kind"], "event")
+    }
+
+    func testInferredRuntimePrefersExplicitRuntimeAndKnownSources() {
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["runtime": "dependency"])), "dependency")
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "background_worker"])), "worker")
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "mobile_app"])), "ios")
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "ios.crash.reported", payload: [:])), "ios")
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: [:])), "api")
+    }
+
+    func testFingerprintRoutesToRuntimeSpecificStrategies() {
+        let worker = makeIncomingEvent(name: "error.report.captured", payload: [
+            "worker_name": "analytics_flush",
+            "error_code": "BACKGROUND_JOB_TIMED_OUT",
+            "operation": "flush",
+            "message": "Job 42 timed out"
+        ])
+        XCTAssertEqual(
+            TelemetryIngressSupport.fingerprint(for: worker, runtime: "worker"),
+            TriageFingerprinting.workerFailureFingerprint(name: "analytics_flush", errorCode: "BACKGROUND_JOB_TIMED_OUT", operation: "flush", message: "Job 42 timed out")
+        )
+
+        let dependency = makeIncomingEvent(name: "error.report.captured", payload: [
+            "dependency": "stripe",
+            "operation": "charge",
+            "error_code": "PAYMENT_DECLINED",
+            "status": "502",
+            "message": "Gateway 502"
+        ])
+        XCTAssertEqual(
+            TelemetryIngressSupport.fingerprint(for: dependency, runtime: "dependency"),
+            TriageFingerprinting.dependencyFailureFingerprint(dependency: "stripe", operation: "charge", errorCode: "PAYMENT_DECLINED", status: "502", message: "Gateway 502")
+        )
+
+        let crash = makeIncomingEvent(name: "error.report.captured", payload: [
+            "exception_type": "SIGABRT",
+            "signal_name": "SIGABRT",
+            "app_version": "1.0",
+            "top_frame": "ViewController crashed + 32"
+        ])
+        XCTAssertEqual(
+            TelemetryIngressSupport.fingerprint(for: crash, runtime: "ios"),
+            TriageFingerprinting.crashReportFingerprint(exceptionType: "SIGABRT", signalName: "SIGABRT", appVersion: "1.0", topFrame: "ViewController crashed + 32")
+        )
+
+        let api = makeIncomingEvent(name: "error.report.captured", payload: [
+            "error_category": "validation",
+            "error_code": "VALIDATION_FAILED",
+            "route": "/signup",
+            "message": "Field 123 is invalid"
+        ])
+        XCTAssertEqual(
+            TelemetryIngressSupport.fingerprint(for: api, runtime: "api"),
+            TriageFingerprinting.fingerprint(runtime: "api", family: "api_error", components: ["validation", "VALIDATION_FAILED", "/signup", TriageFingerprinting.normalizeMessage("Field 123 is invalid")])
+        )
+    }
+
+    func testEnrichedErrorPayloadAddsFingerprintRuntimeAndOwnership() {
+        let event = makeIncomingEvent(name: "error.report.captured", payload: [
+            "source": "ios_app",
+            "error_code": "AUTH_VERIFICATION_FAILED",
+            "feature_area": "authentication",
+            "message": "Verification failed for user 123"
+        ])
+
+        let payload = TelemetryIngressSupport.enrichedErrorPayload(for: event)
+
+        XCTAssertEqual(payload["runtime"], "ios")
+        XCTAssertEqual(payload["owning_team"], "identity")
+        XCTAssertEqual(payload["runbook_owner"], "identity-oncall")
+        XCTAssertEqual(payload["runbook_url"], "/runbooks/identity/auth-failures")
+        XCTAssertEqual(
+            payload["error_fingerprint"],
+            TriageFingerprinting.crashReportFingerprint(exceptionType: nil, signalName: nil, appVersion: nil, topFrame: nil)
+        )
+    }
+
+    private func makeIncomingEvent(name: String, payload: [String: String]) -> IncomingTelemetryEvent {
+        IncomingTelemetryEvent(
+            id: UUID(),
+            name: name,
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: payload,
+            requestID: "req-test",
+            traceID: "trace-test",
+            actorID: UUID()
+        )
+    }
+}
