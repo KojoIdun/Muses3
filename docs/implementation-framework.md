@@ -112,7 +112,7 @@ This means future coding should be judged against the framework and the existing
 
 - Feature telemetry beyond authentication and infrastructure-adjacent slices (now partially scaffolded for feed, explore, messaging, and commerce presenter/interactor flows).
 - Shared canonical event/error taxonomy enforcement across runtime code.
-- Advanced server observability schema is now wired into active startup migrations, but downstream producers/consumers for the supplemental analytics, alerting, and incident tables are still incomplete.
+- Advanced server observability schema is now wired into active startup migrations, and many downstream producers/consumers for supplemental analytics, alerting, release-budget, span, and incident tables are active, but the schema is still not fully saturated across all planned pipelines.
 
 ### Not implemented yet
 

@@ -620,6 +620,10 @@ struct TelemetryController: RouteCollection {
                 try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
                 try await persistRequestSpanIfPresent(for: enrichedEvent.payload, occurredAt: enrichedEvent.occurredAt, on: app)
                 try await updateReleaseErrorBudgetIfNeeded(for: enrichedEvent, on: app)
+                let fingerprintID = try await upsertErrorFingerprint(for: enrichedEvent, on: app)
+                try await updateErrorFingerprintImpactDaily(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
+                try await upsertUserErrorCaseIfNeeded(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
+                try await upsertSecurityIncidentIfNeeded(for: enrichedEvent, on: app)
             } catch {
                 app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
             }
@@ -684,6 +688,88 @@ struct TelemetryController: RouteCollection {
                 payloadSizeBytes: payloadSizeBytes
             )
         )
+
+        do {
+            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+            do {
+                try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
+            } catch {
+                app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
+            }
+            do {
+                try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
+                try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
+                try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
+                try await persistRequestSpanIfPresent(for: enrichedEvent.payload, occurredAt: enrichedEvent.occurredAt, on: app)
+                try await updateReleaseErrorBudgetIfNeeded(for: enrichedEvent, on: app)
+            } catch {
+                app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
+            }
+            await recordAttempt(
+                on: app,
+                eventID: enrichedEvent.id,
+                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+                clientCatalogVersion: enrichedPayload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.accepted.code),
+                validationResult: "accepted",
+                errorCode: enrichedPayload["error_code"],
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+            )
+            return (nil, .accepted)
+        } catch {
+            await recordAttempt(
+                on: app,
+                eventID: enrichedEvent.id,
+                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+                clientCatalogVersion: enrichedPayload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
+                validationResult: "failed_ingestion_write",
+                errorCode: enrichedPayload["error_code"],
+                retryable: true,
+                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+            )
+            return (String(describing: error), .internalServerError)
+        }
+    }
+
+    private func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        clientCatalogVersion: String?,
+        serverCatalogVersion: String,
+        catalogVersionStatus: TelemetryCatalogVersionStatus,
+        httpStatus: Int?,
+        validationResult: String,
+        errorCode: String?,
+        retryable: Bool,
+        payloadSizeBytes: Int
+    ) async {
+        guard let writer = app.telemetryIngestionAttemptWriter else { return }
+        try? await writer.write(
+            TelemetryIngestionAttempt(
+                eventID: eventID,
+                sourceRuntime: sourceRuntime,
+                clientCatalogVersion: clientCatalogVersion,
+                serverCatalogVersion: serverCatalogVersion,
+                catalogVersionStatus: catalogVersionStatus,
+                receivedAt: Date(),
+                httpStatus: httpStatus,
+                validationResult: validationResult,
+                errorCode: errorCode,
+                retryable: retryable,
+                payloadSizeBytes: payloadSizeBytes
+            )
+        )
+    }
+
+    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
+        (try? JSONEncoder().encode(event).count) ?? 0
     }
 
     private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
@@ -1031,6 +1117,191 @@ struct TelemetryController: RouteCollection {
         try await sqlDatabase.raw(insert).run()
     }
 
+    private func upsertErrorFingerprint(for event: IncomingTelemetryEvent, on app: Application) async throws -> UUID? {
+        guard let fingerprint = event.payload["error_fingerprint"], fingerprint.isEmpty == false else {
+            return nil
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return nil
+        }
+
+        let fingerprintID = stableUUID(namespace: "error-fingerprint", value: fingerprint)
+        let title = event.payload["title"]
+            ?? event.payload["error_title"]
+            ?? event.payload["error_code"]
+            ?? event.name
+        let insert = """
+        INSERT INTO error_fingerprint
+            (id, fingerprint, first_seen_at, last_seen_at, current_status, severity, title, owning_team, runbook_url, runbook_owner, latest_error_code, latest_message_sanitized, regression_count)
+        VALUES
+            (
+                \(sqlLiteral(fingerprintID.uuidString))::uuid,
+                \(sqlLiteral(fingerprint)),
+                \(sqlLiteral(event.occurredAt)),
+                \(sqlLiteral(event.occurredAt)),
+                'open',
+                \(sqlLiteral(event.payload["severity"] ?? "error")),
+                \(sqlLiteral(title)),
+                \(sqlLiteral(event.payload["owning_team"] ?? "platform")),
+                \(nullableLiteral(event.payload["runbook_url"])),
+                \(sqlLiteral(event.payload["runbook_owner"] ?? "platform-oncall")),
+                \(sqlLiteral(event.payload["error_code"] ?? event.name)),
+                \(sqlLiteral(event.payload["message"] ?? event.payload["stacktrace_sanitized"] ?? event.name)),
+                1
+            )
+        ON CONFLICT (fingerprint) DO UPDATE SET
+            last_seen_at = GREATEST(error_fingerprint.last_seen_at, EXCLUDED.last_seen_at),
+            severity = EXCLUDED.severity,
+            title = EXCLUDED.title,
+            owning_team = EXCLUDED.owning_team,
+            runbook_url = EXCLUDED.runbook_url,
+            runbook_owner = EXCLUDED.runbook_owner,
+            latest_error_code = EXCLUDED.latest_error_code,
+            latest_message_sanitized = EXCLUDED.latest_message_sanitized,
+            regression_count = error_fingerprint.regression_count + 1
+        """
+        try await sqlDatabase.raw(insert).run()
+        return fingerprintID
+    }
+
+    private func updateErrorFingerprintImpactDaily(
+        for event: IncomingTelemetryEvent,
+        fingerprintID: UUID?,
+        on app: Application
+    ) async throws {
+        guard let fingerprintID, let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let dayBucket = isoDateString(from: event.occurredAt)
+        let userIncrement = event.payload["user_id"] != nil || event.actorID != nil ? 1 : 0
+        let sessionIncrement = event.payload["session_id"] != nil ? 1 : 0
+        let requestIncrement = event.payload["request_id"] != nil ? 1 : 0
+        let crashIncrement = TelemetryIngressSupport.isClientCrashReport(event) ? 1 : 0
+        let criticalIncrement = event.payload["severity"] == "critical" ? 1 : 0
+        let insert = """
+        INSERT INTO error_fingerprint_impact_daily
+            (id, fingerprint_id, day_bucket, occurrence_count, affected_users, affected_sessions, affected_requests, crash_count, critical_count)
+        VALUES
+            (
+                \(sqlLiteral(stableUUID(namespace: "error-fingerprint-impact", value: "\(fingerprintID.uuidString):\(dayBucket)").uuidString))::uuid,
+                \(sqlLiteral(fingerprintID.uuidString))::uuid,
+                \(sqlLiteral(dayBucket)),
+                1,
+                \(userIncrement),
+                \(sessionIncrement),
+                \(requestIncrement),
+                \(crashIncrement),
+                \(criticalIncrement)
+            )
+        ON CONFLICT (fingerprint_id, day_bucket) DO UPDATE SET
+            occurrence_count = error_fingerprint_impact_daily.occurrence_count + 1,
+            affected_users = error_fingerprint_impact_daily.affected_users + EXCLUDED.affected_users,
+            affected_sessions = error_fingerprint_impact_daily.affected_sessions + EXCLUDED.affected_sessions,
+            affected_requests = error_fingerprint_impact_daily.affected_requests + EXCLUDED.affected_requests,
+            crash_count = error_fingerprint_impact_daily.crash_count + EXCLUDED.crash_count,
+            critical_count = error_fingerprint_impact_daily.critical_count + EXCLUDED.critical_count
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func upsertUserErrorCaseIfNeeded(
+        for event: IncomingTelemetryEvent,
+        fingerprintID: UUID?,
+        on app: Application
+    ) async throws {
+        guard let fingerprintID,
+              let userIDValue = event.payload["user_id"] ?? event.actorID?.uuidString,
+              UUID(uuidString: userIDValue) != nil,
+              let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let userID = userIDValue
+        let caseID = stableUUID(namespace: "user-error-case", value: "\(userID):\(fingerprintID.uuidString)")
+        let summary = event.payload["message"] ?? event.payload["error_code"] ?? event.name
+        let insert = """
+        INSERT INTO user_error_case
+            (id, user_id, primary_fingerprint_id, opened_at, last_seen_at, status, support_ticket_id, summary, resolution_notes)
+        VALUES
+            (
+                \(sqlLiteral(caseID.uuidString))::uuid,
+                \(sqlLiteral(userID))::uuid,
+                \(sqlLiteral(fingerprintID.uuidString))::uuid,
+                \(sqlLiteral(event.occurredAt)),
+                \(sqlLiteral(event.occurredAt)),
+                'open',
+                NULL,
+                \(sqlLiteral(summary)),
+                NULL
+            )
+        ON CONFLICT (id) DO UPDATE SET
+            last_seen_at = GREATEST(user_error_case.last_seen_at, EXCLUDED.last_seen_at),
+            summary = EXCLUDED.summary,
+            status = CASE WHEN user_error_case.status = 'resolved' THEN 'monitoring' ELSE user_error_case.status END
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func upsertSecurityIncidentIfNeeded(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard shouldEscalateToSecurityIncident(event) else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let fingerprint = event.payload["error_fingerprint"] ?? event.payload["error_code"] ?? event.name
+        let incidentID = stableUUID(namespace: "security-incident", value: fingerprint)
+        let severity = event.payload["severity"] ?? "error"
+        let summary = event.payload["message"] ?? event.payload["error_code"] ?? event.name
+        let insert = """
+        INSERT INTO security_incident
+            (id, created_at, incident_type, severity, status, primary_user_id, linked_audit_log_id, linked_error_fingerprint, summary, details_json, resolved_at)
+        VALUES
+            (
+                \(sqlLiteral(incidentID.uuidString))::uuid,
+                \(sqlLiteral(event.occurredAt)),
+                \(sqlLiteral(event.payload["error_category"] ?? "security")),
+                \(sqlLiteral(severity)),
+                'open',
+                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
+                NULL,
+                \(sqlLiteral(fingerprint)),
+                \(sqlLiteral(summary)),
+                \(jsonColumnLiteral(compactPayloadJSON(event.payload))),
+                NULL
+            )
+        ON CONFLICT (id) DO UPDATE SET
+            severity = EXCLUDED.severity,
+            status = CASE WHEN security_incident.status = 'resolved' THEN 'monitoring' ELSE security_incident.status END,
+            summary = EXCLUDED.summary,
+            details_json = EXCLUDED.details_json
+        """
+        try await sqlDatabase.raw(insert).run()
+
+        let timelineInsert = """
+        INSERT INTO incident_timeline_event
+            (id, incident_id, event_at, event_type, actor, details_json)
+        VALUES
+            (
+                \(sqlLiteral(stableUUID(namespace: "incident-timeline", value: "\(incidentID.uuidString):\(event.id.uuidString)").uuidString))::uuid,
+                \(sqlLiteral(incidentID.uuidString))::uuid,
+                \(sqlLiteral(event.occurredAt)),
+                'error_observed',
+                \(sqlLiteral(event.payload["runtime"] ?? event.payload["source"] ?? "telemetry")),
+                \(jsonColumnLiteral(compactPayloadJSON([
+                    "event_id": event.id.uuidString,
+                    "error_code": event.payload["error_code"] ?? event.name,
+                    "severity": severity,
+                    "fingerprint": fingerprint
+                ])))
+            )
+        ON CONFLICT DO NOTHING
+        """
+        try await sqlDatabase.raw(timelineInsert).run()
+    }
+
     private func persistErrorOccurrenceContextIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
         guard let sqlDatabase = app.db as? any SQLDatabase else {
             return
@@ -1186,6 +1457,19 @@ struct TelemetryController: RouteCollection {
         value ? "true" : "false"
     }
 
+    private func shouldEscalateToSecurityIncident(_ event: IncomingTelemetryEvent) -> Bool {
+        let category = event.payload["error_category"]?.lowercased() ?? ""
+        let code = event.payload["error_code"]?.lowercased() ?? ""
+        let message = event.payload["message"]?.lowercased() ?? ""
+        if category.contains("security") || category.contains("moderation") || category.contains("policy") {
+            return true
+        }
+        if code.contains("blocked") || code.contains("abuse") || code.contains("auth_verification_failed") {
+            return true
+        }
+        return message.contains("blocked") || message.contains("suspicious") || message.contains("abuse")
+    }
+
     private func requestSpanRowID(traceID: String, spanID: String) -> UUID {
         stableUUID(namespace: "request-span", value: "\(traceID):\(spanID)")
     }
@@ -1255,89 +1539,6 @@ struct TelemetryController: RouteCollection {
             return "profiles_social_graph"
         default:
             return "platform_core"
-        }
-        guard let sqlDatabase = app.db as? any SQLDatabase else {
-            return
-        }
-
-        let completedAt = parseDate(event.payload["completed_at"])
-        let abandonedAt = parseDate(event.payload["abandoned_at"])
-        let insert = """
-        INSERT INTO analytics_funnel_step_fact
-            (id, funnel_name, funnel_run_id, user_id, anonymous_id, session_id, step_name, step_order, entered_at, completed_at, abandoned_at, exit_reason, experiment_assignment_id)
-        VALUES
-            (
-                \(sqlLiteral(event.id.uuidString))::uuid,
-                \(sqlLiteral(funnelName)),
-                \(sqlLiteral(funnelRunID)),
-                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
-                \(nullableLiteral(event.payload["anonymous_id"])),
-                \(sqlLiteral(sessionID)),
-                \(sqlLiteral(stepName)),
-                \(stepOrder),
-                \(sqlLiteral(parseDate(event.payload["entered_at"]) ?? event.occurredAt)),
-                \(nullableDateLiteral(completedAt)),
-                \(nullableDateLiteral(abandonedAt)),
-                \(nullableLiteral(event.payload["exit_reason"])),
-                \(nullableUUIDLiteral(event.payload["experiment_assignment_id"]))
-            )
-        ON CONFLICT DO NOTHING
-        """
-        try await sqlDatabase.raw(insert).run()
-    }
-
-    private func persistErrorOccurrenceContextIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
-        guard let sqlDatabase = app.db as? any SQLDatabase else {
-            return
-        }
-
-        let breadcrumbJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["breadcrumbs_json"])
-        let requestContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["request_context_json"])
-        let deviceContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["device_context_json"])
-        let featureFlagContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["feature_flags_json"])
-        let localStateSnapshotJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["local_state_snapshot_json"])
-        let stacktrace = event.payload["stacktrace_sanitized"] ?? event.payload["stacktrace"] ?? event.payload["stack_top"] ?? event.payload["top_frame"]
-
-        guard breadcrumbJSON != nil
-            || requestContextJSON != nil
-            || deviceContextJSON != nil
-            || featureFlagContextJSON != nil
-            || localStateSnapshotJSON != nil
-            || stacktrace != nil else {
-            return
-        }
-
-        let insert = """
-        INSERT INTO error_occurrence_context
-            (id, error_event_id, breadcrumb_json, request_context_json, device_context_json, feature_flag_context_json, stacktrace_sanitized, local_state_snapshot_json)
-        VALUES
-            (
-                \(sqlLiteral(event.id.uuidString))::uuid,
-                \(sqlLiteral(event.id.uuidString))::uuid,
-                \(jsonColumnLiteral(breadcrumbJSON)),
-                \(jsonColumnLiteral(requestContextJSON)),
-                \(jsonColumnLiteral(deviceContextJSON)),
-                \(jsonColumnLiteral(featureFlagContextJSON)),
-                \(nullableLiteral(stacktrace)),
-                \(jsonColumnLiteral(localStateSnapshotJSON))
-            )
-        ON CONFLICT (error_event_id) DO UPDATE SET
-            breadcrumb_json = EXCLUDED.breadcrumb_json,
-            request_context_json = EXCLUDED.request_context_json,
-            device_context_json = EXCLUDED.device_context_json,
-            feature_flag_context_json = EXCLUDED.feature_flag_context_json,
-            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
-            local_state_snapshot_json = EXCLUDED.local_state_snapshot_json
-        """
-        try await sqlDatabase.raw(insert).run()
-    }
-
-    private func persistClientDiagnosticSnapshotIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
-        guard TelemetryIngressSupport.isClientDiagnosticSnapshot(event) else {
-            return
-        }
-        guard let sqlDatabase = app.db as? any SQLDatabase else {
-            return
         }
 
         let snapshotID = UUID()
