@@ -1,0 +1,570 @@
+What to build next: implementation plan
+Below is a pragmatic implementation plan based on the current gap between the framework docs and the codebase.
+
+My recommendation is to do this in 6 phases, in order, because your framework explicitly says to prioritize contracts/storage/infrastructure first, then move outward into feature pipelines. 
+
+Phase 0 — Fix the source-of-truth mismatch first
+Why this should be first
+Right now the docs still say the repo is “documentation only,” but the code clearly contains real observability implementation on both client and server. That mismatch will create bad assumptions for every future PR. 
+
+Build next
+Update docs/implementation-framework.md
+
+Change the “current repository reality” section to reflect what is already implemented.
+
+Split it into:
+
+implemented foundations,
+
+partially implemented areas,
+
+missing runtime capabilities. 
+
+Add an explicit “current rollout status” section
+
+client contracts ✅
+
+client local persistence ✅
+
+server ingestion routes ✅
+
+request tracing ✅
+
+outbox upload ❌
+
+catalog enforcement ❌
+
+advanced schema activation ❌
+
+release health/alerting ❌
+
+Declare which migration set is the intended path
+
+Either:
+
+the smaller current migrations are temporary, or
+
+CreateObservabilityErrorPlatformSchema is the new canonical schema. 
+
+Deliverable
+A doc update that removes ambiguity about what is already live versus planned.
+
+Phase 1 — Lock down the canonical telemetry contract
+Why this is next
+Your framework says contracts first and no feature should invent its own telemetry structure. 
+
+Today, the catalog says it is the source of truth, but the app emits many event names that are not in the catalog. 
+
+Build next
+Define one canonical telemetry/event schema used by both iOS and server
+
+Base it on the existing iOS envelope model:
+
+TelemetryEventEnvelope
+
+AnalyticsEventEnvelope
+
+DiagnosticEventEnvelope
+
+PerformanceEventEnvelope. 
+
+Make the server accept that full envelope, not the current thin IncomingTelemetryEvent. 
+
+Create typed event-name and error-code registries in code
+
+Avoid raw string event names in features/infrastructure.
+
+Add a shared enum/constant namespace for:
+
+analytics events,
+
+diagnostics events,
+
+performance events,
+
+stable error codes. 
+
+Reconcile the current emitted names with the catalog
+
+Decide whether names like:
+
+network.request.started
+
+network.request.completed
+
+navigation.route_transition
+
+offline_queue.replay.failed
+
+realtime.reconnect.exhausted
+should be:
+
+added to the catalog, or
+
+renamed to approved canonical names. 
+
+Reconcile error codes
+
+The catalog currently lists 14 stable error codes. 
+
+The app also defines:
+
+REALTIME_CONNECTION_FAILED
+
+OFFLINE_QUEUE_REPLAY_FAILED
+
+ROUTE_RESOLUTION_FAILED. 
+
+Either add these to the canonical catalog or remove/rename them.
+
+Deliverable
+A single, enforced telemetry taxonomy that all new code must use.
+
+Phase 2 — Complete the client-to-server delivery path
+Why this is next
+This is the most important runtime gap.
+
+You already have:
+
+telemetry capture,
+
+privacy filtering,
+
+local outbox persistence,
+
+server ingestion endpoints. 
+
+But AnalyticsEngine.flush() does not upload; it only reads the next batch. 
+
+Build next
+Create a client telemetry uploader
+
+New infrastructure component, something like:
+
+TelemetryUploadClient
+
+TelemetryFlushWorker
+
+or TelemetryDeliveryService
+
+Responsibilities:
+
+read nextBatch
+
+group by envelope kind if needed
+
+POST to /telemetry/events, /telemetry/errors, /telemetry/performance
+
+call markDelivered on success
+
+call recordDeliveryFailure with backoff on failure. 
+
+Wire AnalyticsEngine.flush() to the uploader
+
+Today flush() is effectively incomplete. 
+
+It should:
+
+fetch due events,
+
+upload them,
+
+persist delivery outcomes.
+
+Add flush triggers
+
+app foreground,
+
+app background,
+
+network reachability regained,
+
+auth/session start,
+
+periodic timer.
+This aligns with the framework’s offline continuity requirements. 
+
+Create error/crash upload flow
+
+The ErrorReporter stages crash reports locally. 
+
+Next step:
+
+fetch pendingReports(...)
+
+POST to server error ingestion
+
+mark sent / retry failed reports. 
+
+Define backoff and durability rules
+
+retry windows,
+
+max attempt count,
+
+drop policy,
+
+privacy-based priority classes,
+
+crash/error priority over low-value analytics.
+
+Deliverable
+A true end-to-end telemetry path from device capture to server persistence.
+
+Phase 3 — Make server ingestion canonical instead of permissive
+Why this is next
+Right now the server accepts events and writes them, but the ingestion layer is still fairly thin. TelemetryIngestionService currently just samples and writes. 
+
+The framework expects the server to validate, enrich, deduplicate, persist, fingerprint, audit, and alert. 
+
+Build next
+Upgrade TelemetryIngestionService
+
+Add:
+
+schema validation,
+
+event-name validation,
+
+error-code validation,
+
+privacy-class enforcement,
+
+field normalization,
+
+dedupe-key processing,
+
+ingestion-result status recording. 
+
+Add schema registry/catalog validation
+
+The advanced migration already defines:
+
+telemetry_schema_registry
+
+event_catalog
+
+error_code_catalog. 
+
+Use that to reject or quarantine invalid events.
+
+Add enrichment on ingest
+
+attach:
+
+runtime,
+
+source component,
+
+feature area,
+
+release version,
+
+normalized route/screen,
+
+inferred event family,
+
+ownership metadata where applicable.
+Some of this already happens for errors/fingerprints in TelemetryController, but it should move into a canonical ingestion/enrichment layer. 
+
+Persist ingestion attempts
+
+The advanced schema includes telemetry_ingestion_attempt. 
+
+Record validation failures, payload sizes, retryability, and drop reasons.
+
+Separate event families cleanly
+
+analytics,
+
+diagnostics,
+
+performance,
+
+errors,
+
+audit,
+
+background/worker telemetry.
+Right now a lot still gets flattened into AnalyticsEvent. 
+
+Deliverable
+A server ingestion layer that becomes the real canonical truth layer the framework describes.
+
+Phase 4 — Activate the full observability data model
+Why this is next
+You have a large, advanced migration that closely matches the framework, but it is not in the active startup path. 
+
+Until you activate it, the data model remains limited.
+
+Build next
+Choose migration strategy
+
+Either:
+
+replace the small migrations with CreateObservabilityErrorPlatformSchema, or
+
+split the big migration into smaller, staged production migrations.
+I strongly recommend splitting it into smaller migrations if this is headed toward production rollout.
+
+Bring online the missing tables/views incrementally
+Priority order:
+
+telemetry_ingestion_attempt
+
+event_catalog
+
+error_code_catalog
+
+performance_metric_stream
+
+client_diagnostic_snapshot
+
+error_fingerprint
+
+error_alert_rule
+
+error_alert_trigger
+
+release-health dashboards. 
+
+Backfill current persistence services
+
+DatabaseEventWriter
+
+DatabaseErrorEventWriter
+
+DatabaseRequestTraceWriter
+should write into the richer schema as it comes online. 
+
+Define retention/indexing rules
+
+hot-path search fields,
+
+join keys,
+
+raw vs redacted payload storage,
+
+long-term rollups.
+This is directly in line with the framework’s “storage before emission” and “data checklist” rules. 
+
+Deliverable
+An active schema that actually supports the full observability platform described in the docs.
+
+Phase 5 — Expand instrumentation across product pipelines
+Why this is next
+Once contracts, delivery, and server truth are stable, you should expand coverage. The framework explicitly requires feature-pipeline observability across most of the app. 
+
+Recommended rollout order
+5A. Finish authentication as the reference implementation
+Auth already has the most instrumentation and audit logging. 
+
+Build next:
+
+convert current auth event names to canonical catalog names,
+
+add state-transition snapshots,
+
+ensure retries/offline fallbacks are logged consistently,
+
+confirm server-side event + audit + error correlation works for signup/login/verification.
+
+5B. Networking + routing + session become the reusable “platform slice”
+You already have instrumentation there. 
+
+Build next:
+
+move raw event-name strings behind typed APIs,
+
+add route/screen canonical naming,
+
+add richer correlation attachment to all requests,
+
+add explicit stale/offline/retry state transitions.
+
+5C. Messaging/realtime/offline queue
+You already have foundations in RealtimeTelemetryClient and OfflineQueueTelemetry. 
+
+Build next:
+
+thread open latency,
+
+send lifecycle,
+
+delivery latency,
+
+retry queue depth,
+
+websocket reconnect lag,
+
+replay/dead-letter visibility,
+
+moderation block telemetry,
+
+state transitions like:
+
+socket.connected -> send.pending -> send.delivered.
+These are directly called out by the framework. 
+
+5D. Feed and search
+These are completely framework-critical but currently not visibly instrumented.
+Build next:
+
+feed load start/completed/offline fallback,
+
+pagination latency,
+
+ranking version exposure,
+
+impression/clickthrough,
+
+search query submitted,
+
+result count/no-result diagnostics,
+
+search response latency. 
+
+5E. Notifications, profiles, commerce, moderation, jobs
+Build each as a vertical slice:
+
+product event taxonomy,
+
+error taxonomy,
+
+state transitions,
+
+retry/offline handling,
+
+server persistence and audit visibility. 
+
+Deliverable
+Feature-by-feature rollout using the same shared observability platform instead of one-off logging.
+
+Phase 6 — Add operational visibility: alerting, release health, and dashboards
+Why this is last
+You should only alert on data once you trust the pipeline, contracts, and schema.
+
+The advanced schema already anticipates:
+
+error_alert_rule
+
+error_alert_trigger
+
+release_error_budget_daily
+
+release and route health dashboard views. 
+
+Build next
+Implement alert evaluation jobs
+
+fingerprint frequency spikes,
+
+crash-free session budget breaches,
+
+route latency regressions,
+
+dependency outage signatures.
+
+Create release health reporting
+
+iOS app version health,
+
+server release health,
+
+top fingerprints by release,
+
+user-visible error rates,
+
+retry exhaustion rates.
+
+Create an internal diagnostics surface
+
+live request-trace lookup by request ID,
+
+event lookup by trace/session/device,
+
+fingerprint ownership/runbook links,
+
+queue backlog visibility.
+
+Define support/on-call ownership
+
+The framework expects ownership split and operational follow-through. 
+
+Deliverable
+A real observability operations layer, not just stored telemetry.
+
+Suggested sequencing by sprint
+Sprint 1
+Update docs to match reality.
+
+Freeze canonical event/error taxonomy.
+
+Define typed event-name/error-code APIs.
+
+Decide migration strategy for advanced schema. 
+
+Sprint 2
+Build telemetry uploader from client outbox.
+
+Wire success/failure delivery lifecycle.
+
+Add crash/error upload path.
+
+Add tests for enqueue → upload → markDelivered. 
+
+Sprint 3
+Upgrade server ingestion to validate/enrich/catalog-check incoming telemetry.
+
+Add ingestion-attempt persistence.
+
+Tighten error/event family separation. 
+
+Sprint 4
+Activate richer schema incrementally.
+
+Write migration/backfill path.
+
+Update writers/services for richer persistence. 
+
+Sprint 5
+Make auth the gold-standard vertical slice.
+
+Expand to messaging/offline/realtime.
+
+Expand to feed/search. 
+
+Sprint 6
+Add alerting, dashboards, release health, runbook ownership.
+
+Build internal operational UI/reporting. 
+
+Highest-priority “build next” list
+If you want the shortest possible answer, this is my recommended top 5:
+
+Update docs to reflect current implementation reality. 
+
+Standardize and enforce the canonical event/error catalog in code. 
+
+Implement client outbox upload to server ingestion endpoints. 
+
+Upgrade server ingestion to validate/enrich/dedupe against the catalog. 
+
+Activate the advanced observability/error schema and build release-health/alerting on top of it. 
+
+Suggested definition of done for the next observability milestone
+I would define the next milestone as complete only when all of these are true:
+
+client emits only canonical event names/error codes,
+
+client outbox successfully uploads to server,
+
+server validates incoming telemetry against shared contracts/catalog,
+
+delivery success/failure is persisted and retryable,
+
+one vertical slice is fully end-to-end observable,
+
+active server schema supports event/error/release-health queries,
+
+docs accurately describe reality.
