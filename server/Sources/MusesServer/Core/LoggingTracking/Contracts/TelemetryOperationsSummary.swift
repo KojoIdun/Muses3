@@ -1,0 +1,177 @@
+import Foundation
+import Vapor
+
+struct TelemetryOperationsSummary: Content, Equatable, Sendable {
+    let windowStart: Date?
+    let windowEnd: Date
+    let totalAttempts: Int
+    let acceptedCount: Int
+    let rejectedCount: Int
+    let failedCount: Int
+    let retryableCount: Int
+    let latestReceivedAt: Date?
+    let countsBySourceRuntime: [String: Int]
+    let countsByCatalogVersionStatus: [String: Int]
+    let countsByValidationResult: [String: Int]
+    let countsByClientCatalogVersion: [String: Int]
+    let countsByErrorCode: [String: Int]
+    let mismatchedClientCatalogVersions: [String: Int]
+}
+
+struct TelemetryNamedCount: Content, Equatable, Sendable {
+    let name: String
+    let count: Int
+}
+
+struct TelemetryRuntimeReleaseHealth: Content, Equatable, Sendable {
+    let runtime: String
+    let totalAttempts: Int
+    let acceptedCount: Int
+    let mismatchedCatalogCount: Int
+    let missingCatalogCount: Int
+    let failedCount: Int
+}
+
+struct TelemetryReleaseHealthSummary: Content, Equatable, Sendable {
+    let windowStart: Date?
+    let windowEnd: Date
+    let totalAttempts: Int
+    let acceptanceRate: Double
+    let mismatchRate: Double
+    let missingCatalogVersionRate: Double
+    let failedIngestionRate: Double
+    let status: String
+    let topValidationFailures: [TelemetryNamedCount]
+    let runtimeBreakdown: [TelemetryRuntimeReleaseHealth]
+}
+
+struct TelemetryReleaseHealthDashboardEntry: Content, Equatable, Sendable {
+    let dayBucket: String
+    let appVersion: String
+    let sessions: Int
+    let errorEvents: Int
+    let criticalErrorEvents: Int
+    let budgetConsumed: Double
+    let budgetRemaining: Double
+}
+
+struct TelemetryAPIRouteHealthEntry: Content, Equatable, Sendable {
+    let routeName: String
+    let errorEvents: Int
+    let uniqueFingerprints: Int
+    let actionableEvents: Int
+    let lastSeenAt: Date?
+}
+
+struct TelemetryWorkerJobHealthEntry: Content, Equatable, Sendable {
+    let workerName: String
+    let failureEvents: Int
+    let uniqueFingerprints: Int
+    let retryableFailures: Int
+    let lastSeenAt: Date?
+}
+
+struct TelemetryDependencyHealthEntry: Content, Equatable, Sendable {
+    let dependencyName: String
+    let failureEvents: Int
+    let uniqueFingerprints: Int
+    let retryableFailures: Int
+    let lastSeenAt: Date?
+}
+
+struct TelemetryAlertRuleSummary: Content, Equatable, Sendable {
+    let ruleName: String
+    let sourceRuntime: String
+    let thresholdCount: Int
+    let thresholdWindowMinutes: Int
+    let severity: String
+    let destination: String
+    let enabled: Bool
+}
+
+struct TelemetryAlertTriggerSummary: Content, Equatable, Sendable {
+    let triggerID: UUID
+    let ruleName: String
+    let sourceRuntime: String
+    let severity: String
+    let destination: String
+    let observedCount: Int
+    let status: String
+    let triggeredAt: Date
+    let triggerWindowStart: Date
+    let triggerWindowEnd: Date
+}
+
+
+struct TelemetryAlertTriggerAcknowledgement: Content, Equatable, Sendable {
+    let triggerID: UUID
+    let status: String
+    let acknowledgedBy: String
+}
+
+struct TelemetryErrorFingerprintSummary: Content, Equatable, Sendable {
+    let fingerprintID: UUID
+    let fingerprint: String
+    let currentStatus: String
+    let severity: String
+    let title: String
+    let owningTeam: String
+    let runbookURL: String?
+    let runbookOwner: String
+    let latestErrorCode: String
+    let latestMessageSanitized: String
+    let regressionCount: Int
+    let firstSeenAt: Date
+    let lastSeenAt: Date
+}
+
+struct TelemetryErrorFingerprintStatusUpdate: Content, Equatable, Sendable {
+    let fingerprintID: UUID
+    let currentStatus: String
+    let changedBy: String
+}
+
+struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
+    let generatedAt: Date
+    let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
+    let apiRoutes: [TelemetryAPIRouteHealthEntry]
+    let workerJobs: [TelemetryWorkerJobHealthEntry]
+    let dependencies: [TelemetryDependencyHealthEntry]
+    let alertRules: [TelemetryAlertRuleSummary]
+    let recentTriggers: [TelemetryAlertTriggerSummary]
+}
+
+struct TelemetryAlertExecutionResult: Content, Equatable, Sendable {
+    let ruleName: String
+    let sourceRuntime: String
+    let observedCount: Int
+    let thresholdCount: Int
+    let thresholdWindowMinutes: Int
+    let severity: String
+    let destination: String
+    let triggered: Bool
+    let triggerRecorded: Bool
+    let notificationDelivered: Bool
+    let triggerWindowStart: Date
+    let triggerWindowEnd: Date
+}
+
+struct TelemetryAlertExecutionSummary: Content, Equatable, Sendable {
+    let evaluatedAt: Date
+    let totalRules: Int
+    let triggeredRules: Int
+    let recordedTriggerCount: Int
+    let deliveredNotificationCount: Int
+    let results: [TelemetryAlertExecutionResult]
+}
+
+protocol TelemetryOperationsReporting: Sendable {
+    func summarize(since: Date?) async throws -> TelemetryOperationsSummary
+    func releaseHealth(since: Date?) async throws -> TelemetryReleaseHealthSummary
+    func dashboardSnapshot() async throws -> TelemetryOperationsDashboardSnapshot
+    func recentAlertTriggers(limit: Int) async throws -> [TelemetryAlertTriggerSummary]
+    func acknowledgeAlertTrigger(id: UUID, acknowledgedBy: String) async throws -> TelemetryAlertTriggerAcknowledgement?
+    func topErrorFingerprints(limit: Int) async throws -> [TelemetryErrorFingerprintSummary]
+    func updateErrorFingerprintStatus(id: UUID, status: String, changedBy: String) async throws -> TelemetryErrorFingerprintStatusUpdate?
+    func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
+}
