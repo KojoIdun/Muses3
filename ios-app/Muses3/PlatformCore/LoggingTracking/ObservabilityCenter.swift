@@ -6,19 +6,22 @@ public struct ObservabilityCenter: Sendable {
     public let diagnostics: DiagnosticsCenter
     public let errorReporter: ErrorReporter
     public let errorPresenter: ErrorPresenter
+    public let lifecycle: ObservabilityLifecycleCoordinator
 
     public init(
         logger: AppLogger,
         analytics: AnalyticsEngine,
         diagnostics: DiagnosticsCenter,
         errorReporter: ErrorReporter,
-        errorPresenter: ErrorPresenter = ErrorPresenter()
+        errorPresenter: ErrorPresenter = ErrorPresenter(),
+        lifecycle: ObservabilityLifecycleCoordinator? = nil
     ) {
         self.logger = logger
         self.analytics = analytics
         self.diagnostics = diagnostics
         self.errorReporter = errorReporter
         self.errorPresenter = errorPresenter
+        self.lifecycle = lifecycle ?? ObservabilityLifecycleCoordinator(analytics: analytics, errorReporter: errorReporter)
     }
 
     public static func live(

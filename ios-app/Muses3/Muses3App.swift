@@ -64,22 +64,17 @@ struct Muses3App: App {
                 .environment(\.theme, themeManager.theme)
                 .environmentObject(themeManager)
                 .task {
-                    await rootState.observability.analytics.start()
-                    await rootState.observability.analytics.triggerFlush()
-                    await rootState.observability.errorReporter.uploadPendingReports()
+                    await rootState.observability.lifecycle.applicationDidLaunch()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
                         Task {
-                            await rootState.observability.analytics.start()
-                            await rootState.observability.analytics.triggerFlush()
-                            await rootState.observability.errorReporter.uploadPendingReports()
+                            await rootState.observability.lifecycle.sceneDidBecomeActive()
                         }
                     case .background:
                         Task {
-                            await rootState.observability.analytics.triggerFlush()
-                            await rootState.observability.errorReporter.uploadPendingReports()
+                            await rootState.observability.lifecycle.sceneDidEnterBackground()
                         }
                     default:
                         break
