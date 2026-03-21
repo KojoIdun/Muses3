@@ -36,7 +36,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
             payload: [
                 "runtime": "ios",
-                "catalog_version": "catalog_client_v1",
+                "catalog_version": TelemetryCatalog.catalogVersion,
                 "route": "/feed"
             ],
             requestID: "req-1",
@@ -60,7 +60,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.validationResult, "accepted")
         XCTAssertEqual(attempts.first?.httpStatus, 202)
         XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
-        XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_client_v1")
+        XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, "matched")
     }
 
     func testErrorsRouteRejectsUncatalogedErrorCodeAndRecordsFailureAttempt() async throws {
@@ -102,6 +103,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.httpStatus, 422)
         XCTAssertEqual(attempts.first?.errorCode, "NOT_IN_CATALOG")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_client_v2")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, "mismatched")
     }
 
 
@@ -122,7 +124,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 id: acceptedID,
                 name: "navigation.route_transition",
                 occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
-                payload: ["runtime": "ios", "catalog_version": "catalog_client_v3", "route": "/feed"],
+                payload: ["runtime": "ios", "catalog_version": TelemetryCatalog.catalogVersion, "route": "/feed"],
                 requestID: "req-batch-1",
                 traceID: "trace-batch-1",
                 actorID: UUID()
@@ -154,8 +156,10 @@ final class TelemetryControllerRouteTests: XCTestCase {
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 2)
         XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_event_name"])
-        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, "catalog_client_v3")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v4")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, "matched")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, "mismatched")
     }
 
 
@@ -222,6 +226,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_error_code"])
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, "catalog_worker_v1")
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v5")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, "mismatched")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, "mismatched")
     }
 
     func testErrorsRouteEnrichesAcceptedErrorBeforeIngesting() async throws {
@@ -282,6 +288,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.errorCode, "BACKGROUND_JOB_TIMED_OUT")
         XCTAssertEqual(attempts.first?.sourceRuntime, "worker")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_worker_v2")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, "mismatched")
     }
 }
 

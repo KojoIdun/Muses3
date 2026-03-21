@@ -4,6 +4,7 @@ struct TelemetryIngestionAttempt: Sendable {
     let eventID: UUID?
     let sourceRuntime: String
     let clientCatalogVersion: String?
+    let catalogVersionStatus: String
     let receivedAt: Date
     let httpStatus: Int?
     let validationResult: String

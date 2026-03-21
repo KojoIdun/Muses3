@@ -16,6 +16,9 @@ final class TelemetryIngestionAttemptRecord: Model {
     @OptionalField(key: "client_catalog_version")
     var clientCatalogVersion: String?
 
+    @Field(key: "catalog_version_status")
+    var catalogVersionStatus: String
+
     @Field(key: "received_at")
     var receivedAt: Date
 
@@ -41,6 +44,7 @@ final class TelemetryIngestionAttemptRecord: Model {
         eventID: UUID?,
         sourceRuntime: String,
         clientCatalogVersion: String?,
+        catalogVersionStatus: String,
         receivedAt: Date,
         httpStatus: Int?,
         validationResult: String,
@@ -52,6 +56,7 @@ final class TelemetryIngestionAttemptRecord: Model {
         self.eventID = eventID
         self.sourceRuntime = sourceRuntime
         self.clientCatalogVersion = clientCatalogVersion
+        self.catalogVersionStatus = catalogVersionStatus
         self.receivedAt = receivedAt
         self.httpStatus = httpStatus
         self.validationResult = validationResult
