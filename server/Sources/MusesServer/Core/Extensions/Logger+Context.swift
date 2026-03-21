@@ -27,8 +27,8 @@ extension Logger {
     }
 
     /// Emits a normalized log entry for an arbitrary error.
-    mutating func report(
-        error: Error,
+    func report(
+        error: any Error,
         context: LogContext = LogContext(),
         message: String = "Unhandled error"
     ) {

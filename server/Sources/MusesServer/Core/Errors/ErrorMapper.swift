@@ -4,7 +4,7 @@ import Vapor // Needed because arbitrary server errors are normalized into HTTP 
 /// Maps arbitrary thrown errors into canonical `AppError` values and stable
 /// response envelopes.
 struct ErrorMapper: Sendable {
-    static func map(_ error: Error, requestID: String? = nil, traceID: String? = nil) -> AppError {
+    static func map(_ error: any Error, requestID: String? = nil, traceID: String? = nil) -> AppError {
         let correlation: CorrelationContext? =
             requestID == nil && traceID == nil
             ? nil
@@ -12,7 +12,7 @@ struct ErrorMapper: Sendable {
         return Self().map(error, correlation: correlation)
     }
 
-    func map(_ error: Error, correlation: CorrelationContext? = nil) -> AppError {
+    func map(_ error: any Error, correlation: CorrelationContext? = nil) -> AppError {
         if let appError = error as? AppError {
             return AppError(
                 code: appError.code,
@@ -49,7 +49,7 @@ struct ErrorMapper: Sendable {
         )
     }
 
-    func envelope(for error: Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
+    func envelope(for error: any Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
         let mapped = map(error, correlation: correlation)
         return .init(
             errorID: UUID().uuidString.lowercased(),
@@ -66,7 +66,7 @@ struct ErrorMapper: Sendable {
         )
     }
 
-    func apiEnvelope(for error: Error, correlation: CorrelationContext) -> APIErrorResponseEnvelope {
+    func apiEnvelope(for error: any Error, correlation: CorrelationContext) -> APIErrorResponseEnvelope {
         let mapped = map(error, correlation: correlation)
         return .init(
             errorCode: mapped.code,

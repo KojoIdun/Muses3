@@ -6,73 +6,50 @@ import Vapor // Core Vapor framework
 /// This function runs during server startup and configures
 /// databases, migrations, middleware, and routes.
 public func configure(_ app: Application) async throws {
-
     // MARK: Global Middleware
-
     /// Global middleware order matters:
     /// 1) request id first so everything downstream can correlate logs/errors,
     /// 2) logging context so downstream loggers inherit request metadata,
-    /// 3) error middleware so route/service errors become stable JSON responses.
+    /// 3) error middleware so route/service errors become stable JSON responses,
+    /// 4) request trace persistence runs inside the error wrapper so both success
+    ///    and failure paths can be recorded.
     app.middleware.use(RequestIDMiddleware())
     app.middleware.use(LoggingContextMiddleware())
     app.middleware.use(ErrorMiddleware())
     app.middleware.use(RequestTraceMiddleware())
 
     // MARK: Database Configuration
-
     /// Register PostgreSQL as the database driver.
     /// This connects Vapor to the `muses` database you created earlier.
-    // MARK: - Read environment variables separately
-// These lines isolate the optional logic so the Swift type-checker
-// does not have to resolve everything inside one giant expression.
+    app.http.server.configuration.hostname = "0.0.0.0"
+    app.http.server.configuration.port = 8080
 
-app.http.server.configuration.hostname = "0.0.0.0" // This changes the bind address from local-only to all network interfaces so your phone can connect.
-app.http.server.configuration.port = 8080 // This keeps the API reachable on port 8080, which your iPhone client will call.
+    let hostname = Environment.get("DATABASE_HOST") ?? "127.0.0.1"
+    let port =
+        Environment.get("DATABASE_PORT")
+        .flatMap(Int.init)
+        ?? SQLPostgresConfiguration.ianaPortNumber
+    let username = Environment.get("DATABASE_USERNAME") ?? "kashk"
+    let password = Environment.get("DATABASE_PASSWORD") ?? ""
+    let database = Environment.get("DATABASE_NAME") ?? "muses"
 
-// Database host (default: localhost for local development)
-let hostname = Environment.get("DATABASE_HOST") ?? "127.0.0.1"
+    let postgresConfig = SQLPostgresConfiguration(
+        hostname: hostname,
+        port: port,
+        username: username,
+        password: password,
+        database: database,
+        tls: .disable
+    )
 
-// Database port (default: PostgreSQL standard port 5432)
-let port = Environment.get("DATABASE_PORT")
-    .flatMap { Int($0) } ?? SQLPostgresConfiguration.ianaPortNumber
-
-// Database username (local postgres user)
-let username = Environment.get("DATABASE_USERNAME") ?? "kashk"
-
-// Database password (empty for local development if none set)
-let password = Environment.get("DATABASE_PASSWORD") ?? ""
-
-// Database name
-let database = Environment.get("DATABASE_NAME") ?? "muses"
-
-
-// MARK: - Create Postgres configuration
-// This struct stores all database connection parameters.
-// Creating it separately dramatically reduces compiler type-checking complexity.
-
-let postgresConfig = SQLPostgresConfiguration(
-    hostname: hostname,
-    port: port,
-    username: username,
-    password: password,
-    database: database,
-    tls: .disable // TLS disabled for local development
-)
-
-
-// MARK: - Register database with Vapor
-// Fluent will now use this configuration to open database connections.
-
-app.databases.use(
-    .postgres(configuration: postgresConfig),
-    as: .psql
-)   
-
+    app.databases.use(
+        .postgres(configuration: postgresConfig),
+        as: .psql
+    )
 
     // MARK: Migrations
-
-    /// Register migrations that define the database schema
-    /// for the authentication slice.
+    /// Register migrations that define the database schema for the current
+    /// authentication and observability slices.
     app.migrations.add(CreateUser())
     app.migrations.add(CreateSession())
     app.migrations.add(CreateVerificationCode())
