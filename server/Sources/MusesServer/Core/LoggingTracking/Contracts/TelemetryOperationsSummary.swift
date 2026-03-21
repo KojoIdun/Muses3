@@ -171,6 +171,29 @@ struct TelemetryUserErrorCaseResolution: Content, Equatable, Sendable {
     let resolutionNotes: String?
 }
 
+struct TelemetryEventCatalogEntrySummary: Content, Equatable, Sendable {
+    let eventName: String
+    let eventFamily: String
+    let owningTeam: String
+    let featureArea: String
+    let schemaVersion: Int
+    let privacyClass: String
+    let retentionPolicy: String
+    let samplingPolicy: String
+    let status: String
+}
+
+struct TelemetryErrorCodeCatalogEntrySummary: Content, Equatable, Sendable {
+    let errorCode: String
+    let errorCategory: String
+    let severityDefault: String
+    let retryableDefault: Bool
+    let userVisibleDefault: Bool
+    let runbookURL: String?
+    let runbookOwner: String
+    let ownerTeam: String
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -217,5 +240,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func resolveSecurityIncident(id: UUID, resolvedBy: String, resolutionNote: String?) async throws -> TelemetrySecurityIncidentResolution?
     func userErrorCases(limit: Int) async throws -> [TelemetryUserErrorCaseSummary]
     func resolveUserErrorCase(id: UUID, supportTicketID: String?, resolutionNotes: String?) async throws -> TelemetryUserErrorCaseResolution?
+    func eventCatalogEntries(limit: Int) async throws -> [TelemetryEventCatalogEntrySummary]
+    func errorCodeCatalogEntries(limit: Int) async throws -> [TelemetryErrorCodeCatalogEntrySummary]
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }

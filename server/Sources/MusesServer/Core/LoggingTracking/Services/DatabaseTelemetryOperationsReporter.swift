@@ -353,6 +353,41 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         return try await sqlDatabase.raw(update).first(decoding: TelemetryUserErrorCaseResolution.self)
     }
 
+    func eventCatalogEntries(limit: Int = 100) async throws -> [TelemetryEventCatalogEntrySummary] {
+        try await loadRows("""
+        SELECT
+            event_name AS "eventName",
+            event_family AS "eventFamily",
+            owning_team AS "owningTeam",
+            feature_area AS "featureArea",
+            schema_version AS "schemaVersion",
+            privacy_class AS "privacyClass",
+            retention_policy AS "retentionPolicy",
+            sampling_policy AS "samplingPolicy",
+            status
+        FROM event_catalog
+        ORDER BY feature_area ASC, event_name ASC, schema_version DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryEventCatalogEntrySummary.self)
+    }
+
+    func errorCodeCatalogEntries(limit: Int = 100) async throws -> [TelemetryErrorCodeCatalogEntrySummary] {
+        try await loadRows("""
+        SELECT
+            error_code AS "errorCode",
+            error_category AS "errorCategory",
+            severity_default AS "severityDefault",
+            retryable_default AS "retryableDefault",
+            user_visible_default AS "userVisibleDefault",
+            runbook_url AS "runbookURL",
+            runbook_owner AS "runbookOwner",
+            owner_team AS "ownerTeam"
+        FROM error_code_catalog
+        ORDER BY owner_team ASC, error_code ASC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryErrorCodeCatalogEntrySummary.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)

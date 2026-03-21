@@ -64,6 +64,8 @@ struct TelemetryController: RouteCollection {
         telemetry.post("operations", "security-incidents", ":incidentID", "resolve", use: resolveSecurityIncident)
         telemetry.get("operations", "user-error-cases", use: userErrorCases)
         telemetry.post("operations", "user-error-cases", ":caseID", "resolve", use: resolveUserErrorCase)
+        telemetry.get("operations", "catalog", "events", use: eventCatalogEntries)
+        telemetry.get("operations", "catalog", "error-codes", use: errorCodeCatalogEntries)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -209,6 +211,24 @@ struct TelemetryController: RouteCollection {
             throw Abort(.notFound, reason: "User error case not found")
         }
         return resolution
+    }
+
+    func eventCatalogEntries(req: Request) async throws -> [TelemetryEventCatalogEntrySummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.eventCatalogEntries(limit: max(1, query ?? 100))
+    }
+
+    func errorCodeCatalogEntries(req: Request) async throws -> [TelemetryErrorCodeCatalogEntrySummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.errorCodeCatalogEntries(limit: max(1, query ?? 100))
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
