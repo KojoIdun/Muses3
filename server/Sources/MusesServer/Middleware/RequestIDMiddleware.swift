@@ -14,7 +14,7 @@ struct RequestIDMiddleware: AsyncMiddleware {
                 .components(separatedBy: "-")
                 .dropFirst()
                 .first
-                .map(String.init)
+                .map { String($0) }
             ?? req.headers.first(name: traceHeaderName)
             ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 

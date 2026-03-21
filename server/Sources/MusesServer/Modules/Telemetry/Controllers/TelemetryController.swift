@@ -1,4 +1,15 @@
+import Foundation
 import Vapor
+
+private struct IncomingTelemetryEvent: Content {
+    let id: UUID
+    let name: String
+    let occurredAt: Date
+    let payload: [String: String]
+    let requestID: String?
+    let traceID: String?
+    let actorID: UUID?
+}
 
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
@@ -9,13 +20,13 @@ struct TelemetryController: RouteCollection {
     }
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
-        let event = try req.content.decode(TelemetryEvent.self)
-        try await req.application.telemetryService.ingest(TelemetryEvent(id: event.id, name: event.name, kind: "event", occurredAt: event.occurredAt, payload: event.payload, requestID: event.requestID, traceID: event.traceID, actorID: event.actorID), correlation: req.correlationContext)
+        let event = try req.content.decode(IncomingTelemetryEvent.self)
+        try await req.application.telemetryService?.ingest(makeAnalyticsEvent(from: event, kind: "event"))
         return .accepted
     }
 
     func ingestError(req: Request) async throws -> HTTPStatus {
-        let event = try req.content.decode(TelemetryEvent.self)
+        let event = try req.content.decode(IncomingTelemetryEvent.self)
         let runtime = event.payload["runtime"] ?? inferredRuntime(for: event)
         let fingerprint = fingerprint(for: event, runtime: runtime)
         let ownership = TriageFingerprinting.ownership(
@@ -31,29 +42,57 @@ struct TelemetryController: RouteCollection {
             "runbook_url": ownership.runbookURL
         ]) { _, new in new }
 
-        try await req.application.telemetryService.ingest(
-            TelemetryEvent(
-                id: event.id,
-                name: event.name,
-                kind: "error",
-                occurredAt: event.occurredAt,
-                payload: enrichedPayload,
-                requestID: event.requestID,
-                traceID: event.traceID,
-                actorID: event.actorID
-            ),
-            correlation: req.correlationContext
+        let enrichedEvent = IncomingTelemetryEvent(
+            id: event.id,
+            name: event.name,
+            occurredAt: event.occurredAt,
+            payload: enrichedPayload,
+            requestID: event.requestID,
+            traceID: event.traceID,
+            actorID: event.actorID
         )
+
+        try await req.application.telemetryService?.ingest(makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
         return .accepted
     }
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
-        try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+        let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
+        let event = AnalyticsEvent(
+            id: UUID(),
+            name: metric.name,
+            occurredAt: Date(),
+            context: LogContext(category: .telemetry, source: "performance"),
+            payload: payload
+        )
+        try await req.application.telemetryService?.ingest(event)
         return .accepted
     }
 
-    private func inferredRuntime(for event: TelemetryEvent) -> String {
+    private func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
+        var payload = event.payload
+        payload["kind"] = kind
+
+        return AnalyticsEvent(
+            id: event.id,
+            name: event.name,
+            occurredAt: event.occurredAt,
+            context: LogContext(
+                requestID: event.requestID,
+                traceID: event.traceID,
+                actorID: event.actorID,
+                route: payload["route"] ?? payload["screen_or_route"],
+                workerName: payload["worker_name"] ?? payload["job_name"],
+                category: .telemetry,
+                source: payload["runtime"] ?? payload["source"] ?? kind,
+                metadata: payload
+            ),
+            payload: payload
+        )
+    }
+
+    private func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
         if let source = event.payload["source"]?.lowercased() {
             if source.contains("worker") { return "worker" }
             if source.contains("ios") || source.contains("mobile") { return "ios" }
@@ -62,7 +101,7 @@ struct TelemetryController: RouteCollection {
         return "api"
     }
 
-    private func fingerprint(for event: TelemetryEvent, runtime: String) -> String {
+    private func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
         switch runtime {
         case "worker":
             return TriageFingerprinting.workerFailureFingerprint(
@@ -99,5 +138,4 @@ struct TelemetryController: RouteCollection {
             )
         }
     }
-
 }
