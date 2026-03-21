@@ -21,7 +21,7 @@ public struct CorrelationContext: Content, Codable, Sendable {
     }
 }
 
-struct AuthenticatedActor: Content {
+struct AuthenticatedActor: Content, Sendable {
     let id: UUID
     let type: String
     let isAuthenticated: Bool

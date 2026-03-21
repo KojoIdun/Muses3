@@ -1,6 +1,6 @@
 import Foundation
 
-public struct FileIdentity: Codable, Sendable, Hashable {
+public nonisolated struct FileIdentity: Codable, Sendable, Hashable {
     public let file: String
     public let function: String
     public let line: Int

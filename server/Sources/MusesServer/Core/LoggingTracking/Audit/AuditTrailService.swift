@@ -2,7 +2,7 @@ import Foundation
 import Vapor
 import CryptoKit
 
-struct AuditTrailService {
+struct AuditTrailService: Sendable {
     let writer: any AuditWriter
 
     func record(_ descriptor: AuditDescriptor, on req: Request) async throws {

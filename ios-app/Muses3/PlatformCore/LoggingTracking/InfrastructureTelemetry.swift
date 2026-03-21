@@ -1,6 +1,6 @@
 import Foundation
 
-public struct InfrastructureTelemetry: Sendable {
+public nonisolated struct InfrastructureTelemetry: Sendable {
     private let analytics: AnalyticsEngine
     private let diagnostics: DiagnosticsCenter
 
@@ -39,7 +39,7 @@ public struct InfrastructureTelemetry: Sendable {
     }
 }
 
-public extension CorrelationContext {
+public nonisolated extension CorrelationContext {
     static func requestScoped(
         requestId: String = UUID().uuidString,
         traceId: String = UUID().uuidString,
@@ -51,6 +51,6 @@ public extension CorrelationContext {
     }
 }
 
-public protocol AppErrorConvertible: Error {
+public nonisolated protocol AppErrorConvertible: Error {
     func asAppError(correlation: CorrelationContext) -> AppError
 }

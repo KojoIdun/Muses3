@@ -48,7 +48,7 @@ public enum UserVisibilityPolicy: String, Codable, CaseIterable, Sendable {
     case blocking
 }
 
-public struct AppError: Codable, Sendable, Error {
+public nonisolated struct AppError: Codable, Sendable, Error {
     public let code: AppErrorCode
     public let category: ErrorCategory
     public let severity: TelemetrySeverity
@@ -82,7 +82,7 @@ public struct AppError: Codable, Sendable, Error {
     }
 }
 
-public struct AppErrorClassifier: Sendable {
+public nonisolated struct AppErrorClassifier: Sendable {
     public init() {}
 
     public func classify(_ error: Error, correlation: CorrelationContext = CorrelationContext()) -> AppError {

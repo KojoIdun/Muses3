@@ -33,7 +33,7 @@ public enum FeatureArea: String, Codable, CaseIterable, Sendable {
     case platformCore = "platform_core"
 }
 
-public struct CorrelationContext: Codable, Sendable, Hashable {
+public nonisolated struct CorrelationContext: Codable, Sendable, Hashable {
     public let requestId: String?
     public let traceId: String?
     public let sessionId: String?
@@ -55,7 +55,7 @@ public struct CorrelationContext: Codable, Sendable, Hashable {
     }
 }
 
-public struct TelemetryEventEnvelope: Codable, Sendable {
+public nonisolated struct TelemetryEventEnvelope: Codable, Sendable {
     public let schemaVersion: Int
     public let eventName: String
     public let eventId: UUID
@@ -89,7 +89,7 @@ public struct TelemetryEventEnvelope: Codable, Sendable {
     }
 }
 
-public struct AnalyticsEventEnvelope: Codable, Sendable {
+public nonisolated struct AnalyticsEventEnvelope: Codable, Sendable {
     public let telemetry: TelemetryEventEnvelope
     public let funnel: String?
     public let step: String?
@@ -108,7 +108,7 @@ public struct AnalyticsEventEnvelope: Codable, Sendable {
     }
 }
 
-public struct DiagnosticEventEnvelope: Codable, Sendable {
+public nonisolated struct DiagnosticEventEnvelope: Codable, Sendable {
     public let telemetry: TelemetryEventEnvelope
     public let component: String
     public let stateTransition: String?
@@ -127,7 +127,7 @@ public struct DiagnosticEventEnvelope: Codable, Sendable {
     }
 }
 
-public struct PerformanceEventEnvelope: Codable, Sendable {
+public nonisolated struct PerformanceEventEnvelope: Codable, Sendable {
     public let telemetry: TelemetryEventEnvelope
     public let metricName: String
     public let durationMilliseconds: Double?

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct LogContext: Codable, Sendable, Hashable {
+public nonisolated struct LogContext: Codable, Sendable, Hashable {
     public let featureArea: FeatureArea
     public let category: LogCategory
     public let privacyClassification: PrivacyClassification

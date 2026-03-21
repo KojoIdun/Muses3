@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RetryOperationRecord: Codable, Sendable {
+public nonisolated struct RetryOperationRecord: Codable, Sendable {
     public let operationID: UUID
     public let operationName: String
     public let payload: Data
@@ -31,7 +31,7 @@ public struct RetryOperationRecord: Codable, Sendable {
     }
 }
 
-public struct CrashStagingReportRecord: Codable, Sendable {
+public nonisolated struct CrashStagingReportRecord: Codable, Sendable {
     public let reportID: UUID
     public let error: AppError
     public let breadcrumbs: [BreadcrumbRecord]

@@ -1,6 +1,6 @@
 import Foundation
 
-struct LogContext: Codable {
+struct LogContext: Codable, Sendable {
     var requestID: String?
     var traceID: String?
     var actorID: UUID?
