@@ -204,6 +204,48 @@ struct AuthenticationFeatureTelemetry: Sendable {
         emit(.interactorOperationFailed, severity: .warning, correlation: userID.map { CorrelationContext(userId: $0.stringValue) } ?? CorrelationContext(), metadata: metadata, outcome: "failure")
     }
 
+    func signupDraftOperationStarted(
+        operation: String,
+        draftID: UUID? = nil,
+        metadata extraMetadata: [String: String] = [:]
+    ) {
+        var metadata = extraMetadata
+        metadata["flow"] = "signup"
+        metadata["operation"] = operation
+        if let draftID {
+            metadata["draft_id"] = draftID.uuidString
+        }
+        emit(.interactorOperationStarted, metadata: metadata, outcome: "started")
+    }
+
+    func signupDraftOperationSucceeded(
+        operation: String,
+        draftID: UUID,
+        metadata extraMetadata: [String: String] = [:]
+    ) {
+        var metadata = extraMetadata
+        metadata["flow"] = "signup"
+        metadata["operation"] = operation
+        metadata["draft_id"] = draftID.uuidString
+        emit(.interactorOperationSucceeded, metadata: metadata, outcome: "success")
+    }
+
+    func signupDraftOperationFailed(
+        operation: String,
+        draftID: UUID? = nil,
+        reason: String,
+        metadata extraMetadata: [String: String] = [:]
+    ) {
+        var metadata = extraMetadata
+        metadata["flow"] = "signup"
+        metadata["operation"] = operation
+        metadata["reason"] = reason
+        if let draftID {
+            metadata["draft_id"] = draftID.uuidString
+        }
+        emit(.interactorOperationFailed, severity: .warning, metadata: metadata, outcome: "failure")
+    }
+
     private func emit(
         _ name: AuthenticationTelemetryName,
         type: AnalyticsEventType = .userAction,
