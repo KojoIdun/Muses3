@@ -1,3 +1,17 @@
+<<<<<<< codex/audit-subsystems-for-duplicates-in-architecture
+struct TelemetryIngestionService: Sendable {
+    private let writer: any EventWriter
+    private let sampling: SamplingPolicy
+
+    init(writer: any EventWriter, sampling: SamplingPolicy = .init()) {
+        self.writer = writer
+        self.sampling = sampling
+    }
+
+    func ingest(_ event: AnalyticsEvent) async throws {
+        guard sampling.shouldKeep(eventNamed: event.name) else { return }
+        try await writer.write(event)
+=======
 import Foundation
 import Vapor
 
@@ -41,5 +55,6 @@ actor TelemetryEventDeduplicator {
     func shouldWrite(_ event: TelemetryEvent) -> Bool {
         let fingerprint = "\(event.kind)|\(event.name)|\(event.occurredAt.timeIntervalSince1970)|\(event.requestID ?? "-")"
         return fingerprints.insert(fingerprint).inserted
+>>>>>>> ArchitectureRestructuring
     }
 }

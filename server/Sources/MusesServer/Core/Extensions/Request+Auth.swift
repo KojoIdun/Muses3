@@ -1,28 +1,29 @@
-import Foundation
-import Vapor
+import Foundation // Needed for UUID actor identities.
+import Vapor // Needed because authenticated actor context is stored on Request.
 
-private struct ActorStorageKey: StorageKey { typealias Value = AuthenticatedActor }
-private struct CorrelationStorageKey: StorageKey { typealias Value = CorrelationContext }
-private struct LoggingContextStorageKey: StorageKey { typealias Value = LogContext }
+struct AuthenticatedActor: Content, Sendable {
+    let id: UUID
+    let type: String
+    let isAuthenticated: Bool
+
+    static let anonymous = AuthenticatedActor(
+        id: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!,
+        type: "anonymous",
+        isAuthenticated: false
+    )
+}
+
+private enum AuthenticatedActorStorageKey: StorageKey {
+    typealias Value = AuthenticatedActor
+}
 
 extension Request {
     var authenticatedActor: AuthenticatedActor {
-        get { storage[ActorStorageKey.self] ?? .anonymous }
-        set { storage[ActorStorageKey.self] = newValue }
-    }
-
-    var correlationContext: CorrelationContext {
         get {
-            if let stored = storage[CorrelationStorageKey.self] { return stored }
-            let generated = CorrelationContext.worker(named: "request-fallback")
-            storage[CorrelationStorageKey.self] = generated
-            return generated
+            storage[AuthenticatedActorStorageKey.self] ?? .anonymous
         }
-        set { storage[CorrelationStorageKey.self] = newValue }
-    }
-
-    var loggingContext: LogContext {
-        get { storage[LoggingContextStorageKey.self] ?? LogContext() }
-        set { storage[LoggingContextStorageKey.self] = newValue }
+        set {
+            storage[AuthenticatedActorStorageKey.self] = newValue
+        }
     }
 }

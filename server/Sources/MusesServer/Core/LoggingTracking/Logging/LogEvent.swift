@@ -1,6 +1,6 @@
-import Foundation
+import Foundation // Needed for Date timestamps and Codable support.
 
-struct LogEvent: Codable {
+struct LogEvent: Codable, Sendable {
     let timestamp: Date
     let severity: LogSeverity
     let category: LogCategory
