@@ -120,6 +120,17 @@ public actor ErrorReporter {
 
     public func report(_ error: Error, correlation: CorrelationContext = CorrelationContext(), attachments: [String: Data] = [:]) async -> AppError {
         let classified = classifier.classify(error, correlation: correlation)
+        if ObservabilityCatalog.contains(errorCode: classified.code.rawValue) == false {
+            let breadcrumb = BreadcrumbRecord(
+                category: "observability_catalog",
+                message: "uncataloged_error_code",
+                metadata: [
+                    "error_code": classified.code.rawValue,
+                    "category": classified.category.rawValue
+                ]
+            )
+            try? await breadcrumbs.append(breadcrumb)
+        }
         let sanitized = AppError(
             code: classified.code,
             category: classified.category,
