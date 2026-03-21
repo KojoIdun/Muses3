@@ -74,6 +74,8 @@ struct TelemetryController: RouteCollection {
         telemetry.post("operations", "abuse-signals", ":signalID", "action", use: recordAbuseSignalAction)
         telemetry.get("operations", "audit-logs", use: recentAuditLogs)
         telemetry.get("operations", "request-traces", use: recentRequestTraces)
+        telemetry.get("operations", "client-crash-reports", use: recentClientCrashReports)
+        telemetry.get("operations", "security-incidents", ":incidentID", "timeline", use: securityIncidentTimeline)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -280,6 +282,28 @@ struct TelemetryController: RouteCollection {
 
         let query = try? req.query.get(Int.self, at: "limit")
         return try await reporter.recentRequestTraces(limit: max(1, query ?? 100))
+    }
+
+    func recentClientCrashReports(req: Request) async throws -> [TelemetryClientCrashReportSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentClientCrashReports(limit: max(1, query ?? 100))
+    }
+
+    func securityIncidentTimeline(req: Request) async throws -> [TelemetryIncidentTimelineEventSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid incident identifier")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.incidentTimeline(incidentID: incidentID, limit: max(1, query ?? 100))
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
@@ -489,6 +513,11 @@ struct TelemetryController: RouteCollection {
 
         do {
             try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+            do {
+                try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
+            } catch {
+                app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
+            }
             await recordAttempt(
                 on: app,
                 eventID: enrichedEvent.id,
@@ -560,6 +589,50 @@ struct TelemetryController: RouteCollection {
         (try? JSONEncoder().encode(metric).count) ?? 0
     }
 
+    private func persistClientCrashReportIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard TelemetryIngressSupport.isClientCrashReport(event) else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let stacktrace = event.payload["stacktrace_sanitized"]
+            ?? event.payload["stacktrace"]
+            ?? event.payload["stack_top"]
+            ?? event.payload["top_frame"]
+            ?? event.payload["message"]
+            ?? event.name
+        let lastBreadcrumbAt = parseDate(event.payload["last_breadcrumb_at"]) ?? event.occurredAt
+        let binaryImagesJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["binary_images_json"])
+
+        let insert = """
+        INSERT INTO client_crash_report
+            (id, error_event_id, crash_type, signal_name, thread_name, stacktrace_sanitized, binary_images_json, last_breadcrumb_at, app_uptime_ms)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.payload["crash_type"] ?? event.payload["exception_type"] ?? "client_crash")),
+                \(nullableLiteral(event.payload["signal_name"])),
+                \(nullableLiteral(event.payload["thread_name"])),
+                \(sqlLiteral(stacktrace)),
+                \(jsonColumnLiteral(binaryImagesJSON)),
+                \(sqlLiteral(lastBreadcrumbAt)),
+                \(nullableIntLiteral(event.payload["app_uptime_ms"]))
+            )
+        ON CONFLICT (error_event_id) DO UPDATE SET
+            crash_type = EXCLUDED.crash_type,
+            signal_name = EXCLUDED.signal_name,
+            thread_name = EXCLUDED.thread_name,
+            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
+            binary_images_json = EXCLUDED.binary_images_json,
+            last_breadcrumb_at = EXCLUDED.last_breadcrumb_at,
+            app_uptime_ms = EXCLUDED.app_uptime_ms
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
     private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
         TelemetryCatalogVersionStatus.classify(
             clientCatalogVersion: clientCatalogVersion,
@@ -573,5 +646,46 @@ struct TelemetryController: RouteCollection {
             throw Abort(.badRequest, reason: "windowHours must be greater than zero")
         }
         return Date().addingTimeInterval(-Double(windowHours) * 3600)
+    }
+
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value, value.isEmpty == false else { return nil }
+
+        let iso8601Formatter = ISO8601DateFormatter()
+        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso8601Formatter.date(from: value) {
+            return date
+        }
+
+        let fallbackFormatter = ISO8601DateFormatter()
+        fallbackFormatter.formatOptions = [.withInternetDateTime]
+        return fallbackFormatter.date(from: value)
+    }
+
+    private func jsonColumnLiteral(_ jsonString: String?) -> String {
+        guard let jsonString else {
+            return "NULL"
+        }
+        return "\(sqlLiteral(jsonString))::jsonb"
+    }
+
+    private func nullableIntLiteral(_ value: String?) -> String {
+        guard let value, let intValue = Int(value) else {
+            return "NULL"
+        }
+        return String(intValue)
+    }
+
+    private func sqlLiteral(_ value: String) -> String {
+        "'\(value.replacingOccurrences(of: "'", with: "''"))'"
+    }
+
+    private func sqlLiteral(_ value: Date) -> String {
+        sqlLiteral(ISO8601DateFormatter().string(from: value))
+    }
+
+    private func nullableLiteral(_ value: String?) -> String {
+        guard let value else { return "NULL" }
+        return sqlLiteral(value)
     }
 }

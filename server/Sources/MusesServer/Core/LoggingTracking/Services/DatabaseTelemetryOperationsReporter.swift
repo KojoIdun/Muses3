@@ -464,6 +464,50 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         """, as: TelemetryRequestTraceSummary.self)
     }
 
+    func recentClientCrashReports(limit: Int = 100) async throws -> [TelemetryClientCrashReportSummary] {
+        try await loadRows("""
+        SELECT
+            client_crash_report.id AS "crashReportID",
+            client_crash_report.error_event_id AS "errorEventID",
+            error_event.occurred_at AS "occurredAt",
+            error_event.received_at AS "receivedAt",
+            error_event.error_code AS "errorCode",
+            error_event.severity AS severity,
+            error_event.app_version AS "appVersion",
+            error_event.build_number AS "buildNumber",
+            client_crash_report.crash_type AS "crashType",
+            client_crash_report.signal_name AS "signalName",
+            client_crash_report.thread_name AS "threadName",
+            client_crash_report.stacktrace_sanitized AS "stacktraceSanitized",
+            client_crash_report.binary_images_json::text AS "binaryImagesJSON",
+            client_crash_report.last_breadcrumb_at AS "lastBreadcrumbAt",
+            client_crash_report.app_uptime_ms AS "appUptimeMs",
+            error_event.fingerprint AS fingerprint,
+            COALESCE(error_event.metadata_json::jsonb->>'runbook_owner', '') AS "runbookOwner",
+            COALESCE(error_event.metadata_json::jsonb->>'owning_team', '') AS "owningTeam"
+        FROM client_crash_report
+        INNER JOIN error_event ON error_event.id = client_crash_report.error_event_id
+        ORDER BY error_event.occurred_at DESC, error_event.received_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryClientCrashReportSummary.self)
+    }
+
+    func incidentTimeline(incidentID: UUID, limit: Int = 100) async throws -> [TelemetryIncidentTimelineEventSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "timelineEventID",
+            incident_id AS "incidentID",
+            event_at AS "eventAt",
+            event_type AS "eventType",
+            actor,
+            details_json::text AS "detailsJSON"
+        FROM incident_timeline_event
+        WHERE incident_id = \(sqlLiteral(incidentID.uuidString))::uuid
+        ORDER BY event_at DESC, id DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryIncidentTimelineEventSummary.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)

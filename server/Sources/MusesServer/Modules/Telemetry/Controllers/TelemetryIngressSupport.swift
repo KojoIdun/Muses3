@@ -91,4 +91,34 @@ enum TelemetryIngressSupport {
             "runbook_url": ownership.runbookURL
         ]) { _, new in new }
     }
+
+    static func isClientCrashReport(_ event: IncomingTelemetryEvent) -> Bool {
+        let runtime = inferredRuntime(for: event)
+        guard runtime == "ios" else {
+            return false
+        }
+
+        if event.payload["source"] == "crash_reporter" {
+            return true
+        }
+
+        return event.payload["crash_type"] != nil
+            || event.payload["exception_type"] != nil
+            || event.payload["signal_name"] != nil
+    }
+
+    static func compactJSONObjectString(for rawValue: String?) -> String? {
+        guard let rawValue, rawValue.isEmpty == false else {
+            return nil
+        }
+        guard let data = rawValue.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              JSONSerialization.isValidJSONObject(object),
+              let compactData = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              let compactString = String(data: compactData, encoding: .utf8) else {
+            return nil
+        }
+
+        return compactString
+    }
 }

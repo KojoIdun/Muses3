@@ -243,6 +243,36 @@ struct TelemetryRequestTraceSummary: Content, Equatable, Sendable {
     let errorFingerprint: String?
 }
 
+struct TelemetryClientCrashReportSummary: Content, Equatable, Sendable {
+    let crashReportID: UUID
+    let errorEventID: UUID
+    let occurredAt: Date
+    let receivedAt: Date
+    let errorCode: String
+    let severity: String
+    let appVersion: String?
+    let buildNumber: String?
+    let crashType: String
+    let signalName: String?
+    let threadName: String?
+    let stacktraceSanitized: String
+    let binaryImagesJSON: String?
+    let lastBreadcrumbAt: Date
+    let appUptimeMs: Int?
+    let fingerprint: String
+    let runbookOwner: String
+    let owningTeam: String
+}
+
+struct TelemetryIncidentTimelineEventSummary: Content, Equatable, Sendable {
+    let timelineEventID: UUID
+    let incidentID: UUID
+    let eventAt: Date
+    let eventType: String
+    let actor: String
+    let detailsJSON: String?
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -295,5 +325,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func recordAbuseSignalAction(id: UUID, actionTaken: String) async throws -> TelemetryAbuseSignalActionUpdate?
     func recentAuditLogs(limit: Int) async throws -> [TelemetryAuditLogSummary]
     func recentRequestTraces(limit: Int) async throws -> [TelemetryRequestTraceSummary]
+    func recentClientCrashReports(limit: Int) async throws -> [TelemetryClientCrashReportSummary]
+    func incidentTimeline(incidentID: UUID, limit: Int) async throws -> [TelemetryIncidentTimelineEventSummary]
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }
