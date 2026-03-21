@@ -99,6 +99,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("redacted_payload_json", .json)
             .field("ingestion_status", .string, .required)
             .field("drop_reason", .string)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_telemetry_event_stream_event_name_received_at", table: "telemetry_event_stream", columns: ["event_name", "received_at_server DESC"])
@@ -122,6 +123,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("payload_size_bytes", .int, .required)
             .field("ip_hash", .string)
             .field("user_agent_hash", .string)
+            .ignoreExisting()
             .create()
     }
 
@@ -136,6 +138,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("created_at", .datetime, .required)
             .field("deprecated_at", .datetime)
             .unique(on: "event_name", "version")
+            .ignoreExisting()
             .create()
     }
 
@@ -159,6 +162,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("value_text", .string)
             .field("properties_json", .json)
             .unique(on: "event_id")
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_analytics_event_fact_event_name", table: "analytics_event_fact", columns: ["event_name"])
@@ -185,6 +189,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("error_count", .int, .required)
             .field("critical_error_count", .int, .required)
             .unique(on: "session_id")
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_analytics_session_fact_session_id", table: "analytics_session_fact", columns: ["session_id"])
@@ -206,6 +211,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("abandoned_at", .datetime)
             .field("exit_reason", .string)
             .field("experiment_assignment_id", .uuid)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_analytics_funnel_step_fact_session_id", table: "analytics_funnel_step_fact", columns: ["session_id"])
@@ -221,6 +227,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("anonymous_id", .string)
             .field("assigned_at", .datetime, .required)
             .field("assignment_context_json", .json)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_analytics_experiment_assignment_user_id", table: "analytics_experiment_assignment", columns: ["user_id"])
@@ -240,6 +247,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("metric_unit", .string, .required)
             .field("feature_area", .string, .required)
             .field("dimensions_json", .json)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_performance_metric_stream_request_id", table: "performance_metric_stream", columns: ["request_id"])
@@ -267,6 +275,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("rate_limited", .bool, .required)
             .field("error_fingerprint", .string)
             .unique(on: "request_id")
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_request_trace_request_id", table: "request_trace", columns: ["request_id"])
@@ -289,6 +298,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("status", .string, .required)
             .field("metadata_json", .json)
             .unique(on: "trace_id", "span_id")
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_request_span_trace_id", table: "request_span", columns: ["trace_id"])
@@ -311,6 +321,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("offline_queue_depth", .int, .required)
             .field("feature_flags_json", .json)
             .field("snapshot_json", .json)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_client_diagnostic_snapshot_session_id", table: "client_diagnostic_snapshot", columns: ["session_id"])
@@ -336,6 +347,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("before_json", .json)
             .field("after_json", .json)
             .field("metadata_json", .json)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_audit_log_request_id", table: "audit_log", columns: ["request_id"])
@@ -355,6 +367,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("risk_score", .double, .required)
             .field("signal_payload_json", .json)
             .field("action_taken", .string)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_abuse_signal_event_request_id", table: "abuse_signal_event", columns: ["request_id"])
@@ -375,6 +388,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("summary", .string, .required)
             .field("details_json", .json)
             .field("resolved_at", .datetime)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_security_incident_primary_user_id", table: "security_incident", columns: ["primary_user_id"])
@@ -409,6 +423,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("message_sanitized", .string, .required)
             .field("debug_message_sanitized", .string)
             .field("metadata_json", .json)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_error_event_fingerprint_occurred_at", table: "error_event", columns: ["fingerprint", "occurred_at DESC"])
@@ -432,6 +447,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("stacktrace_sanitized", .string)
             .field("local_state_snapshot_json", .json)
             .unique(on: "error_event_id")
+            .ignoreExisting()
             .create()
     }
 
@@ -451,6 +467,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("latest_message_sanitized", .string, .required)
             .field("regression_count", .int, .required)
             .unique(on: "fingerprint")
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_error_fingerprint_fingerprint", table: "error_fingerprint", columns: ["fingerprint"])
@@ -468,6 +485,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("crash_count", .int, .required)
             .field("critical_count", .int, .required)
             .unique(on: "fingerprint_id", "day_bucket")
+            .ignoreExisting()
             .create()
     }
 
@@ -482,6 +500,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("severity", .string, .required)
             .field("destination", .string, .required)
             .field("enabled", .bool, .required)
+            .ignoreExisting()
             .create()
     }
 
@@ -496,6 +515,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("observed_count", .int, .required)
             .field("status", .string, .required)
             .field("acknowledged_by", .string)
+            .ignoreExisting()
             .create()
     }
 
@@ -511,6 +531,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("last_breadcrumb_at", .datetime, .required)
             .field("app_uptime_ms", .int)
             .unique(on: "error_event_id")
+            .ignoreExisting()
             .create()
     }
 
@@ -527,6 +548,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("budget_consumed", .double, .required)
             .field("budget_remaining", .double, .required)
             .unique(on: "day_bucket", "runtime", "release_version")
+            .ignoreExisting()
             .create()
     }
 
@@ -541,6 +563,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("support_ticket_id", .string)
             .field("summary", .string, .required)
             .field("resolution_notes", .string)
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_user_error_case_user_id", table: "user_error_case", columns: ["user_id"])
@@ -554,6 +577,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("event_type", .string, .required)
             .field("actor", .string, .required)
             .field("details_json", .json)
+            .ignoreExisting()
             .create()
     }
 
@@ -570,6 +594,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("sampling_policy", .string, .required)
             .field("status", .string, .required)
             .unique(on: "event_name", "schema_version")
+            .ignoreExisting()
             .create()
 
         try await createIndex(on: database, name: "idx_event_catalog_event_name", table: "event_catalog", columns: ["event_name"])
@@ -588,6 +613,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             .field("runbook_owner", .string, .required)
             .field("owner_team", .string, .required)
             .unique(on: "error_code")
+            .ignoreExisting()
             .create()
     }
 
@@ -597,7 +623,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         }
 
         try await sqlDatabase.raw(#"""
-        CREATE VIEW ios_release_health_dashboard AS
+        CREATE OR REPLACE VIEW ios_release_health_dashboard AS
         SELECT
             day_bucket,
             release_version AS app_version,
@@ -611,7 +637,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         """#).run()
 
         try await sqlDatabase.raw(#"""
-        CREATE VIEW api_route_health_dashboard AS
+        CREATE OR REPLACE VIEW api_route_health_dashboard AS
         SELECT
             COALESCE(route_or_screen, 'unknown') AS route_name,
             COUNT(*) AS error_events,
@@ -624,7 +650,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         """#).run()
 
         try await sqlDatabase.raw(#"""
-        CREATE VIEW worker_job_health_dashboard AS
+        CREATE OR REPLACE VIEW worker_job_health_dashboard AS
         SELECT
             COALESCE(metadata_json->>'worker_name', metadata_json->>'job_name', route_or_screen, 'unknown') AS worker_name,
             COUNT(*) AS failure_events,
@@ -637,7 +663,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         """#).run()
 
         try await sqlDatabase.raw(#"""
-        CREATE VIEW dependency_health_dashboard AS
+        CREATE OR REPLACE VIEW dependency_health_dashboard AS
         SELECT
             COALESCE(metadata_json->>'dependency', metadata_json->>'dependency_name', error_code) AS dependency_name,
             COUNT(*) AS failure_events,
@@ -702,6 +728,6 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         }
 
         let joinedColumns = columns.joined(separator: ", ")
-        try await sqlDatabase.raw("CREATE INDEX \(unsafeRaw: name) ON \(ident: table) (\(unsafeRaw: joinedColumns))").run()
+        try await sqlDatabase.raw("CREATE INDEX IF NOT EXISTS \(unsafeRaw: name) ON \(ident: table) (\(unsafeRaw: joinedColumns))").run()
     }
 }
