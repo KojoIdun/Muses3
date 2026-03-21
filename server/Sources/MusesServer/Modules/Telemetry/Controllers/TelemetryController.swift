@@ -1113,5 +1113,47 @@ struct TelemetryController: RouteCollection {
         default:
             return "platform_core"
         }
+        return Date().addingTimeInterval(-Double(windowHours) * 3600)
+    }
+
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value, value.isEmpty == false else { return nil }
+
+        let iso8601Formatter = ISO8601DateFormatter()
+        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso8601Formatter.date(from: value) {
+            return date
+        }
+
+        let fallbackFormatter = ISO8601DateFormatter()
+        fallbackFormatter.formatOptions = [.withInternetDateTime]
+        return fallbackFormatter.date(from: value)
+    }
+
+    private func jsonColumnLiteral(_ jsonString: String?) -> String {
+        guard let jsonString else {
+            return "NULL"
+        }
+        return "\(sqlLiteral(jsonString))::jsonb"
+    }
+
+    private func nullableIntLiteral(_ value: String?) -> String {
+        guard let value, let intValue = Int(value) else {
+            return "NULL"
+        }
+        return String(intValue)
+    }
+
+    private func sqlLiteral(_ value: String) -> String {
+        "'\(value.replacingOccurrences(of: "'", with: "''"))'"
+    }
+
+    private func sqlLiteral(_ value: Date) -> String {
+        sqlLiteral(ISO8601DateFormatter().string(from: value))
+    }
+
+    private func nullableLiteral(_ value: String?) -> String {
+        guard let value else { return "NULL" }
+        return sqlLiteral(value)
     }
 }
