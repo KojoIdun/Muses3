@@ -28,10 +28,12 @@ struct CreateTelemetryEventStream: Migration {
             .field("redacted_payload_json", .string)
             .field("ingestion_status", .string, .required)
             .field("drop_reason", .string)
+            .ignoreExisting()
             .create()
     }
 
     func revert(on database: any Database) -> EventLoopFuture<Void> {
-        database.schema(TelemetryEventRecord.schema).delete()
+        database.schema(TelemetryEventRecord.schema).ignoreMissing()
+            .delete()
     }
 }
