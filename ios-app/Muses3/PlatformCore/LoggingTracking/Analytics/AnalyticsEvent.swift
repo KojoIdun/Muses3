@@ -4,6 +4,7 @@ public nonisolated struct AnalyticsEvent: Codable, Sendable {
     public let id: UUID
     public let name: String
     public let type: AnalyticsEventType
+    public let severity: TelemetrySeverity
     public let payload: AnalyticsPayload
     public let context: AnalyticsContext
     public let occurredAt: Date
@@ -15,6 +16,7 @@ public nonisolated struct AnalyticsEvent: Codable, Sendable {
         id: UUID = UUID(),
         name: String,
         type: AnalyticsEventType,
+        severity: TelemetrySeverity = .info,
         payload: AnalyticsPayload = AnalyticsPayload(),
         context: AnalyticsContext,
         occurredAt: Date = Date(),
@@ -25,6 +27,7 @@ public nonisolated struct AnalyticsEvent: Codable, Sendable {
         self.id = id
         self.name = name
         self.type = type
+        self.severity = severity
         self.payload = payload
         self.context = context
         self.occurredAt = occurredAt
@@ -41,7 +44,7 @@ public nonisolated struct AnalyticsEvent: Codable, Sendable {
                 occurredAt: occurredAt,
                 featureArea: context.featureArea,
                 privacyClassification: context.privacyClassification,
-                severity: .info,
+                severity: severity,
                 correlation: context.correlation,
                 metadata: context.metadata.merging(payload.attributes, uniquingKeysWith: { _, new in new })
             ),
