@@ -7,7 +7,7 @@ public nonisolated struct HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering 
 
     public init(
         session: URLSession = .shared,
-        baseURL: URL = URL(string: "http://10.0.0.219:8080")!,
+        baseURL: URL = NetworkEnvironment.currentBaseURL,
         encoder: JSONEncoder = JSONEncoder()
     ) {
         self.session = session

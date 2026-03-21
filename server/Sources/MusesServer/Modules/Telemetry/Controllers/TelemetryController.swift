@@ -173,37 +173,4 @@ struct TelemetryController: RouteCollection {
     private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
         (try? JSONEncoder().encode(metric).count) ?? 0
     }
-
-    private func recordAttempt(
-        on app: Application,
-        eventID: UUID?,
-        sourceRuntime: String,
-        httpStatus: Int?,
-        validationResult: String,
-        errorCode: String?,
-        retryable: Bool,
-        payloadSizeBytes: Int
-    ) async {
-        guard let writer = app.telemetryIngestionAttemptWriter else { return }
-        try? await writer.write(
-            TelemetryIngestionAttempt(
-                eventID: eventID,
-                sourceRuntime: sourceRuntime,
-                receivedAt: Date(),
-                httpStatus: httpStatus,
-                validationResult: validationResult,
-                errorCode: errorCode,
-                retryable: retryable,
-                payloadSizeBytes: payloadSizeBytes
-            )
-        )
-    }
-
-    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
-        (try? JSONEncoder().encode(event).count) ?? 0
-    }
-
-    private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
-        (try? JSONEncoder().encode(metric).count) ?? 0
-    }
 }
