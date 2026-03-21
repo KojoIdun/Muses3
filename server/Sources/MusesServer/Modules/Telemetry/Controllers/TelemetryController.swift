@@ -30,6 +30,10 @@ struct TelemetryOperationsSummaryQuery: Content {
     let windowHours: Int?
 }
 
+struct AlertTriggerAcknowledgementRequest: Content {
+    let acknowledgedBy: String
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
@@ -38,6 +42,7 @@ struct TelemetryController: RouteCollection {
         telemetry.get("operations", "release-health", use: releaseHealth)
         telemetry.get("operations", "dashboard", use: dashboardSnapshot)
         telemetry.get("operations", "alerts", "triggers", use: recentAlertTriggers)
+        telemetry.post("operations", "alerts", "triggers", ":triggerID", "acknowledge", use: acknowledgeAlertTrigger)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -88,6 +93,22 @@ struct TelemetryController: RouteCollection {
 
         let query = try? req.query.get(Int.self, at: "limit")
         return try await reporter.recentAlertTriggers(limit: max(1, query ?? 20))
+    }
+
+    func acknowledgeAlertTrigger(req: Request) async throws -> TelemetryAlertTriggerAcknowledgement {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let triggerID = req.parameters.get("triggerID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid trigger identifier")
+        }
+
+        let body = try req.content.decode(AlertTriggerAcknowledgementRequest.self)
+        guard let acknowledgement = try await reporter.acknowledgeAlertTrigger(id: triggerID, acknowledgedBy: body.acknowledgedBy) else {
+            throw Abort(.notFound, reason: "Alert trigger not found")
+        }
+        return acknowledgement
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {

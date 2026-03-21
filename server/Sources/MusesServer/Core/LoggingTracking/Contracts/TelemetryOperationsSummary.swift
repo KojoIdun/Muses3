@@ -90,6 +90,7 @@ struct TelemetryAlertRuleSummary: Content, Equatable, Sendable {
 }
 
 struct TelemetryAlertTriggerSummary: Content, Equatable, Sendable {
+    let triggerID: UUID
     let ruleName: String
     let sourceRuntime: String
     let severity: String
@@ -99,6 +100,13 @@ struct TelemetryAlertTriggerSummary: Content, Equatable, Sendable {
     let triggeredAt: Date
     let triggerWindowStart: Date
     let triggerWindowEnd: Date
+}
+
+
+struct TelemetryAlertTriggerAcknowledgement: Content, Equatable, Sendable {
+    let triggerID: UUID
+    let status: String
+    let acknowledgedBy: String
 }
 
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
@@ -140,5 +148,6 @@ protocol TelemetryOperationsReporting: Sendable {
     func releaseHealth(since: Date?) async throws -> TelemetryReleaseHealthSummary
     func dashboardSnapshot() async throws -> TelemetryOperationsDashboardSnapshot
     func recentAlertTriggers(limit: Int) async throws -> [TelemetryAlertTriggerSummary]
+    func acknowledgeAlertTrigger(id: UUID, acknowledgedBy: String) async throws -> TelemetryAlertTriggerAcknowledgement?
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }

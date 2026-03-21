@@ -40,7 +40,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
@@ -107,6 +107,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             ],
             recentTriggers: [
                 TelemetryAlertTriggerSummary(
+                    triggerID: UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!,
                     ruleName: "payment failure spikes",
                     sourceRuntime: "dependency",
                     severity: "critical",
@@ -124,6 +125,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             releaseHealthSummary: emptyReleaseHealthSummary(),
             dashboardSnapshot: expected,
             recentTriggers: [],
+            acknowledgement: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -141,6 +143,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let expected = [
             TelemetryAlertTriggerSummary(
+                triggerID: UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!,
                 ruleName: "payment failure spikes",
                 sourceRuntime: "dependency",
                 severity: "critical",
@@ -157,6 +160,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             releaseHealthSummary: emptyReleaseHealthSummary(),
             dashboardSnapshot: emptyDashboardSnapshot(),
             recentTriggers: expected,
+            acknowledgement: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -164,6 +168,34 @@ final class TelemetryControllerRouteTests: XCTestCase {
         try app.test(.GET, "telemetry/operations/alerts/triggers?limit=5", afterResponse: { response in
             XCTAssertEqual(response.status, .ok)
             let body = try response.content.decode([TelemetryAlertTriggerSummary].self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testAcknowledgeAlertTriggerRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryAlertTriggerAcknowledgement(
+            triggerID: UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!,
+            status: "acknowledged",
+            acknowledgedBy: "ops-oncall"
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: expected,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.POST, "telemetry/operations/alerts/triggers/CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC/acknowledge", beforeRequest: { req in
+            try req.content.encode(AlertTriggerAcknowledgementRequest(acknowledgedBy: "ops-oncall"))
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryAlertTriggerAcknowledgement.self)
             XCTAssertEqual(body, expected)
         })
     }
@@ -214,6 +246,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             releaseHealthSummary: emptyReleaseHealthSummary(),
             dashboardSnapshot: emptyDashboardSnapshot(),
             recentTriggers: [],
+            acknowledgement: nil,
             alertExecutionSummary: expected
         )
         try app.register(collection: TelemetryController())
@@ -247,7 +280,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
             ]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
@@ -261,7 +294,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         let app = Application(.testing)
         defer { app.shutdown() }
 
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
@@ -712,6 +745,7 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let releaseHealthSummary: TelemetryReleaseHealthSummary
     let dashboardSnapshot: TelemetryOperationsDashboardSnapshot
     let recentTriggers: [TelemetryAlertTriggerSummary]
+    let acknowledgement: TelemetryAlertTriggerAcknowledgement?
     let alertExecutionSummary: TelemetryAlertExecutionSummary
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
@@ -728,6 +762,10 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
 
     func recentAlertTriggers(limit _: Int) async throws -> [TelemetryAlertTriggerSummary] {
         recentTriggers
+    }
+
+    func acknowledgeAlertTrigger(id _: UUID, acknowledgedBy _: String) async throws -> TelemetryAlertTriggerAcknowledgement? {
+        acknowledgement
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {

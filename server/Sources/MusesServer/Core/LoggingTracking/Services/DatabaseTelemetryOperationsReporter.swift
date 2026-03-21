@@ -164,6 +164,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
     func recentAlertTriggers(limit: Int = 20) async throws -> [TelemetryAlertTriggerSummary] {
         try await loadRows("""
         SELECT
+            error_alert_trigger.id AS "triggerID",
             error_alert_rule.rule_name AS "ruleName",
             error_alert_rule.source_runtime AS "sourceRuntime",
             error_alert_rule.severity AS severity,
@@ -178,6 +179,22 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         ORDER BY error_alert_trigger.triggered_at DESC
         LIMIT \(max(1, limit))
         """, as: TelemetryAlertTriggerSummary.self)
+    }
+
+
+    func acknowledgeAlertTrigger(id: UUID, acknowledgedBy: String) async throws -> TelemetryAlertTriggerAcknowledgement? {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return nil
+        }
+
+        let update = """
+        UPDATE error_alert_trigger
+        SET status = 'acknowledged',
+            acknowledged_by = \(sqlLiteral(acknowledgedBy))
+        WHERE id = \(sqlLiteral(id.uuidString))::uuid
+        RETURNING id AS "triggerID", status, acknowledged_by AS "acknowledgedBy"
+        """
+        return try await sqlDatabase.raw(update).first(decoding: TelemetryAlertTriggerAcknowledgement.self)
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
