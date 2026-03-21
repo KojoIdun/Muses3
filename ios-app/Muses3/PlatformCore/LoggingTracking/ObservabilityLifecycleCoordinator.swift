@@ -18,6 +18,14 @@ public actor ObservabilityLifecycleCoordinator {
 
     public func sceneDidBecomeActive() async {
         await startAnalyticsIfNeeded()
+        await analytics.track(
+            AnalyticsEvent(
+                name: ObservabilityCatalog.AppLifecycle.foregrounded,
+                type: .stateTransition,
+                context: AnalyticsContext(featureArea: .platformCore),
+                outcome: "foregrounded"
+            )
+        )
         await synchronizePendingObservabilityWork()
     }
 
