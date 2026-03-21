@@ -273,6 +273,7 @@ struct TelemetryController: RouteCollection {
             )
             return (String(describing: error), .internalServerError)
         }
+        return clientCatalogVersion == TelemetryCatalog.catalogVersion ? "matched" : "mismatched"
     }
 
     private func recordAttempt(
@@ -281,7 +282,7 @@ struct TelemetryController: RouteCollection {
         sourceRuntime: String,
         clientCatalogVersion: String?,
         serverCatalogVersion: String,
-        catalogVersionStatus: String,
+        catalogVersionStatus: TelemetryCatalogVersionStatus,
         httpStatus: Int?,
         validationResult: String,
         errorCode: String?,
@@ -314,10 +315,10 @@ struct TelemetryController: RouteCollection {
         (try? JSONEncoder().encode(metric).count) ?? 0
     }
 
-    private func catalogVersionStatus(for clientCatalogVersion: String?) -> String {
-        guard let clientCatalogVersion, clientCatalogVersion.isEmpty == false else {
-            return "missing"
-        }
-        return clientCatalogVersion == TelemetryCatalog.catalogVersion ? "matched" : "mismatched"
+    private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
+        TelemetryCatalogVersionStatus.classify(
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: TelemetryCatalog.catalogVersion
+        )
     }
 }

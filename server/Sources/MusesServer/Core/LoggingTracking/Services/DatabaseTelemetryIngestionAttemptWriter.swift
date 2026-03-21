@@ -9,7 +9,7 @@ struct DatabaseTelemetryIngestionAttemptWriter: TelemetryIngestionAttemptWriter 
             sourceRuntime: attempt.sourceRuntime,
             clientCatalogVersion: attempt.clientCatalogVersion,
             serverCatalogVersion: attempt.serverCatalogVersion,
-            catalogVersionStatus: attempt.catalogVersionStatus,
+            catalogVersionStatus: attempt.catalogVersionStatus.rawValue,
             receivedAt: attempt.receivedAt,
             httpStatus: attempt.httpStatus,
             validationResult: attempt.validationResult,

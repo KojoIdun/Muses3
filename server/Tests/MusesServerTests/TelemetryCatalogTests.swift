@@ -34,4 +34,35 @@ final class TelemetryCatalogTests: XCTestCase {
         XCTAssertEqual(TelemetryCatalog.defaultUserVisible(for: "UNKNOWN"), "false")
         XCTAssertEqual(TelemetryCatalog.defaultUserVisible(for: "AUTH_VERIFICATION_FAILED"), "true")
     }
+
+    func testCatalogVersionStatusClassifiesMatchedMismatchedAndMissingVersions() {
+        XCTAssertEqual(
+            TelemetryCatalogVersionStatus.classify(
+                clientCatalogVersion: TelemetryCatalog.catalogVersion,
+                serverCatalogVersion: TelemetryCatalog.catalogVersion
+            ),
+            .matched
+        )
+        XCTAssertEqual(
+            TelemetryCatalogVersionStatus.classify(
+                clientCatalogVersion: "catalog_client_v1",
+                serverCatalogVersion: TelemetryCatalog.catalogVersion
+            ),
+            .mismatched
+        )
+        XCTAssertEqual(
+            TelemetryCatalogVersionStatus.classify(
+                clientCatalogVersion: nil,
+                serverCatalogVersion: TelemetryCatalog.catalogVersion
+            ),
+            .missing
+        )
+        XCTAssertEqual(
+            TelemetryCatalogVersionStatus.classify(
+                clientCatalogVersion: "",
+                serverCatalogVersion: TelemetryCatalog.catalogVersion
+            ),
+            .missing
+        )
+    }
 }

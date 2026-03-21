@@ -56,7 +56,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "matched")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.matched)
     }
 
     func testPerformanceRouteRejectsUncatalogedMetricAndRecordsMissingCatalogVersion() async throws {
@@ -93,7 +93,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
         XCTAssertNil(attempts.first?.clientCatalogVersion)
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "missing")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.missing)
     }
 
     func testEventsRouteAcceptsCatalogedEventAndRecordsAttempt() async throws {
@@ -138,7 +138,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "matched")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.matched)
     }
 
     func testErrorsRouteRejectsUncatalogedErrorCodeAndRecordsFailureAttempt() async throws {
@@ -181,7 +181,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.errorCode, "NOT_IN_CATALOG")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_client_v2")
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "mismatched")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.mismatched)
     }
 
     func testEventsRouteRecordsMissingCatalogVersionStatusWhenUploadOmitsVersion() async throws {
@@ -217,7 +217,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.count, 1)
         XCTAssertNil(attempts.first?.clientCatalogVersion)
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "missing")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.missing)
     }
 
 
@@ -274,8 +274,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v4")
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, "matched")
-        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, "mismatched")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, .matched)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, .mismatched)
     }
 
 
@@ -344,8 +344,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v5")
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, "mismatched")
-        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, "mismatched")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, .mismatched)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, .mismatched)
     }
 
     func testErrorsRouteEnrichesAcceptedErrorBeforeIngesting() async throws {
@@ -407,7 +407,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.sourceRuntime, "worker")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_worker_v2")
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "mismatched")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.mismatched)
     }
 
     func testErrorsRouteRecordsMissingCatalogVersionStatusWhenUploadOmitsVersion() async throws {
@@ -446,7 +446,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.count, 1)
         XCTAssertNil(attempts.first?.clientCatalogVersion)
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
-        XCTAssertEqual(attempts.first?.catalogVersionStatus, "missing")
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.missing)
     }
 }
 
