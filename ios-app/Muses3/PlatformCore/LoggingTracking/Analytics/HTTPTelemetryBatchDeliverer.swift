@@ -4,59 +4,56 @@ public nonisolated struct HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering 
     private let session: URLSession
     private let baseURL: URL
     private let encoder: JSONEncoder
+    private let decoder: JSONDecoder
 
     public init(
         session: URLSession = .shared,
         baseURL: URL = NetworkEnvironment.currentBaseURL,
-        encoder: JSONEncoder = JSONEncoder()
+        encoder: JSONEncoder = JSONEncoder(),
+        decoder: JSONDecoder = JSONDecoder()
     ) {
         self.session = session
         self.baseURL = baseURL
         encoder.dateEncodingStrategy = .iso8601
         self.encoder = encoder
+        decoder.dateDecodingStrategy = .iso8601
+        self.decoder = decoder
     }
 
     public func deliver(_ batch: [PersistedTelemetryEnvelope]) async throws -> TelemetryBatchDeliveryResult {
-        var deliveredIDs: [UUID] = []
-        var failedIDsByReason: [UUID: String] = [:]
-
-        for envelope in batch {
-            do {
-                try await deliverSingle(envelope)
-                deliveredIDs.append(envelope.id)
-            } catch {
-                failedIDsByReason[envelope.id] = String(describing: error)
-            }
+        guard batch.isEmpty == false else {
+            return TelemetryBatchDeliveryResult()
         }
 
-        return TelemetryBatchDeliveryResult(
-            deliveredIDs: deliveredIDs,
-            failedIDsByReason: failedIDsByReason
-        )
-    }
-
-    private func deliverSingle(_ envelope: PersistedTelemetryEnvelope) async throws {
-        let payload = TelemetryRequestBody(telemetry: envelope.telemetry)
-        var request = URLRequest(url: baseURL.appendingPathComponent("telemetry/events"))
+        let payload = TelemetryBatchRequestBody(events: batch.map { TelemetryRequestBody(telemetry: $0.telemetry) })
+        var request = URLRequest(url: baseURL.appendingPathComponent("telemetry/events/batch"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let requestID = payload.requestID {
-            request.setValue(requestID, forHTTPHeaderField: "X-Request-ID")
-        }
-        if let traceID = payload.traceID {
-            request.setValue(traceID, forHTTPHeaderField: "X-Trace-ID")
-        }
         request.httpBody = try encoder.encode(payload)
 
-        let (_, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw HTTPDeliveryError.invalidResponse
         }
-        guard (200...299).contains(httpResponse.statusCode) else {
+        guard [200, 202, 207].contains(httpResponse.statusCode) else {
             throw HTTPDeliveryError.unsuccessfulStatus(httpResponse.statusCode)
         }
+
+        if data.isEmpty {
+            return TelemetryBatchDeliveryResult(deliveredIDs: batch.map(\.id))
+        }
+
+        let decoded = try decoder.decode(TelemetryBatchResponseBody.self, from: data)
+        return TelemetryBatchDeliveryResult(
+            deliveredIDs: decoded.deliveredIDs,
+            failedIDsByReason: decoded.failedIDsByReason
+        )
     }
+}
+
+private nonisolated struct TelemetryBatchRequestBody: Encodable {
+    let events: [TelemetryRequestBody]
 }
 
 private nonisolated struct TelemetryRequestBody: Encodable {
@@ -81,6 +78,11 @@ private nonisolated struct TelemetryRequestBody: Encodable {
         traceID = telemetry.correlation.traceId
         actorID = telemetry.correlation.userId.flatMap(UUID.init(uuidString:))
     }
+}
+
+private nonisolated struct TelemetryBatchResponseBody: Decodable {
+    let deliveredIDs: [UUID]
+    let failedIDsByReason: [UUID: String]
 }
 
 private enum HTTPDeliveryError: Error {

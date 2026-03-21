@@ -84,6 +84,58 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.first?.errorCode, "NOT_IN_CATALOG")
     }
 
+
+    func testEventBatchRouteReturnsDeliveredAndRejectedIdentifiers() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let acceptedID = UUID()
+        let rejectedID = UUID()
+        let requestBody = IncomingTelemetryEventBatch(events: [
+            IncomingTelemetryEvent(
+                id: acceptedID,
+                name: "navigation.route_transition",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: ["runtime": "ios", "route": "/feed"],
+                requestID: "req-batch-1",
+                traceID: "trace-batch-1",
+                actorID: UUID()
+            ),
+            IncomingTelemetryEvent(
+                id: rejectedID,
+                name: "navigation.route.unknown",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: ["runtime": "ios"],
+                requestID: "req-batch-2",
+                traceID: "trace-batch-2",
+                actorID: UUID()
+            )
+        ])
+
+        try app.test(.POST, "telemetry/events/batch", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .multiStatus)
+            let body = try response.content.decode(TelemetryBatchIngestResponse.self)
+            XCTAssertEqual(body.deliveredIDs, [acceptedID])
+            XCTAssertEqual(body.failedIDsByReason[rejectedID], "Uncataloged telemetry event: navigation.route.unknown")
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.id, acceptedID)
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 2)
+        XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_event_name"])
+    }
+
     func testErrorsRouteEnrichesAcceptedErrorBeforeIngesting() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
