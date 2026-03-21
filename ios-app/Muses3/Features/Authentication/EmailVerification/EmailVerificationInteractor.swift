@@ -49,7 +49,12 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
     // MARK: - Verification Submission
 
     func confirmVerification(code: EmailVerificationEntity.VerifiedCode) async { // Presenter calls this when the user submits an already-validated email OTP.
-        telemetry.interactorOperationStarted(flow: "email_verification", operation: "confirm_verification")
+        telemetry.verificationRequested(
+            flow: "email_verification",
+            operation: "confirm_verification",
+            channel: VerificationInputPolicy.emailType,
+            userID: userID
+        )
 
         await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can enter a loading state.
 
@@ -77,10 +82,28 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 token: token // Persist the backend-issued session token so future authenticated API calls can succeed.
             )
 
-            telemetry.interactorOperationSucceeded(flow: "email_verification", operation: "confirm_verification")
+            telemetry.loginSucceeded(
+                userID: verifiedUserID,
+                sessionIssued: true,
+                verificationRequired: false,
+                verificationType: VerificationInputPolicy.emailType
+            )
+            telemetry.verificationRequestSucceeded(
+                flow: "email_verification",
+                operation: "confirm_verification",
+                channel: VerificationInputPolicy.emailType,
+                userID: verifiedUserID,
+                metadata: ["session_issued": "true"]
+            )
             await presenter?.verificationSucceeded() // Notify the presenter so the UI can transition out of verification.
         } catch {
-            telemetry.interactorOperationFailed(flow: "email_verification", operation: "confirm_verification", reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "email_verification",
+                operation: "confirm_verification",
+                channel: VerificationInputPolicy.emailType,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface transport/backend/decoding failures back to the presenter for UI messaging.
         }
     }
@@ -88,7 +111,12 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
     // MARK: - Resend Code
 
     func resendVerification() async { // Presenter calls this when the user taps the resend action.
-        telemetry.interactorOperationStarted(flow: "email_verification", operation: "resend_verification")
+        telemetry.verificationRequested(
+            flow: "email_verification",
+            operation: "resend_verification",
+            channel: VerificationInputPolicy.emailType,
+            userID: userID
+        )
 
         if let last = lastResendTime { // Check local cooldown state first so the UI can prevent spam taps without waiting for the backend.
             let elapsed = Date().timeIntervalSince(last) // Measure how long it has been since the last successful resend.
@@ -107,10 +135,21 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             )
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect the local cooldown immediately.
-            telemetry.interactorOperationSucceeded(flow: "email_verification", operation: "resend_verification")
+            telemetry.verificationRequestSucceeded(
+                flow: "email_verification",
+                operation: "resend_verification",
+                channel: VerificationInputPolicy.emailType,
+                userID: userID
+            )
             await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
-            telemetry.interactorOperationFailed(flow: "email_verification", operation: "resend_verification", reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "email_verification",
+                operation: "resend_verification",
+                channel: VerificationInputPolicy.emailType,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures back to the presenter for UI messaging.
         }
     }
