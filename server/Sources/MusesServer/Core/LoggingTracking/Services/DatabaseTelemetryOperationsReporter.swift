@@ -508,6 +508,51 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         """, as: TelemetryIncidentTimelineEventSummary.self)
     }
 
+    func recentClientDiagnosticSnapshots(limit: Int = 100) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "snapshotID",
+            user_id AS "userID",
+            session_id AS "sessionID",
+            device_id AS "deviceID",
+            captured_at AS "capturedAt",
+            app_version AS "appVersion",
+            build_number AS "buildNumber",
+            os_version AS "osVersion",
+            network_type AS "networkType",
+            battery_state AS "batteryState",
+            thermal_state AS "thermalState",
+            memory_warning_count AS "memoryWarningCount",
+            offline_queue_depth AS "offlineQueueDepth",
+            feature_flags_json::text AS "featureFlagsJSON",
+            snapshot_json::text AS "snapshotJSON"
+        FROM client_diagnostic_snapshot
+        ORDER BY captured_at DESC, id DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryClientDiagnosticSnapshotSummary.self)
+    }
+
+    func recentPerformanceMetrics(limit: Int = 100) async throws -> [TelemetryPerformanceMetricSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "metricID",
+            metric_name AS "metricName",
+            source_runtime AS "sourceRuntime",
+            occurred_at AS "occurredAt",
+            user_id AS "userID",
+            session_id AS "sessionID",
+            request_id AS "requestID",
+            trace_id AS "traceID",
+            metric_value AS "metricValue",
+            metric_unit AS "metricUnit",
+            feature_area AS "featureArea",
+            dimensions_json::text AS "dimensionsJSON"
+        FROM performance_metric_stream
+        ORDER BY occurred_at DESC, id DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryPerformanceMetricSummary.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)

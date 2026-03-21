@@ -1363,6 +1363,8 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let recentRequestTraceSummaries: [TelemetryRequestTraceSummary]
     let recentClientCrashReportSummaries: [TelemetryClientCrashReportSummary] = []
     let incidentTimelineEvents: [TelemetryIncidentTimelineEventSummary] = []
+    let recentClientDiagnosticSnapshotSummaries: [TelemetryClientDiagnosticSnapshotSummary] = []
+    let recentPerformanceMetricSummaries: [TelemetryPerformanceMetricSummary] = []
     let alertExecutionSummary: TelemetryAlertExecutionSummary
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
@@ -1439,6 +1441,14 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
 
     func incidentTimeline(incidentID _: UUID, limit _: Int) async throws -> [TelemetryIncidentTimelineEventSummary] {
         incidentTimelineEvents
+    }
+
+    func recentClientDiagnosticSnapshots(limit _: Int) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
+        recentClientDiagnosticSnapshotSummaries
+    }
+
+    func recentPerformanceMetrics(limit _: Int) async throws -> [TelemetryPerformanceMetricSummary] {
+        recentPerformanceMetricSummaries
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {

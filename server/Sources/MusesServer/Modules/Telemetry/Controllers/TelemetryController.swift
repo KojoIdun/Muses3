@@ -76,6 +76,8 @@ struct TelemetryController: RouteCollection {
         telemetry.get("operations", "request-traces", use: recentRequestTraces)
         telemetry.get("operations", "client-crash-reports", use: recentClientCrashReports)
         telemetry.get("operations", "security-incidents", ":incidentID", "timeline", use: securityIncidentTimeline)
+        telemetry.get("operations", "client-diagnostic-snapshots", use: recentClientDiagnosticSnapshots)
+        telemetry.get("operations", "performance-metrics", use: recentPerformanceMetrics)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -306,6 +308,24 @@ struct TelemetryController: RouteCollection {
         return try await reporter.incidentTimeline(incidentID: incidentID, limit: max(1, query ?? 100))
     }
 
+    func recentClientDiagnosticSnapshots(req: Request) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentClientDiagnosticSnapshots(limit: max(1, query ?? 100))
+    }
+
+    func recentPerformanceMetrics(req: Request) async throws -> [TelemetryPerformanceMetricSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentPerformanceMetrics(limit: max(1, query ?? 100))
+    }
+
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
         guard let reporter = req.application.telemetryOperationsReporter else {
             throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
@@ -373,6 +393,11 @@ struct TelemetryController: RouteCollection {
             payload: payload
         )
         try await req.application.telemetryService.ingest(event)
+        do {
+            try await persistPerformanceMetric(metric, eventID: event.id, on: req.application)
+        } catch {
+            req.application.logger.warning("performance metric supplemental persistence failed for \(event.id): \(error)")
+        }
         await recordAttempt(
             on: req.application,
             eventID: event.id,
@@ -434,6 +459,11 @@ struct TelemetryController: RouteCollection {
 
         do {
             try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
+            do {
+                try await persistAnalyticsEventFact(for: event, on: app)
+            } catch {
+                app.logger.warning("analytics event fact persistence failed for \(event.id): \(error)")
+            }
             await recordAttempt(
                 on: app,
                 eventID: event.id,
@@ -518,6 +548,12 @@ struct TelemetryController: RouteCollection {
             } catch {
                 app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
             }
+            do {
+                try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
+                try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
+            } catch {
+                app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
+            }
             await recordAttempt(
                 on: app,
                 eventID: enrichedEvent.id,
@@ -595,6 +631,302 @@ struct TelemetryController: RouteCollection {
         }
         guard let sqlDatabase = app.db as? any SQLDatabase else {
             return
+        }
+
+        let stacktrace = event.payload["stacktrace_sanitized"]
+            ?? event.payload["stacktrace"]
+            ?? event.payload["stack_top"]
+            ?? event.payload["top_frame"]
+            ?? event.payload["message"]
+            ?? event.name
+        let lastBreadcrumbAt = parseDate(event.payload["last_breadcrumb_at"]) ?? event.occurredAt
+        let binaryImagesJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["binary_images_json"])
+
+        let insert = """
+        INSERT INTO client_crash_report
+            (id, error_event_id, crash_type, signal_name, thread_name, stacktrace_sanitized, binary_images_json, last_breadcrumb_at, app_uptime_ms)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.payload["crash_type"] ?? event.payload["exception_type"] ?? "client_crash")),
+                \(nullableLiteral(event.payload["signal_name"])),
+                \(nullableLiteral(event.payload["thread_name"])),
+                \(sqlLiteral(stacktrace)),
+                \(jsonColumnLiteral(binaryImagesJSON)),
+                \(sqlLiteral(lastBreadcrumbAt)),
+                \(nullableIntLiteral(event.payload["app_uptime_ms"]))
+            )
+        ON CONFLICT (error_event_id) DO UPDATE SET
+            crash_type = EXCLUDED.crash_type,
+            signal_name = EXCLUDED.signal_name,
+            thread_name = EXCLUDED.thread_name,
+            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
+            binary_images_json = EXCLUDED.binary_images_json,
+            last_breadcrumb_at = EXCLUDED.last_breadcrumb_at,
+            app_uptime_ms = EXCLUDED.app_uptime_ms
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistAnalyticsEventFact(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let propertiesJSON = compactPayloadJSON(event.payload)
+        let eventDate = isoDateString(from: event.occurredAt)
+        let userID = event.actorID?.uuidString ?? event.payload["user_id"]
+        let insert = """
+        INSERT INTO analytics_event_fact
+            (id, event_id, event_date, event_name, user_id, anonymous_id, session_id, experiment_assignment_id, feature_area, surface, country_code, app_version, os_version, device_class, value_numeric, value_text, properties_json)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(eventDate)),
+                \(sqlLiteral(event.name)),
+                \(nullableUUIDLiteral(userID)),
+                \(nullableLiteral(event.payload["anonymous_id"])),
+                \(nullableLiteral(event.payload["session_id"])),
+                \(nullableUUIDLiteral(event.payload["experiment_assignment_id"])),
+                \(sqlLiteral(event.payload["feature_area"] ?? inferredFeatureArea(for: event.name))),
+                \(nullableLiteral(event.payload["surface"] ?? event.payload["screen_or_route"] ?? event.payload["route"])),
+                \(nullableLiteral(event.payload["country_code"])),
+                \(nullableLiteral(event.payload["app_version"])),
+                \(nullableLiteral(event.payload["os_version"])),
+                \(nullableLiteral(event.payload["device_class"])),
+                \(nullableDoubleLiteral(event.payload["value_numeric"] ?? event.payload["duration_ms"])),
+                \(nullableLiteral(event.payload["value_text"])),
+                \(jsonColumnLiteral(propertiesJSON))
+            )
+        ON CONFLICT (event_id) DO NOTHING
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistPerformanceMetric(_ metric: PerformanceMetric, eventID: UUID, on app: Application) async throws {
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let dimensionsJSON = compactPayloadJSON(metric.payload)
+        let insert = """
+        INSERT INTO performance_metric_stream
+            (id, metric_name, source_runtime, occurred_at, user_id, session_id, request_id, trace_id, metric_value, metric_unit, feature_area, dimensions_json)
+        VALUES
+            (
+                \(sqlLiteral(eventID.uuidString))::uuid,
+                \(sqlLiteral(metric.name)),
+                \(sqlLiteral(metric.payload["runtime"] ?? metric.payload["source"] ?? "performance")),
+                \(sqlLiteral(Date())),
+                \(nullableUUIDLiteral(metric.payload["user_id"])),
+                \(nullableLiteral(metric.payload["session_id"])),
+                \(nullableLiteral(metric.payload["request_id"])),
+                \(nullableLiteral(metric.payload["trace_id"])),
+                \(Double(metric.durationMs)),
+                'milliseconds',
+                \(sqlLiteral(metric.payload["feature_area"] ?? inferredFeatureArea(for: metric.name))),
+                \(jsonColumnLiteral(dimensionsJSON))
+            )
+        ON CONFLICT DO NOTHING
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistErrorOccurrenceContextIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let breadcrumbJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["breadcrumbs_json"])
+        let requestContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["request_context_json"])
+        let deviceContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["device_context_json"])
+        let featureFlagContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["feature_flags_json"])
+        let localStateSnapshotJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["local_state_snapshot_json"])
+        let stacktrace = event.payload["stacktrace_sanitized"] ?? event.payload["stacktrace"] ?? event.payload["stack_top"] ?? event.payload["top_frame"]
+
+        guard breadcrumbJSON != nil
+            || requestContextJSON != nil
+            || deviceContextJSON != nil
+            || featureFlagContextJSON != nil
+            || localStateSnapshotJSON != nil
+            || stacktrace != nil else {
+            return
+        }
+
+        let insert = """
+        INSERT INTO error_occurrence_context
+            (id, error_event_id, breadcrumb_json, request_context_json, device_context_json, feature_flag_context_json, stacktrace_sanitized, local_state_snapshot_json)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(jsonColumnLiteral(breadcrumbJSON)),
+                \(jsonColumnLiteral(requestContextJSON)),
+                \(jsonColumnLiteral(deviceContextJSON)),
+                \(jsonColumnLiteral(featureFlagContextJSON)),
+                \(nullableLiteral(stacktrace)),
+                \(jsonColumnLiteral(localStateSnapshotJSON))
+            )
+        ON CONFLICT (error_event_id) DO UPDATE SET
+            breadcrumb_json = EXCLUDED.breadcrumb_json,
+            request_context_json = EXCLUDED.request_context_json,
+            device_context_json = EXCLUDED.device_context_json,
+            feature_flag_context_json = EXCLUDED.feature_flag_context_json,
+            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
+            local_state_snapshot_json = EXCLUDED.local_state_snapshot_json
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistClientDiagnosticSnapshotIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard TelemetryIngressSupport.isClientDiagnosticSnapshot(event) else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let snapshotID = UUID()
+        let featureFlagsJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["feature_flags_json"])
+        let snapshotJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["snapshot_json"])
+        let capturedAt = parseDate(event.payload["captured_at"]) ?? event.occurredAt
+        let insert = """
+        INSERT INTO client_diagnostic_snapshot
+            (id, user_id, session_id, device_id, captured_at, app_version, build_number, os_version, network_type, battery_state, thermal_state, memory_warning_count, offline_queue_depth, feature_flags_json, snapshot_json)
+        VALUES
+            (
+                \(sqlLiteral(snapshotID.uuidString))::uuid,
+                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
+                \(nullableLiteral(event.payload["session_id"])),
+                \(sqlLiteral(event.payload["device_id"] ?? event.payload["installation_id"] ?? "unknown-device")),
+                \(sqlLiteral(capturedAt)),
+                \(nullableLiteral(event.payload["app_version"])),
+                \(nullableLiteral(event.payload["build_number"])),
+                \(nullableLiteral(event.payload["os_version"])),
+                \(nullableLiteral(event.payload["network_type"])),
+                \(nullableLiteral(event.payload["battery_state"])),
+                \(nullableLiteral(event.payload["thermal_state"])),
+                \(intLiteral(event.payload["memory_warning_count"] ?? "0")),
+                \(intLiteral(event.payload["offline_queue_depth"] ?? "0")),
+                \(jsonColumnLiteral(featureFlagsJSON)),
+                \(jsonColumnLiteral(snapshotJSON))
+            )
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
+        TelemetryCatalogVersionStatus.classify(
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: TelemetryCatalog.catalogVersion
+        )
+    }
+
+    private func windowStartDate(for windowHours: Int?) throws -> Date? {
+        guard let windowHours else { return nil }
+        guard windowHours > 0 else {
+            throw Abort(.badRequest, reason: "windowHours must be greater than zero")
+        }
+        return Date().addingTimeInterval(-Double(windowHours) * 3600)
+    }
+
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value, value.isEmpty == false else { return nil }
+
+        let iso8601Formatter = ISO8601DateFormatter()
+        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso8601Formatter.date(from: value) {
+            return date
+        }
+
+        let fallbackFormatter = ISO8601DateFormatter()
+        fallbackFormatter.formatOptions = [.withInternetDateTime]
+        return fallbackFormatter.date(from: value)
+    }
+
+    private func jsonColumnLiteral(_ jsonString: String?) -> String {
+        guard let jsonString else {
+            return "NULL"
+        }
+        return "\(sqlLiteral(jsonString))::jsonb"
+    }
+
+    private func nullableIntLiteral(_ value: String?) -> String {
+        guard let value, let intValue = Int(value) else {
+            return "NULL"
+        }
+        return String(intValue)
+    }
+
+    private func intLiteral(_ value: String) -> String {
+        String(Int(value) ?? 0)
+    }
+
+    private func nullableDoubleLiteral(_ value: String?) -> String {
+        guard let value, let doubleValue = Double(value) else {
+            return "NULL"
+        }
+        return String(doubleValue)
+    }
+
+    private func nullableUUIDLiteral(_ value: String?) -> String {
+        guard let value, UUID(uuidString: value) != nil else {
+            return "NULL"
+        }
+        return "\(sqlLiteral(value))::uuid"
+    }
+
+    private func sqlLiteral(_ value: String) -> String {
+        "'\(value.replacingOccurrences(of: "'", with: "''"))'"
+    }
+
+    private func sqlLiteral(_ value: Date) -> String {
+        sqlLiteral(ISO8601DateFormatter().string(from: value))
+    }
+
+    private func nullableLiteral(_ value: String?) -> String {
+        guard let value else { return "NULL" }
+        return sqlLiteral(value)
+    }
+
+    private func compactPayloadJSON(_ payload: [String: String]) -> String? {
+        guard payload.isEmpty == false,
+              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
+    private func isoDateString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .iso8601)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func inferredFeatureArea(for eventName: String) -> String {
+        switch eventName.split(separator: ".").first?.lowercased() {
+        case "auth", "authentication":
+            return "authentication"
+        case "feed":
+            return "feed"
+        case "explore", "search":
+            return "explore_search"
+        case "messaging", "message":
+            return "messaging"
+        case "commerce", "purchase", "payment":
+            return "commerce"
+        case "notification", "notifications":
+            return "notifications"
+        case "profile", "profiles":
+            return "profiles_social_graph"
+        default:
+            return "platform_core"
         }
 
         let stacktrace = event.payload["stacktrace_sanitized"]

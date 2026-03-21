@@ -121,4 +121,23 @@ enum TelemetryIngressSupport {
 
         return compactString
     }
+
+    static func isClientDiagnosticSnapshot(_ event: IncomingTelemetryEvent) -> Bool {
+        let runtime = inferredRuntime(for: event)
+        guard runtime == "ios" else {
+            return false
+        }
+
+        if event.payload["source"] == "diagnostics_center" || event.payload["source"] == "observability_center" {
+            return true
+        }
+
+        return event.payload["device_id"] != nil
+            && (
+                event.payload["snapshot_json"] != nil
+                    || event.payload["feature_flags_json"] != nil
+                    || event.payload["memory_warning_count"] != nil
+                    || event.payload["offline_queue_depth"] != nil
+            )
+    }
 }

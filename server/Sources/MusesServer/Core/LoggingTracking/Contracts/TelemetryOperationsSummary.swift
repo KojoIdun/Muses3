@@ -273,6 +273,39 @@ struct TelemetryIncidentTimelineEventSummary: Content, Equatable, Sendable {
     let detailsJSON: String?
 }
 
+struct TelemetryClientDiagnosticSnapshotSummary: Content, Equatable, Sendable {
+    let snapshotID: UUID
+    let userID: UUID?
+    let sessionID: String?
+    let deviceID: String
+    let capturedAt: Date
+    let appVersion: String?
+    let buildNumber: String?
+    let osVersion: String?
+    let networkType: String?
+    let batteryState: String?
+    let thermalState: String?
+    let memoryWarningCount: Int
+    let offlineQueueDepth: Int
+    let featureFlagsJSON: String?
+    let snapshotJSON: String?
+}
+
+struct TelemetryPerformanceMetricSummary: Content, Equatable, Sendable {
+    let metricID: UUID
+    let metricName: String
+    let sourceRuntime: String
+    let occurredAt: Date
+    let userID: UUID?
+    let sessionID: String?
+    let requestID: String?
+    let traceID: String?
+    let metricValue: Double
+    let metricUnit: String
+    let featureArea: String
+    let dimensionsJSON: String?
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -327,5 +360,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func recentRequestTraces(limit: Int) async throws -> [TelemetryRequestTraceSummary]
     func recentClientCrashReports(limit: Int) async throws -> [TelemetryClientCrashReportSummary]
     func incidentTimeline(incidentID: UUID, limit: Int) async throws -> [TelemetryIncidentTimelineEventSummary]
+    func recentClientDiagnosticSnapshots(limit: Int) async throws -> [TelemetryClientDiagnosticSnapshotSummary]
+    func recentPerformanceMetrics(limit: Int) async throws -> [TelemetryPerformanceMetricSummary]
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }
