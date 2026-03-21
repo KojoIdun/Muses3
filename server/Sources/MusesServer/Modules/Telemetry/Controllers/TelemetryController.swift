@@ -1,7 +1,7 @@
 import Foundation
 import Vapor
 
-private struct IncomingTelemetryEvent: Content {
+struct IncomingTelemetryEvent: Content {
     let id: UUID
     let name: String
     let occurredAt: Date
@@ -34,7 +34,7 @@ struct TelemetryController: RouteCollection {
             )
             throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry event: \(event.name)")
         }
-        try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: event, kind: "event"))
+        try await req.application.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
         await recordAttempt(
             on: req.application,
             eventID: event.id,
@@ -78,20 +78,7 @@ struct TelemetryController: RouteCollection {
                 throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry error code: \(errorCode)")
             }
         }
-        let runtime = event.payload["runtime"] ?? inferredRuntime(for: event)
-        let fingerprint = fingerprint(for: event, runtime: runtime)
-        let ownership = TriageFingerprinting.ownership(
-            for: event.payload["error_code"] ?? event.name,
-            runtime: runtime,
-            featureArea: event.payload["feature_area"]
-        )
-        let enrichedPayload = event.payload.merging([
-            "runtime": runtime,
-            "error_fingerprint": fingerprint,
-            "runbook_owner": ownership.runbookOwner,
-            "owning_team": ownership.owningTeam,
-            "runbook_url": ownership.runbookURL
-        ]) { _, new in new }
+        let enrichedPayload = TelemetryIngressSupport.enrichedErrorPayload(for: event)
 
         let enrichedEvent = IncomingTelemetryEvent(
             id: event.id,
@@ -103,7 +90,7 @@ struct TelemetryController: RouteCollection {
             actorID: event.actorID
         )
 
-        try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+        try await req.application.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
         await recordAttempt(
             on: req.application,
             eventID: enrichedEvent.id,
@@ -154,73 +141,37 @@ struct TelemetryController: RouteCollection {
         return .accepted
     }
 
-    private func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
-        var payload = event.payload
-        payload["kind"] = kind
-
-        return AnalyticsEvent(
-            id: event.id,
-            name: event.name,
-            occurredAt: event.occurredAt,
-            context: LogContext(
-                requestID: event.requestID,
-                traceID: event.traceID,
-                actorID: event.actorID,
-                route: payload["route"] ?? payload["screen_or_route"],
-                workerName: payload["worker_name"] ?? payload["job_name"],
-                category: .telemetry,
-                source: payload["runtime"] ?? payload["source"] ?? kind,
-                metadata: payload
-            ),
-            payload: payload
+    private func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        httpStatus: Int?,
+        validationResult: String,
+        errorCode: String?,
+        retryable: Bool,
+        payloadSizeBytes: Int
+    ) async {
+        guard let writer = app.telemetryIngestionAttemptWriter else { return }
+        try? await writer.write(
+            TelemetryIngestionAttempt(
+                eventID: eventID,
+                sourceRuntime: sourceRuntime,
+                receivedAt: Date(),
+                httpStatus: httpStatus,
+                validationResult: validationResult,
+                errorCode: errorCode,
+                retryable: retryable,
+                payloadSizeBytes: payloadSizeBytes
+            )
         )
     }
 
-    private func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        if let source = event.payload["source"]?.lowercased() {
-            if source.contains("worker") { return "worker" }
-            if source.contains("ios") || source.contains("mobile") { return "ios" }
-        }
-        if event.name.lowercased().contains("crash") { return "ios" }
-        return "api"
+    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
+        (try? JSONEncoder().encode(event).count) ?? 0
     }
 
-    private func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
-        switch runtime {
-        case "worker":
-            return TriageFingerprinting.workerFailureFingerprint(
-                name: event.payload["worker_name"] ?? event.payload["job_name"],
-                errorCode: event.payload["error_code"],
-                operation: event.payload["operation"] ?? event.name,
-                message: event.payload["message"]
-            )
-        case "dependency":
-            return TriageFingerprinting.dependencyFailureFingerprint(
-                dependency: event.payload["dependency"] ?? event.payload["dependency_name"],
-                operation: event.payload["operation"] ?? event.name,
-                errorCode: event.payload["error_code"],
-                status: event.payload["status"] ?? event.payload["http_status"],
-                message: event.payload["message"]
-            )
-        case "ios":
-            return TriageFingerprinting.crashReportFingerprint(
-                exceptionType: event.payload["exception_type"] ?? event.payload["crash_type"],
-                signalName: event.payload["signal_name"],
-                appVersion: event.payload["app_version"],
-                topFrame: event.payload["top_frame"] ?? event.payload["stack_top"]
-            )
-        default:
-            return TriageFingerprinting.fingerprint(
-                runtime: runtime,
-                family: "api_error",
-                components: [
-                    event.payload["error_category"],
-                    event.payload["error_code"] ?? event.name,
-                    event.payload["route"] ?? event.payload["screen_or_route"],
-                    TriageFingerprinting.normalizeMessage(event.payload["message"])
-                ]
-            )
-        }
+    private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
+        (try? JSONEncoder().encode(metric).count) ?? 0
     }
 
     private func recordAttempt(
