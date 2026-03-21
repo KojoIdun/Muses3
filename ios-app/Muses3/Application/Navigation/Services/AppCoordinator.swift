@@ -96,11 +96,11 @@ public final class AppCoordinator { // Final prevents subclassing that could int
         
         guard sessionManager.isAuthenticated, let session = sessionManager.currentSession else { // Unauthenticated or expired state must always collapse to the login root.
             router.setRoot(.login) // Deterministically reset to the logged-out root to avoid stale authenticated stacks.
-            Task { await telemetry.track("navigation.screen_shown", type: .screenView, featureArea: .platformCore, metadata: ["screen": "login"], outcome: "shown") }
+            Task { await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": "login"], outcome: "shown") }
             return
         }
         
         router.setRoot(.home(userID: session.userID)) // Authenticated runtime state maps to the home root for the signed-in user.
-        Task { await telemetry.track("navigation.screen_shown", type: .screenView, featureArea: .platformCore, metadata: ["screen": "home", "user_id": session.userID.stringValue], outcome: "shown") }
+        Task { await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": "home", "user_id": session.userID.stringValue], outcome: "shown") }
     }
 }

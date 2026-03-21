@@ -1,0 +1,141 @@
+import Foundation
+
+public actor ObservabilityLifecycleCoordinator {
+    private let analytics: AnalyticsEngine
+    private let diagnostics: DiagnosticsCenter
+    private let errorReporter: ErrorReporter
+    private let catalogVerifier: any TelemetryCatalogVerifying
+    private let logger: AppLogger?
+    private var hasStartedAnalytics = false
+    private var hasVerifiedCatalogVersion = false
+    private var inFlightSyncTask: Task<Void, Never>?
+
+    public init(
+        analytics: AnalyticsEngine,
+        diagnostics: DiagnosticsCenter,
+        errorReporter: ErrorReporter,
+        catalogVerifier: any TelemetryCatalogVerifying = HTTPTelemetryCatalogVerifier(),
+        logger: AppLogger? = nil
+    ) {
+        self.analytics = analytics
+        self.diagnostics = diagnostics
+        self.errorReporter = errorReporter
+        self.catalogVerifier = catalogVerifier
+        self.logger = logger
+    }
+
+    public func applicationDidLaunch() async {
+        await startAnalyticsIfNeeded()
+        await verifyCatalogVersionIfNeeded()
+        await synchronizePendingObservabilityWork()
+    }
+
+    public func sceneDidBecomeActive() async {
+        await startAnalyticsIfNeeded()
+        await analytics.track(
+            AnalyticsEvent(
+                name: ObservabilityCatalog.AppLifecycle.foregrounded,
+                type: .stateTransition,
+                context: AnalyticsContext(featureArea: .platformCore),
+                outcome: "foregrounded"
+            )
+        )
+        await verifyCatalogVersionIfNeeded()
+        await synchronizePendingObservabilityWork()
+    }
+
+    public func sceneDidEnterBackground() async {
+        await synchronizePendingObservabilityWork()
+    }
+
+    private func startAnalyticsIfNeeded() async {
+        guard hasStartedAnalytics == false else { return }
+        hasStartedAnalytics = true
+        await analytics.start()
+    }
+
+    private func verifyCatalogVersionIfNeeded() async {
+        guard hasVerifiedCatalogVersion == false else { return }
+
+        switch await catalogVerifier.verifyCatalogVersion(localVersion: ObservabilityCatalog.catalogVersion) {
+        case .matching:
+            hasVerifiedCatalogVersion = true
+            await diagnostics.captureBreadcrumb(
+                category: "observability_catalog",
+                message: "catalog_version_verified",
+                metadata: ["catalog_version": ObservabilityCatalog.catalogVersion]
+            )
+        case .mismatch(let remoteVersion):
+            hasVerifiedCatalogVersion = true
+            await analytics.track(
+                AnalyticsEvent(
+                    name: ObservabilityCatalog.Validation.ruleRejected,
+                    type: .stateTransition,
+                    payload: AnalyticsPayload(attributes: [
+                        "rule": "telemetry_catalog_version_match",
+                        "local_version": ObservabilityCatalog.catalogVersion,
+                        "remote_version": remoteVersion,
+                        "severity": TelemetrySeverity.warning.rawValue
+                    ]),
+                    context: AnalyticsContext(featureArea: .platformCore),
+                    outcome: "mismatch"
+                )
+            )
+            await diagnostics.captureBreadcrumb(
+                category: "observability_catalog",
+                message: "catalog_version_mismatch",
+                metadata: [
+                    "local_version": ObservabilityCatalog.catalogVersion,
+                    "remote_version": remoteVersion
+                ]
+            )
+            await logger?.log(
+                .notice,
+                "Telemetry catalog version mismatch detected",
+                context: LogContext(
+                    category: .analytics,
+                    metadata: [
+                        "local_version": ObservabilityCatalog.catalogVersion,
+                        "remote_version": remoteVersion
+                    ]
+                )
+            )
+        case .failed(let reason):
+            await diagnostics.captureBreadcrumb(
+                category: "observability_catalog",
+                message: "catalog_version_verification_failed",
+                metadata: [
+                    "catalog_version": ObservabilityCatalog.catalogVersion,
+                    "reason": reason
+                ]
+            )
+            await logger?.log(
+                .notice,
+                "Telemetry catalog version verification failed",
+                context: LogContext(
+                    category: .analytics,
+                    metadata: [
+                        "catalog_version": ObservabilityCatalog.catalogVersion,
+                        "reason": reason
+                    ]
+                )
+            )
+        }
+    }
+
+    private func synchronizePendingObservabilityWork() async {
+        if let inFlightSyncTask {
+            await inFlightSyncTask.value
+            return
+        }
+
+        let task = Task {
+            await analytics.triggerFlush()
+            await errorReporter.uploadPendingReports()
+        }
+
+        inFlightSyncTask = task
+        await task.value
+        inFlightSyncTask = nil
+    }
+}
