@@ -23,7 +23,7 @@ extension VaporAPIClient {
             return try decoder.decode(ResponseBody.self, from: data)
         } catch {
             let appError = APIClientError.decoding(reason: decodingFailureReason).asAppError(correlation: requestContext.correlation)
-            await telemetry.track("network.request.completed", type: .performance, featureArea: featureArea, severity: appError.severity, correlation: requestContext.correlation, metadata: requestContext.metadata(resultStatus: "decoding_failed", durationMs: requestContext.elapsedMilliseconds), outcome: "failure")
+            await telemetry.track(ObservabilityCatalog.Network.requestCompleted, type: .performance, featureArea: featureArea, severity: appError.severity, correlation: requestContext.correlation, metadata: requestContext.metadata(resultStatus: "decoding_failed", durationMs: requestContext.elapsedMilliseconds), outcome: "failure")
             throw appError
         }
     }
@@ -84,7 +84,7 @@ extension VaporAPIClient {
     }
 
     private func perform(_ request: URLRequest, telemetryContext: RequestTelemetryContext) async throws -> Data {
-        await telemetry.track("network.request.started", type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "started", durationMs: 0), outcome: "started")
+        await telemetry.track(ObservabilityCatalog.Network.requestStarted, type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "started", durationMs: 0), outcome: "started")
         do {
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
@@ -102,14 +102,14 @@ extension VaporAPIClient {
                 throw APIClientError.server(statusCode: httpResponse.statusCode, reason: decodeServerReason(from: data) ?? "Server error.").asAppError(correlation: telemetryContext.correlation)
             }
             await telemetry.captureRequestAudit(RequestAudit(endpoint: telemetryContext.endpointName, method: request.httpMethod ?? "UNKNOWN", statusCode: httpResponse.statusCode, metadata: telemetryContext.metadata(resultStatus: resultStatus, durationMs: telemetryContext.elapsedMilliseconds)))
-            await telemetry.track("network.request.completed", type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: resultStatus, durationMs: telemetryContext.elapsedMilliseconds, statusCode: httpResponse.statusCode), outcome: resultStatus)
+            await telemetry.track(ObservabilityCatalog.Network.requestCompleted, type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: resultStatus, durationMs: telemetryContext.elapsedMilliseconds, statusCode: httpResponse.statusCode), outcome: resultStatus)
             return data
         } catch let appError as AppError {
-            await telemetry.track("network.request.completed", type: .performance, featureArea: telemetryContext.featureArea, severity: appError.severity, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "failure", durationMs: telemetryContext.elapsedMilliseconds).merging(appError.metadata, uniquingKeysWith: { _, new in new }), outcome: "failure")
+            await telemetry.track(ObservabilityCatalog.Network.requestCompleted, type: .performance, featureArea: telemetryContext.featureArea, severity: appError.severity, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "failure", durationMs: telemetryContext.elapsedMilliseconds).merging(appError.metadata, uniquingKeysWith: { _, new in new }), outcome: "failure")
             throw appError
         } catch {
             let appError = APIClientError.transport(reason: "Network request failed.").asAppError(correlation: telemetryContext.correlation)
-            await telemetry.track("network.request.completed", type: .performance, featureArea: telemetryContext.featureArea, severity: appError.severity, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "transport_failed", durationMs: telemetryContext.elapsedMilliseconds), outcome: "failure")
+            await telemetry.track(ObservabilityCatalog.Network.requestCompleted, type: .performance, featureArea: telemetryContext.featureArea, severity: appError.severity, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "transport_failed", durationMs: telemetryContext.elapsedMilliseconds), outcome: "failure")
             throw appError
         }
     }
