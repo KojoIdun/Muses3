@@ -57,9 +57,15 @@ extension Application {
         }
     }
 
-    var auditService: AuditTrailService? {
+    var auditService: AuditTrailService {
         get {
-            storage[AuditServiceKey.self]
+            if let existing = storage[AuditServiceKey.self] {
+                return existing
+            }
+
+            let created = AuditTrailService(writer: NoOpAuditWriter())
+            storage[AuditServiceKey.self] = created
+            return created
         }
         set {
             storage[AuditServiceKey.self] = newValue
