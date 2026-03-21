@@ -168,6 +168,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             }
         }
 
-        flow.step = .password // Advance to password because username has already been reserved on the server during the availability check.
+        moveToStep(named: "password") // Advance using the same backend-aligned step mapper used elsewhere in signup.
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "available", to: "password", metadata: signupPresenterMetadata(screen: "username", draftID: flow.draftId, extra: ["operation": "submit_username", "next_step": "password"]))
     }
 }

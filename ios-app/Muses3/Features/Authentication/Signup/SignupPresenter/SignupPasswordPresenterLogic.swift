@@ -90,13 +90,8 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 password: sanitizedPassword // Submit the sanitized password exactly once through the interactor boundary.
             )
 
-            if response.nextStep == "display_name" { // Current backend contract says successful password submission advances the flow to display-name.
-                flow.step = .displayName // Move the shared flow forward to the display-name screen because password is now complete.
-                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "password", from: "submitting", to: "displayName", metadata: signupPresenterMetadata(screen: "password", draftID: draftId, extra: ["operation": "signup_password", "next_step": response.nextStep]))
-            } else { // Defensive fallback handles any unexpected but non-failing next-step response shape.
-                errorMessage = "Unexpected signup step returned by server." // Loud but user-safe fallback helps catch contract drift without crashing.
-                trackSignupUserVisibleError("unexpected_next_step", screen: "password", draftID: draftId, extra: ["operation": "signup_password", "next_step": response.nextStep])
-            }
+            moveToStep(named: response.nextStep) // Use backend-authoritative step progression so the presenter does not drift from server contract.
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "password", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "password", draftID: draftId, extra: ["operation": "signup_password", "next_step": response.nextStep]))
 
         } catch let clientError as APIClientError { // Typed client errors already reflect known input, server, decoding, or transport categories.
 
