@@ -4,25 +4,34 @@ public actor AnalyticsEngine {
     private let filter: PrivacyAwareEventFilter
     private let samplingPolicy: AnalyticsSamplingPolicy
     private let outbox: TelemetryOutboxStoring
+    private let deliverer: TelemetryBatchDelivering
     private let logger: AppLogger?
-    private let flushScheduler: TelemetryFlushScheduler
+    private let flushInterval: TimeInterval
+    private var flushScheduler: TelemetryFlushScheduler?
 
     public init(
         filter: PrivacyAwareEventFilter = PrivacyAwareEventFilter(),
         samplingPolicy: AnalyticsSamplingPolicy = AnalyticsSamplingPolicy(),
         outbox: TelemetryOutboxStoring,
+        deliverer: TelemetryBatchDelivering = NoOpTelemetryBatchDeliverer(),
         logger: AppLogger? = nil,
         flushInterval: TimeInterval = 30
     ) {
         self.filter = filter
         self.samplingPolicy = samplingPolicy
         self.outbox = outbox
+        self.deliverer = deliverer
         self.logger = logger
-        self.flushScheduler = TelemetryFlushScheduler(interval: flushInterval) { }
+        self.flushInterval = flushInterval
     }
 
     public func start() async {
-        await flushScheduler.start()
+        if flushScheduler == nil {
+            flushScheduler = TelemetryFlushScheduler(interval: flushInterval) { [weak self] in
+                await self?.flush()
+            }
+        }
+        await flushScheduler?.start()
     }
 
     public func track(_ event: AnalyticsEvent) async {
@@ -38,10 +47,52 @@ public actor AnalyticsEngine {
     }
 
     public func flush() async {
-        _ = try? await outbox.nextBatch(limit: 50, asOf: Date())
+        let batch: [PersistedTelemetryEnvelope]
+        do {
+            batch = try await outbox.nextBatch(limit: 50, asOf: Date())
+        } catch {
+            await logger?.log(.error, "Telemetry outbox read failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)]))
+            return
+        }
+
+        guard batch.isEmpty == false else { return }
+
+        do {
+            let result = try await deliverer.deliver(batch)
+
+            if result.deliveredIDs.isEmpty == false {
+                try await outbox.markDelivered(ids: result.deliveredIDs)
+            }
+
+            if result.failedIDsByReason.isEmpty == false {
+                let nextAttemptAt = nextRetryDate(for: batch)
+                let groupedFailures = Dictionary(grouping: result.failedIDsByReason, by: \.value)
+                for (reason, failures) in groupedFailures {
+                    try await outbox.recordDeliveryFailure(
+                        ids: failures.map(\.key),
+                        reason: reason,
+                        nextAttemptAt: nextAttemptAt
+                    )
+                }
+            }
+        } catch {
+            let nextAttemptAt = nextRetryDate(for: batch)
+            try? await outbox.recordDeliveryFailure(
+                ids: batch.map(\.id),
+                reason: String(describing: error),
+                nextAttemptAt: nextAttemptAt
+            )
+            await logger?.log(.error, "Telemetry batch delivery failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error), "batch_size": String(batch.count)]))
+        }
     }
 
     public func triggerFlush() async {
         await flush()
+    }
+
+    private func nextRetryDate(for batch: [PersistedTelemetryEnvelope]) -> Date {
+        let attemptCount = batch.map(\.attemptCount).max() ?? 0
+        let backoffSeconds = min(pow(2.0, Double(attemptCount + 1)), 300)
+        return Date().addingTimeInterval(backoffSeconds)
     }
 }
