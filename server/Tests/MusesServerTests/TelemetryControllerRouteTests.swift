@@ -40,7 +40,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected)
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
@@ -50,28 +50,43 @@ final class TelemetryControllerRouteTests: XCTestCase {
         })
     }
 
+    func testReleaseHealthRouteReturnsDerivedReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryReleaseHealthSummary(
+            windowStart: Date(timeIntervalSince1970: 1_709_992_800),
+            windowEnd: Date(timeIntervalSince1970: 1_710_000_000),
+            totalAttempts: 20,
+            acceptanceRate: 0.7,
+            mismatchRate: 0.2,
+            missingCatalogVersionRate: 0.1,
+            failedIngestionRate: 0.05,
+            status: "warning",
+            topValidationFailures: [
+                TelemetryNamedCount(name: "rejected_uncataloged_event_name", count: 3),
+                TelemetryNamedCount(name: "failed_ingestion_write", count: 1)
+            ],
+            runtimeBreakdown: [
+                TelemetryRuntimeReleaseHealth(runtime: "ios", totalAttempts: 15, acceptedCount: 11, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 1),
+                TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
+            ]
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected)
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryReleaseHealthSummary.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
     func testOperationsSummaryRouteRejectsNonPositiveWindows() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
 
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
-            summary: TelemetryOperationsSummary(
-                windowStart: nil,
-                windowEnd: Date(),
-                totalAttempts: 0,
-                acceptedCount: 0,
-                rejectedCount: 0,
-                failedCount: 0,
-                retryableCount: 0,
-                latestReceivedAt: nil,
-                countsBySourceRuntime: [:],
-                countsByCatalogVersionStatus: [:],
-                countsByValidationResult: [:],
-                countsByClientCatalogVersion: [:],
-                countsByErrorCode: [:],
-                mismatchedClientCatalogVersions: [:]
-            )
-        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
@@ -519,8 +534,47 @@ private actor RecordingAttemptWriter: TelemetryIngestionAttemptWriter {
 
 private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let summary: TelemetryOperationsSummary
+    let releaseHealthSummary: TelemetryReleaseHealthSummary
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
         summary
     }
+
+    func releaseHealth(since _: Date?) async throws -> TelemetryReleaseHealthSummary {
+        releaseHealthSummary
+    }
+}
+
+private func emptySummary() -> TelemetryOperationsSummary {
+    TelemetryOperationsSummary(
+        windowStart: nil,
+        windowEnd: Date(),
+        totalAttempts: 0,
+        acceptedCount: 0,
+        rejectedCount: 0,
+        failedCount: 0,
+        retryableCount: 0,
+        latestReceivedAt: nil,
+        countsBySourceRuntime: [:],
+        countsByCatalogVersionStatus: [:],
+        countsByValidationResult: [:],
+        countsByClientCatalogVersion: [:],
+        countsByErrorCode: [:],
+        mismatchedClientCatalogVersions: [:]
+    )
+}
+
+private func emptyReleaseHealthSummary() -> TelemetryReleaseHealthSummary {
+    TelemetryReleaseHealthSummary(
+        windowStart: nil,
+        windowEnd: Date(),
+        totalAttempts: 0,
+        acceptanceRate: 0,
+        mismatchRate: 0,
+        missingCatalogVersionRate: 0,
+        failedIngestionRate: 0,
+        status: "healthy",
+        topValidationFailures: [],
+        runtimeBreakdown: []
+    )
 }
