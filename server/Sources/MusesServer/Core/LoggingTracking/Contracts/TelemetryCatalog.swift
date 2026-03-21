@@ -88,6 +88,10 @@ enum TelemetryCatalog {
         allowedErrorCodes.contains(errorCode)
     }
 
+    static var catalogVersion: String {
+        fingerprint(for: allowedEventNames.sorted() + allowedErrorCodes.sorted())
+    }
+
     static func eventFamily(for eventName: String) -> String {
         if eventName.hasPrefix("network.request.") || eventName.contains(".latency") || eventName.contains(".duration") {
             return "performance"
@@ -184,4 +188,16 @@ enum TelemetryCatalog {
             return "true"
         }
     }
+    private static func fingerprint(for values: [String]) -> String {
+        let joined = values.joined(separator: "|")
+        let offset: UInt64 = 14_695_981_039_346_656_037
+        let prime: UInt64 = 1_099_511_628_211
+        var hash = offset
+        for byte in joined.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* prime
+        }
+        return String(format: "catalog_%016llx", hash)
+    }
+
 }

@@ -14,6 +14,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         try app.test(.GET, "telemetry/catalog", afterResponse: { response in
             XCTAssertEqual(response.status, .ok)
             let body = try response.content.decode(TelemetryCatalogResponse.self)
+            XCTAssertEqual(body.catalogVersion, TelemetryCatalog.catalogVersion)
             XCTAssertEqual(body.eventNames, TelemetryCatalog.allowedEventNames.sorted())
             XCTAssertEqual(body.errorCodes, TelemetryCatalog.allowedErrorCodes.sorted())
         })

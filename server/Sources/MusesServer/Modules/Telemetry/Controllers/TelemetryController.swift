@@ -21,6 +21,7 @@ struct TelemetryBatchIngestResponse: Content {
 }
 
 struct TelemetryCatalogResponse: Content {
+    let catalogVersion: String
     let eventNames: [String]
     let errorCodes: [String]
 }
@@ -39,6 +40,7 @@ struct TelemetryController: RouteCollection {
 
     func catalog(req _: Request) async throws -> TelemetryCatalogResponse {
         TelemetryCatalogResponse(
+            catalogVersion: TelemetryCatalog.catalogVersion,
             eventNames: TelemetryCatalog.allowedEventNames.sorted(),
             errorCodes: TelemetryCatalog.allowedErrorCodes.sorted()
         )

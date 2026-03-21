@@ -10,6 +10,7 @@ final class ObservabilityCatalogParityTests: XCTestCase {
 
         XCTAssertEqual(clientEventNames, TelemetryCatalog.allowedEventNames)
         XCTAssertEqual(clientErrorCodes, TelemetryCatalog.allowedErrorCodes)
+        XCTAssertEqual(extractCatalogVersionLiteral(from: clientSource), TelemetryCatalog.catalogVersion)
     }
 
     func testDocumentationCatalogMatchesServerCatalog() throws {
@@ -26,6 +27,20 @@ final class ObservabilityCatalogParityTests: XCTestCase {
 
         XCTAssertEqual(docEventNames, TelemetryCatalog.allowedEventNames)
         XCTAssertEqual(docErrorCodes, TelemetryCatalog.allowedErrorCodes)
+    }
+
+    private func extractCatalogVersionLiteral(from source: String) -> String {
+        let values = (try? extractMatches(in: source, pattern: #"\"([a-z]+(?:[._][a-z]+)+)\""#)) ?? []
+        let errors = (try? extractMatches(in: source, pattern: #"\"([A-Z][A-Z0-9_]+)\""#)) ?? []
+        let joined = (Array(values).sorted() + Array(errors).sorted()).joined(separator: "|")
+        let offset: UInt64 = 14_695_981_039_346_656_037
+        let prime: UInt64 = 1_099_511_628_211
+        var hash = offset
+        for byte in joined.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* prime
+        }
+        return String(format: "catalog_%016llx", hash)
     }
 
     private var repoRoot: URL {
