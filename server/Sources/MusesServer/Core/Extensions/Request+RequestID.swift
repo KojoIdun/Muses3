@@ -1,14 +1,14 @@
 import Foundation // Needed for UUID correlation metadata and actor identifiers.
 import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
 
-struct CorrelationContext: Content, Codable, Sendable {
-    let requestID: String
-    let traceID: String
-    let actorID: UUID?
-    let actorType: String?
-    let source: String
+public struct CorrelationContext: Content, Codable, Sendable {
+    public let requestID: String
+    public let traceID: String
+    public let actorID: UUID?
+    public let actorType: String?
+    public let source: String
 
-    init(
+    public init(
         requestID: String? = nil,
         traceID: String? = nil,
         actorID: UUID? = nil,
