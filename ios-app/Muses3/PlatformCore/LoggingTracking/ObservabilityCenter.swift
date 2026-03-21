@@ -35,7 +35,7 @@ public struct ObservabilityCenter: Sendable {
             filter: PrivacyAwareEventFilter(),
             samplingPolicy: AnalyticsSamplingPolicy(defaultRate: 1.0),
             outbox: stores.telemetryOutbox,
-            deliverer: NoOpTelemetryBatchDeliverer(),
+            deliverer: HTTPTelemetryBatchDeliverer(),
             logger: logger
         )
         let diagnostics = DiagnosticsCenter(
