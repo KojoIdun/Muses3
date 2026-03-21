@@ -36,6 +36,7 @@ public nonisolated struct InfrastructureTelemetry: Sendable {
         let event = AnalyticsEvent(
             name: name,
             type: type,
+            severity: severity,
             payload: AnalyticsPayload(attributes: metadata.merging(["severity": severity.rawValue], uniquingKeysWith: { _, new in new })),
             context: AnalyticsContext(
                 featureArea: featureArea,

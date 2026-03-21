@@ -71,6 +71,7 @@ public actor ObservabilityLifecycleCoordinator {
                 AnalyticsEvent(
                     name: ObservabilityCatalog.Validation.ruleRejected,
                     type: .stateTransition,
+                    severity: .warning,
                     payload: AnalyticsPayload(attributes: [
                         "rule": "telemetry_catalog_version_match",
                         "local_version": ObservabilityCatalog.catalogVersion,
