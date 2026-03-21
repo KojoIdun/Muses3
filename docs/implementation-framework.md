@@ -2,30 +2,53 @@
 
 ## 1. Current repository reality
 
-As of the current repository state, the observability and error work that has actually been committed is **documentation only**.
+As of the current repository state, the observability and error framework is **partially implemented in runtime code**. The repo is no longer documentation-only.
 
 What is in the codebase now:
 
 - `docs/architecture-audit.md`
 - `docs/observability-error-framework.md`
+- `docs/observability-catalog.md`
+- iOS PlatformCore observability services:
+  - `ObservabilityCenter`
+  - `AnalyticsEngine`
+  - `DiagnosticsCenter`
+  - `ErrorReporter`
+- iOS local persistence stores for:
+  - telemetry outbox,
+  - breadcrumb ring buffer,
+  - feature state snapshots,
+  - retry operation queue,
+  - crash staging reports
+- iOS infrastructure instrumentation for:
+  - network request lifecycle,
+  - offline queue lifecycle,
+  - realtime connection lifecycle,
+  - session lifecycle,
+  - navigation transitions,
+  - authentication feature telemetry
+- backend runtime pieces for:
+  - telemetry ingestion routes,
+  - request tracing middleware,
+  - error middleware and error event persistence,
+  - audit trail persistence,
+  - telemetry/audit/request-trace/error database migrations
 
-What is **not** in the codebase yet:
+What is **not** complete in the codebase yet:
 
-- backend telemetry ingestion routes,
-- backend tracing middleware,
-- telemetry/error database migrations,
-- iOS logging/error services,
-- local telemetry outbox persistence,
-- feature instrumentation in presenters/interactors,
-- release health / alerting implementation.
+- end-to-end client upload of buffered telemetry/crash payloads to server ingestion routes,
+- strict enforcement of the canonical event/error catalog across client and server,
+- activation of the full advanced observability/error platform schema,
+- broad feature-pipeline coverage beyond authentication and infrastructure-adjacent slices,
+- release health dashboards, alert execution, and operational triage tooling.
 
-So if someone says “all 9 implementation tasks were run,” that work is **not reflected in the current committed repository state yet**. The repo currently contains the framework design, not the runtime implementation.
+So if someone says “the observability framework is fully implemented,” that is **not reflected in the current committed repository state yet**. The repo contains real observability foundations plus partial rollout, not a finished end-to-end platform.
 
-## 2. What the documentation changed already
+## 2. What the repo has changed already
 
-Even though runtime code has not changed yet, the documentation has changed the engineering baseline in important ways.
+The engineering baseline now consists of both **documentation** and **runtime foundations**.
 
-It now establishes that:
+The repo already establishes that:
 
 1. observability and error handling are full-stack systems,
 2. the client and server both have responsibilities,
@@ -34,7 +57,7 @@ It now establishes that:
 5. offline continuity, state transitions, retries, and sanitization are first-class concerns,
 6. future implementation should follow a consistent ownership split across client platform code, infrastructure, and backend services.
 
-This means future coding should be judged against the framework, not against informal logging habits.
+This means future coding should be judged against the framework and the existing platform code, not against informal logging habits.
 
 ## 3. Summary of what has *actually* changed so far
 
@@ -49,15 +72,53 @@ This means future coding should be judged against the framework, not against inf
   - event and error taxonomy,
   - feature-pipeline coverage,
   - rollout ordering.
+- Added iOS observability runtime foundations:
+  - shared telemetry contracts,
+  - analytics and diagnostics services,
+  - error classification and crash staging,
+  - local persistence-backed telemetry/error stores.
+- Added iOS infrastructure and feature instrumentation for request, session, routing, realtime, offline queue, and authentication flows.
+- Added backend runtime foundations:
+  - telemetry ingestion endpoints,
+  - request tracing middleware,
+  - error event persistence,
+  - audit persistence,
+  - baseline observability migrations and service wiring.
 
 ### Runtime behavior changes committed
 
-- None.
+- Client runtime can now create and persist structured telemetry, breadcrumbs, state-transition snapshots, retry operations, and crash staging records.
+- Client infrastructure emits telemetry around request lifecycle, routing, session state, realtime behavior, and offline queue activity.
+- Server runtime now accepts telemetry ingestion requests, persists request traces, records structured error events, and writes audit records.
 
 ### Build/runtime breakage risk from current committed changes
 
-- Extremely low, because the committed changes are documentation-only.
-- The main risk is **process drift**: engineers may assume the framework is already implemented when it is only documented.
+- Moderate rather than minimal, because the repo now includes active runtime observability code paths on both client and server.
+- The main risk is **process drift and contract drift**:
+  - engineers may still assume the system is docs-only when it is not,
+  - or assume the framework is fully complete when major delivery, catalog-enforcement, and alerting work is still missing.
+
+## 3B. Current rollout status snapshot
+
+### Implemented foundations
+
+- Shared client observability contracts and services.
+- Client-local persistence stores for telemetry, diagnostics, retry, and crash staging.
+- Client delivery outcome diagnostics for telemetry flushes and crash uploads.
+- Infrastructure-first client instrumentation for networking, routing, session, realtime, and offline queue flows.
+- Server telemetry ingestion routes plus request trace, audit, and error-event persistence.
+
+### Partially implemented areas
+
+- Feature telemetry beyond authentication and infrastructure-adjacent slices (now partially scaffolded for feed, explore, messaging, and commerce presenter/interactor flows).
+- Shared canonical event/error taxonomy enforcement across runtime code.
+- Advanced server observability schema is now wired into active startup migrations, but downstream producers/consumers for the supplemental analytics, alerting, and incident tables are still incomplete.
+
+### Not implemented yet
+
+- Release-health dashboards and fully automated alert delivery/escalation integrations.
+- Operational observability tooling beyond the current telemetry summary/release-health/dashboard/alert-evaluation server surfaces.
+- Full framework-wide feature coverage across feed, search, messaging, groups, commerce, notifications, profiles, recommendations, moderation, and background jobs.
 
 ## 4. The coding framework we should follow from now on
 

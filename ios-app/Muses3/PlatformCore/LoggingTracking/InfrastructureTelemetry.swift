@@ -22,9 +22,21 @@ public nonisolated struct InfrastructureTelemetry: Sendable {
         metadata: [String: String] = [:],
         outcome: String? = nil
     ) async {
+        if ObservabilityCatalog.contains(eventName: name) == false {
+            await diagnostics.captureBreadcrumb(
+                category: "observability_catalog",
+                message: "uncataloged_event_name",
+                metadata: [
+                    "event_name": name,
+                    "feature_area": featureArea.rawValue
+                ]
+            )
+        }
+
         let event = AnalyticsEvent(
             name: name,
             type: type,
+            severity: severity,
             payload: AnalyticsPayload(attributes: metadata.merging(["severity": severity.rawValue], uniquingKeysWith: { _, new in new })),
             context: AnalyticsContext(
                 featureArea: featureArea,
