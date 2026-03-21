@@ -78,6 +78,10 @@ struct TelemetryController: RouteCollection {
         telemetry.get("operations", "security-incidents", ":incidentID", "timeline", use: securityIncidentTimeline)
         telemetry.get("operations", "client-diagnostic-snapshots", use: recentClientDiagnosticSnapshots)
         telemetry.get("operations", "performance-metrics", use: recentPerformanceMetrics)
+        telemetry.get("operations", "analytics-event-facts", use: recentAnalyticsEventFacts)
+        telemetry.get("operations", "analytics-session-facts", use: recentAnalyticsSessionFacts)
+        telemetry.get("operations", "analytics-funnel-steps", use: recentAnalyticsFunnelSteps)
+        telemetry.get("operations", "experiment-assignments", use: recentExperimentAssignments)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -326,6 +330,42 @@ struct TelemetryController: RouteCollection {
         return try await reporter.recentPerformanceMetrics(limit: max(1, query ?? 100))
     }
 
+    func recentAnalyticsEventFacts(req: Request) async throws -> [TelemetryAnalyticsEventFactSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAnalyticsEventFacts(limit: max(1, query ?? 100))
+    }
+
+    func recentAnalyticsSessionFacts(req: Request) async throws -> [TelemetryAnalyticsSessionFactSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAnalyticsSessionFacts(limit: max(1, query ?? 100))
+    }
+
+    func recentAnalyticsFunnelSteps(req: Request) async throws -> [TelemetryAnalyticsFunnelStepSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAnalyticsFunnelSteps(limit: max(1, query ?? 100))
+    }
+
+    func recentExperimentAssignments(req: Request) async throws -> [TelemetryExperimentAssignmentSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentExperimentAssignments(limit: max(1, query ?? 100))
+    }
+
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
         guard let reporter = req.application.telemetryOperationsReporter else {
             throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
@@ -461,6 +501,9 @@ struct TelemetryController: RouteCollection {
             try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
             do {
                 try await persistAnalyticsEventFact(for: event, on: app)
+                try await persistAnalyticsSessionFact(for: event, on: app, isErrorEvent: false)
+                try await persistExperimentAssignmentIfPresent(for: event, on: app)
+                try await persistAnalyticsFunnelStepIfPresent(for: event, on: app)
             } catch {
                 app.logger.warning("analytics event fact persistence failed for \(event.id): \(error)")
             }
@@ -551,6 +594,7 @@ struct TelemetryController: RouteCollection {
             do {
                 try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
                 try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
+                try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
             } catch {
                 app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
             }
@@ -734,6 +778,136 @@ struct TelemetryController: RouteCollection {
         try await sqlDatabase.raw(insert).run()
     }
 
+    private func persistAnalyticsSessionFact(
+        for event: IncomingTelemetryEvent,
+        on app: Application,
+        isErrorEvent: Bool
+    ) async throws {
+        guard let sessionID = event.payload["session_id"], sessionID.isEmpty == false else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let anonymousID = event.payload["anonymous_id"] ?? sessionID
+        let foregroundIncrement = event.name == "app.lifecycle.foregrounded" ? 1 : 0
+        let screenViewIncrement = event.name.contains("screen") || event.name == "navigation.screen_shown" ? 1 : 0
+        let errorIncrement = isErrorEvent ? 1 : 0
+        let criticalErrorIncrement = isErrorEvent && event.payload["severity"] == "critical" ? 1 : 0
+        let platform = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let insert = """
+        INSERT INTO analytics_session_fact
+            (id, session_id, user_id, anonymous_id, started_at, ended_at, duration_ms, app_version, platform, network_profile, crashed, foreground_count, screen_view_count, error_count, critical_error_count)
+        VALUES
+            (
+                \(sqlLiteral(sessionID)),
+                \(sqlLiteral(sessionID)),
+                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
+                \(sqlLiteral(anonymousID)),
+                \(sqlLiteral(event.occurredAt)),
+                \(sqlLiteral(event.occurredAt)),
+                0,
+                \(nullableLiteral(event.payload["app_version"])),
+                \(sqlLiteral(platform)),
+                \(nullableLiteral(event.payload["network_type"])),
+                \(boolLiteral(TelemetryIngressSupport.isClientCrashReport(event))),
+                \(foregroundIncrement),
+                \(screenViewIncrement),
+                \(errorIncrement),
+                \(criticalErrorIncrement)
+            )
+        ON CONFLICT (session_id) DO UPDATE SET
+            user_id = COALESCE(analytics_session_fact.user_id, EXCLUDED.user_id),
+            ended_at = GREATEST(analytics_session_fact.ended_at, EXCLUDED.ended_at),
+            duration_ms = GREATEST(
+                analytics_session_fact.duration_ms,
+                CAST(EXTRACT(EPOCH FROM (GREATEST(analytics_session_fact.ended_at, EXCLUDED.ended_at) - LEAST(analytics_session_fact.started_at, EXCLUDED.started_at))) * 1000 AS INTEGER)
+            ),
+            app_version = COALESCE(EXCLUDED.app_version, analytics_session_fact.app_version),
+            network_profile = COALESCE(EXCLUDED.network_profile, analytics_session_fact.network_profile),
+            crashed = analytics_session_fact.crashed OR EXCLUDED.crashed,
+            foreground_count = analytics_session_fact.foreground_count + EXCLUDED.foreground_count,
+            screen_view_count = analytics_session_fact.screen_view_count + EXCLUDED.screen_view_count,
+            error_count = analytics_session_fact.error_count + EXCLUDED.error_count,
+            critical_error_count = analytics_session_fact.critical_error_count + EXCLUDED.critical_error_count
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistExperimentAssignmentIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard let experimentKey = event.payload["experiment_key"],
+              let variantKey = event.payload["variant_key"],
+              experimentKey.isEmpty == false,
+              variantKey.isEmpty == false else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let contextJSON = compactPayloadJSON(event.payload)
+        let insert = """
+        INSERT INTO analytics_experiment_assignment
+            (id, experiment_key, variant_key, user_id, anonymous_id, assigned_at, assignment_context_json)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(experimentKey)),
+                \(sqlLiteral(variantKey)),
+                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
+                \(nullableLiteral(event.payload["anonymous_id"])),
+                \(sqlLiteral(event.occurredAt)),
+                \(jsonColumnLiteral(contextJSON))
+            )
+        ON CONFLICT DO NOTHING
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistAnalyticsFunnelStepIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard let funnelName = event.payload["funnel_name"],
+              let funnelRunID = event.payload["funnel_run_id"],
+              let sessionID = event.payload["session_id"],
+              let stepName = event.payload["step_name"],
+              let stepOrderRaw = event.payload["step_order"],
+              let stepOrder = Int(stepOrderRaw),
+              funnelName.isEmpty == false,
+              funnelRunID.isEmpty == false,
+              sessionID.isEmpty == false,
+              stepName.isEmpty == false else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let completedAt = parseDate(event.payload["completed_at"])
+        let abandonedAt = parseDate(event.payload["abandoned_at"])
+        let insert = """
+        INSERT INTO analytics_funnel_step_fact
+            (id, funnel_name, funnel_run_id, user_id, anonymous_id, session_id, step_name, step_order, entered_at, completed_at, abandoned_at, exit_reason, experiment_assignment_id)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(funnelName)),
+                \(sqlLiteral(funnelRunID)),
+                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
+                \(nullableLiteral(event.payload["anonymous_id"])),
+                \(sqlLiteral(sessionID)),
+                \(sqlLiteral(stepName)),
+                \(stepOrder),
+                \(sqlLiteral(parseDate(event.payload["entered_at"]) ?? event.occurredAt)),
+                \(nullableDateLiteral(completedAt)),
+                \(nullableDateLiteral(abandonedAt)),
+                \(nullableLiteral(event.payload["exit_reason"])),
+                \(nullableUUIDLiteral(event.payload["experiment_assignment_id"]))
+            )
+        ON CONFLICT DO NOTHING
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
     private func persistErrorOccurrenceContextIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
         guard let sqlDatabase = app.db as? any SQLDatabase else {
             return
@@ -878,6 +1052,17 @@ struct TelemetryController: RouteCollection {
         return "\(sqlLiteral(value))::uuid"
     }
 
+    private func nullableDateLiteral(_ value: Date?) -> String {
+        guard let value else {
+            return "NULL"
+        }
+        return sqlLiteral(value)
+    }
+
+    private func boolLiteral(_ value: Bool) -> String {
+        value ? "true" : "false"
+    }
+
     private func sqlLiteral(_ value: String) -> String {
         "'\(value.replacingOccurrences(of: "'", with: "''"))'"
     }
@@ -927,55 +1112,6 @@ struct TelemetryController: RouteCollection {
             return "profiles_social_graph"
         default:
             return "platform_core"
-        }
-
-        let stacktrace = event.payload["stacktrace_sanitized"]
-            ?? event.payload["stacktrace"]
-            ?? event.payload["stack_top"]
-            ?? event.payload["top_frame"]
-            ?? event.payload["message"]
-            ?? event.name
-        let lastBreadcrumbAt = parseDate(event.payload["last_breadcrumb_at"]) ?? event.occurredAt
-        let binaryImagesJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["binary_images_json"])
-
-        let insert = """
-        INSERT INTO client_crash_report
-            (id, error_event_id, crash_type, signal_name, thread_name, stacktrace_sanitized, binary_images_json, last_breadcrumb_at, app_uptime_ms)
-        VALUES
-            (
-                \(sqlLiteral(event.id.uuidString))::uuid,
-                \(sqlLiteral(event.id.uuidString))::uuid,
-                \(sqlLiteral(event.payload["crash_type"] ?? event.payload["exception_type"] ?? "client_crash")),
-                \(nullableLiteral(event.payload["signal_name"])),
-                \(nullableLiteral(event.payload["thread_name"])),
-                \(sqlLiteral(stacktrace)),
-                \(jsonColumnLiteral(binaryImagesJSON)),
-                \(sqlLiteral(lastBreadcrumbAt)),
-                \(nullableIntLiteral(event.payload["app_uptime_ms"]))
-            )
-        ON CONFLICT (error_event_id) DO UPDATE SET
-            crash_type = EXCLUDED.crash_type,
-            signal_name = EXCLUDED.signal_name,
-            thread_name = EXCLUDED.thread_name,
-            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
-            binary_images_json = EXCLUDED.binary_images_json,
-            last_breadcrumb_at = EXCLUDED.last_breadcrumb_at,
-            app_uptime_ms = EXCLUDED.app_uptime_ms
-        """
-        try await sqlDatabase.raw(insert).run()
-    }
-
-    private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
-        TelemetryCatalogVersionStatus.classify(
-            clientCatalogVersion: clientCatalogVersion,
-            serverCatalogVersion: TelemetryCatalog.catalogVersion
-        )
-    }
-
-    private func windowStartDate(for windowHours: Int?) throws -> Date? {
-        guard let windowHours else { return nil }
-        guard windowHours > 0 else {
-            throw Abort(.badRequest, reason: "windowHours must be greater than zero")
         }
         return Date().addingTimeInterval(-Double(windowHours) * 3600)
     }

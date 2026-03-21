@@ -306,6 +306,64 @@ struct TelemetryPerformanceMetricSummary: Content, Equatable, Sendable {
     let dimensionsJSON: String?
 }
 
+struct TelemetryAnalyticsEventFactSummary: Content, Equatable, Sendable {
+    let eventID: UUID
+    let eventDate: String
+    let eventName: String
+    let userID: UUID?
+    let anonymousID: String?
+    let sessionID: String?
+    let featureArea: String
+    let surface: String?
+    let appVersion: String?
+    let osVersion: String?
+    let valueNumeric: Double?
+    let valueText: String?
+    let propertiesJSON: String?
+}
+
+struct TelemetryAnalyticsSessionFactSummary: Content, Equatable, Sendable {
+    let sessionID: String
+    let userID: UUID?
+    let anonymousID: String
+    let startedAt: Date
+    let endedAt: Date
+    let durationMs: Int
+    let appVersion: String?
+    let platform: String
+    let networkProfile: String?
+    let crashed: Bool
+    let foregroundCount: Int
+    let screenViewCount: Int
+    let errorCount: Int
+    let criticalErrorCount: Int
+}
+
+struct TelemetryAnalyticsFunnelStepSummary: Content, Equatable, Sendable {
+    let funnelStepID: UUID
+    let funnelName: String
+    let funnelRunID: String
+    let userID: UUID?
+    let anonymousID: String?
+    let sessionID: String
+    let stepName: String
+    let stepOrder: Int
+    let enteredAt: Date
+    let completedAt: Date?
+    let abandonedAt: Date?
+    let exitReason: String?
+}
+
+struct TelemetryExperimentAssignmentSummary: Content, Equatable, Sendable {
+    let assignmentID: UUID
+    let experimentKey: String
+    let variantKey: String
+    let userID: UUID?
+    let anonymousID: String?
+    let assignedAt: Date
+    let assignmentContextJSON: String?
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -362,5 +420,9 @@ protocol TelemetryOperationsReporting: Sendable {
     func incidentTimeline(incidentID: UUID, limit: Int) async throws -> [TelemetryIncidentTimelineEventSummary]
     func recentClientDiagnosticSnapshots(limit: Int) async throws -> [TelemetryClientDiagnosticSnapshotSummary]
     func recentPerformanceMetrics(limit: Int) async throws -> [TelemetryPerformanceMetricSummary]
+    func recentAnalyticsEventFacts(limit: Int) async throws -> [TelemetryAnalyticsEventFactSummary]
+    func recentAnalyticsSessionFacts(limit: Int) async throws -> [TelemetryAnalyticsSessionFactSummary]
+    func recentAnalyticsFunnelSteps(limit: Int) async throws -> [TelemetryAnalyticsFunnelStepSummary]
+    func recentExperimentAssignments(limit: Int) async throws -> [TelemetryExperimentAssignmentSummary]
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }
