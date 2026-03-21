@@ -73,8 +73,20 @@ struct Observability {
     ) async {
         do {
             try await app.telemetryService.ingest(
-                TelemetryEvent(id: UUID(), name: eventName, kind: "event", occurredAt: Date(), payload: baseMetadata(correlation: correlation, extra: metadata), requestID: correlation.requestID, traceID: correlation.traceID, actorID: correlation.actorID),
-                correlation: correlation
+                AnalyticsEvent(
+                    id: UUID(),
+                    name: eventName,
+                    occurredAt: Date(),
+                    context: LogContext(
+                        requestID: correlation.requestID,
+                        traceID: correlation.traceID,
+                        actorID: correlation.actorID,
+                        actorType: correlation.actorType,
+                        source: correlation.source,
+                        metadata: ["module": registry.module.rawValue].merging(metadata) { _, new in new }
+                    ),
+                    payload: baseMetadata(correlation: correlation, extra: metadata)
+                )
             )
         } catch {
             app.logger.warning("telemetry emit failed for \(eventName): \(error)")

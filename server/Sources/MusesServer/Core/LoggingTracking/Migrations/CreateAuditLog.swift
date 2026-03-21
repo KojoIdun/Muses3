@@ -20,10 +20,12 @@ struct CreateAuditLog: Migration {
             .field("before_json", .string)
             .field("after_json", .string)
             .field("metadata_json", .string, .required)
+            .ignoreExisting()
             .create()
     }
 
     func revert(on database: any Database) -> EventLoopFuture<Void> {
-        database.schema(AuditLogRecord.schema).delete()
+        database.schema(AuditLogRecord.schema).ignoreMissing()
+            .delete()
     }
 }
