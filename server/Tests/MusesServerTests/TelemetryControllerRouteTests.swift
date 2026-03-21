@@ -20,6 +20,59 @@ final class TelemetryControllerRouteTests: XCTestCase {
         })
     }
 
+    func testOperationsSummaryRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryOperationsSummary(
+            windowStart: Date(timeIntervalSince1970: 1_709_992_800),
+            windowEnd: Date(timeIntervalSince1970: 1_710_000_000),
+            totalAttempts: 4,
+            acceptedCount: 2,
+            rejectedCount: 1,
+            failedCount: 1,
+            retryableCount: 1,
+            latestReceivedAt: Date(timeIntervalSince1970: 1_710_000_100),
+            countsBySourceRuntime: ["ios": 3, "worker": 1],
+            countsByCatalogVersionStatus: ["matched": 2, "mismatched": 1, "missing": 1],
+            countsByValidationResult: ["accepted": 2, "failed_ingestion_write": 1, "rejected_uncataloged_event_name": 1]
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected)
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryOperationsSummary.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testOperationsSummaryRouteRejectsNonPositiveWindows() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: TelemetryOperationsSummary(
+                windowStart: nil,
+                windowEnd: Date(),
+                totalAttempts: 0,
+                acceptedCount: 0,
+                rejectedCount: 0,
+                failedCount: 0,
+                retryableCount: 0,
+                latestReceivedAt: nil,
+                countsBySourceRuntime: [:],
+                countsByCatalogVersionStatus: [:],
+                countsByValidationResult: [:]
+            )
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
+            XCTAssertEqual(response.status, .badRequest)
+        })
+    }
+
     func testPerformanceRouteAcceptsCatalogedMetricAndRecordsMatchedCatalogVersion() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
@@ -455,5 +508,13 @@ private actor RecordingAttemptWriter: TelemetryIngestionAttemptWriter {
 
     func write(_ attempt: TelemetryIngestionAttempt) async throws {
         attempts.append(attempt)
+    }
+}
+
+private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
+    let summary: TelemetryOperationsSummary
+
+    func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
+        summary
     }
 }

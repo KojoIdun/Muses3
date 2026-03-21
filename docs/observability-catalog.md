@@ -37,6 +37,10 @@ This file is the source of truth for canonical event names and stable error code
 
 ### Diagnostic events
 - `app.lifecycle.foregrounded`
+- `app.lifecycle.backgrounded`
+- `observability.catalog.verified`
+- `observability.catalog.mismatch_detected`
+- `observability.catalog.verification_failed`
 - `network.reachability.changed`
 - `socket.connection.changed`
 - `cache.persistence.failed`

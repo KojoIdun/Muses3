@@ -32,6 +32,10 @@ enum TelemetryCatalog {
         "authentication.interactor.retry_scheduled",
         "authentication.interactor.offline_fallback_entered",
         "app.lifecycle.foregrounded",
+        "app.lifecycle.backgrounded",
+        "observability.catalog.verified",
+        "observability.catalog.mismatch_detected",
+        "observability.catalog.verification_failed",
         "network.reachability.changed",
         "socket.connection.changed",
         "cache.persistence.failed",
@@ -96,7 +100,7 @@ enum TelemetryCatalog {
         if eventName.hasPrefix("network.request.") || eventName.contains(".latency") || eventName.contains(".duration") {
             return "performance"
         }
-        if eventName.hasPrefix("realtime.") || eventName.hasPrefix("offline_queue.") || eventName.hasPrefix("app.lifecycle.") || eventName.hasPrefix("network.reachability.") || eventName.hasPrefix("socket.") || eventName.hasPrefix("cache.") || eventName.hasPrefix("sanitization.") || eventName.hasPrefix("validation.") || eventName.hasPrefix("policy.") || eventName.hasPrefix("retry.") {
+        if eventName.hasPrefix("realtime.") || eventName.hasPrefix("offline_queue.") || eventName.hasPrefix("app.lifecycle.") || eventName.hasPrefix("observability.") || eventName.hasPrefix("network.reachability.") || eventName.hasPrefix("socket.") || eventName.hasPrefix("cache.") || eventName.hasPrefix("sanitization.") || eventName.hasPrefix("validation.") || eventName.hasPrefix("policy.") || eventName.hasPrefix("retry.") {
             return "diagnostic"
         }
         return "analytics"
@@ -110,6 +114,7 @@ enum TelemetryCatalog {
             return "authentication"
         case let value where value.hasPrefix("navigation."),
              let value where value.hasPrefix("app.lifecycle."),
+             let value where value.hasPrefix("observability."),
              let value where value.hasPrefix("network.request."),
              let value where value.hasPrefix("network.reachability."),
              let value where value.hasPrefix("cache."),

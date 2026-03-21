@@ -26,10 +26,15 @@ struct TelemetryCatalogResponse: Content {
     let errorCodes: [String]
 }
 
+struct TelemetryOperationsSummaryQuery: Content {
+    let windowHours: Int?
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
         telemetry.get("catalog", use: catalog)
+        telemetry.get("operations", "summary", use: operationsSummary)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
         telemetry.post("errors", use: ingestError)
@@ -44,6 +49,15 @@ struct TelemetryController: RouteCollection {
             eventNames: TelemetryCatalog.allowedEventNames.sorted(),
             errorCodes: TelemetryCatalog.allowedErrorCodes.sorted()
         )
+    }
+
+    func operationsSummary(req: Request) async throws -> TelemetryOperationsSummary {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
+        return try await reporter.summarize(since: windowStartDate(for: query.windowHours))
     }
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
@@ -273,7 +287,6 @@ struct TelemetryController: RouteCollection {
             )
             return (String(describing: error), .internalServerError)
         }
-        return clientCatalogVersion == TelemetryCatalog.catalogVersion ? "matched" : "mismatched"
     }
 
     private func recordAttempt(
@@ -320,5 +333,13 @@ struct TelemetryController: RouteCollection {
             clientCatalogVersion: clientCatalogVersion,
             serverCatalogVersion: TelemetryCatalog.catalogVersion
         )
+    }
+
+    private func windowStartDate(for windowHours: Int?) throws -> Date? {
+        guard let windowHours else { return nil }
+        guard windowHours > 0 else {
+            throw Abort(.badRequest, reason: "windowHours must be greater than zero")
+        }
+        return Date().addingTimeInterval(-Double(windowHours) * 3600)
     }
 }

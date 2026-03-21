@@ -70,6 +70,13 @@ public enum ObservabilityCatalog {
 
     public enum AppLifecycle {
         public static let foregrounded = "app.lifecycle.foregrounded"
+        public static let backgrounded = "app.lifecycle.backgrounded"
+    }
+
+    public enum Observability {
+        public static let catalogVerified = "observability.catalog.verified"
+        public static let catalogMismatchDetected = "observability.catalog.mismatch_detected"
+        public static let catalogVerificationFailed = "observability.catalog.verification_failed"
     }
 
     public enum Network {
@@ -162,6 +169,10 @@ public enum ObservabilityCatalog {
         Authentication.interactorRetryScheduled,
         Authentication.interactorOfflineFallbackEntered,
         AppLifecycle.foregrounded,
+        AppLifecycle.backgrounded,
+        Observability.catalogVerified,
+        Observability.catalogMismatchDetected,
+        Observability.catalogVerificationFailed,
         Network.requestStarted,
         Network.requestCompleted,
         Network.reachabilityChanged,

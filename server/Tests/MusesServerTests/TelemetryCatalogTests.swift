@@ -65,4 +65,11 @@ final class TelemetryCatalogTests: XCTestCase {
             .missing
         )
     }
+
+    func testObservabilityEventsResolveToDiagnosticPlatformCoreFamilies() {
+        XCTAssertEqual(TelemetryCatalog.eventFamily(for: "observability.catalog.verified"), "diagnostic")
+        XCTAssertEqual(TelemetryCatalog.featureArea(for: "observability.catalog.verified"), "platform_core")
+        XCTAssertEqual(TelemetryCatalog.eventFamily(for: "app.lifecycle.backgrounded"), "diagnostic")
+        XCTAssertEqual(TelemetryCatalog.featureArea(for: "app.lifecycle.backgrounded"), "platform_core")
+    }
 }

@@ -48,6 +48,15 @@ public actor ObservabilityLifecycleCoordinator {
     }
 
     public func sceneDidEnterBackground() async {
+        await startAnalyticsIfNeeded()
+        await analytics.track(
+            AnalyticsEvent(
+                name: ObservabilityCatalog.AppLifecycle.backgrounded,
+                type: .stateTransition,
+                context: AnalyticsContext(featureArea: .platformCore),
+                outcome: "backgrounded"
+            )
+        )
         await synchronizePendingObservabilityWork()
     }
 
@@ -67,6 +76,18 @@ public actor ObservabilityLifecycleCoordinator {
 
         switch await catalogVerifier.verifyCatalogVersion(localVersion: ObservabilityCatalog.catalogVersion) {
         case .matching:
+            await analytics.track(
+                AnalyticsEvent(
+                    name: ObservabilityCatalog.Observability.catalogVerified,
+                    type: .stateTransition,
+                    context: AnalyticsContext(featureArea: .platformCore),
+                    payload: AnalyticsPayload(attributes: [
+                        "catalog_version": ObservabilityCatalog.catalogVersion,
+                        "verification_interval_seconds": String(Int(catalogVerificationInterval))
+                    ]),
+                    outcome: "matching"
+                )
+            )
             await diagnostics.captureBreadcrumb(
                 category: "observability_catalog",
                 message: "catalog_version_verified",
@@ -78,11 +99,10 @@ public actor ObservabilityLifecycleCoordinator {
         case .mismatch(let remoteVersion):
             await analytics.track(
                 AnalyticsEvent(
-                    name: ObservabilityCatalog.Validation.ruleRejected,
+                    name: ObservabilityCatalog.Observability.catalogMismatchDetected,
                     type: .stateTransition,
                     severity: .warning,
                     payload: AnalyticsPayload(attributes: [
-                        "rule": "telemetry_catalog_version_match",
                         "local_version": ObservabilityCatalog.catalogVersion,
                         "remote_version": remoteVersion,
                         "severity": TelemetrySeverity.warning.rawValue
@@ -112,6 +132,21 @@ public actor ObservabilityLifecycleCoordinator {
                 )
             )
         case .failed(let reason):
+            await analytics.track(
+                AnalyticsEvent(
+                    name: ObservabilityCatalog.Observability.catalogVerificationFailed,
+                    type: .stateTransition,
+                    severity: .error,
+                    payload: AnalyticsPayload(attributes: [
+                        "catalog_version": ObservabilityCatalog.catalogVersion,
+                        "reason": reason,
+                        "verification_interval_seconds": String(Int(catalogVerificationInterval)),
+                        "severity": TelemetrySeverity.error.rawValue
+                    ]),
+                    context: AnalyticsContext(featureArea: .platformCore),
+                    outcome: "failed"
+                )
+            )
             await diagnostics.captureBreadcrumb(
                 category: "observability_catalog",
                 message: "catalog_version_verification_failed",
