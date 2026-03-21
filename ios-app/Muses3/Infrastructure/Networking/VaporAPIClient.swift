@@ -24,6 +24,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
      let session: URLSession // Injected session keeps networking testable and prevents hidden global transport coupling.
      let baseURL: URL // Stored base URL ensures endpoints are built from one trusted root.
      let tokenStore: AuthTokenStore // Stored token persistence boundary allows authenticated endpoints to attach Authorization safely.
+     let telemetry: InfrastructureTelemetry // Shared infrastructure telemetry lets every request emit normalized observability events.
 
     // MARK: - Constants
 
@@ -39,11 +40,13 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
     init(
         session: URLSession = .shared, // Shared session is acceptable for runtime while still allowing tests to inject a mocked session.
         baseURL: URL = URL(string: "http://10.0.0.219:8080")!, // Current local backend root remains the default development target.
-        tokenStore: AuthTokenStore // Token store is injected so the client never reaches into global state.
+        tokenStore: AuthTokenStore, // Token store is injected so the client never reaches into global state.
+        telemetry: InfrastructureTelemetry
     ) {
         self.session = session // Persist transport dependency because every request execution depends on it.
         self.baseURL = baseURL // Persist base URL because all auth endpoints are derived from this root.
         self.tokenStore = tokenStore // Persist token store because authenticated requests will depend on it now or in upcoming slices.
+        self.telemetry = telemetry // Persist infrastructure telemetry so shared networking can emit audits and analytics automatically.
 
         let encoder = JSONEncoder() // Create one shared encoder so date formatting and JSON output stay identical across requests.
         encoder.dateEncodingStrategy = .iso8601 // Encode Date as ISO-8601 string because backend signup-start currently expects birthday in string form, not numeric timestamp.

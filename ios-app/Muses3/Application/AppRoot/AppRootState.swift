@@ -42,6 +42,8 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     ///
     /// Keeping one instance avoids recreating keychain-wrapper dependencies during route rendering.
     public let authTokenStore: AuthTokenStore
+    public let observability: ObservabilityCenter
+    public let infrastructureTelemetry: InfrastructureTelemetry
 
     /// Shared auth API client retained for the entire app lifetime.
     ///
@@ -73,22 +75,28 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     public init(
         sessionManager: any SessionManaging,
         router: AppRouter,
-        authTokenStore: AuthTokenStore
+        authTokenStore: AuthTokenStore,
+        observability: ObservabilityCenter
     ) {
         self.sessionManager = sessionManager // Store the injected session boundary because the entire app depends on one shared auth truth source.
         self.router = router // Store the injected router because root view rendering and navigation binding depend on one shared router instance.
 
-        let sharedAuthAPIClient = VaporAPIClient(tokenStore: authTokenStore) // Build one shared auth API client so root routing can reuse transport dependencies safely.
+        self.observability = observability
+        let infrastructureTelemetry = InfrastructureTelemetry(analytics: observability.analytics, diagnostics: observability.diagnostics)
+        self.infrastructureTelemetry = infrastructureTelemetry
+        let sharedAuthAPIClient = VaporAPIClient(tokenStore: authTokenStore, telemetry: infrastructureTelemetry) // Build one shared auth API client so root routing can reuse transport dependencies safely.
         self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
         self.authAPIClient = sharedAuthAPIClient // Retain shared auth API client for app lifetime reuse.
         self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
             router: router,
-            apiClient: sharedAuthAPIClient
+            apiClient: sharedAuthAPIClient,
+            telemetry: infrastructureTelemetry
         )
         
         self.coordinator = AppCoordinator(
             sessionManager: sessionManager, // Pass the same shared session boundary so coordinator routing reflects the exact app-wide auth state.
-            router: router // Pass the same shared router so coordinator route changes mutate the exact navigation object SwiftUI is observing.
+            router: router, // Pass the same shared router so coordinator route changes mutate the exact navigation object SwiftUI is observing.
+            telemetry: infrastructureTelemetry
         ) // Retain the coordinator immediately so auth-to-navigation observation begins and stays alive for app lifetime.
     }
 }

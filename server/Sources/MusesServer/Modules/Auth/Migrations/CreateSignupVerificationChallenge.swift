@@ -10,7 +10,7 @@ struct CreateSignupVerificationChallenge: AsyncMigration { // AsyncMigration kee
 
     func prepare(on database: any Database) async throws { // This runs when the migration is applied and creates the enum type plus table schema.
 
-        try await database.enum("signup_verification_challenge_type") // Create the database enum that constrains verification channel values.
+        _ = try await database.enum("signup_verification_challenge_type") // Create the database enum that constrains verification channel values.
             .case("email") // Email-based signup verification challenge.
             .case("phone") // Phone-based signup verification challenge.
             .create() // Persist the enum before referencing it from the table schema.
@@ -38,7 +38,7 @@ struct CreateSignupVerificationChallenge: AsyncMigration { // AsyncMigration kee
         try await database.schema("signup_verification_challenges") // Reference the table for deletion.
             .delete() // Drop the table during rollback.
 
-        try await database.enum("signup_verification_challenge_type") // Reference the enum type for deletion.
+        _ = try await database.enum("signup_verification_challenge_type") // Reference the enum type for deletion.
             .delete() // Drop the enum type during rollback.
     }
 }

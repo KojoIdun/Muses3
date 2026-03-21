@@ -33,6 +33,7 @@ public final class AppCoordinator { // Final prevents subclassing that could int
     /// The coordinator does not own navigation storage directly.
     /// It tells the routing layer what the root should be.
     private let router: any Routing
+    private let telemetry: InfrastructureTelemetry
     
     
     // MARK: - Combine Storage
@@ -53,10 +54,12 @@ public final class AppCoordinator { // Final prevents subclassing that could int
     ///   - router: Root routing dependency.
     public init(
         sessionManager: any SessionManaging,
-        router: any Routing
+        router: any Routing,
+        telemetry: InfrastructureTelemetry
     ) {
         self.sessionManager = sessionManager // Store injected session boundary because all root auth decisions depend on it.
         self.router = router // Store injected router because root transitions must be delegated instead of hardcoded.
+        self.telemetry = telemetry
         
         routeFromCurrentSession() // Apply an immediate root decision so app launch starts from the current auth snapshot.
         observeSession() // Then observe future session changes so navigation stays synchronized over time.
@@ -93,9 +96,11 @@ public final class AppCoordinator { // Final prevents subclassing that could int
         
         guard sessionManager.isAuthenticated, let session = sessionManager.currentSession else { // Unauthenticated or expired state must always collapse to the login root.
             router.setRoot(.login) // Deterministically reset to the logged-out root to avoid stale authenticated stacks.
+            Task { await telemetry.track("navigation.screen_shown", type: .screenView, featureArea: .platformCore, metadata: ["screen": "login"], outcome: "shown") }
             return
         }
         
         router.setRoot(.home(userID: session.userID)) // Authenticated runtime state maps to the home root for the signed-in user.
+        Task { await telemetry.track("navigation.screen_shown", type: .screenView, featureArea: .platformCore, metadata: ["screen": "home", "user_id": session.userID.stringValue], outcome: "shown") }
     }
 }

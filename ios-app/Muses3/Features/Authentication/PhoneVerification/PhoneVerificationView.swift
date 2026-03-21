@@ -97,5 +97,8 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
             }
         }
         .padding() // Outer padding keeps content comfortably spaced from the screen edges.
+        .onAppear {
+            presenter.onScreenEntered()
+        }
     }
 }

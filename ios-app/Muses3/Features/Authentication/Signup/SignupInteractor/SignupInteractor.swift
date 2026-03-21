@@ -108,10 +108,12 @@ final class SignupInteractor: SignupInteracting { // Concrete interactor for sha
     // MARK: - Dependencies
 
     let apiClient: any APIClient // Networking boundary dependency used to talk to the backend from step-specific extension files.
+    let telemetry: AuthenticationFeatureTelemetry
 
     // MARK: - Init
 
-    init(apiClient: any APIClient) { // Injecting the protocol keeps the interactor testable and decoupled from concrete transport.
+    init(apiClient: any APIClient, telemetry: AuthenticationFeatureTelemetry) { // Injecting the protocol keeps the interactor testable and decoupled from concrete transport.
         self.apiClient = apiClient // Store client dependency because all backend signup calls depend on it.
+        self.telemetry = telemetry
     }
 }

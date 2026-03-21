@@ -1,7 +1,9 @@
-//
-//  AnalyticsPayload.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/8/26.
-//
+import Foundation
 
+public nonisolated struct AnalyticsPayload: Codable, Sendable, Hashable {
+    public let attributes: [String: String]
+
+    public init(attributes: [String: String] = [:]) {
+        self.attributes = attributes
+    }
+}

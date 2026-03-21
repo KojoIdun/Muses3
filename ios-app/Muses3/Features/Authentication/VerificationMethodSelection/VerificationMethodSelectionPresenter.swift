@@ -22,18 +22,26 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
     private let interactor: VerificationMethodSelectionInteracting
     private let router: any Routing
     private let userID: UserID
+    private let telemetry: AuthenticationFeatureTelemetry
 
     init(
         interactor: VerificationMethodSelectionInteracting,
         router: any Routing,
-        userID: UserID
+        userID: UserID,
+        telemetry: AuthenticationFeatureTelemetry
     ) {
         self.interactor = interactor
         self.router = router
         self.userID = userID
+        self.telemetry = telemetry
+    }
+
+    func onScreenEntered() {
+        telemetry.presenterScreenEntered(flow: "verification_method_selection", screen: "verification_method_selection")
     }
 
     func selectEmail() {
+        telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_email")
         errorMessage = nil
         isLoading = true
 
@@ -43,6 +51,7 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
     }
 
     func selectPhone() {
+        telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_phone")
         errorMessage = nil
         isLoading = true
 
@@ -58,6 +67,8 @@ extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInter
         await MainActor.run {
             isLoading = false
 
+            telemetry.presenterStateTransitionChanged(flow: "verification_method_selection", screen: "verification_method_selection", from: "selecting", to: method)
+
             if method == "phone" {
                 router.push(.phoneVerification(userID: userID))
             } else {
@@ -70,6 +81,7 @@ extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInter
         await MainActor.run {
             isLoading = false
             errorMessage = message
+            telemetry.presenterUserVisibleErrorShown(flow: "verification_method_selection", screen: "verification_method_selection", reason: "verification_start_failed")
         }
     }
 }

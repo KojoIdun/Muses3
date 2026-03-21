@@ -24,6 +24,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
     private let apiClient: any APIClient // Networking dependency used to call the backend verification endpoints.
     private let sessionManager: any SessionManaging // Session manager is the source of truth for authenticated runtime state.
     private let userID: UserID // The pending-verification user identity required by the backend.
+    private let telemetry: AuthenticationFeatureTelemetry
     weak var presenter: EmailVerificationInteractorOutput? // Weak output reference prevents retain cycles in the VIPER graph.
 
     // MARK: - Cooldown State
@@ -36,16 +37,19 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
     init( // Dependency injection keeps the module testable and decoupled from concrete infrastructure.
         userID: UserID, // Inject the pending-verification user identity.
         apiClient: any APIClient, // Inject the abstract networking boundary so mocks can be used in tests.
-        sessionManager: any SessionManaging // Inject the session manager so successful verification can start an authenticated session.
+        sessionManager: any SessionManaging, // Inject the session manager so successful verification can start an authenticated session.
+        telemetry: AuthenticationFeatureTelemetry
     ) {
         self.userID = userID // Store the strongly typed user identity because verify and resend calls both depend on it.
         self.apiClient = apiClient // Store the API client because backend verification calls depend on it.
         self.sessionManager = sessionManager // Store the session manager because successful verification must start a session.
+        self.telemetry = telemetry
     }
 
     // MARK: - Verification Submission
 
     func confirmVerification(code: EmailVerificationEntity.VerifiedCode) async { // Presenter calls this when the user submits an already-validated email OTP.
+        telemetry.interactorOperationStarted(flow: "email_verification", operation: "confirm_verification")
 
         await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can enter a loading state.
 
@@ -57,11 +61,13 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             )
 
             guard let token = response.token else { // Defensive unwrap ensures we never start a session without a real backend-issued token.
+                telemetry.interactorOperationFailed(flow: "email_verification", operation: "confirm_verification", reason: "missing_token")
                 await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent authenticated state.
                 return // Stop here because session creation cannot continue without a token.
             }
 
             guard let verifiedUserID = UserID(response.userId) else { // Defensive conversion ensures the backend returned a valid user identifier.
+                telemetry.interactorOperationFailed(flow: "email_verification", operation: "confirm_verification", reason: "invalid_user_id")
                 await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely instead of starting a session with malformed identity.
                 return // Stop here because session creation depends on a valid typed user ID.
             }
@@ -71,8 +77,10 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 token: token // Persist the backend-issued session token so future authenticated API calls can succeed.
             )
 
+            telemetry.interactorOperationSucceeded(flow: "email_verification", operation: "confirm_verification")
             await presenter?.verificationSucceeded() // Notify the presenter so the UI can transition out of verification.
         } catch {
+            telemetry.interactorOperationFailed(flow: "email_verification", operation: "confirm_verification", reason: "request_failed")
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface transport/backend/decoding failures back to the presenter for UI messaging.
         }
     }
@@ -80,11 +88,13 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
     // MARK: - Resend Code
 
     func resendVerification() async { // Presenter calls this when the user taps the resend action.
+        telemetry.interactorOperationStarted(flow: "email_verification", operation: "resend_verification")
 
         if let last = lastResendTime { // Check local cooldown state first so the UI can prevent spam taps without waiting for the backend.
             let elapsed = Date().timeIntervalSince(last) // Measure how long it has been since the last successful resend.
             if elapsed < resendCooldown { // If still inside cooldown, do not hit the backend again yet.
                 let remaining = Int(resendCooldown - elapsed) // Compute remaining time so the presenter can show accurate feedback.
+                telemetry.interactorRetryScheduled(flow: "email_verification", operation: "resend_verification", retryInSeconds: remaining)
                 await presenter?.resendCooldownActive(secondsRemaining: remaining) // Tell the presenter cooldown is still active.
                 return // Stop here because resend should not proceed while local cooldown is active.
             }
@@ -97,8 +107,10 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             )
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect the local cooldown immediately.
+            telemetry.interactorOperationSucceeded(flow: "email_verification", operation: "resend_verification")
             await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
+            telemetry.interactorOperationFailed(flow: "email_verification", operation: "resend_verification", reason: "request_failed")
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures back to the presenter for UI messaging.
         }
     }

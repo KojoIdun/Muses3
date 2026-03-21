@@ -58,18 +58,26 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
     ///
     /// The presenter must not perform verification or resend work directly.
     private let interactor: EmailVerificationInteracting
+    private let telemetry: AuthenticationFeatureTelemetry
 
 
     // MARK: - Init
 
-    init(interactor: EmailVerificationInteracting) {
+    init(interactor: EmailVerificationInteracting, telemetry: AuthenticationFeatureTelemetry) {
         self.interactor = interactor
+        self.telemetry = telemetry
     }
 
 
     // MARK: - Submit Code
 
+    func onScreenEntered() {
+        telemetry.presenterScreenEntered(flow: "email_verification", screen: "email_verification")
+    }
+
     func submitCode(_ code: String) {
+        telemetry.presenterCTATapped(flow: "email_verification", screen: "email_verification", cta: "verify")
+        telemetry.presenterStateTransitionChanged(flow: "email_verification", screen: "email_verification", from: "idle", to: "submitting")
 
         isLoading = true
         message = nil
@@ -80,6 +88,8 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
         ) else {
             isLoading = false
             message = "Invalid verification code."
+            telemetry.presenterValidationFailed(flow: "email_verification", screen: "email_verification", field: "code", reason: "invalid_code")
+            telemetry.presenterUserVisibleErrorShown(flow: "email_verification", screen: "email_verification", reason: "invalid_code")
             return
         }
 
@@ -92,6 +102,7 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
     // MARK: - Resend Code
 
     func resendCode() {
+        telemetry.presenterCTATapped(flow: "email_verification", screen: "email_verification", cta: "resend_code")
 
         message = nil
 
@@ -117,6 +128,7 @@ extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
             isLoading = false
             message = nil
             didVerifySuccessfully = true
+            telemetry.presenterStateTransitionChanged(flow: "email_verification", screen: "email_verification", from: "submitting", to: "verified")
         }
     }
 
@@ -125,6 +137,8 @@ extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
             isLoading = false
             self.message = message
             didVerifySuccessfully = false
+            telemetry.presenterUserVisibleErrorShown(flow: "email_verification", screen: "email_verification", reason: "verification_failed")
+            telemetry.presenterStateTransitionChanged(flow: "email_verification", screen: "email_verification", from: "submitting", to: "failed")
         }
     }
 

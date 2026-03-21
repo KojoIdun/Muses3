@@ -87,7 +87,11 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
         .environmentObject(presenter) // Inject the shared presenter once so active signup step views can call into it without reconstructing it.
         .navigationBarBackButtonHidden(true) // Hide default NavigationStack back button so signup uses the custom header back behavior only.
         .onAppear {
+            presenter.trackScreenEntered(for: flow.step)
             presenter.enforceDraftExpiryIfNeeded()
+        }
+        .onChange(of: flow.step) { _, newStep in
+            presenter.trackScreenEntered(for: newStep)
         }
         .onChange(of: scenePhase) { _, newPhase in // Re-check expiry when app becomes active so stale drafts force restart immediately.
             if newPhase == .active {

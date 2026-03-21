@@ -36,6 +36,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     // MARK: - Draft Verification Submission
 
     func submitSignupVerificationCode() async { // Called by the verify-identifier screen when the user submits the signup draft code.
+        telemetry.presenterCTATapped(flow: "signup", screen: "verifyIdentifier", cta: "verify_code")
 
         errorMessage = nil // Clear stale errors before beginning new validation or networking work.
 
@@ -54,11 +55,13 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         guard sanitizedCode.isEmpty == false else { // Reject empty codes before making a network request.
             errorMessage = "Verification code is required." // User-safe validation message guides the user.
+            telemetry.presenterValidationFailed(flow: "signup", screen: "verifyIdentifier", field: "code", reason: "empty")
             return // Stop because there is no meaningful code to verify.
         }
 
         guard sanitizedCode.count == SignupInputPolicy.verificationCodeLength else { // Even if the field somehow drifts, submit should hard-refuse anything other than configured OTP length.
             errorMessage = "Enter the 6-digit verification code." // Clear, specific guidance keeps the user on the happy path.
+            telemetry.presenterValidationFailed(flow: "signup", screen: "verifyIdentifier", field: "code", reason: "invalid_length")
             return // Stop before the network call because incomplete codes are always invalid.
         }
 
@@ -77,13 +80,16 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 moveToStep(named: response.nextStep) // Advance according to backend next-step metadata rather than guessing client-side.
             } else { // Defensive branch handles unexpected false-success responses without crashing or silently advancing.
                 errorMessage = "Verification did not complete. Please try again." // User-safe fallback message keeps the flow deterministic.
+                telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "verifyIdentifier", reason: "identifier_not_verified")
             }
         } catch { // Any thrown validation, network, or decoding error should surface as user-safe text.
             errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
+            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "verifyIdentifier", reason: "verify_code_failed")
         }
     }
 
     func resendSignupVerificationCode() async { // Called by the verify screen when the user requests a fresh signup verification code.
+        telemetry.presenterCTATapped(flow: "signup", screen: "verifyIdentifier", cta: "resend_code")
 
         errorMessage = nil // Clear stale errors before starting resend work so the UI reflects the latest attempt.
 
@@ -112,6 +118,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Begin the configured resend cooldown immediately after successful resend.
         } catch { // Failures should surface through the existing user-safe error channel.
             errorMessage = map(error: error) // Surface resend failures through the existing user-safe error mapping.
+            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "verifyIdentifier", reason: "resend_code_failed")
         }
     }
 

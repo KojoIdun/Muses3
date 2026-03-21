@@ -104,6 +104,8 @@ struct SignupGuidelinesService {
                 throw Abort(.internalServerError, reason: "Failed to finalize signup user.")
             }
 
+            let previousDraftStatus = draft.status.rawValue
+
             // Update draft finalization state.
             draft.guidelinesVersionAccepted = guidelinesVersion
             draft.guidelinesAcceptedAt = now
@@ -112,6 +114,8 @@ struct SignupGuidelinesService {
             draft.currentStep = "completed"
             draft.lastInteractedAt = now
             try await draft.save(on: database)
+
+            try await req.application.auditService.record(AuditDescriptor(action: "auth.account.create", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", before: AuditRedaction.sanitize(["draft_id": request.draftId.uuidString, "email": draft.email ?? "", "phone": draft.phone ?? "", "status": previousDraftStatus]), after: AuditRedaction.sanitize(["user_id": userID.uuidString, "username": username, "email": draft.email ?? "", "phone": draft.phone ?? "", "email_verified": String(draft.emailVerified), "phone_verified": String(draft.phoneVerified)]), metadata: ["guidelines_version": guidelinesVersion]), on: req)
 
             return SignupGuidelinesAcceptResponseDTO(
                 draftId: request.draftId,
