@@ -6,7 +6,13 @@ func registerServices(_ app: Application) {
     let requestTraceWriter = DatabaseRequestTraceWriter(database: app.db)
     let errorEventWriter = DatabaseErrorEventWriter(database: app.db)
     let telemetryIngestionAttemptWriter = DatabaseTelemetryIngestionAttemptWriter(database: app.db)
-    let alertNotificationDeliverer = LoggingAlertNotificationDeliverer(logger: app.logger)
+    let alertNotificationDeliverer = DestinationRoutingAlertNotificationDeliverer(
+        client: app.client,
+        logger: app.logger,
+        pagerDutyWebhookURL: Environment.get("ALERT_PAGERDUTY_WEBHOOK_URL").map(URI.init(string:)),
+        slackWebhookURL: Environment.get("ALERT_SLACK_WEBHOOK_URL").map(URI.init(string:)),
+        fallbackDeliverer: LoggingAlertNotificationDeliverer(logger: app.logger)
+    )
     let telemetryOperationsReporter = DatabaseTelemetryOperationsReporter(database: app.db, alertNotificationDeliverer: alertNotificationDeliverer)
 
     app.eventWriter = eventWriter

@@ -116,7 +116,7 @@ This means future coding should be judged against the framework and the existing
 
 ### Not implemented yet
 
-- Release-health dashboards and richer destination-specific alert delivery/escalation integrations beyond the current server-side trigger + logging pipeline.
+- Release-health dashboards and richer destination-specific alert delivery/escalation integrations beyond the current PagerDuty/Slack webhook + logging server pipeline.
 - Operational observability tooling beyond the current telemetry summary/release-health/dashboard/alert-evaluation server surfaces.
 - Full framework-wide feature coverage across feed, search, messaging, groups, commerce, notifications, profiles, recommendations, moderation, and background jobs.
 
