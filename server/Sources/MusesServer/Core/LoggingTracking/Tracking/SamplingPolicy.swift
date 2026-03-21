@@ -1,4 +1,5 @@
-<<<<<<< codex/audit-subsystems-for-duplicates-in-architecture
+import Foundation
+
 struct SamplingPolicy: Sendable {
     let sampleRate: Double
 
@@ -6,15 +7,9 @@ struct SamplingPolicy: Sendable {
         self.sampleRate = sampleRate
     }
 
-    func shouldKeep(eventNamed _: String) -> Bool {
+    func shouldAccept() -> Bool {
         sampleRate >= 1.0 || Double.random(in: 0...1) <= sampleRate
     }
-=======
-import Foundation
 
-struct SamplingPolicy {
-    let sampleRate: Double
-    func shouldAccept() -> Bool { Double.random(in: 0...1) <= sampleRate }
     static let always = SamplingPolicy(sampleRate: 1)
->>>>>>> ArchitectureRestructuring
 }

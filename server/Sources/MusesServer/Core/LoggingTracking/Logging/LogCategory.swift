@@ -1,4 +1,3 @@
-<<<<<<< codex/audit-subsystems-for-duplicates-in-architecture
 /// Canonical categories used to tag logs and error reports.
 ///
 /// This keeps feature and platform logs queryable without hard-coding
@@ -21,10 +20,4 @@ enum LogCategory: String, Codable, Sendable, CaseIterable {
     case middleware
     case error
     case unknown
-=======
-import Foundation
-
-enum LogCategory: String, Codable {
-    case request, telemetry, audit, security, worker, persistence, error
->>>>>>> ArchitectureRestructuring
 }
