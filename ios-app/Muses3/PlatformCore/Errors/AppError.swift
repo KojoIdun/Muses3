@@ -150,43 +150,48 @@ public actor ErrorReporter {
         return sanitized
     }
 
-    public func uploadPendingReports(limit: Int = 10) async {
-        let reports: [CrashStagingReportRecord]
-        do {
-            reports = try await crashStore.pendingReports(asOf: Date(), limit: limit)
-        } catch {
-            return
-        }
+    public func uploadPendingReports(limit: Int = 10, maxBatches: Int = 5) async {
+        guard limit > 0, maxBatches > 0 else { return }
 
-        guard reports.isEmpty == false else { return }
-
-        do {
-            let failuresByReportID = try await deliverer.deliver(reports)
-            let failedIDs = Set(failuresByReportID.keys)
-            let deliveredIDs = reports.map(\.reportID).filter { failedIDs.contains($0) == false }
-
-            if deliveredIDs.isEmpty == false {
-                try await crashStore.markUploaded(reportIDs: deliveredIDs)
+        for _ in 0..<maxBatches {
+            let reports: [CrashStagingReportRecord]
+            do {
+                reports = try await crashStore.pendingReports(asOf: Date(), limit: limit)
+            } catch {
+                return
             }
 
-            if failuresByReportID.isEmpty == false {
-                let nextUploadAt = nextRetryDate(for: reports)
-                let groupedFailures = Dictionary(grouping: failuresByReportID, by: \.value)
-                for (reason, failures) in groupedFailures {
-                    try await crashStore.markUploadScheduled(
-                        reportIDs: failures.map(\.key),
-                        nextUploadAt: nextUploadAt,
-                        reason: reason
-                    )
+            guard reports.isEmpty == false else { return }
+
+            do {
+                let failuresByReportID = try await deliverer.deliver(reports)
+                let failedIDs = Set(failuresByReportID.keys)
+                let deliveredIDs = reports.map(\.reportID).filter { failedIDs.contains($0) == false }
+
+                if deliveredIDs.isEmpty == false {
+                    try await crashStore.markUploaded(reportIDs: deliveredIDs)
                 }
+
+                if failuresByReportID.isEmpty == false {
+                    let nextUploadAt = nextRetryDate(for: reports)
+                    let groupedFailures = Dictionary(grouping: failuresByReportID, by: \.value)
+                    for (reason, failures) in groupedFailures {
+                        try await crashStore.markUploadScheduled(
+                            reportIDs: failures.map(\.key),
+                            nextUploadAt: nextUploadAt,
+                            reason: reason
+                        )
+                    }
+                }
+            } catch {
+                let nextUploadAt = nextRetryDate(for: reports)
+                try? await crashStore.markUploadScheduled(
+                    reportIDs: reports.map(\.reportID),
+                    nextUploadAt: nextUploadAt,
+                    reason: String(describing: error)
+                )
+                return
             }
-        } catch {
-            let nextUploadAt = nextRetryDate(for: reports)
-            try? await crashStore.markUploadScheduled(
-                reportIDs: reports.map(\.reportID),
-                nextUploadAt: nextUploadAt,
-                reason: String(describing: error)
-            )
         }
     }
 

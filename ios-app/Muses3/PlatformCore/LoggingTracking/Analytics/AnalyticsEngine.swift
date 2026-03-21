@@ -46,43 +46,48 @@ public actor AnalyticsEngine {
         try? await outbox.enqueue(PersistedTelemetryEnvelope(telemetry: sanitized.envelope.telemetry))
     }
 
-    public func flush() async {
-        let batch: [PersistedTelemetryEnvelope]
-        do {
-            batch = try await outbox.nextBatch(limit: 50, asOf: Date())
-        } catch {
-            await logger?.log(.error, "Telemetry outbox read failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)]))
-            return
-        }
+    public func flush(maxBatches: Int = 5, batchSize: Int = 50) async {
+        guard maxBatches > 0, batchSize > 0 else { return }
 
-        guard batch.isEmpty == false else { return }
-
-        do {
-            let result = try await deliverer.deliver(batch)
-
-            if result.deliveredIDs.isEmpty == false {
-                try await outbox.markDelivered(ids: result.deliveredIDs)
+        for _ in 0..<maxBatches {
+            let batch: [PersistedTelemetryEnvelope]
+            do {
+                batch = try await outbox.nextBatch(limit: batchSize, asOf: Date())
+            } catch {
+                await logger?.log(.error, "Telemetry outbox read failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)]))
+                return
             }
 
-            if result.failedIDsByReason.isEmpty == false {
-                let nextAttemptAt = nextRetryDate(for: batch)
-                let groupedFailures = Dictionary(grouping: result.failedIDsByReason, by: \.value)
-                for (reason, failures) in groupedFailures {
-                    try await outbox.recordDeliveryFailure(
-                        ids: failures.map(\.key),
-                        reason: reason,
-                        nextAttemptAt: nextAttemptAt
-                    )
+            guard batch.isEmpty == false else { return }
+
+            do {
+                let result = try await deliverer.deliver(batch)
+
+                if result.deliveredIDs.isEmpty == false {
+                    try await outbox.markDelivered(ids: result.deliveredIDs)
                 }
+
+                if result.failedIDsByReason.isEmpty == false {
+                    let nextAttemptAt = nextRetryDate(for: batch)
+                    let groupedFailures = Dictionary(grouping: result.failedIDsByReason, by: \.value)
+                    for (reason, failures) in groupedFailures {
+                        try await outbox.recordDeliveryFailure(
+                            ids: failures.map(\.key),
+                            reason: reason,
+                            nextAttemptAt: nextAttemptAt
+                        )
+                    }
+                }
+            } catch {
+                let nextAttemptAt = nextRetryDate(for: batch)
+                try? await outbox.recordDeliveryFailure(
+                    ids: batch.map(\.id),
+                    reason: String(describing: error),
+                    nextAttemptAt: nextAttemptAt
+                )
+                await logger?.log(.error, "Telemetry batch delivery failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error), "batch_size": String(batch.count)]))
+                return
             }
-        } catch {
-            let nextAttemptAt = nextRetryDate(for: batch)
-            try? await outbox.recordDeliveryFailure(
-                ids: batch.map(\.id),
-                reason: String(describing: error),
-                nextAttemptAt: nextAttemptAt
-            )
-            await logger?.log(.error, "Telemetry batch delivery failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error), "batch_size": String(batch.count)]))
         }
     }
 
