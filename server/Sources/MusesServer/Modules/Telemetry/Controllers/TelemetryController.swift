@@ -21,12 +21,23 @@ struct TelemetryController: RouteCollection {
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
+        guard TelemetryCatalog.contains(eventName: event.name) else {
+            throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry event: \(event.name)")
+        }
         try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: event, kind: "event"))
         return .accepted
     }
 
     func ingestError(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
+        guard TelemetryCatalog.contains(eventName: event.name) else {
+            throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry event: \(event.name)")
+        }
+        if let errorCode = event.payload["error_code"] {
+            guard TelemetryCatalog.contains(errorCode: errorCode) else {
+                throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry error code: \(errorCode)")
+            }
+        }
         let runtime = event.payload["runtime"] ?? inferredRuntime(for: event)
         let fingerprint = fingerprint(for: event, runtime: runtime)
         let ownership = TriageFingerprinting.ownership(
@@ -58,6 +69,9 @@ struct TelemetryController: RouteCollection {
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
+        guard TelemetryCatalog.contains(eventName: metric.name) else {
+            throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry metric: \(metric.name)")
+        }
         let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
         let event = AnalyticsEvent(
             id: UUID(),
