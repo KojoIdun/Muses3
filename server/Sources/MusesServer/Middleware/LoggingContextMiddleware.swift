@@ -6,13 +6,17 @@ struct LoggingContextMiddleware: AsyncMiddleware {
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         var logger = req.logger
         let context = LogContext(
-            requestID: req.requestID,
+            requestID: req.correlationContext.requestID,
+            traceID: req.correlationContext.traceID,
+            actorID: req.correlationContext.actorID,
+            actorType: req.correlationContext.actorType,
             route: req.url.path,
             method: req.method.string,
             category: .request,
-            source: "request"
+            source: req.correlationContext.source
         )
 
+        req.loggingContext = context
         logger = logger.with(context: context)
         req.logger = logger
 

@@ -5,15 +5,19 @@
 enum LogCategory: String, Codable, Sendable, CaseIterable {
     case application
     case request
+    case telemetry
     case auth
     case security
     case database
     case networking
     case realtime
     case queue
+    case worker
     case analytics
     case audit
     case diagnostics
+    case persistence
     case middleware
+    case error
     case unknown
 }

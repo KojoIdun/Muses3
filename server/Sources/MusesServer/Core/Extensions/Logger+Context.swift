@@ -13,13 +13,30 @@ extension Logger {
         return logger
     }
 
+    /// Convenience overload used when only a correlation context exists.
+    func with(correlation context: CorrelationContext) -> Logger {
+        with(
+            context: LogContext(
+                requestID: context.requestID,
+                traceID: context.traceID,
+                actorID: context.actorID,
+                actorType: context.actorType,
+                source: context.source
+            )
+        )
+    }
+
     /// Emits a normalized log entry for an arbitrary error.
     mutating func report(
         error: Error,
         context: LogContext = LogContext(),
         message: String = "Unhandled error"
     ) {
-        let mapped = ErrorMapper.map(error, requestID: context.requestID)
+        let mapped = ErrorMapper.map(
+            error,
+            requestID: context.requestID,
+            traceID: context.traceID
+        )
         let logger = with(context: context)
 
         logger.log(
