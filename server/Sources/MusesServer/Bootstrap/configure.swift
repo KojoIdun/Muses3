@@ -68,6 +68,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateAuditLog())
     app.migrations.add(CreateRequestTrace())
     app.migrations.add(CreateErrorEvent())
+    app.migrations.add(CreateObservabilityErrorPlatformSchema())
 
     registerServices(app)
 
