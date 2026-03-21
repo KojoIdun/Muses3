@@ -388,6 +388,38 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         """, as: TelemetryErrorCodeCatalogEntrySummary.self)
     }
 
+    func abuseSignals(limit: Int = 100) async throws -> [TelemetryAbuseSignalSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "signalID",
+            occurred_at AS "occurredAt",
+            signal_type AS "signalType",
+            user_id AS "userID",
+            session_id AS "sessionID",
+            device_id AS "deviceID",
+            request_id AS "requestID",
+            risk_score AS "riskScore",
+            action_taken AS "actionTaken"
+        FROM abuse_signal_event
+        ORDER BY risk_score DESC, occurred_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryAbuseSignalSummary.self)
+    }
+
+    func recordAbuseSignalAction(id: UUID, actionTaken: String) async throws -> TelemetryAbuseSignalActionUpdate? {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return nil
+        }
+
+        let update = """
+        UPDATE abuse_signal_event
+        SET action_taken = \(sqlLiteral(actionTaken))
+        WHERE id = \(sqlLiteral(id.uuidString))::uuid
+        RETURNING id AS "signalID", action_taken AS "actionTaken"
+        """
+        return try await sqlDatabase.raw(update).first(decoding: TelemetryAbuseSignalActionUpdate.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)

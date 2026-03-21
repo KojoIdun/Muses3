@@ -49,6 +49,10 @@ struct UserErrorCaseResolutionRequest: Content {
     let resolutionNotes: String?
 }
 
+struct AbuseSignalActionRequest: Content {
+    let actionTaken: String
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
@@ -66,6 +70,8 @@ struct TelemetryController: RouteCollection {
         telemetry.post("operations", "user-error-cases", ":caseID", "resolve", use: resolveUserErrorCase)
         telemetry.get("operations", "catalog", "events", use: eventCatalogEntries)
         telemetry.get("operations", "catalog", "error-codes", use: errorCodeCatalogEntries)
+        telemetry.get("operations", "abuse-signals", use: abuseSignals)
+        telemetry.post("operations", "abuse-signals", ":signalID", "action", use: recordAbuseSignalAction)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -229,6 +235,31 @@ struct TelemetryController: RouteCollection {
 
         let query = try? req.query.get(Int.self, at: "limit")
         return try await reporter.errorCodeCatalogEntries(limit: max(1, query ?? 100))
+    }
+
+    func abuseSignals(req: Request) async throws -> [TelemetryAbuseSignalSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.abuseSignals(limit: max(1, query ?? 100))
+    }
+
+    func recordAbuseSignalAction(req: Request) async throws -> TelemetryAbuseSignalActionUpdate {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let signalID = req.parameters.get("signalID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid abuse signal identifier")
+        }
+
+        let body = try req.content.decode(AbuseSignalActionRequest.self)
+        guard let update = try await reporter.recordAbuseSignalAction(id: signalID, actionTaken: body.actionTaken) else {
+            throw Abort(.notFound, reason: "Abuse signal not found")
+        }
+        return update
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {

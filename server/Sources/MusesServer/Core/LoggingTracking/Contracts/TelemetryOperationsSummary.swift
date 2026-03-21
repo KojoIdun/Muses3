@@ -194,6 +194,23 @@ struct TelemetryErrorCodeCatalogEntrySummary: Content, Equatable, Sendable {
     let ownerTeam: String
 }
 
+struct TelemetryAbuseSignalSummary: Content, Equatable, Sendable {
+    let signalID: UUID
+    let occurredAt: Date
+    let signalType: String
+    let userID: UUID?
+    let sessionID: String?
+    let deviceID: String?
+    let requestID: String?
+    let riskScore: Double
+    let actionTaken: String?
+}
+
+struct TelemetryAbuseSignalActionUpdate: Content, Equatable, Sendable {
+    let signalID: UUID
+    let actionTaken: String
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -242,5 +259,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func resolveUserErrorCase(id: UUID, supportTicketID: String?, resolutionNotes: String?) async throws -> TelemetryUserErrorCaseResolution?
     func eventCatalogEntries(limit: Int) async throws -> [TelemetryEventCatalogEntrySummary]
     func errorCodeCatalogEntries(limit: Int) async throws -> [TelemetryErrorCodeCatalogEntrySummary]
+    func abuseSignals(limit: Int) async throws -> [TelemetryAbuseSignalSummary]
+    func recordAbuseSignalAction(id: UUID, actionTaken: String) async throws -> TelemetryAbuseSignalActionUpdate?
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }
