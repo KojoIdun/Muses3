@@ -30,14 +30,25 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
     }
 
     func startVerification(method: String) async {
-        telemetry.interactorOperationStarted(flow: "verification_method_selection", operation: "start_verification", metadata: ["requested_method": method])
+        telemetry.verificationRequested(
+            flow: "verification_method_selection",
+            operation: "start_verification",
+            channel: method,
+            userID: userID
+        )
 
         let normalizedMethod = method
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased(with: Locale(identifier: "en_US_POSIX"))
 
         guard normalizedMethod == "email" || normalizedMethod == "phone" else {
-            telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "unsupported_method")
+            telemetry.verificationRequestFailed(
+                flow: "verification_method_selection",
+                operation: "start_verification",
+                channel: normalizedMethod,
+                reason: "unsupported_method",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: "Unsupported verification method.")
             return
         }
@@ -48,18 +59,22 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 type: normalizedMethod
             )
 
-            telemetry.interactorOperationSucceeded(
+            telemetry.verificationRequestSucceeded(
                 flow: "verification_method_selection",
                 operation: "start_verification",
-                metadata: [
-                    "user_id": userID.stringValue,
-                    "verification_type": normalizedMethod,
-                    "channel": normalizedMethod
-                ]
+                channel: normalizedMethod,
+                userID: userID,
+                metadata: ["verification_type": normalizedMethod]
             )
             await presenter?.verificationStarted(method: normalizedMethod)
         } catch {
-            telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "verification_method_selection",
+                operation: "start_verification",
+                channel: normalizedMethod,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription)
         }
     }

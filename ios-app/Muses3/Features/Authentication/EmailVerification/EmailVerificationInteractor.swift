@@ -66,13 +66,25 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             )
 
             guard let token = response.token else { // Defensive unwrap ensures we never start a session without a real backend-issued token.
-                telemetry.interactorOperationFailed(flow: "email_verification", operation: "confirm_verification", reason: "missing_token")
+                telemetry.verificationRequestFailed(
+                    flow: "email_verification",
+                    operation: "confirm_verification",
+                    channel: VerificationInputPolicy.emailType,
+                    reason: "missing_token",
+                    userID: userID
+                )
                 await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent authenticated state.
                 return // Stop here because session creation cannot continue without a token.
             }
 
             guard let verifiedUserID = UserID(response.userId) else { // Defensive conversion ensures the backend returned a valid user identifier.
-                telemetry.interactorOperationFailed(flow: "email_verification", operation: "confirm_verification", reason: "invalid_user_id")
+                telemetry.verificationRequestFailed(
+                    flow: "email_verification",
+                    operation: "confirm_verification",
+                    channel: VerificationInputPolicy.emailType,
+                    reason: "invalid_user_id",
+                    userID: userID
+                )
                 await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely instead of starting a session with malformed identity.
                 return // Stop here because session creation depends on a valid typed user ID.
             }
@@ -93,7 +105,10 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.emailType,
                 userID: verifiedUserID,
-                metadata: ["session_issued": "true"]
+                metadata: [
+                    "session_issued": "true",
+                    "verified_user_id": verifiedUserID.stringValue
+                ]
             )
             await presenter?.verificationSucceeded() // Notify the presenter so the UI can transition out of verification.
         } catch {

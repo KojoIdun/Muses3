@@ -99,14 +99,26 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
             guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines), token.isEmpty == false else { // Verification success must return a usable token because successful verification completes login.
                 analytics.trackPhoneVerificationFailed() // Record failure because auth completion could not proceed.
-                telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "missing_token")
+                telemetry.verificationRequestFailed(
+                    flow: "phone_verification",
+                    operation: "confirm_verification",
+                    channel: VerificationInputPolicy.phoneType,
+                    reason: "missing_token",
+                    userID: userID
+                )
                 await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent auth state.
                 return // Stop here because session startup cannot continue without a valid token.
             }
 
             guard let verifiedUserID = UserID(response.userId) else { // Convert the backend UUID into the app’s strong UserID type.
                 analytics.trackPhoneVerificationFailed() // Record failure because the returned identity was not usable.
-                telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "invalid_user_id")
+                telemetry.verificationRequestFailed(
+                    flow: "phone_verification",
+                    operation: "confirm_verification",
+                    channel: VerificationInputPolicy.phoneType,
+                    reason: "invalid_user_id",
+                    userID: userID
+                )
                 await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely if the server returned malformed identity data.
                 return // Stop here because session creation depends on valid typed identity.
             }
@@ -128,7 +140,10 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.phoneType,
                 userID: verifiedUserID,
-                metadata: ["session_issued": "true"]
+                metadata: [
+                    "session_issued": "true",
+                    "verified_user_id": verifiedUserID.stringValue
+                ]
             )
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {

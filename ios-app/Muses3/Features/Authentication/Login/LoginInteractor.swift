@@ -38,7 +38,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
     // MARK: - Use Case
 
     func login(rawUsername: String, rawPassword: String) async throws -> LoginResponseDTO{ // Presenter calls when user taps login.
-        telemetry.interactorOperationStarted(flow: "login", operation: "authenticate")
+        telemetry.interactorOperationStarted(flow: "login", operation: "authenticate", metadata: ["identifier_kind": identifierKind(for: rawUsername.trimmingCharacters(in: .whitespacesAndNewlines)).rawValue])
 
         // 1) Build raw input snapshot (untrusted).
         let raw = LoginEntity.RawInput( // Centralize validation rules in the entity.
@@ -61,7 +61,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         do {
             responseDTO = try await apiClient.authenticate(requestDTO) // Real call to /auth/login.
         } catch {
-            telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "authenticate_request_failed")
+            telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "authenticate_request_failed", metadata: ["identifier_kind": identifierKind(for: rawUsername.trimmingCharacters(in: .whitespacesAndNewlines)).rawValue])
             throw error
         }
 
@@ -80,7 +80,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
             /// Ensure the backend actually returned a token.
             /// If not, something is inconsistent in the server contract.
             guard let token = responseDTO.token else {
-                telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "missing_token")
+                telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "missing_token", metadata: ["verification_required": String(responseDTO.verificationRequired)])
                 throw LoginError.invalidServerResponse
             }
 
@@ -105,7 +105,15 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
                 verificationRequired: false
             )
         }
-        telemetry.interactorOperationSucceeded(flow: "login", operation: "authenticate", metadata: ["verification_required": String(responseDTO.verificationRequired)])
+        telemetry.interactorOperationSucceeded(
+            flow: "login",
+            operation: "authenticate",
+            metadata: [
+                "verification_required": String(responseDTO.verificationRequired),
+                "verification_type": responseDTO.verificationType ?? "none",
+                "verification_options": responseDTO.availableVerificationTypes?.joined(separator: ",") ?? "none"
+            ]
+        )
         return responseDTO
     }
 
