@@ -6,6 +6,7 @@ public struct ObservabilityCenter: Sendable {
     public let diagnostics: DiagnosticsCenter
     public let errorReporter: ErrorReporter
     public let errorPresenter: ErrorPresenter
+    public let catalogVerifier: any TelemetryCatalogVerifying
     public let lifecycle: ObservabilityLifecycleCoordinator
 
     public init(
@@ -13,6 +14,7 @@ public struct ObservabilityCenter: Sendable {
         analytics: AnalyticsEngine,
         diagnostics: DiagnosticsCenter,
         errorReporter: ErrorReporter,
+        catalogVerifier: (any TelemetryCatalogVerifying)? = nil,
         errorPresenter: ErrorPresenter = ErrorPresenter(),
         lifecycle: ObservabilityLifecycleCoordinator? = nil
     ) {
@@ -20,8 +22,16 @@ public struct ObservabilityCenter: Sendable {
         self.analytics = analytics
         self.diagnostics = diagnostics
         self.errorReporter = errorReporter
+        let resolvedCatalogVerifier = catalogVerifier ?? HTTPTelemetryCatalogVerifier()
+        self.catalogVerifier = resolvedCatalogVerifier
         self.errorPresenter = errorPresenter
-        self.lifecycle = lifecycle ?? ObservabilityLifecycleCoordinator(analytics: analytics, errorReporter: errorReporter)
+        self.lifecycle = lifecycle ?? ObservabilityLifecycleCoordinator(
+            analytics: analytics,
+            diagnostics: diagnostics,
+            errorReporter: errorReporter,
+            catalogVerifier: resolvedCatalogVerifier,
+            logger: logger
+        )
     }
 
     public static func live(
