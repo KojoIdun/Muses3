@@ -48,7 +48,15 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 type: normalizedMethod
             )
 
-            telemetry.interactorOperationSucceeded(flow: "verification_method_selection", operation: "start_verification", metadata: ["method": normalizedMethod])
+            telemetry.interactorOperationSucceeded(
+                flow: "verification_method_selection",
+                operation: "start_verification",
+                metadata: [
+                    "user_id": userID.stringValue,
+                    "verification_type": normalizedMethod,
+                    "channel": normalizedMethod
+                ]
+            )
             await presenter?.verificationStarted(method: normalizedMethod)
         } catch {
             telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "request_failed")
@@ -61,4 +69,3 @@ protocol VerificationMethodSelectionInteractorOutput: AnyObject {
     func verificationStarted(method: String) async
     func verificationFailed(message: String) async
 }
-
