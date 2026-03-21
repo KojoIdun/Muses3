@@ -1,7 +1,7 @@
 import Foundation
 import Vapor
 
-private struct IncomingTelemetryEvent: Content {
+struct IncomingTelemetryEvent: Content {
     let id: UUID
     let name: String
     let occurredAt: Date
@@ -11,37 +11,526 @@ private struct IncomingTelemetryEvent: Content {
     let actorID: UUID?
 }
 
+struct IncomingTelemetryEventBatch: Content {
+    let events: [IncomingTelemetryEvent]
+}
+
+struct TelemetryBatchIngestResponse: Content {
+    let deliveredIDs: [UUID]
+    let failedIDsByReason: [UUID: String]
+}
+
+struct TelemetryCatalogResponse: Content {
+    let catalogVersion: String
+    let eventNames: [String]
+    let errorCodes: [String]
+}
+
+struct TelemetryOperationsSummaryQuery: Content {
+    let windowHours: Int?
+}
+
+struct AlertTriggerAcknowledgementRequest: Content {
+    let acknowledgedBy: String
+}
+
+struct ErrorFingerprintStatusUpdateRequest: Content {
+    let status: String
+    let changedBy: String
+}
+
+struct SecurityIncidentResolutionRequest: Content {
+    let resolvedBy: String
+    let resolutionNote: String?
+}
+
+struct UserErrorCaseResolutionRequest: Content {
+    let supportTicketID: String?
+    let resolutionNotes: String?
+}
+
+struct AbuseSignalActionRequest: Content {
+    let actionTaken: String
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
+        telemetry.get("catalog", use: catalog)
+        telemetry.get("operations", "summary", use: operationsSummary)
+        telemetry.get("operations", "release-health", use: releaseHealth)
+        telemetry.get("operations", "dashboard", use: dashboardSnapshot)
+        telemetry.get("operations", "alerts", "triggers", use: recentAlertTriggers)
+        telemetry.post("operations", "alerts", "triggers", ":triggerID", "acknowledge", use: acknowledgeAlertTrigger)
+        telemetry.get("operations", "error-fingerprints", use: topErrorFingerprints)
+        telemetry.post("operations", "error-fingerprints", ":fingerprintID", "status", use: updateErrorFingerprintStatus)
+        telemetry.get("operations", "security-incidents", use: securityIncidents)
+        telemetry.post("operations", "security-incidents", ":incidentID", "resolve", use: resolveSecurityIncident)
+        telemetry.get("operations", "user-error-cases", use: userErrorCases)
+        telemetry.post("operations", "user-error-cases", ":caseID", "resolve", use: resolveUserErrorCase)
+        telemetry.get("operations", "catalog", "events", use: eventCatalogEntries)
+        telemetry.get("operations", "catalog", "error-codes", use: errorCodeCatalogEntries)
+        telemetry.get("operations", "abuse-signals", use: abuseSignals)
+        telemetry.post("operations", "abuse-signals", ":signalID", "action", use: recordAbuseSignalAction)
+        telemetry.get("operations", "audit-logs", use: recentAuditLogs)
+        telemetry.get("operations", "request-traces", use: recentRequestTraces)
+        telemetry.get("operations", "client-crash-reports", use: recentClientCrashReports)
+        telemetry.get("operations", "security-incidents", ":incidentID", "timeline", use: securityIncidentTimeline)
+        telemetry.get("operations", "client-diagnostic-snapshots", use: recentClientDiagnosticSnapshots)
+        telemetry.get("operations", "performance-metrics", use: recentPerformanceMetrics)
+        telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
+        telemetry.post("events", "batch", use: ingestEventBatch)
         telemetry.post("errors", use: ingestError)
+        telemetry.post("errors", "batch", use: ingestErrorBatch)
         telemetry.post("performance", use: ingestPerformance)
+    }
+
+
+    func catalog(req _: Request) async throws -> TelemetryCatalogResponse {
+        TelemetryCatalogResponse(
+            catalogVersion: TelemetryCatalog.catalogVersion,
+            eventNames: TelemetryCatalog.allowedEventNames.sorted(),
+            errorCodes: TelemetryCatalog.allowedErrorCodes.sorted()
+        )
+    }
+
+    func operationsSummary(req: Request) async throws -> TelemetryOperationsSummary {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
+        return try await reporter.summarize(since: windowStartDate(for: query.windowHours))
+    }
+
+    func releaseHealth(req: Request) async throws -> TelemetryReleaseHealthSummary {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
+        return try await reporter.releaseHealth(since: windowStartDate(for: query.windowHours))
+    }
+
+    func dashboardSnapshot(req: Request) async throws -> TelemetryOperationsDashboardSnapshot {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        return try await reporter.dashboardSnapshot()
+    }
+
+    func recentAlertTriggers(req: Request) async throws -> [TelemetryAlertTriggerSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAlertTriggers(limit: max(1, query ?? 20))
+    }
+
+    func acknowledgeAlertTrigger(req: Request) async throws -> TelemetryAlertTriggerAcknowledgement {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let triggerID = req.parameters.get("triggerID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid trigger identifier")
+        }
+
+        let body = try req.content.decode(AlertTriggerAcknowledgementRequest.self)
+        guard let acknowledgement = try await reporter.acknowledgeAlertTrigger(id: triggerID, acknowledgedBy: body.acknowledgedBy) else {
+            throw Abort(.notFound, reason: "Alert trigger not found")
+        }
+        return acknowledgement
+    }
+
+    func topErrorFingerprints(req: Request) async throws -> [TelemetryErrorFingerprintSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.topErrorFingerprints(limit: max(1, query ?? 20))
+    }
+
+    func updateErrorFingerprintStatus(req: Request) async throws -> TelemetryErrorFingerprintStatusUpdate {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let fingerprintID = req.parameters.get("fingerprintID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid fingerprint identifier")
+        }
+
+        let body = try req.content.decode(ErrorFingerprintStatusUpdateRequest.self)
+        guard allowedErrorFingerprintStatuses.contains(body.status) else {
+            throw Abort(.badRequest, reason: "Invalid fingerprint status")
+        }
+
+        guard let update = try await reporter.updateErrorFingerprintStatus(id: fingerprintID, status: body.status, changedBy: body.changedBy) else {
+            throw Abort(.notFound, reason: "Error fingerprint not found")
+        }
+        return update
+    }
+
+    func securityIncidents(req: Request) async throws -> [TelemetrySecurityIncidentSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.securityIncidents(limit: max(1, query ?? 20))
+    }
+
+    func resolveSecurityIncident(req: Request) async throws -> TelemetrySecurityIncidentResolution {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid incident identifier")
+        }
+
+        let body = try req.content.decode(SecurityIncidentResolutionRequest.self)
+        guard let resolution = try await reporter.resolveSecurityIncident(id: incidentID, resolvedBy: body.resolvedBy, resolutionNote: body.resolutionNote) else {
+            throw Abort(.notFound, reason: "Security incident not found")
+        }
+        return resolution
+    }
+
+    func userErrorCases(req: Request) async throws -> [TelemetryUserErrorCaseSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.userErrorCases(limit: max(1, query ?? 20))
+    }
+
+    func resolveUserErrorCase(req: Request) async throws -> TelemetryUserErrorCaseResolution {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let caseID = req.parameters.get("caseID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid user error case identifier")
+        }
+
+        let body = try req.content.decode(UserErrorCaseResolutionRequest.self)
+        guard let resolution = try await reporter.resolveUserErrorCase(id: caseID, supportTicketID: body.supportTicketID, resolutionNotes: body.resolutionNotes) else {
+            throw Abort(.notFound, reason: "User error case not found")
+        }
+        return resolution
+    }
+
+    func eventCatalogEntries(req: Request) async throws -> [TelemetryEventCatalogEntrySummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.eventCatalogEntries(limit: max(1, query ?? 100))
+    }
+
+    func errorCodeCatalogEntries(req: Request) async throws -> [TelemetryErrorCodeCatalogEntrySummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.errorCodeCatalogEntries(limit: max(1, query ?? 100))
+    }
+
+    func abuseSignals(req: Request) async throws -> [TelemetryAbuseSignalSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.abuseSignals(limit: max(1, query ?? 100))
+    }
+
+    func recordAbuseSignalAction(req: Request) async throws -> TelemetryAbuseSignalActionUpdate {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let signalID = req.parameters.get("signalID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid abuse signal identifier")
+        }
+
+        let body = try req.content.decode(AbuseSignalActionRequest.self)
+        guard let update = try await reporter.recordAbuseSignalAction(id: signalID, actionTaken: body.actionTaken) else {
+            throw Abort(.notFound, reason: "Abuse signal not found")
+        }
+        return update
+    }
+
+    func recentAuditLogs(req: Request) async throws -> [TelemetryAuditLogSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAuditLogs(limit: max(1, query ?? 100))
+    }
+
+    func recentRequestTraces(req: Request) async throws -> [TelemetryRequestTraceSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentRequestTraces(limit: max(1, query ?? 100))
+    }
+
+    func recentClientCrashReports(req: Request) async throws -> [TelemetryClientCrashReportSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentClientCrashReports(limit: max(1, query ?? 100))
+    }
+
+    func securityIncidentTimeline(req: Request) async throws -> [TelemetryIncidentTimelineEventSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid incident identifier")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.incidentTimeline(incidentID: incidentID, limit: max(1, query ?? 100))
+    }
+
+    func recentClientDiagnosticSnapshots(req: Request) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentClientDiagnosticSnapshots(limit: max(1, query ?? 100))
+    }
+
+    func recentPerformanceMetrics(req: Request) async throws -> [TelemetryPerformanceMetricSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentPerformanceMetrics(limit: max(1, query ?? 100))
+    }
+
+    func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        return try await reporter.evaluateAlertRules()
     }
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
-        try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: event, kind: "event"))
-        return .accepted
+        let result = await ingestEventPayload(event, on: req.application)
+        guard let errorReason = result.errorReason else {
+            return .accepted
+        }
+        throw Abort(result.status, reason: errorReason)
+    }
+
+    func ingestEventBatch(req: Request) async throws -> Response {
+        let batch = try req.content.decode(IncomingTelemetryEventBatch.self)
+        let response = await processBatch(batch.events, on: req.application, using: ingestEventPayload)
+        let status: HTTPStatus = response.failedIDsByReason.isEmpty ? .accepted : .multiStatus
+        return try await response.encodeResponse(status: status, for: req)
     }
 
     func ingestError(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
-        let runtime = event.payload["runtime"] ?? inferredRuntime(for: event)
-        let fingerprint = fingerprint(for: event, runtime: runtime)
-        let ownership = TriageFingerprinting.ownership(
-            for: event.payload["error_code"] ?? event.name,
-            runtime: runtime,
-            featureArea: event.payload["feature_area"]
-        )
-        let enrichedPayload = event.payload.merging([
-            "runtime": runtime,
-            "error_fingerprint": fingerprint,
-            "runbook_owner": ownership.runbookOwner,
-            "owning_team": ownership.owningTeam,
-            "runbook_url": ownership.runbookURL
-        ]) { _, new in new }
+        let result = await ingestErrorPayload(event, on: req.application)
+        guard let errorReason = result.errorReason else {
+            return .accepted
+        }
+        throw Abort(result.status, reason: errorReason)
+    }
 
+    func ingestErrorBatch(req: Request) async throws -> Response {
+        let batch = try req.content.decode(IncomingTelemetryEventBatch.self)
+        let response = await processBatch(batch.events, on: req.application, using: ingestErrorPayload)
+        let status: HTTPStatus = response.failedIDsByReason.isEmpty ? .accepted : .multiStatus
+        return try await response.encodeResponse(status: status, for: req)
+    }
+
+    func ingestPerformance(req: Request) async throws -> HTTPStatus {
+        let metric = try req.content.decode(PerformanceMetric.self)
+        guard TelemetryCatalog.contains(eventName: metric.name) else {
+            await recordAttempt(
+                on: req.application,
+                eventID: nil,
+                sourceRuntime: metric.payload["runtime"] ?? metric.payload["source"] ?? "performance",
+                clientCatalogVersion: metric.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: metric.payload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_metric_name",
+                errorCode: nil,
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: metric)
+            )
+            throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry metric: \(metric.name)")
+        }
+        let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
+        let event = AnalyticsEvent(
+            id: UUID(),
+            name: metric.name,
+            occurredAt: Date(),
+            context: LogContext(category: .telemetry, source: "performance"),
+            payload: payload
+        )
+        try await req.application.telemetryService.ingest(event)
+        do {
+            try await persistPerformanceMetric(metric, eventID: event.id, on: req.application)
+        } catch {
+            req.application.logger.warning("performance metric supplemental persistence failed for \(event.id): \(error)")
+        }
+        await recordAttempt(
+            on: req.application,
+            eventID: event.id,
+            sourceRuntime: payload["runtime"] ?? payload["source"] ?? "performance",
+            clientCatalogVersion: payload["catalog_version"],
+            serverCatalogVersion: TelemetryCatalog.catalogVersion,
+            catalogVersionStatus: catalogVersionStatus(for: payload["catalog_version"]),
+            httpStatus: Int(HTTPResponseStatus.accepted.code),
+            validationResult: "accepted",
+            errorCode: nil,
+            retryable: false,
+            payloadSizeBytes: payloadSizeBytes(for: metric)
+        )
+        return .accepted
+    }
+
+    private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
+
+    private func processBatch(
+        _ events: [IncomingTelemetryEvent],
+        on app: Application,
+        using handler: (IncomingTelemetryEvent, Application) async -> (errorReason: String?, status: HTTPStatus)
+    ) async -> TelemetryBatchIngestResponse {
+        var deliveredIDs: [UUID] = []
+        var failedIDsByReason: [UUID: String] = [:]
+
+        for event in events {
+            let result = await handler(event, app)
+            if let errorReason = result.errorReason {
+                failedIDsByReason[event.id] = errorReason
+            } else {
+                deliveredIDs.append(event.id)
+            }
+        }
+
+        return TelemetryBatchIngestResponse(
+            deliveredIDs: deliveredIDs,
+            failedIDsByReason: failedIDsByReason
+        )
+    }
+
+    private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
+        guard TelemetryCatalog.contains(eventName: event.name) else {
+            await recordAttempt(
+                on: app,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_event_name",
+                errorCode: nil,
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
+            return ("Uncataloged telemetry event: \(event.name)", .unprocessableEntity)
+        }
+
+        do {
+            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
+            do {
+                try await persistAnalyticsEventFact(for: event, on: app)
+            } catch {
+                app.logger.warning("analytics event fact persistence failed for \(event.id): \(error)")
+            }
+            await recordAttempt(
+                on: app,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.accepted.code),
+                validationResult: "accepted",
+                errorCode: nil,
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
+            return (nil, .accepted)
+        } catch {
+            await recordAttempt(
+                on: app,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
+                validationResult: "failed_ingestion_write",
+                errorCode: nil,
+                retryable: true,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
+            return (String(describing: error), .internalServerError)
+        }
+    }
+
+    private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
+        guard TelemetryCatalog.contains(eventName: event.name) else {
+            await recordAttempt(
+                on: app,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
+                clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_event_name",
+                errorCode: event.payload["error_code"],
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
+            return ("Uncataloged telemetry event: \(event.name)", .unprocessableEntity)
+        }
+        if let errorCode = event.payload["error_code"], TelemetryCatalog.contains(errorCode: errorCode) == false {
+            await recordAttempt(
+                on: app,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
+                clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_error_code",
+                errorCode: errorCode,
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
+            return ("Uncataloged telemetry error code: \(errorCode)", .unprocessableEntity)
+        }
+
+        let enrichedPayload = TelemetryIngressSupport.enrichedErrorPayload(for: event)
         let enrichedEvent = IncomingTelemetryEvent(
             id: event.id,
             name: event.name,
@@ -52,90 +541,392 @@ struct TelemetryController: RouteCollection {
             actorID: event.actorID
         )
 
-        try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
-        return .accepted
-    }
-
-    func ingestPerformance(req: Request) async throws -> HTTPStatus {
-        let metric = try req.content.decode(PerformanceMetric.self)
-        let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
-        let event = AnalyticsEvent(
-            id: UUID(),
-            name: metric.name,
-            occurredAt: Date(),
-            context: LogContext(category: .telemetry, source: "performance"),
-            payload: payload
-        )
-        try await req.application.telemetryService.ingest(event)
-        return .accepted
-    }
-
-    private func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
-        var payload = event.payload
-        payload["kind"] = kind
-
-        return AnalyticsEvent(
-            id: event.id,
-            name: event.name,
-            occurredAt: event.occurredAt,
-            context: LogContext(
-                requestID: event.requestID,
-                traceID: event.traceID,
-                actorID: event.actorID,
-                route: payload["route"] ?? payload["screen_or_route"],
-                workerName: payload["worker_name"] ?? payload["job_name"],
-                category: .telemetry,
-                source: payload["runtime"] ?? payload["source"] ?? kind,
-                metadata: payload
-            ),
-            payload: payload
-        )
-    }
-
-    private func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        if let source = event.payload["source"]?.lowercased() {
-            if source.contains("worker") { return "worker" }
-            if source.contains("ios") || source.contains("mobile") { return "ios" }
+        do {
+            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+            do {
+                try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
+            } catch {
+                app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
+            }
+            do {
+                try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
+                try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
+            } catch {
+                app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
+            }
+            await recordAttempt(
+                on: app,
+                eventID: enrichedEvent.id,
+                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+                clientCatalogVersion: enrichedPayload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.accepted.code),
+                validationResult: "accepted",
+                errorCode: enrichedPayload["error_code"],
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+            )
+            return (nil, .accepted)
+        } catch {
+            await recordAttempt(
+                on: app,
+                eventID: enrichedEvent.id,
+                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+                clientCatalogVersion: enrichedPayload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
+                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
+                validationResult: "failed_ingestion_write",
+                errorCode: enrichedPayload["error_code"],
+                retryable: true,
+                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+            )
+            return (String(describing: error), .internalServerError)
         }
-        if event.name.lowercased().contains("crash") { return "ios" }
-        return "api"
     }
 
-    private func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
-        switch runtime {
-        case "worker":
-            return TriageFingerprinting.workerFailureFingerprint(
-                name: event.payload["worker_name"] ?? event.payload["job_name"],
-                errorCode: event.payload["error_code"],
-                operation: event.payload["operation"] ?? event.name,
-                message: event.payload["message"]
+    private func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        clientCatalogVersion: String?,
+        serverCatalogVersion: String,
+        catalogVersionStatus: TelemetryCatalogVersionStatus,
+        httpStatus: Int?,
+        validationResult: String,
+        errorCode: String?,
+        retryable: Bool,
+        payloadSizeBytes: Int
+    ) async {
+        guard let writer = app.telemetryIngestionAttemptWriter else { return }
+        try? await writer.write(
+            TelemetryIngestionAttempt(
+                eventID: eventID,
+                sourceRuntime: sourceRuntime,
+                clientCatalogVersion: clientCatalogVersion,
+                serverCatalogVersion: serverCatalogVersion,
+                catalogVersionStatus: catalogVersionStatus,
+                receivedAt: Date(),
+                httpStatus: httpStatus,
+                validationResult: validationResult,
+                errorCode: errorCode,
+                retryable: retryable,
+                payloadSizeBytes: payloadSizeBytes
             )
-        case "dependency":
-            return TriageFingerprinting.dependencyFailureFingerprint(
-                dependency: event.payload["dependency"] ?? event.payload["dependency_name"],
-                operation: event.payload["operation"] ?? event.name,
-                errorCode: event.payload["error_code"],
-                status: event.payload["status"] ?? event.payload["http_status"],
-                message: event.payload["message"]
+        )
+    }
+
+    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
+        (try? JSONEncoder().encode(event).count) ?? 0
+    }
+
+    private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
+        (try? JSONEncoder().encode(metric).count) ?? 0
+    }
+
+    private func persistClientCrashReportIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard TelemetryIngressSupport.isClientCrashReport(event) else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let stacktrace = event.payload["stacktrace_sanitized"]
+            ?? event.payload["stacktrace"]
+            ?? event.payload["stack_top"]
+            ?? event.payload["top_frame"]
+            ?? event.payload["message"]
+            ?? event.name
+        let lastBreadcrumbAt = parseDate(event.payload["last_breadcrumb_at"]) ?? event.occurredAt
+        let binaryImagesJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["binary_images_json"])
+
+        let insert = """
+        INSERT INTO client_crash_report
+            (id, error_event_id, crash_type, signal_name, thread_name, stacktrace_sanitized, binary_images_json, last_breadcrumb_at, app_uptime_ms)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.payload["crash_type"] ?? event.payload["exception_type"] ?? "client_crash")),
+                \(nullableLiteral(event.payload["signal_name"])),
+                \(nullableLiteral(event.payload["thread_name"])),
+                \(sqlLiteral(stacktrace)),
+                \(jsonColumnLiteral(binaryImagesJSON)),
+                \(sqlLiteral(lastBreadcrumbAt)),
+                \(nullableIntLiteral(event.payload["app_uptime_ms"]))
             )
-        case "ios":
-            return TriageFingerprinting.crashReportFingerprint(
-                exceptionType: event.payload["exception_type"] ?? event.payload["crash_type"],
-                signalName: event.payload["signal_name"],
-                appVersion: event.payload["app_version"],
-                topFrame: event.payload["top_frame"] ?? event.payload["stack_top"]
+        ON CONFLICT (error_event_id) DO UPDATE SET
+            crash_type = EXCLUDED.crash_type,
+            signal_name = EXCLUDED.signal_name,
+            thread_name = EXCLUDED.thread_name,
+            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
+            binary_images_json = EXCLUDED.binary_images_json,
+            last_breadcrumb_at = EXCLUDED.last_breadcrumb_at,
+            app_uptime_ms = EXCLUDED.app_uptime_ms
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistAnalyticsEventFact(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let propertiesJSON = compactPayloadJSON(event.payload)
+        let eventDate = isoDateString(from: event.occurredAt)
+        let userID = event.actorID?.uuidString ?? event.payload["user_id"]
+        let insert = """
+        INSERT INTO analytics_event_fact
+            (id, event_id, event_date, event_name, user_id, anonymous_id, session_id, experiment_assignment_id, feature_area, surface, country_code, app_version, os_version, device_class, value_numeric, value_text, properties_json)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(eventDate)),
+                \(sqlLiteral(event.name)),
+                \(nullableUUIDLiteral(userID)),
+                \(nullableLiteral(event.payload["anonymous_id"])),
+                \(nullableLiteral(event.payload["session_id"])),
+                \(nullableUUIDLiteral(event.payload["experiment_assignment_id"])),
+                \(sqlLiteral(event.payload["feature_area"] ?? inferredFeatureArea(for: event.name))),
+                \(nullableLiteral(event.payload["surface"] ?? event.payload["screen_or_route"] ?? event.payload["route"])),
+                \(nullableLiteral(event.payload["country_code"])),
+                \(nullableLiteral(event.payload["app_version"])),
+                \(nullableLiteral(event.payload["os_version"])),
+                \(nullableLiteral(event.payload["device_class"])),
+                \(nullableDoubleLiteral(event.payload["value_numeric"] ?? event.payload["duration_ms"])),
+                \(nullableLiteral(event.payload["value_text"])),
+                \(jsonColumnLiteral(propertiesJSON))
             )
+        ON CONFLICT (event_id) DO NOTHING
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistPerformanceMetric(_ metric: PerformanceMetric, eventID: UUID, on app: Application) async throws {
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let dimensionsJSON = compactPayloadJSON(metric.payload)
+        let insert = """
+        INSERT INTO performance_metric_stream
+            (id, metric_name, source_runtime, occurred_at, user_id, session_id, request_id, trace_id, metric_value, metric_unit, feature_area, dimensions_json)
+        VALUES
+            (
+                \(sqlLiteral(eventID.uuidString))::uuid,
+                \(sqlLiteral(metric.name)),
+                \(sqlLiteral(metric.payload["runtime"] ?? metric.payload["source"] ?? "performance")),
+                \(sqlLiteral(Date())),
+                \(nullableUUIDLiteral(metric.payload["user_id"])),
+                \(nullableLiteral(metric.payload["session_id"])),
+                \(nullableLiteral(metric.payload["request_id"])),
+                \(nullableLiteral(metric.payload["trace_id"])),
+                \(Double(metric.durationMs)),
+                'milliseconds',
+                \(sqlLiteral(metric.payload["feature_area"] ?? inferredFeatureArea(for: metric.name))),
+                \(jsonColumnLiteral(dimensionsJSON))
+            )
+        ON CONFLICT DO NOTHING
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistErrorOccurrenceContextIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let breadcrumbJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["breadcrumbs_json"])
+        let requestContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["request_context_json"])
+        let deviceContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["device_context_json"])
+        let featureFlagContextJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["feature_flags_json"])
+        let localStateSnapshotJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["local_state_snapshot_json"])
+        let stacktrace = event.payload["stacktrace_sanitized"] ?? event.payload["stacktrace"] ?? event.payload["stack_top"] ?? event.payload["top_frame"]
+
+        guard breadcrumbJSON != nil
+            || requestContextJSON != nil
+            || deviceContextJSON != nil
+            || featureFlagContextJSON != nil
+            || localStateSnapshotJSON != nil
+            || stacktrace != nil else {
+            return
+        }
+
+        let insert = """
+        INSERT INTO error_occurrence_context
+            (id, error_event_id, breadcrumb_json, request_context_json, device_context_json, feature_flag_context_json, stacktrace_sanitized, local_state_snapshot_json)
+        VALUES
+            (
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(sqlLiteral(event.id.uuidString))::uuid,
+                \(jsonColumnLiteral(breadcrumbJSON)),
+                \(jsonColumnLiteral(requestContextJSON)),
+                \(jsonColumnLiteral(deviceContextJSON)),
+                \(jsonColumnLiteral(featureFlagContextJSON)),
+                \(nullableLiteral(stacktrace)),
+                \(jsonColumnLiteral(localStateSnapshotJSON))
+            )
+        ON CONFLICT (error_event_id) DO UPDATE SET
+            breadcrumb_json = EXCLUDED.breadcrumb_json,
+            request_context_json = EXCLUDED.request_context_json,
+            device_context_json = EXCLUDED.device_context_json,
+            feature_flag_context_json = EXCLUDED.feature_flag_context_json,
+            stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
+            local_state_snapshot_json = EXCLUDED.local_state_snapshot_json
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func persistClientDiagnosticSnapshotIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
+        guard TelemetryIngressSupport.isClientDiagnosticSnapshot(event) else {
+            return
+        }
+        guard let sqlDatabase = app.db as? any SQLDatabase else {
+            return
+        }
+
+        let snapshotID = UUID()
+        let featureFlagsJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["feature_flags_json"])
+        let snapshotJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["snapshot_json"])
+        let capturedAt = parseDate(event.payload["captured_at"]) ?? event.occurredAt
+        let insert = """
+        INSERT INTO client_diagnostic_snapshot
+            (id, user_id, session_id, device_id, captured_at, app_version, build_number, os_version, network_type, battery_state, thermal_state, memory_warning_count, offline_queue_depth, feature_flags_json, snapshot_json)
+        VALUES
+            (
+                \(sqlLiteral(snapshotID.uuidString))::uuid,
+                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
+                \(nullableLiteral(event.payload["session_id"])),
+                \(sqlLiteral(event.payload["device_id"] ?? event.payload["installation_id"] ?? "unknown-device")),
+                \(sqlLiteral(capturedAt)),
+                \(nullableLiteral(event.payload["app_version"])),
+                \(nullableLiteral(event.payload["build_number"])),
+                \(nullableLiteral(event.payload["os_version"])),
+                \(nullableLiteral(event.payload["network_type"])),
+                \(nullableLiteral(event.payload["battery_state"])),
+                \(nullableLiteral(event.payload["thermal_state"])),
+                \(intLiteral(event.payload["memory_warning_count"] ?? "0")),
+                \(intLiteral(event.payload["offline_queue_depth"] ?? "0")),
+                \(jsonColumnLiteral(featureFlagsJSON)),
+                \(jsonColumnLiteral(snapshotJSON))
+            )
+        """
+        try await sqlDatabase.raw(insert).run()
+    }
+
+    private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
+        TelemetryCatalogVersionStatus.classify(
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: TelemetryCatalog.catalogVersion
+        )
+    }
+
+    private func windowStartDate(for windowHours: Int?) throws -> Date? {
+        guard let windowHours else { return nil }
+        guard windowHours > 0 else {
+            throw Abort(.badRequest, reason: "windowHours must be greater than zero")
+        }
+        return Date().addingTimeInterval(-Double(windowHours) * 3600)
+    }
+
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value, value.isEmpty == false else { return nil }
+
+        let iso8601Formatter = ISO8601DateFormatter()
+        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso8601Formatter.date(from: value) {
+            return date
+        }
+
+        let fallbackFormatter = ISO8601DateFormatter()
+        fallbackFormatter.formatOptions = [.withInternetDateTime]
+        return fallbackFormatter.date(from: value)
+    }
+
+    private func jsonColumnLiteral(_ jsonString: String?) -> String {
+        guard let jsonString else {
+            return "NULL"
+        }
+        return "\(sqlLiteral(jsonString))::jsonb"
+    }
+
+    private func nullableIntLiteral(_ value: String?) -> String {
+        guard let value, let intValue = Int(value) else {
+            return "NULL"
+        }
+        return String(intValue)
+    }
+
+    private func intLiteral(_ value: String) -> String {
+        String(Int(value) ?? 0)
+    }
+
+    private func nullableDoubleLiteral(_ value: String?) -> String {
+        guard let value, let doubleValue = Double(value) else {
+            return "NULL"
+        }
+        return String(doubleValue)
+    }
+
+    private func nullableUUIDLiteral(_ value: String?) -> String {
+        guard let value, UUID(uuidString: value) != nil else {
+            return "NULL"
+        }
+        return "\(sqlLiteral(value))::uuid"
+    }
+
+    private func sqlLiteral(_ value: String) -> String {
+        "'\(value.replacingOccurrences(of: "'", with: "''"))'"
+    }
+
+    private func sqlLiteral(_ value: Date) -> String {
+        sqlLiteral(ISO8601DateFormatter().string(from: value))
+    }
+
+    private func nullableLiteral(_ value: String?) -> String {
+        guard let value else { return "NULL" }
+        return sqlLiteral(value)
+    }
+
+    private func compactPayloadJSON(_ payload: [String: String]) -> String? {
+        guard payload.isEmpty == false,
+              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
+    private func isoDateString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .iso8601)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func inferredFeatureArea(for eventName: String) -> String {
+        switch eventName.split(separator: ".").first?.lowercased() {
+        case "auth", "authentication":
+            return "authentication"
+        case "feed":
+            return "feed"
+        case "explore", "search":
+            return "explore_search"
+        case "messaging", "message":
+            return "messaging"
+        case "commerce", "purchase", "payment":
+            return "commerce"
+        case "notification", "notifications":
+            return "notifications"
+        case "profile", "profiles":
+            return "profiles_social_graph"
         default:
-            return TriageFingerprinting.fingerprint(
-                runtime: runtime,
-                family: "api_error",
-                components: [
-                    event.payload["error_category"],
-                    event.payload["error_code"] ?? event.name,
-                    event.payload["route"] ?? event.payload["screen_or_route"],
-                    TriageFingerprinting.normalizeMessage(event.payload["message"])
-                ]
-            )
+            return "platform_core"
         }
     }
 }
