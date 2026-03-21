@@ -156,8 +156,28 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
             ORDER BY failure_events DESC, dependency_name ASC
             LIMIT 25
             """#, as: TelemetryDependencyHealthEntry.self),
-            alertRules: try await alertRuleSummaries()
+            alertRules: try await alertRuleSummaries(),
+            recentTriggers: try await recentAlertTriggers(limit: 20)
         )
+    }
+
+    func recentAlertTriggers(limit: Int = 20) async throws -> [TelemetryAlertTriggerSummary] {
+        try await loadRows("""
+        SELECT
+            error_alert_rule.rule_name AS "ruleName",
+            error_alert_rule.source_runtime AS "sourceRuntime",
+            error_alert_rule.severity AS severity,
+            error_alert_rule.destination AS destination,
+            error_alert_trigger.observed_count AS "observedCount",
+            error_alert_trigger.status AS status,
+            error_alert_trigger.triggered_at AS "triggeredAt",
+            error_alert_trigger.trigger_window_start AS "triggerWindowStart",
+            error_alert_trigger.trigger_window_end AS "triggerWindowEnd"
+        FROM error_alert_trigger
+        INNER JOIN error_alert_rule ON error_alert_rule.id = error_alert_trigger.alert_rule_id
+        ORDER BY error_alert_trigger.triggered_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryAlertTriggerSummary.self)
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {

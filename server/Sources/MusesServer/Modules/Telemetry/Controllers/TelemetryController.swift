@@ -37,6 +37,7 @@ struct TelemetryController: RouteCollection {
         telemetry.get("operations", "summary", use: operationsSummary)
         telemetry.get("operations", "release-health", use: releaseHealth)
         telemetry.get("operations", "dashboard", use: dashboardSnapshot)
+        telemetry.get("operations", "alerts", "triggers", use: recentAlertTriggers)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -78,6 +79,15 @@ struct TelemetryController: RouteCollection {
         }
 
         return try await reporter.dashboardSnapshot()
+    }
+
+    func recentAlertTriggers(req: Request) async throws -> [TelemetryAlertTriggerSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAlertTriggers(limit: max(1, query ?? 20))
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
