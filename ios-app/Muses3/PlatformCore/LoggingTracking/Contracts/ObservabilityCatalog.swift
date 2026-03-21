@@ -49,4 +49,42 @@ public enum ObservabilityCatalog {
         public static let interactorRetryScheduled = "authentication.interactor.retry_scheduled"
         public static let interactorOfflineFallbackEntered = "authentication.interactor.offline_fallback_entered"
     }
+
+    public static let allEventNames: Set<String> = [
+        Navigation.screenShown,
+        Navigation.routeTransition,
+        Navigation.deepLinkResolution,
+        Session.restored,
+        Session.refreshStarted,
+        Session.refreshSucceeded,
+        Session.refreshFailed,
+        Session.logout,
+        Session.forcedSignout,
+        Network.requestStarted,
+        Network.requestCompleted,
+        Realtime.connectStarted,
+        Realtime.connected,
+        Realtime.disconnected,
+        Realtime.reconnectScheduled,
+        Realtime.reconnectExhausted,
+        OfflineQueue.operationQueued,
+        OfflineQueue.replayStarted,
+        OfflineQueue.replaySucceeded,
+        OfflineQueue.replayFailed,
+        OfflineQueue.deadLettered,
+        Authentication.presenterScreenEntered,
+        Authentication.presenterCTATapped,
+        Authentication.presenterValidationFailed,
+        Authentication.presenterStateTransitionChanged,
+        Authentication.presenterUserVisibleErrorShown,
+        Authentication.interactorOperationStarted,
+        Authentication.interactorOperationSucceeded,
+        Authentication.interactorOperationFailed,
+        Authentication.interactorRetryScheduled,
+        Authentication.interactorOfflineFallbackEntered
+    ]
+
+    public static func contains(eventName: String) -> Bool {
+        allEventNames.contains(eventName)
+    }
 }

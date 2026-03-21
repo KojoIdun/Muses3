@@ -15,6 +15,25 @@ This file is the source of truth for canonical event names and stable error code
 - `purchase.checkout.started`
 - `notification.opened`
 - `profile.follow.changed`
+- `navigation.screen_shown`
+- `navigation.route_transition`
+- `navigation.deep_link.resolution`
+- `session.restored`
+- `session.refresh.started`
+- `session.refresh.succeeded`
+- `session.refresh.failed`
+- `session.logout`
+- `session.forced_signout`
+- `authentication.presenter.screen_entered`
+- `authentication.presenter.cta_tapped`
+- `authentication.presenter.validation_failed`
+- `authentication.presenter.state_transition_changed`
+- `authentication.presenter.user_visible_error_shown`
+- `authentication.interactor.operation_started`
+- `authentication.interactor.operation_succeeded`
+- `authentication.interactor.operation_failed`
+- `authentication.interactor.retry_scheduled`
+- `authentication.interactor.offline_fallback_entered`
 
 ### Diagnostic events
 - `app.lifecycle.foregrounded`
@@ -25,6 +44,16 @@ This file is the source of truth for canonical event names and stable error code
 - `validation.rule.rejected`
 - `policy.block.recorded`
 - `retry.queue.replayed`
+- `realtime.connect.start`
+- `realtime.connected`
+- `realtime.disconnected`
+- `realtime.reconnect.scheduled`
+- `realtime.reconnect.exhausted`
+- `offline_queue.operation.queued`
+- `offline_queue.replay.started`
+- `offline_queue.replay.succeeded`
+- `offline_queue.replay.failed`
+- `offline_queue.dead_lettered`
 
 ### Performance events
 - `feed.render.latency`
@@ -33,6 +62,8 @@ This file is the source of truth for canonical event names and stable error code
 - `media.upload.duration`
 - `notification.fanout.duration`
 - `background.job.duration`
+- `network.request.started`
+- `network.request.completed`
 
 ## Stable error codes
 - `AUTH_SESSION_EXPIRED`
