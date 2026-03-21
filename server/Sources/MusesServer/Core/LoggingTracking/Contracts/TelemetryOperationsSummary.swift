@@ -98,8 +98,31 @@ struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let alertRules: [TelemetryAlertRuleSummary]
 }
 
+struct TelemetryAlertExecutionResult: Content, Equatable, Sendable {
+    let ruleName: String
+    let sourceRuntime: String
+    let observedCount: Int
+    let thresholdCount: Int
+    let thresholdWindowMinutes: Int
+    let severity: String
+    let destination: String
+    let triggered: Bool
+    let triggerRecorded: Bool
+    let triggerWindowStart: Date
+    let triggerWindowEnd: Date
+}
+
+struct TelemetryAlertExecutionSummary: Content, Equatable, Sendable {
+    let evaluatedAt: Date
+    let totalRules: Int
+    let triggeredRules: Int
+    let recordedTriggerCount: Int
+    let results: [TelemetryAlertExecutionResult]
+}
+
 protocol TelemetryOperationsReporting: Sendable {
     func summarize(since: Date?) async throws -> TelemetryOperationsSummary
     func releaseHealth(since: Date?) async throws -> TelemetryReleaseHealthSummary
     func dashboardSnapshot() async throws -> TelemetryOperationsDashboardSnapshot
+    func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }

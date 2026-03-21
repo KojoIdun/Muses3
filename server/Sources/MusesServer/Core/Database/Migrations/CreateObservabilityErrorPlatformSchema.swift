@@ -652,27 +652,27 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         try await sqlDatabase.raw(#"""
         CREATE OR REPLACE VIEW worker_job_health_dashboard AS
         SELECT
-            COALESCE(metadata_json->>'worker_name', metadata_json->>'job_name', route_or_screen, 'unknown') AS worker_name,
+            COALESCE(metadata_json::jsonb->>'worker_name', metadata_json::jsonb->>'job_name', route_or_screen, 'unknown') AS worker_name,
             COUNT(*) AS failure_events,
             COUNT(DISTINCT fingerprint) AS unique_fingerprints,
             SUM(CASE WHEN retryable THEN 1 ELSE 0 END) AS retryable_failures,
             MAX(occurred_at) AS last_seen_at
         FROM error_event
         WHERE source_runtime = 'worker'
-        GROUP BY COALESCE(metadata_json->>'worker_name', metadata_json->>'job_name', route_or_screen, 'unknown')
+        GROUP BY COALESCE(metadata_json::jsonb->>'worker_name', metadata_json::jsonb->>'job_name', route_or_screen, 'unknown')
         """#).run()
 
         try await sqlDatabase.raw(#"""
         CREATE OR REPLACE VIEW dependency_health_dashboard AS
         SELECT
-            COALESCE(metadata_json->>'dependency', metadata_json->>'dependency_name', error_code) AS dependency_name,
+            COALESCE(metadata_json::jsonb->>'dependency', metadata_json::jsonb->>'dependency_name', error_code) AS dependency_name,
             COUNT(*) AS failure_events,
             COUNT(DISTINCT fingerprint) AS unique_fingerprints,
             SUM(CASE WHEN retryable THEN 1 ELSE 0 END) AS retryable_failures,
             MAX(occurred_at) AS last_seen_at
         FROM error_event
         WHERE source_runtime = 'dependency'
-        GROUP BY COALESCE(metadata_json->>'dependency', metadata_json->>'dependency_name', error_code)
+        GROUP BY COALESCE(metadata_json::jsonb->>'dependency', metadata_json::jsonb->>'dependency_name', error_code)
         """#).run()
     }
 
