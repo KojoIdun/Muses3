@@ -9,6 +9,7 @@ import SwiftUI
 import Combine
 @main
 struct Muses3App: App {
+    @Environment(\.scenePhase) private var scenePhase
     
     // MARK: - Root Graph
 
@@ -62,7 +63,25 @@ struct Muses3App: App {
             AppRootView(rootState: rootState)
                 .environment(\.theme, themeManager.theme)
                 .environmentObject(themeManager)
+                .task {
+                    await rootState.observability.analytics.start()
+                    await rootState.observability.analytics.triggerFlush()
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    switch newPhase {
+                    case .active:
+                        Task {
+                            await rootState.observability.analytics.start()
+                            await rootState.observability.analytics.triggerFlush()
+                        }
+                    case .background:
+                        Task {
+                            await rootState.observability.analytics.triggerFlush()
+                        }
+                    default:
+                        break
+                    }
+                }
         }
     }
 }
-
