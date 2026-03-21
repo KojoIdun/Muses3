@@ -3,10 +3,9 @@ import Logging // Needed because LogContext is converted into logger metadata.
 
 /// Structured contextual metadata attached to logs produced during a single
 /// request, worker execution, or other unit of work.
-struct LogContext: Sendable {
+struct LogContext: Codable, Sendable {
     var requestID: String?
     var traceID: String?
-    var userID: UUID?
     var actorID: UUID?
     var actorType: String?
     var route: String?
@@ -14,12 +13,11 @@ struct LogContext: Sendable {
     var workerName: String?
     var category: LogCategory
     var source: String?
-    var metadataValues: [String: String]
+    var metadata: [String: String]
 
     init(
         requestID: String? = nil,
         traceID: String? = nil,
-        userID: UUID? = nil,
         actorID: UUID? = nil,
         actorType: String? = nil,
         route: String? = nil,
@@ -27,11 +25,10 @@ struct LogContext: Sendable {
         workerName: String? = nil,
         category: LogCategory = .unknown,
         source: String? = nil,
-        metadataValues: [String: String] = [:]
+        metadata: [String: String] = [:]
     ) {
         self.requestID = requestID
         self.traceID = traceID
-        self.userID = userID
         self.actorID = actorID
         self.actorType = actorType
         self.route = route
@@ -39,18 +36,18 @@ struct LogContext: Sendable {
         self.workerName = workerName
         self.category = category
         self.source = source
-        self.metadataValues = metadataValues
+        self.metadata = metadata
     }
 
     /// Returns a copy of the context with extra metadata merged in.
     func merging(_ extra: [String: String]) -> LogContext {
         var copy = self
-        copy.metadataValues.merge(extra) { _, new in new }
+        copy.metadata.merge(extra) { _, new in new }
         return copy
     }
 
     /// Converts the structured context into swift-log metadata.
-    var metadata: Logger.Metadata {
+    var loggerMetadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
             "category": .string(category.rawValue)
         ]
@@ -61,10 +58,6 @@ struct LogContext: Sendable {
 
         if let traceID {
             metadata["trace_id"] = .string(traceID)
-        }
-
-        if let userID {
-            metadata["user_id"] = .string(userID.uuidString.lowercased())
         }
 
         if let actorID {
@@ -91,7 +84,7 @@ struct LogContext: Sendable {
             metadata["source"] = .string(source)
         }
 
-        for (key, value) in metadataValues {
+        for (key, value) in self.metadata {
             metadata[key] = .string(value)
         }
 

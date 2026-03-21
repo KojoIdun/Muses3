@@ -1,26 +1,60 @@
 import Vapor // Needed because these computed properties hang off Vapor's Application type.
 
-private enum AppLoggerStorageKey: StorageKey {
+private enum LoggerServiceKey: StorageKey {
     typealias Value = AppLogger
+}
+
+private enum TelemetryServiceKey: StorageKey {
+    typealias Value = TelemetryIngestionService
+}
+
+private enum AuditServiceKey: StorageKey {
+    typealias Value = AuditTrailService
 }
 
 private enum ErrorMapperStorageKey: StorageKey {
     typealias Value = ErrorMapper
 }
 
+private enum EventWriterStorageKey: StorageKey {
+    typealias Value = any EventWriter
+}
+
+private enum AuditWriterStorageKey: StorageKey {
+    typealias Value = any AuditWriter
+}
+
 extension Application {
     var appLogger: AppLogger {
         get {
-            if let existing = storage[AppLoggerStorageKey.self] {
+            if let existing = storage[LoggerServiceKey.self] {
                 return existing
             }
 
-            let created = AppLogger(base: logger)
-            storage[AppLoggerStorageKey.self] = created
+            let created = AppLogger(logger: logger)
+            storage[LoggerServiceKey.self] = created
             return created
         }
         set {
-            storage[AppLoggerStorageKey.self] = newValue
+            storage[LoggerServiceKey.self] = newValue
+        }
+    }
+
+    var telemetryService: TelemetryIngestionService? {
+        get {
+            storage[TelemetryServiceKey.self]
+        }
+        set {
+            storage[TelemetryServiceKey.self] = newValue
+        }
+    }
+
+    var auditService: AuditTrailService? {
+        get {
+            storage[AuditServiceKey.self]
+        }
+        set {
+            storage[AuditServiceKey.self] = newValue
         }
     }
 
@@ -36,6 +70,24 @@ extension Application {
         }
         set {
             storage[ErrorMapperStorageKey.self] = newValue
+        }
+    }
+
+    var eventWriter: (any EventWriter)? {
+        get {
+            storage[EventWriterStorageKey.self]
+        }
+        set {
+            storage[EventWriterStorageKey.self] = newValue
+        }
+    }
+
+    var auditWriter: (any AuditWriter)? {
+        get {
+            storage[AuditWriterStorageKey.self]
+        }
+        set {
+            storage[AuditWriterStorageKey.self] = newValue
         }
     }
 }

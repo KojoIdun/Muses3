@@ -1,7 +1,7 @@
 import Foundation // Needed for UUID metadata and Codable support.
 import Vapor // Needed because AppError maps into HTTP status responses.
 
-enum ServerErrorClassification: String, Codable, Sendable {
+public enum ServerErrorClassification: String, Codable, Sendable {
     case validation
     case unauthorized
     case forbidden
@@ -12,11 +12,39 @@ enum ServerErrorClassification: String, Codable, Sendable {
     case internalError = "internal"
 }
 
-typealias TelemetrySeverity = LogSeverity
+public enum TelemetrySeverity: String, Codable, CaseIterable, Sendable {
+    case debug
+    case info
+    case warning
+    case error
+    case critical
 
-enum AppErrorCode: String, Codable, CaseIterable, Sendable {
+    var loggerSeverity: LogSeverity {
+        switch self {
+        case .debug:
+            return .debug
+        case .info:
+            return .info
+        case .warning:
+            return .warning
+        case .error:
+            return .error
+        case .critical:
+            return .critical
+        }
+    }
+}
+
+public enum AppErrorCode: String, Codable, CaseIterable, Sendable {
     case authSessionExpired = "AUTH_SESSION_EXPIRED"
     case authVerificationFailed = "AUTH_VERIFICATION_FAILED"
+    case feedLoadFailed = "FEED_LOAD_FAILED"
+    case searchQueryInvalid = "SEARCH_QUERY_INVALID"
+    case messageSendFailed = "MESSAGE_SEND_FAILED"
+    case mediaUploadFailed = "MEDIA_UPLOAD_FAILED"
+    case paymentDeclined = "PAYMENT_DECLINED"
+    case notificationDeliveryFailed = "NOTIFICATION_DELIVERY_FAILED"
+    case moderationBlocked = "MODERATION_BLOCKED"
     case validationFailed = "VALIDATION_FAILED"
     case networkUnavailable = "NETWORK_UNAVAILABLE"
     case persistenceWriteFailed = "PERSISTENCE_WRITE_FAILED"
@@ -24,7 +52,7 @@ enum AppErrorCode: String, Codable, CaseIterable, Sendable {
     case unknown = "UNKNOWN"
 }
 
-enum ErrorCategory: String, Codable, CaseIterable, Sendable {
+public enum ErrorCategory: String, Codable, CaseIterable, Sendable {
     case authentication
     case authorization
     case validation
@@ -37,24 +65,30 @@ enum ErrorCategory: String, Codable, CaseIterable, Sendable {
     case system
 }
 
-enum RetryPolicy: String, Codable, CaseIterable, Sendable {
+public enum RetryPolicy: String, Codable, CaseIterable, Sendable {
     case never
     case immediate
     case afterBackoff = "after_backoff"
     case requiresUserAction = "requires_user_action"
 }
 
-enum UserVisibilityPolicy: String, Codable, CaseIterable, Sendable {
+public enum UserVisibilityPolicy: String, Codable, CaseIterable, Sendable {
     case silent
     case inline
     case banner
     case blocking
 }
 
-struct ValidationErrorDetail: Codable, Sendable {
-    let field: String
-    let reason: String
-    let code: String?
+public struct ValidationErrorDetail: Codable, Sendable {
+    public let field: String
+    public let reason: String
+    public let code: String?
+
+    public init(field: String, reason: String, code: String? = nil) {
+        self.field = field
+        self.reason = reason
+        self.code = code
+    }
 }
 
 struct ServerErrorEnvelope: Content, Sendable {
@@ -69,15 +103,35 @@ struct ServerErrorEnvelope: Content, Sendable {
     let statusCode: Int
     let retryable: Bool
     let validationErrors: [ValidationErrorDetail]?
+
+    var status: HTTPResponseStatus {
+        HTTPResponseStatus(statusCode: statusCode)
+    }
 }
 
-struct APIErrorResponseEnvelope: Content, Sendable {
-    let errorCode: AppErrorCode
-    let errorCategory: ErrorCategory
-    let requestId: String?
-    let traceId: String?
-    let retryable: Bool
-    let validationErrors: [ValidationErrorDetail]?
+public struct APIErrorResponseEnvelope: Content, Sendable {
+    public let errorCode: AppErrorCode
+    public let errorCategory: ErrorCategory
+    public let requestId: String?
+    public let traceId: String?
+    public let retryable: Bool
+    public let validationErrors: [ValidationErrorDetail]?
+
+    public init(
+        errorCode: AppErrorCode,
+        errorCategory: ErrorCategory,
+        requestId: String? = nil,
+        traceId: String? = nil,
+        retryable: Bool,
+        validationErrors: [ValidationErrorDetail]? = nil
+    ) {
+        self.errorCode = errorCode
+        self.errorCategory = errorCategory
+        self.requestId = requestId
+        self.traceId = traceId
+        self.retryable = retryable
+        self.validationErrors = validationErrors
+    }
 }
 
 /// Canonical application error used by middleware and server-side cross-cutting
@@ -85,45 +139,45 @@ struct APIErrorResponseEnvelope: Content, Sendable {
 ///
 /// Feature code can still throw `Abort`, but central middleware should map
 /// arbitrary errors into this stable shape before responding.
-struct AppError: Error, AbortError, Codable, Sendable {
-    let code: AppErrorCode
-    let category: ErrorCategory
-    let severity: TelemetrySeverity
-    let retryPolicy: RetryPolicy
-    let userVisibility: UserVisibilityPolicy
-    let retryable: Bool
-    let correlation: CorrelationContext
-    let message: String
-    let metadata: [String: String]
-    let classification: ServerErrorClassification
-    let status: HTTPResponseStatus
-    let validationErrors: [ValidationErrorDetail]?
+public struct AppError: Error, AbortError, Codable, Sendable {
+    public let code: AppErrorCode
+    public let category: ErrorCategory
+    public let severity: TelemetrySeverity
+    public let retryPolicy: RetryPolicy
+    public let userVisibility: UserVisibilityPolicy
+    public let retryable: Bool
+    public let correlation: CorrelationContext
+    public let message: String
+    public let metadata: [String: String]
+    public let classification: ServerErrorClassification
+    public let status: HTTPResponseStatus
+    public let validationErrors: [ValidationErrorDetail]?
 
-    var errorCode: String {
+    public var errorCode: String {
         code.rawValue
     }
 
-    var errorCategory: String {
+    public var errorCategory: String {
         category.rawValue
     }
 
-    var requestID: String {
+    public var requestID: String {
         correlation.requestID
     }
 
-    var traceID: String {
+    public var traceID: String {
         correlation.traceID
     }
 
-    var identifier: String {
+    public var identifier: String {
         code.rawValue
     }
 
-    var reason: String {
+    public var reason: String {
         message
     }
 
-    init(
+    public init(
         code: AppErrorCode,
         category: ErrorCategory,
         severity: TelemetrySeverity,

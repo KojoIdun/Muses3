@@ -6,7 +6,7 @@ extension Logger {
         var logger = self
         logger[metadataKey: "category"] = .string(context.category.rawValue)
 
-        for (key, value) in context.metadata {
+        for (key, value) in context.loggerMetadata {
             logger[metadataKey: key] = value
         }
 
