@@ -8,6 +8,16 @@ import Vapor // Core Vapor framework
 /// databases, migrations, middleware, and routes.
 public func configure(_ app: Application) async throws {
 
+    // MARK: Global Middleware
+
+    /// Global middleware order matters:
+    /// 1) request id first so everything downstream can correlate logs/errors,
+    /// 2) logging context so downstream loggers inherit request metadata,
+    /// 3) error middleware so route/service errors become stable JSON responses.
+    app.middleware.use(RequestIDMiddleware())
+    app.middleware.use(LoggingContextMiddleware())
+    app.middleware.use(ErrorMiddleware())
+
     // MARK: Database Configuration
 
     /// Register PostgreSQL as the database driver.
