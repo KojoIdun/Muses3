@@ -80,11 +80,11 @@ public actor ObservabilityLifecycleCoordinator {
                 AnalyticsEvent(
                     name: ObservabilityCatalog.Observability.catalogVerified,
                     type: .stateTransition,
-                    context: AnalyticsContext(featureArea: .platformCore),
                     payload: AnalyticsPayload(attributes: [
                         "catalog_version": ObservabilityCatalog.catalogVersion,
                         "verification_interval_seconds": String(Int(catalogVerificationInterval))
                     ]),
+                    context: AnalyticsContext(featureArea: .platformCore),
                     outcome: "matching"
                 )
             )
