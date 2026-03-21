@@ -34,6 +34,11 @@ struct AlertTriggerAcknowledgementRequest: Content {
     let acknowledgedBy: String
 }
 
+struct ErrorFingerprintStatusUpdateRequest: Content {
+    let status: String
+    let changedBy: String
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
@@ -43,6 +48,8 @@ struct TelemetryController: RouteCollection {
         telemetry.get("operations", "dashboard", use: dashboardSnapshot)
         telemetry.get("operations", "alerts", "triggers", use: recentAlertTriggers)
         telemetry.post("operations", "alerts", "triggers", ":triggerID", "acknowledge", use: acknowledgeAlertTrigger)
+        telemetry.get("operations", "error-fingerprints", use: topErrorFingerprints)
+        telemetry.post("operations", "error-fingerprints", ":fingerprintID", "status", use: updateErrorFingerprintStatus)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -109,6 +116,35 @@ struct TelemetryController: RouteCollection {
             throw Abort(.notFound, reason: "Alert trigger not found")
         }
         return acknowledgement
+    }
+
+    func topErrorFingerprints(req: Request) async throws -> [TelemetryErrorFingerprintSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.topErrorFingerprints(limit: max(1, query ?? 20))
+    }
+
+    func updateErrorFingerprintStatus(req: Request) async throws -> TelemetryErrorFingerprintStatusUpdate {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let fingerprintID = req.parameters.get("fingerprintID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid fingerprint identifier")
+        }
+
+        let body = try req.content.decode(ErrorFingerprintStatusUpdateRequest.self)
+        guard allowedErrorFingerprintStatuses.contains(body.status) else {
+            throw Abort(.badRequest, reason: "Invalid fingerprint status")
+        }
+
+        guard let update = try await reporter.updateErrorFingerprintStatus(id: fingerprintID, status: body.status, changedBy: body.changedBy) else {
+            throw Abort(.notFound, reason: "Error fingerprint not found")
+        }
+        return update
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
@@ -193,6 +229,8 @@ struct TelemetryController: RouteCollection {
         )
         return .accepted
     }
+
+    private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],

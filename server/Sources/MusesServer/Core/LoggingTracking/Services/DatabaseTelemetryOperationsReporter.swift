@@ -197,6 +197,58 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         return try await sqlDatabase.raw(update).first(decoding: TelemetryAlertTriggerAcknowledgement.self)
     }
 
+    func topErrorFingerprints(limit: Int = 20) async throws -> [TelemetryErrorFingerprintSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "fingerprintID",
+            fingerprint,
+            current_status AS "currentStatus",
+            severity,
+            title,
+            owning_team AS "owningTeam",
+            runbook_url AS "runbookURL",
+            runbook_owner AS "runbookOwner",
+            latest_error_code AS "latestErrorCode",
+            latest_message_sanitized AS "latestMessageSanitized",
+            regression_count AS "regressionCount",
+            first_seen_at AS "firstSeenAt",
+            last_seen_at AS "lastSeenAt"
+        FROM error_fingerprint
+        ORDER BY
+            CASE current_status
+                WHEN 'open' THEN 0
+                WHEN 'acknowledged' THEN 1
+                WHEN 'monitoring' THEN 2
+                WHEN 'resolved' THEN 3
+                WHEN 'ignored' THEN 4
+                ELSE 5
+            END ASC,
+            CASE severity
+                WHEN 'critical' THEN 0
+                WHEN 'error' THEN 1
+                WHEN 'warning' THEN 2
+                ELSE 3
+            END ASC,
+            regression_count DESC,
+            last_seen_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryErrorFingerprintSummary.self)
+    }
+
+    func updateErrorFingerprintStatus(id: UUID, status: String, changedBy: String) async throws -> TelemetryErrorFingerprintStatusUpdate? {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return nil
+        }
+
+        let update = """
+        UPDATE error_fingerprint
+        SET current_status = \(sqlLiteral(status))
+        WHERE id = \(sqlLiteral(id.uuidString))::uuid
+        RETURNING id AS "fingerprintID", current_status AS "currentStatus", \(sqlLiteral(changedBy)) AS "changedBy"
+        """
+        return try await sqlDatabase.raw(update).first(decoding: TelemetryErrorFingerprintStatusUpdate.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)

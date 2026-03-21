@@ -40,7 +40,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
@@ -126,6 +126,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             dashboardSnapshot: expected,
             recentTriggers: [],
             acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -161,6 +163,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             dashboardSnapshot: emptyDashboardSnapshot(),
             recentTriggers: expected,
             acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -187,6 +191,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             dashboardSnapshot: emptyDashboardSnapshot(),
             recentTriggers: [],
             acknowledgement: expected,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -197,6 +203,99 @@ final class TelemetryControllerRouteTests: XCTestCase {
             XCTAssertEqual(response.status, .ok)
             let body = try response.content.decode(TelemetryAlertTriggerAcknowledgement.self)
             XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testTopErrorFingerprintsRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = [
+            TelemetryErrorFingerprintSummary(
+                fingerprintID: UUID(uuidString: "DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD")!,
+                fingerprint: "fingerprint:payments:declined",
+                currentStatus: "open",
+                severity: "critical",
+                title: "Payment declines spiking on checkout",
+                owningTeam: "commerce",
+                runbookURL: "/runbooks/commerce/payment-failures",
+                runbookOwner: "commerce-oncall",
+                latestErrorCode: "PAYMENT_DECLINED",
+                latestMessageSanitized: "Payment provider declined checkout",
+                regressionCount: 4,
+                firstSeenAt: Date(timeIntervalSince1970: 1_710_150_000),
+                lastSeenAt: Date(timeIntervalSince1970: 1_710_200_000)
+            )
+        ]
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: expected,
+            fingerprintStatusUpdate: nil,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/error-fingerprints?limit=10", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode([TelemetryErrorFingerprintSummary].self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testUpdateErrorFingerprintStatusRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryErrorFingerprintStatusUpdate(
+            fingerprintID: UUID(uuidString: "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE")!,
+            currentStatus: "monitoring",
+            changedBy: "platform-oncall"
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: expected,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.POST, "telemetry/operations/error-fingerprints/EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE/status", beforeRequest: { req in
+            try req.content.encode(ErrorFingerprintStatusUpdateRequest(status: "monitoring", changedBy: "platform-oncall"))
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryErrorFingerprintStatusUpdate.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testUpdateErrorFingerprintStatusRouteRejectsUnknownStatuses() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.POST, "telemetry/operations/error-fingerprints/EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE/status", beforeRequest: { req in
+            try req.content.encode(ErrorFingerprintStatusUpdateRequest(status: "muted", changedBy: "platform-oncall"))
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .badRequest)
         })
     }
 
@@ -247,6 +346,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             dashboardSnapshot: emptyDashboardSnapshot(),
             recentTriggers: [],
             acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
             alertExecutionSummary: expected
         )
         try app.register(collection: TelemetryController())
@@ -280,7 +381,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
             ]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
@@ -294,7 +395,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         let app = Application(.testing)
         defer { app.shutdown() }
 
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
@@ -746,6 +847,8 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let dashboardSnapshot: TelemetryOperationsDashboardSnapshot
     let recentTriggers: [TelemetryAlertTriggerSummary]
     let acknowledgement: TelemetryAlertTriggerAcknowledgement?
+    let topFingerprints: [TelemetryErrorFingerprintSummary]
+    let fingerprintStatusUpdate: TelemetryErrorFingerprintStatusUpdate?
     let alertExecutionSummary: TelemetryAlertExecutionSummary
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
@@ -766,6 +869,14 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
 
     func acknowledgeAlertTrigger(id _: UUID, acknowledgedBy _: String) async throws -> TelemetryAlertTriggerAcknowledgement? {
         acknowledgement
+    }
+
+    func topErrorFingerprints(limit _: Int) async throws -> [TelemetryErrorFingerprintSummary] {
+        topFingerprints
+    }
+
+    func updateErrorFingerprintStatus(id _: UUID, status _: String, changedBy _: String) async throws -> TelemetryErrorFingerprintStatusUpdate? {
+        fingerprintStatusUpdate
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
