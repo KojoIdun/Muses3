@@ -17,6 +17,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         draftId: UUID, // Draft identity used by the backend to resolve which signup draft should receive the display name.
         displayName: String // Raw display name typed by the user.
     ) async throws -> SignupDisplayNameResponseDTO { // Submits display-name completion after boundary sanitization.
+        telemetry.signupDraftOperationStarted(operation: "signup_display_name", draftID: draftId)
 
         let sanitizedDisplayName = sanitizeDisplayName(displayName) // Boundary user input is always untrusted and must be normalized before transport.
 
@@ -29,6 +30,13 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             displayName: sanitizedDisplayName // Send normalized display name so transport payload matches client-side expectations.
         )
         
-        return try await apiClient.submitSignupDisplayName(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+        do {
+            let response = try await apiClient.submitSignupDisplayName(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+            telemetry.signupDraftOperationSucceeded(operation: "signup_display_name", draftID: draftId, metadata: ["next_step": response.nextStep, "display_name_length": String(response.displayName.count)])
+            return response
+        } catch {
+            telemetry.signupDraftOperationFailed(operation: "signup_display_name", draftID: draftId, reason: "request_failed")
+            throw error
+        }
     }
 }

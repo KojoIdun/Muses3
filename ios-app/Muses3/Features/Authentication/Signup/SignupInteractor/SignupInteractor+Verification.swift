@@ -28,7 +28,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         code: String, // Raw verification code typed by the user.
         type: String // Verification channel such as email or phone.
     ) async throws -> SignupVerifyCodeResponseDTO { // Verifies the draft-bound signup code after boundary sanitization.
-        telemetry.interactorOperationStarted(flow: "signup", operation: "verify_signup_code", metadata: ["type": type])
+        telemetry.verificationRequested(flow: "signup", operation: "verify_signup_code", channel: type, draftID: draftId)
 
         let sanitizedCode = code.trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental outer whitespace so pasted codes behave predictably.
         let sanitizedType = type // Normalize verification type once at the interactor boundary so networking receives canonical values.
@@ -51,10 +51,19 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
 
         do {
             let response = try await apiClient.confirmSignupVerification(request) // Delegate transport to the API client so the interactor stays business-logic focused.
-            telemetry.interactorOperationSucceeded(flow: "signup", operation: "verify_signup_code", metadata: ["type": sanitizedType])
+            telemetry.verificationRequestSucceeded(
+                flow: "signup",
+                operation: "verify_signup_code",
+                channel: sanitizedType,
+                draftID: draftId,
+                metadata: [
+                    "identifier_verified": String(response.identifierVerified),
+                    "next_step": response.nextStep
+                ]
+            )
             return response
         } catch {
-            telemetry.interactorOperationFailed(flow: "signup", operation: "verify_signup_code", reason: "request_failed")
+            telemetry.verificationRequestFailed(flow: "signup", operation: "verify_signup_code", channel: sanitizedType, reason: "request_failed", draftID: draftId)
             throw error
         }
     }
@@ -63,7 +72,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         draftId: UUID, // Draft identity used by the backend to resolve which signup challenge should be reissued.
         type: String // Verification channel such as email or phone.
     ) async throws -> SignupResendCodeResponseDTO { // Requests a fresh signup verification challenge after boundary sanitization.
-        telemetry.interactorOperationStarted(flow: "signup", operation: "resend_signup_code", metadata: ["type": type])
+        telemetry.verificationRequested(flow: "signup", operation: "resend_signup_code", channel: type, draftID: draftId)
 
         let sanitizedType = type // Normalize verification type once at the interactor boundary so networking receives canonical values.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace from picker or flow-derived values.
@@ -80,10 +89,19 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
 
         do {
             let response = try await apiClient.resendSignupVerificationCode(request) // Delegate transport to the API client so the interactor stays business-logic focused.
-            telemetry.interactorOperationSucceeded(flow: "signup", operation: "resend_signup_code", metadata: ["type": sanitizedType])
+            telemetry.verificationRequestSucceeded(
+                flow: "signup",
+                operation: "resend_signup_code",
+                channel: sanitizedType,
+                draftID: draftId,
+                metadata: [
+                    "expires_at": response.expiresAt.ISO8601Format(),
+                    "resend_available_at": response.resendAvailableAt.ISO8601Format()
+                ]
+            )
             return response
         } catch {
-            telemetry.interactorOperationFailed(flow: "signup", operation: "resend_signup_code", reason: "request_failed")
+            telemetry.verificationRequestFailed(flow: "signup", operation: "resend_signup_code", channel: sanitizedType, reason: "request_failed", draftID: draftId)
             throw error
         }
     }
