@@ -364,6 +364,32 @@ struct TelemetryExperimentAssignmentSummary: Content, Equatable, Sendable {
     let assignmentContextJSON: String?
 }
 
+struct TelemetryRequestSpanSummary: Content, Equatable, Sendable {
+    let spanID: UUID
+    let traceID: String
+    let requestSpanID: String
+    let parentSpanID: String?
+    let spanType: String
+    let name: String
+    let startedAt: Date
+    let endedAt: Date
+    let durationMs: Int
+    let status: String
+    let metadataJSON: String?
+}
+
+struct TelemetryReleaseErrorBudgetSummary: Content, Equatable, Sendable {
+    let dayBucket: String
+    let runtime: String
+    let releaseVersion: String
+    let requestsOrSessions: Int
+    let errorEvents: Int
+    let criticalErrorEvents: Int
+    let budgetTarget: Double
+    let budgetConsumed: Double
+    let budgetRemaining: Double
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -424,5 +450,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func recentAnalyticsSessionFacts(limit: Int) async throws -> [TelemetryAnalyticsSessionFactSummary]
     func recentAnalyticsFunnelSteps(limit: Int) async throws -> [TelemetryAnalyticsFunnelStepSummary]
     func recentExperimentAssignments(limit: Int) async throws -> [TelemetryExperimentAssignmentSummary]
+    func recentRequestSpans(limit: Int) async throws -> [TelemetryRequestSpanSummary]
+    func releaseErrorBudgets(limit: Int) async throws -> [TelemetryReleaseErrorBudgetSummary]
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }

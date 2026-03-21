@@ -635,6 +635,44 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         """, as: TelemetryExperimentAssignmentSummary.self)
     }
 
+    func recentRequestSpans(limit: Int = 100) async throws -> [TelemetryRequestSpanSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "spanID",
+            trace_id AS "traceID",
+            span_id AS "requestSpanID",
+            parent_span_id AS "parentSpanID",
+            span_type AS "spanType",
+            name,
+            started_at AS "startedAt",
+            ended_at AS "endedAt",
+            duration_ms AS "durationMs",
+            status,
+            metadata_json::text AS "metadataJSON"
+        FROM request_span
+        ORDER BY started_at DESC, id DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryRequestSpanSummary.self)
+    }
+
+    func releaseErrorBudgets(limit: Int = 100) async throws -> [TelemetryReleaseErrorBudgetSummary] {
+        try await loadRows("""
+        SELECT
+            CAST(day_bucket AS TEXT) AS "dayBucket",
+            runtime,
+            release_version AS "releaseVersion",
+            requests_or_sessions AS "requestsOrSessions",
+            error_events AS "errorEvents",
+            critical_error_events AS "criticalErrorEvents",
+            budget_target AS "budgetTarget",
+            budget_consumed AS "budgetConsumed",
+            budget_remaining AS "budgetRemaining"
+        FROM release_error_budget_daily
+        ORDER BY day_bucket DESC, runtime ASC, release_version ASC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryReleaseErrorBudgetSummary.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)
