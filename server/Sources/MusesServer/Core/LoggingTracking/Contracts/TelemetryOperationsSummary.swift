@@ -131,6 +131,27 @@ struct TelemetryErrorFingerprintStatusUpdate: Content, Equatable, Sendable {
     let changedBy: String
 }
 
+struct TelemetrySecurityIncidentSummary: Content, Equatable, Sendable {
+    let incidentID: UUID
+    let createdAt: Date
+    let incidentType: String
+    let severity: String
+    let status: String
+    let primaryUserID: UUID?
+    let linkedAuditLogID: UUID?
+    let linkedErrorFingerprint: String?
+    let summary: String
+    let resolvedAt: Date?
+}
+
+struct TelemetrySecurityIncidentResolution: Content, Equatable, Sendable {
+    let incidentID: UUID
+    let status: String
+    let resolvedAt: Date
+    let resolvedBy: String
+    let resolutionNote: String?
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -173,5 +194,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func acknowledgeAlertTrigger(id: UUID, acknowledgedBy: String) async throws -> TelemetryAlertTriggerAcknowledgement?
     func topErrorFingerprints(limit: Int) async throws -> [TelemetryErrorFingerprintSummary]
     func updateErrorFingerprintStatus(id: UUID, status: String, changedBy: String) async throws -> TelemetryErrorFingerprintStatusUpdate?
+    func securityIncidents(limit: Int) async throws -> [TelemetrySecurityIncidentSummary]
+    func resolveSecurityIncident(id: UUID, resolvedBy: String, resolutionNote: String?) async throws -> TelemetrySecurityIncidentResolution?
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }

@@ -39,6 +39,11 @@ struct ErrorFingerprintStatusUpdateRequest: Content {
     let changedBy: String
 }
 
+struct SecurityIncidentResolutionRequest: Content {
+    let resolvedBy: String
+    let resolutionNote: String?
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
@@ -50,6 +55,8 @@ struct TelemetryController: RouteCollection {
         telemetry.post("operations", "alerts", "triggers", ":triggerID", "acknowledge", use: acknowledgeAlertTrigger)
         telemetry.get("operations", "error-fingerprints", use: topErrorFingerprints)
         telemetry.post("operations", "error-fingerprints", ":fingerprintID", "status", use: updateErrorFingerprintStatus)
+        telemetry.get("operations", "security-incidents", use: securityIncidents)
+        telemetry.post("operations", "security-incidents", ":incidentID", "resolve", use: resolveSecurityIncident)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -145,6 +152,31 @@ struct TelemetryController: RouteCollection {
             throw Abort(.notFound, reason: "Error fingerprint not found")
         }
         return update
+    }
+
+    func securityIncidents(req: Request) async throws -> [TelemetrySecurityIncidentSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.securityIncidents(limit: max(1, query ?? 20))
+    }
+
+    func resolveSecurityIncident(req: Request) async throws -> TelemetrySecurityIncidentResolution {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid incident identifier")
+        }
+
+        let body = try req.content.decode(SecurityIncidentResolutionRequest.self)
+        guard let resolution = try await reporter.resolveSecurityIncident(id: incidentID, resolvedBy: body.resolvedBy, resolutionNote: body.resolutionNote) else {
+            throw Abort(.notFound, reason: "Security incident not found")
+        }
+        return resolution
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
