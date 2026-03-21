@@ -1,5 +1,5 @@
-ArchitectureRestructuring
 kashk@Kojos-MacBook-Pro server % swift run
+[1/1] Planning build
 Building for debugging...
 error: emit-module command failed with exit code 1 (use -v to see invocation)
 /Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:149:16: error: property cannot be declared public because its type uses an internal type
@@ -66,46 +66,6 @@ error: emit-module command failed with exit code 1 (use -v to see invocation)
 12 |         requestID: String? = nil,
 13 |         traceID: String? = nil,
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:7:30: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-  5 | /// response envelopes.
-  6 | struct ErrorMapper: Sendable {
-  7 |     static func map(_ error: Error, requestID: String? = nil, traceID: String? = nil) -> AppError {
-    |                              `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-  8 |         let correlation: CorrelationContext? =
-  9 |             requestID == nil && traceID == nil
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:15:23: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 13 |     }
- 14 | 
- 15 |     func map(_ error: Error, correlation: CorrelationContext? = nil) -> AppError {
-    |                       `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 16 |         if let appError = error as? AppError {
- 17 |             return AppError(
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:52:30: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 50 |     }
- 51 | 
- 52 |     func envelope(for error: Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
-    |                              `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 53 |         let mapped = map(error, correlation: correlation)
- 54 |         return .init(
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:69:33: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 67 |     }
- 68 | 
- 69 |     func apiEnvelope(for error: Error, correlation: CorrelationContext) -> APIErrorResponseEnvelope {
-    |                                 `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 70 |         let mapped = map(error, correlation: correlation)
- 71 |         return .init(
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Logger+Context.swift:31:16: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-29 |     /// Emits a normalized log entry for an arbitrary error.
-30 |     func report(
-31 |         error: Error,
-   |                `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-32 |         context: LogContext = LogContext(),
-33 |         message: String = "Unhandled error"
-
 /Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:50:21: error: cannot find type 'AuditPayload' in scope
 48 | 
 49 |     @OptionalField(key: "before_json")
@@ -232,25 +192,418 @@ Swift.ExpressibleByStringLiteral.init:2:8: note: found this candidate in module 
   |        `- note: found this candidate in module 'Swift'
 3 | 
 
-[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Logger+Context.swift:31:16: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-29 |     /// Emits a normalized log entry for an arbitrary error.
-30 |     func report(
-31 |         error: Error,
-   |                `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-32 |         context: LogContext = LogContext(),
-33 |         message: String = "Unhandled error"
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:56:45: error: cannot find type 'TelemetryEvent' in scope
+ 54 |     }
+ 55 | 
+ 56 |     private func inferredRuntime(for event: TelemetryEvent) -> String {
+    |                                             `- error: cannot find type 'TelemetryEvent' in scope
+ 57 |         if let source = event.payload["source"]?.lowercased() {
+ 58 |             if source.contains("worker") { return "worker" }
 
-[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Logger+Context.swift:31:16: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-29 |     /// Emits a normalized log entry for an arbitrary error.
-30 |     func report(
-31 |         error: Error,
-   |                `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-32 |         context: LogContext = LogContext(),
-33 |         message: String = "Unhandled error"
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:65:41: error: cannot find type 'TelemetryEvent' in scope
+ 63 |     }
+ 64 | 
+ 65 |     private func fingerprint(for event: TelemetryEvent, runtime: String) -> String {
+    |                                         `- error: cannot find type 'TelemetryEvent' in scope
+ 66 |         switch runtime {
+ 67 |         case "worker":
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:149:16: error: property cannot be declared public because its type uses an internal type
+147 |     public let userVisibility: UserVisibilityPolicy
+148 |     public let retryable: Bool
+149 |     public let correlation: CorrelationContext
+    |                `- error: property cannot be declared public because its type uses an internal type
+150 |     public let message: String
+151 |     public let metadata: [String: String]
 
-[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: type declared here
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:180:12: error: initializer cannot be declared public because its parameter uses an internal type
+178 |     }
+179 | 
+180 |     public init(
+    |            `- error: initializer cannot be declared public because its parameter uses an internal type
+181 |         code: AppErrorCode,
+182 |         category: ErrorCategory,
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: type declared here
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
+185 |         userVisibility: UserVisibilityPolicy,
+186 |         retryable: Bool,
+187 |         correlation: CorrelationContext = CorrelationContext(),
+    |                                           `- error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
+188 |         message: String,
+189 |         metadata: [String: String] = [:],
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: struct 'CorrelationContext' is not '@usableFromInline' or public
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: struct 'CorrelationContext' is not '@usableFromInline' or public
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
+185 |         userVisibility: UserVisibilityPolicy,
+186 |         retryable: Bool,
+187 |         correlation: CorrelationContext = CorrelationContext(),
+    |                                           `- error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
+188 |         message: String,
+189 |         metadata: [String: String] = [:],
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:11:5: note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
+ 9 |     let source: String
+10 | 
+11 |     init(
+   |     `- note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
+12 |         requestID: String? = nil,
+13 |         traceID: String? = nil,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:149:16: error: property cannot be declared public because its type uses an internal type
+147 |     public let userVisibility: UserVisibilityPolicy
+148 |     public let retryable: Bool
+149 |     public let correlation: CorrelationContext
+    |                `- error: property cannot be declared public because its type uses an internal type
+150 |     public let message: String
+151 |     public let metadata: [String: String]
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: type declared here
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:180:12: error: initializer cannot be declared public because its parameter uses an internal type
+178 |     }
+179 | 
+180 |     public init(
+    |            `- error: initializer cannot be declared public because its parameter uses an internal type
+181 |         code: AppErrorCode,
+182 |         category: ErrorCategory,
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: type declared here
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
+185 |         userVisibility: UserVisibilityPolicy,
+186 |         retryable: Bool,
+187 |         correlation: CorrelationContext = CorrelationContext(),
+    |                                           `- error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
+188 |         message: String,
+189 |         metadata: [String: String] = [:],
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: struct 'CorrelationContext' is not '@usableFromInline' or public
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: struct 'CorrelationContext' is not '@usableFromInline' or public
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
+185 |         userVisibility: UserVisibilityPolicy,
+186 |         retryable: Bool,
+187 |         correlation: CorrelationContext = CorrelationContext(),
+    |                                           `- error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
+188 |         message: String,
+189 |         metadata: [String: String] = [:],
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:11:5: note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
+ 9 |     let source: String
+10 | 
+11 |     init(
+   |     `- note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
+12 |         requestID: String? = nil,
+13 |         traceID: String? = nil,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:149:16: error: property cannot be declared public because its type uses an internal type
+147 |     public let userVisibility: UserVisibilityPolicy
+148 |     public let retryable: Bool
+149 |     public let correlation: CorrelationContext
+    |                `- error: property cannot be declared public because its type uses an internal type
+150 |     public let message: String
+151 |     public let metadata: [String: String]
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: type declared here
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:180:12: error: initializer cannot be declared public because its parameter uses an internal type
+178 |     }
+179 | 
+180 |     public init(
+    |            `- error: initializer cannot be declared public because its parameter uses an internal type
+181 |         code: AppErrorCode,
+182 |         category: ErrorCategory,
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: type declared here
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
+185 |         userVisibility: UserVisibilityPolicy,
+186 |         retryable: Bool,
+187 |         correlation: CorrelationContext = CorrelationContext(),
+    |                                           `- error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
+188 |         message: String,
+189 |         metadata: [String: String] = [:],
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: struct 'CorrelationContext' is not '@usableFromInline' or public
+ 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
+ 3 | 
+ 4 | struct CorrelationContext: Content, Codable, Sendable {
+   |        `- note: struct 'CorrelationContext' is not '@usableFromInline' or public
+ 5 |     let requestID: String
+ 6 |     let traceID: String
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
+185 |         userVisibility: UserVisibilityPolicy,
+186 |         retryable: Bool,
+187 |         correlation: CorrelationContext = CorrelationContext(),
+    |                                           `- error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
+188 |         message: String,
+189 |         metadata: [String: String] = [:],
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:11:5: note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
+ 9 |     let source: String
+10 | 
+11 |     init(
+   |     `- note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
+12 |         requestID: String? = nil,
+13 |         traceID: String? = nil,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Contracts/ModuleObservability.swift:76:17: error: cannot find 'TelemetryEvent' in scope
+ 74 |         do {
+ 75 |             try await app.telemetryService.ingest(
+ 76 |                 TelemetryEvent(id: UUID(), name: eventName, kind: "event", occurredAt: Date(), payload: baseMetadata(correlation: correlation, extra: metadata), requestID: correlation.requestID, traceID: correlation.traceID, actorID: correlation.actorID),
+    |                 `- error: cannot find 'TelemetryEvent' in scope
+ 77 |                 correlation: correlation
+ 78 |             )
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Contracts/ModuleObservability.swift:77:30: error: extra argument 'correlation' in call
+ 75 |             try await app.telemetryService.ingest(
+ 76 |                 TelemetryEvent(id: UUID(), name: eventName, kind: "event", occurredAt: Date(), payload: baseMetadata(correlation: correlation, extra: metadata), requestID: correlation.requestID, traceID: correlation.traceID, actorID: correlation.actorID),
+ 77 |                 correlation: correlation
+    |                              `- error: extra argument 'correlation' in call
+ 78 |             )
+ 79 |         } catch {
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Contracts/ModuleObservability.swift:75:27: error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+ 73 |     ) async {
+ 74 |         do {
+ 75 |             try await app.telemetryService.ingest(
+    |                           |- error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+    |                           |- note: chain the optional using '?' to access member 'ingest' only for non-'nil' base values
+    |                           `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+ 76 |                 TelemetryEvent(id: UUID(), name: eventName, kind: "event", occurredAt: Date(), payload: baseMetadata(correlation: correlation, extra: metadata), requestID: correlation.requestID, traceID: correlation.traceID, actorID: correlation.actorID),
+ 77 |                 correlation: correlation
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Contracts/ModuleObservability.swift:87:46: error: extra arguments at positions #2, #3 in call
+ 85 |     static func recordAudit(on app: Application, action: String, correlation: CorrelationContext, metadata: [String: String] = [:]) async {
+ 86 |         do {
+ 87 |             try await app.auditService.record(action: action, correlation: correlation, metadata: baseMetadata(correlation: correlation, extra: metadata))
+    |                                              `- error: extra arguments at positions #2, #3 in call
+ 88 |         } catch {
+ 89 |             app.logger.warning("audit emit failed for \(action): \(error)")
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:8:10: note: 'record' declared here
+ 6 |     }
+ 7 | 
+ 8 |     func record(_ event: AuditEvent) async throws {
+   |          `- note: 'record' declared here
+ 9 |         try await writer.write(event)
+10 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Contracts/ModuleObservability.swift:87:55: error: cannot convert value of type 'String' to expected argument type 'AuditEvent'
+ 85 |     static func recordAudit(on app: Application, action: String, correlation: CorrelationContext, metadata: [String: String] = [:]) async {
+ 86 |         do {
+ 87 |             try await app.auditService.record(action: action, correlation: correlation, metadata: baseMetadata(correlation: correlation, extra: metadata))
+    |                                                       `- error: cannot convert value of type 'String' to expected argument type 'AuditEvent'
+ 88 |         } catch {
+ 89 |             app.logger.warning("audit emit failed for \(action): \(error)")
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Contracts/ModuleObservability.swift:87:27: error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+ 85 |     static func recordAudit(on app: Application, action: String, correlation: CorrelationContext, metadata: [String: String] = [:]) async {
+ 86 |         do {
+ 87 |             try await app.auditService.record(action: action, correlation: correlation, metadata: baseMetadata(correlation: correlation, extra: metadata))
+    |                           |- error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+    |                           |- note: chain the optional using '?' to access member 'record' only for non-'nil' base values
+    |                           `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+ 88 |         } catch {
+ 89 |             app.logger.warning("audit emit failed for \(action): \(error)")
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:56:45: error: cannot find type 'TelemetryEvent' in scope
+ 54 |     }
+ 55 | 
+ 56 |     private func inferredRuntime(for event: TelemetryEvent) -> String {
+    |                                             `- error: cannot find type 'TelemetryEvent' in scope
+ 57 |         if let source = event.payload["source"]?.lowercased() {
+ 58 |             if source.contains("worker") { return "worker" }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:65:41: error: cannot find type 'TelemetryEvent' in scope
+ 63 |     }
+ 64 | 
+ 65 |     private func fingerprint(for event: TelemetryEvent, runtime: String) -> String {
+    |                                         `- error: cannot find type 'TelemetryEvent' in scope
+ 66 |         switch runtime {
+ 67 |         case "worker":
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:12:44: error: cannot find 'TelemetryEvent' in scope
+ 10 | 
+ 11 |     func ingestEvent(req: Request) async throws -> HTTPStatus {
+ 12 |         let event = try req.content.decode(TelemetryEvent.self)
+    |                                            `- error: cannot find 'TelemetryEvent' in scope
+ 13 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: event.id, name: event.name, kind: "event", occurredAt: event.occurredAt, payload: event.payload, requestID: event.requestID, traceID: event.traceID, actorID: event.actorID), correlation: req.correlationContext)
+ 14 |         return .accepted
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:12:37: error: type of expression is ambiguous without a type annotation
+ 10 | 
+ 11 |     func ingestEvent(req: Request) async throws -> HTTPStatus {
+ 12 |         let event = try req.content.decode(TelemetryEvent.self)
+    |                                     `- error: type of expression is ambiguous without a type annotation
+ 13 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: event.id, name: event.name, kind: "event", occurredAt: event.occurredAt, payload: event.payload, requestID: event.requestID, traceID: event.traceID, actorID: event.actorID), correlation: req.correlationContext)
+ 14 |         return .accepted
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:13:59: error: cannot find 'TelemetryEvent' in scope
+ 11 |     func ingestEvent(req: Request) async throws -> HTTPStatus {
+ 12 |         let event = try req.content.decode(TelemetryEvent.self)
+ 13 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: event.id, name: event.name, kind: "event", occurredAt: event.occurredAt, payload: event.payload, requestID: event.requestID, traceID: event.traceID, actorID: event.actorID), correlation: req.correlationContext)
+    |                                                           `- error: cannot find 'TelemetryEvent' in scope
+ 14 |         return .accepted
+ 15 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:13:35: error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+ 11 |     func ingestEvent(req: Request) async throws -> HTTPStatus {
+ 12 |         let event = try req.content.decode(TelemetryEvent.self)
+ 13 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: event.id, name: event.name, kind: "event", occurredAt: event.occurredAt, payload: event.payload, requestID: event.requestID, traceID: event.traceID, actorID: event.actorID), correlation: req.correlationContext)
+    |                                   |- error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+    |                                   |- note: chain the optional using '?' to access member 'ingest' only for non-'nil' base values
+    |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+ 14 |         return .accepted
+ 15 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:13:269: error: extra argument 'correlation' in call
+ 11 |     func ingestEvent(req: Request) async throws -> HTTPStatus {
+ 12 |         let event = try req.content.decode(TelemetryEvent.self)
+ 13 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: event.id, name: event.name, kind: "event", occurredAt: event.occurredAt, payload: event.payload, requestID: event.requestID, traceID: event.traceID, actorID: event.actorID), correlation: req.correlationContext)
+    |                                                                                                                                                                                                                                                                             `- error: extra argument 'correlation' in call
+ 14 |         return .accepted
+ 15 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:18:44: error: cannot find 'TelemetryEvent' in scope
+ 16 | 
+ 17 |     func ingestError(req: Request) async throws -> HTTPStatus {
+ 18 |         let event = try req.content.decode(TelemetryEvent.self)
+    |                                            `- error: cannot find 'TelemetryEvent' in scope
+ 19 |         let runtime = event.payload["runtime"] ?? inferredRuntime(for: event)
+ 20 |         let fingerprint = fingerprint(for: event, runtime: runtime)
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:18:37: error: type of expression is ambiguous without a type annotation
+ 16 | 
+ 17 |     func ingestError(req: Request) async throws -> HTTPStatus {
+ 18 |         let event = try req.content.decode(TelemetryEvent.self)
+    |                                     `- error: type of expression is ambiguous without a type annotation
+ 19 |         let runtime = event.payload["runtime"] ?? inferredRuntime(for: event)
+ 20 |         let fingerprint = fingerprint(for: event, runtime: runtime)
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:35:13: error: cannot find 'TelemetryEvent' in scope
+ 33 | 
+ 34 |         try await req.application.telemetryService.ingest(
+ 35 |             TelemetryEvent(
+    |             `- error: cannot find 'TelemetryEvent' in scope
+ 36 |                 id: event.id,
+ 37 |                 name: event.name,
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:45:30: error: extra argument 'correlation' in call
+ 43 |                 actorID: event.actorID
+ 44 |             ),
+ 45 |             correlation: req.correlationContext
+    |                              `- error: extra argument 'correlation' in call
+ 46 |         )
+ 47 |         return .accepted
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:34:35: error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+ 32 |         ]) { _, new in new }
+ 33 | 
+ 34 |         try await req.application.telemetryService.ingest(
+    |                                   |- error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+    |                                   |- note: chain the optional using '?' to access member 'ingest' only for non-'nil' base values
+    |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+ 35 |             TelemetryEvent(
+ 36 |                 id: event.id,
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:52:59: error: cannot find 'TelemetryEvent' in scope
+ 50 |     func ingestPerformance(req: Request) async throws -> HTTPStatus {
+ 51 |         let metric = try req.content.decode(PerformanceMetric.self)
+ 52 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+    |                                                           `- error: cannot find 'TelemetryEvent' in scope
+ 53 |         return .accepted
+ 54 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:52:303: error: extra argument 'correlation' in call
+ 50 |     func ingestPerformance(req: Request) async throws -> HTTPStatus {
+ 51 |         let metric = try req.content.decode(PerformanceMetric.self)
+ 52 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+    |                                                                                                                                                                                                                                                                                                               `- error: extra argument 'correlation' in call
+ 53 |         return .accepted
+ 54 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:52:35: error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+ 50 |     func ingestPerformance(req: Request) async throws -> HTTPStatus {
+ 51 |         let metric = try req.content.decode(PerformanceMetric.self)
+ 52 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+    |                                   |- error: value of optional type 'TelemetryIngestionService?' must be unwrapped to refer to member 'ingest' of wrapped base type 'TelemetryIngestionService'
+    |                                   |- note: chain the optional using '?' to access member 'ingest' only for non-'nil' base values
+    |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+ 53 |         return .accepted
+ 54 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:52:252: error: 'nil' requires a contextual type
+ 50 |     func ingestPerformance(req: Request) async throws -> HTTPStatus {
+ 51 |         let metric = try req.content.decode(PerformanceMetric.self)
+ 52 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+    |                                                                                                                                                                                                                                                            `- error: 'nil' requires a contextual type
+ 53 |         return .accepted
+ 54 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:52:266: error: 'nil' requires a contextual type
+ 50 |     func ingestPerformance(req: Request) async throws -> HTTPStatus {
+ 51 |         let metric = try req.content.decode(PerformanceMetric.self)
+ 52 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+    |                                                                                                                                                                                                                                                                          `- error: 'nil' requires a contextual type
+ 53 |         return .accepted
+ 54 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift:52:280: error: 'nil' requires a contextual type
+ 50 |     func ingestPerformance(req: Request) async throws -> HTTPStatus {
+ 51 |         let metric = try req.content.decode(PerformanceMetric.self)
+ 52 |         try await req.application.telemetryService.ingest(TelemetryEvent(id: UUID(), name: metric.name, kind: "performance", occurredAt: Date(), payload: metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }, requestID: nil, traceID: nil, actorID: nil), correlation: req.correlationContext)
+    |                                                                                                                                                                                                                                                                                        `- error: 'nil' requires a contextual type
+ 53 |         return .accepted
+ 54 |     }
 /Users/kashk/Development/Muses3/server/Sources/MusesServer/Middleware/LoggingContextMiddleware.swift:14:32: warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
 12 |             actorType: req.correlationContext.actorType,
 13 |             route: req.url.path,
@@ -261,137 +614,122 @@ Swift.ExpressibleByStringLiteral.init:2:8: note: found this candidate in module 
 16 |             source: req.correlationContext.source
 
 [#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:43: error: cannot find 'AuditPayload' in scope
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                           `- error: cannot find 'AuditPayload' in scope
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Middleware/LoggingContextMiddleware.swift:14:32: warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
+12 |             actorType: req.correlationContext.actorType,
+13 |             route: req.url.path,
+14 |             method: req.method.string,
+   |                                |- warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
+   |                                `- note: use 'rawValue' instead
+15 |             category: .request,
+16 |             source: req.correlationContext.source
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:41: error: cannot find 'AuditPayload' in scope
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                         `- error: cannot find 'AuditPayload' in scope
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Settings/Services/SettingsService.swift:12:13: error: cannot find 'AuditDescriptor' in scope
+10 |     ) async throws {
+11 |         try await req.application.auditService.record(
+12 |             AuditDescriptor(
+   |             `- error: cannot find 'AuditDescriptor' in scope
+13 |                 action: "settings.privacy.change",
+14 |                 targetType: "user",
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:47: error: cannot find 'AuditPayload' in scope
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                               `- error: cannot find 'AuditPayload' in scope
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Settings/Services/SettingsService.swift:19:25: error: cannot find 'AuditRedaction' in scope
+17 |                 actorUserID: userID,
+18 |                 actorType: "user",
+19 |                 before: AuditRedaction.sanitize(before),
+   |                         `- error: cannot find 'AuditRedaction' in scope
+20 |                 after: AuditRedaction.sanitize(after),
+21 |                 metadata: ["module": "settings", "change_scope": "privacy"]
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:10:31: error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
- 8 |     func record(_ descriptor: AuditDescriptor, on req: Request) async throws {
- 9 |         let correlation = req.correlationContext
-10 |         let event = AuditEvent(
-   |                               `- error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
-11 |             id: UUID(),
-12 |             action: descriptor.action,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Settings/Services/SettingsService.swift:20:24: error: cannot find 'AuditRedaction' in scope
+18 |                 actorType: "user",
+19 |                 before: AuditRedaction.sanitize(before),
+20 |                 after: AuditRedaction.sanitize(after),
+   |                        `- error: cannot find 'AuditRedaction' in scope
+21 |                 metadata: ["module": "settings", "change_scope": "privacy"]
+22 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditEvent.swift:3:8: note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 1 | import Foundation // Needed for UUID and Date metadata.
- 2 | 
- 3 | struct AuditEvent: Codable, Sendable {
-   |        `- note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 4 |     let id: UUID
- 5 |     let action: String
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Settings/Services/SettingsService.swift:11:35: error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+ 9 |         req: Request
+10 |     ) async throws {
+11 |         try await req.application.auditService.record(
+   |                                   |- error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+   |                                   |- note: chain the optional using '?' to access member 'record' only for non-'nil' base values
+   |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+12 |             AuditDescriptor(
+13 |                 action: "settings.privacy.change",
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:18:34: error: cannot convert value of type 'String' to expected argument type 'UUID'
-16 |             actorType: descriptor.actorType ?? correlation.actorType ?? (req.authenticatedActor.isAuthenticated ? req.authenticatedActor.type : "anonymous"),
-17 |             targetType: descriptor.targetType,
-18 |             targetID: descriptor.targetID,
-   |                                  `- error: cannot convert value of type 'String' to expected argument type 'UUID'
-19 |             requestID: correlation.requestID,
-20 |             traceID: correlation.traceID,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Settings/Services/SettingsService.swift:23:17: error: extra argument 'on' in call
+21 |                 metadata: ["module": "settings", "change_scope": "privacy"]
+22 |             ),
+23 |             on: req
+   |                 `- error: extra argument 'on' in call
+24 |         )
+25 |     }
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:17:13: error: cannot find 'AuditDescriptor' in scope
+15 |     ) async throws {
+16 |         try await req.application.auditService.record(
+17 |             AuditDescriptor(
+   |             `- error: cannot find 'AuditDescriptor' in scope
+18 |                 action: action,
+19 |                 targetType: "order",
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:43: error: cannot convert value of type 'U?' to expected argument type '[String : String]'
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                           `- error: cannot convert value of type 'U?' to expected argument type '[String : String]'
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:36: error: cannot find 'AuditRedaction' in scope
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                    `- error: cannot find 'AuditRedaction' in scope
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:39: error: generic parameter 'E' could not be inferred
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                       `- error: generic parameter 'E' could not be inferred
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:34: error: cannot find 'AuditRedaction' in scope
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                                  `- error: cannot find 'AuditRedaction' in scope
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:39: error: generic parameter 'U' could not be inferred
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                       `- error: generic parameter 'U' could not be inferred
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:16:35: error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+14 |         req: Request
+15 |     ) async throws {
+16 |         try await req.application.auditService.record(
+   |                                   |- error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+   |                                   |- note: chain the optional using '?' to access member 'record' only for non-'nil' base values
+   |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+17 |             AuditDescriptor(
+18 |                 action: action,
 
-Swift.Optional.map:2:13: note: in call to function 'map'
-1 | generic enum Optional {
-2 | public func map<E, U>(_ transform: (Wrapped) throws(E) -> U) throws(E) -> U? where E : Error, U : ~Copyable}
-  |             `- note: in call to function 'map'
-3 | 
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:29:17: error: extra argument 'on' in call
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
+29 |             on: req
+   |                 `- error: extra argument 'on' in call
+30 |         )
+31 |     }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:56: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                                        `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:51: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                                   `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:54: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                                      `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:32: error: generic parameter 'E' could not be inferred
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'E' could not be inferred
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:37: error: generic parameter 'E' could not be inferred
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                     `- error: generic parameter 'E' could not be inferred
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:37: error: generic parameter 'U' could not be inferred
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                     `- error: generic parameter 'U' could not be inferred
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
-
-Swift.Optional.map:2:13: note: in call to function 'map'
-1 | generic enum Optional {
-2 | public func map<E, U>(_ transform: (Wrapped) throws(E) -> U) throws(E) -> U? where E : Error, U : ~Copyable}
-  |             `- note: in call to function 'map'
-3 | 
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:43: error: generic parameter 'E' could not be inferred
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                           `- error: generic parameter 'E' could not be inferred
-28 |         )
-29 |         try await writer.append(event, on: req.db)
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:43: error: generic parameter 'U' could not be inferred
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                           `- error: generic parameter 'U' could not be inferred
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:32: error: generic parameter 'U' could not be inferred
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'U' could not be inferred
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
 Swift.Optional.map:2:13: note: in call to function 'map'
 1 | generic enum Optional {
@@ -399,157 +737,29 @@ Swift.Optional.map:2:13: note: in call to function 'map'
   |             `- note: in call to function 'map'
 3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:60: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                                            `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:49: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                                                 `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:50:23: error: cannot find 'AuditPayload' in scope
-48 |             before: nil,
-49 |             after: nil,
-50 |             metadata: AuditPayload(AuditRedaction.sanitize(metadata))
-   |                       `- error: cannot find 'AuditPayload' in scope
-51 |         )
-52 |         try await writer.append(event, on: nil)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:30: error: generic parameter 'E' could not be inferred
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'E' could not be inferred
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:33:31: error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
-31 | 
-32 |     func record(action: String, correlation: CorrelationContext, metadata: [String: String] = [:]) async throws {
-33 |         let event = AuditEvent(
-   |                               `- error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
-34 |             id: UUID(),
-35 |             action: action,
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditEvent.swift:3:8: note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 1 | import Foundation // Needed for UUID and Date metadata.
- 2 | 
- 3 | struct AuditEvent: Codable, Sendable {
-   |        `- note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 4 |     let id: UUID
- 5 |     let action: String
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:41:45: error: cannot convert value of type 'String?' to expected argument type 'UUID?'
-39 |             actorType: correlation.actorType,
-40 |             targetType: metadata["target_type"] ?? "unspecified",
-41 |             targetID: metadata["target_id"] ?? "unspecified",
-   |                                             |- error: cannot convert value of type 'String?' to expected argument type 'UUID?'
-   |                                             `- note: arguments to generic parameter 'Wrapped' ('String' and 'UUID') are expected to be equal
-42 |             requestID: correlation.requestID,
-43 |             traceID: correlation.traceID,
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:38:27: error: 'nil' requires a contextual type
-36 |             occurredAt: Date(),
-37 |             actorUserID: correlation.actorID,
-38 |             actorAdminID: nil,
-   |                           `- error: 'nil' requires a contextual type
-39 |             actorType: correlation.actorType,
-40 |             targetType: metadata["target_type"] ?? "unspecified",
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:44:21: error: 'nil' requires a contextual type
-42 |             requestID: correlation.requestID,
-43 |             traceID: correlation.traceID,
-44 |             ipHash: nil,
-   |                     `- error: 'nil' requires a contextual type
-45 |             userAgentHash: nil,
-46 |             result: metadata["result"] ?? "success",
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:45:28: error: 'nil' requires a contextual type
-43 |             traceID: correlation.traceID,
-44 |             ipHash: nil,
-45 |             userAgentHash: nil,
-   |                            `- error: 'nil' requires a contextual type
-46 |             result: metadata["result"] ?? "success",
-47 |             reasonCode: metadata["reason_code"],
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:48:21: error: 'nil' requires a contextual type
-46 |             result: metadata["result"] ?? "success",
-47 |             reasonCode: metadata["reason_code"],
-48 |             before: nil,
-   |                     `- error: 'nil' requires a contextual type
-49 |             after: nil,
-50 |             metadata: AuditPayload(AuditRedaction.sanitize(metadata))
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:49:20: error: 'nil' requires a contextual type
-47 |             reasonCode: metadata["reason_code"],
-48 |             before: nil,
-49 |             after: nil,
-   |                    `- error: 'nil' requires a contextual type
-50 |             metadata: AuditPayload(AuditRedaction.sanitize(metadata))
-51 |         )
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:43: error: cannot find 'AuditPayload' in scope
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                           `- error: cannot find 'AuditPayload' in scope
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:41: error: cannot find 'AuditPayload' in scope
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                         `- error: cannot find 'AuditPayload' in scope
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:47: error: cannot find 'AuditPayload' in scope
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                               `- error: cannot find 'AuditPayload' in scope
-28 |         )
-29 |         try await writer.append(event, on: req.db)
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:10:31: error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
- 8 |     func record(_ descriptor: AuditDescriptor, on req: Request) async throws {
- 9 |         let correlation = req.correlationContext
-10 |         let event = AuditEvent(
-   |                               `- error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
-11 |             id: UUID(),
-12 |             action: descriptor.action,
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditEvent.swift:3:8: note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 1 | import Foundation // Needed for UUID and Date metadata.
- 2 | 
- 3 | struct AuditEvent: Codable, Sendable {
-   |        `- note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 4 |     let id: UUID
- 5 |     let action: String
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:18:34: error: cannot convert value of type 'String' to expected argument type 'UUID'
-16 |             actorType: descriptor.actorType ?? correlation.actorType ?? (req.authenticatedActor.isAuthenticated ? req.authenticatedActor.type : "anonymous"),
-17 |             targetType: descriptor.targetType,
-18 |             targetID: descriptor.targetID,
-   |                                  `- error: cannot convert value of type 'String' to expected argument type 'UUID'
-19 |             requestID: correlation.requestID,
-20 |             traceID: correlation.traceID,
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:43: error: cannot convert value of type 'U?' to expected argument type '[String : String]'
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                           `- error: cannot convert value of type 'U?' to expected argument type '[String : String]'
-28 |         )
-29 |         try await writer.append(event, on: req.db)
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:39: error: generic parameter 'E' could not be inferred
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                       `- error: generic parameter 'E' could not be inferred
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:39: error: generic parameter 'U' could not be inferred
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                       `- error: generic parameter 'U' could not be inferred
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:30: error: generic parameter 'U' could not be inferred
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'U' could not be inferred
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
 Swift.Optional.map:2:13: note: in call to function 'map'
 1 | generic enum Optional {
@@ -557,37 +767,71 @@ Swift.Optional.map:2:13: note: in call to function 'map'
   |             `- note: in call to function 'map'
 3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:25:56: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-23 |             result: descriptor.result,
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-   |                                                        `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:18:13: error: cannot find 'AuditDescriptor' in scope
+16 |     ) async throws {
+17 |         try await req.application.auditService.record(
+18 |             AuditDescriptor(
+   |             `- error: cannot find 'AuditDescriptor' in scope
+19 |                 action: action,
+20 |                 targetType: targetType,
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:54: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                                      `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:36: error: cannot find 'AuditRedaction' in scope
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                    `- error: cannot find 'AuditRedaction' in scope
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:37: error: generic parameter 'E' could not be inferred
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                     `- error: generic parameter 'E' could not be inferred
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:34: error: cannot find 'AuditRedaction' in scope
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                                  `- error: cannot find 'AuditRedaction' in scope
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:26:37: error: generic parameter 'U' could not be inferred
-24 |             reasonCode: descriptor.reasonCode,
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-   |                                     `- error: generic parameter 'U' could not be inferred
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-28 |         )
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:17:35: error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+15 |         req: Request
+16 |     ) async throws {
+17 |         try await req.application.auditService.record(
+   |                                   |- error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+   |                                   |- note: chain the optional using '?' to access member 'record' only for non-'nil' base values
+   |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+18 |             AuditDescriptor(
+19 |                 action: action,
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:30:17: error: extra argument 'on' in call
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
+30 |             on: req
+   |                 `- error: extra argument 'on' in call
+31 |         )
+32 |     }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:51: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                                   `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:32: error: generic parameter 'E' could not be inferred
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'E' could not be inferred
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:32: error: generic parameter 'U' could not be inferred
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'U' could not be inferred
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
 
 Swift.Optional.map:2:13: note: in call to function 'map'
 1 | generic enum Optional {
@@ -595,21 +839,21 @@ Swift.Optional.map:2:13: note: in call to function 'map'
   |             `- note: in call to function 'map'
 3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:43: error: generic parameter 'E' could not be inferred
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                           `- error: generic parameter 'E' could not be inferred
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:30: error: generic parameter 'E' could not be inferred
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'E' could not be inferred
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:43: error: generic parameter 'U' could not be inferred
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                           `- error: generic parameter 'U' could not be inferred
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:30: error: generic parameter 'U' could not be inferred
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'U' could not be inferred
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 
 Swift.Optional.map:2:13: note: in call to function 'map'
 1 | generic enum Optional {
@@ -617,296 +861,216 @@ Swift.Optional.map:2:13: note: in call to function 'map'
   |             `- note: in call to function 'map'
 3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:27:60: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-25 |             before: descriptor.before.map(AuditPayload.init),
-26 |             after: descriptor.after.map(AuditPayload.init),
-27 |             metadata: descriptor.metadata.map(AuditPayload.init)
-   |                                                            `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
-28 |         )
-29 |         try await writer.append(event, on: req.db)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:49: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                                                 `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:17:13: error: cannot find 'AuditDescriptor' in scope
+15 |     ) async throws {
+16 |         try await req.application.auditService.record(
+17 |             AuditDescriptor(
+   |             `- error: cannot find 'AuditDescriptor' in scope
+18 |                 action: action,
+19 |                 targetType: "order",
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:50:23: error: cannot find 'AuditPayload' in scope
-48 |             before: nil,
-49 |             after: nil,
-50 |             metadata: AuditPayload(AuditRedaction.sanitize(metadata))
-   |                       `- error: cannot find 'AuditPayload' in scope
-51 |         )
-52 |         try await writer.append(event, on: nil)
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:36: error: cannot find 'AuditRedaction' in scope
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                    `- error: cannot find 'AuditRedaction' in scope
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:33:31: error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
-31 | 
-32 |     func record(action: String, correlation: CorrelationContext, metadata: [String: String] = [:]) async throws {
-33 |         let event = AuditEvent(
-   |                               `- error: extra arguments at positions #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16 in call
-34 |             id: UUID(),
-35 |             action: action,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:34: error: cannot find 'AuditRedaction' in scope
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                                  `- error: cannot find 'AuditRedaction' in scope
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditEvent.swift:3:8: note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 1 | import Foundation // Needed for UUID and Date metadata.
- 2 | 
- 3 | struct AuditEvent: Codable, Sendable {
-   |        `- note: 'init(id:action:occurredAt:actorID:targetID:metadata:)' declared here
- 4 |     let id: UUID
- 5 |     let action: String
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:16:35: error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+14 |         req: Request
+15 |     ) async throws {
+16 |         try await req.application.auditService.record(
+   |                                   |- error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+   |                                   |- note: chain the optional using '?' to access member 'record' only for non-'nil' base values
+   |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+17 |             AuditDescriptor(
+18 |                 action: action,
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:41:45: error: cannot convert value of type 'String?' to expected argument type 'UUID?'
-39 |             actorType: correlation.actorType,
-40 |             targetType: metadata["target_type"] ?? "unspecified",
-41 |             targetID: metadata["target_id"] ?? "unspecified",
-   |                                             |- error: cannot convert value of type 'String?' to expected argument type 'UUID?'
-   |                                             `- note: arguments to generic parameter 'Wrapped' ('String' and 'UUID') are expected to be equal
-42 |             requestID: correlation.requestID,
-43 |             traceID: correlation.traceID,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:29:17: error: extra argument 'on' in call
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
+29 |             on: req
+   |                 `- error: extra argument 'on' in call
+30 |         )
+31 |     }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:38:27: error: 'nil' requires a contextual type
-36 |             occurredAt: Date(),
-37 |             actorUserID: correlation.actorID,
-38 |             actorAdminID: nil,
-   |                           `- error: 'nil' requires a contextual type
-39 |             actorType: correlation.actorType,
-40 |             targetType: metadata["target_type"] ?? "unspecified",
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:51: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                                   `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:44:21: error: 'nil' requires a contextual type
-42 |             requestID: correlation.requestID,
-43 |             traceID: correlation.traceID,
-44 |             ipHash: nil,
-   |                     `- error: 'nil' requires a contextual type
-45 |             userAgentHash: nil,
-46 |             result: metadata["result"] ?? "success",
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:32: error: generic parameter 'E' could not be inferred
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'E' could not be inferred
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:45:28: error: 'nil' requires a contextual type
-43 |             traceID: correlation.traceID,
-44 |             ipHash: nil,
-45 |             userAgentHash: nil,
-   |                            `- error: 'nil' requires a contextual type
-46 |             result: metadata["result"] ?? "success",
-47 |             reasonCode: metadata["reason_code"],
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:25:32: error: generic parameter 'U' could not be inferred
+23 |                 actorType: "user",
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'U' could not be inferred
+26 |                 after: after.map(AuditRedaction.sanitize),
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:48:21: error: 'nil' requires a contextual type
-46 |             result: metadata["result"] ?? "success",
-47 |             reasonCode: metadata["reason_code"],
-48 |             before: nil,
-   |                     `- error: 'nil' requires a contextual type
-49 |             after: nil,
-50 |             metadata: AuditPayload(AuditRedaction.sanitize(metadata))
+Swift.Optional.map:2:13: note: in call to function 'map'
+1 | generic enum Optional {
+2 | public func map<E, U>(_ transform: (Wrapped) throws(E) -> U) throws(E) -> U? where E : Error, U : ~Copyable}
+  |             `- note: in call to function 'map'
+3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditTrailService.swift:49:20: error: 'nil' requires a contextual type
-47 |             reasonCode: metadata["reason_code"],
-48 |             before: nil,
-49 |             after: nil,
-   |                    `- error: 'nil' requires a contextual type
-50 |             metadata: AuditPayload(AuditRedaction.sanitize(metadata))
-51 |         )
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:149:16: error: property cannot be declared public because its type uses an internal type
-147 |     public let userVisibility: UserVisibilityPolicy
-148 |     public let retryable: Bool
-149 |     public let correlation: CorrelationContext
-    |                `- error: property cannot be declared public because its type uses an internal type
-150 |     public let message: String
-151 |     public let metadata: [String: String]
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:49: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                                                 `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
- 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
- 3 | 
- 4 | struct CorrelationContext: Content, Codable, Sendable {
-   |        `- note: type declared here
- 5 |     let requestID: String
- 6 |     let traceID: String
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:30: error: generic parameter 'E' could not be inferred
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'E' could not be inferred
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:180:12: error: initializer cannot be declared public because its parameter uses an internal type
-178 |     }
-179 | 
-180 |     public init(
-    |            `- error: initializer cannot be declared public because its parameter uses an internal type
-181 |         code: AppErrorCode,
-182 |         category: ErrorCategory,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Commerce/Purchases/Services/PurchaseService.swift:26:30: error: generic parameter 'U' could not be inferred
+24 |                 reasonCode: reasonCode,
+25 |                 before: before.map(AuditRedaction.sanitize),
+26 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'U' could not be inferred
+27 |                 metadata: metadata.merging(["module": "commerce"]) { _, new in new }
+28 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
- 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
- 3 | 
- 4 | struct CorrelationContext: Content, Codable, Sendable {
-   |        `- note: type declared here
- 5 |     let requestID: String
- 6 |     let traceID: String
+Swift.Optional.map:2:13: note: in call to function 'map'
+1 | generic enum Optional {
+2 | public func map<E, U>(_ transform: (Wrapped) throws(E) -> U) throws(E) -> U? where E : Error, U : ~Copyable}
+  |             `- note: in call to function 'map'
+3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
-185 |         userVisibility: UserVisibilityPolicy,
-186 |         retryable: Bool,
-187 |         correlation: CorrelationContext = CorrelationContext(),
-    |                                           `- error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
-188 |         message: String,
-189 |         metadata: [String: String] = [:],
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:18:13: error: cannot find 'AuditDescriptor' in scope
+16 |     ) async throws {
+17 |         try await req.application.auditService.record(
+18 |             AuditDescriptor(
+   |             `- error: cannot find 'AuditDescriptor' in scope
+19 |                 action: action,
+20 |                 targetType: targetType,
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: struct 'CorrelationContext' is not '@usableFromInline' or public
- 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
- 3 | 
- 4 | struct CorrelationContext: Content, Codable, Sendable {
-   |        `- note: struct 'CorrelationContext' is not '@usableFromInline' or public
- 5 |     let requestID: String
- 6 |     let traceID: String
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:36: error: cannot find 'AuditRedaction' in scope
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                    `- error: cannot find 'AuditRedaction' in scope
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
-185 |         userVisibility: UserVisibilityPolicy,
-186 |         retryable: Bool,
-187 |         correlation: CorrelationContext = CorrelationContext(),
-    |                                           `- error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
-188 |         message: String,
-189 |         metadata: [String: String] = [:],
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:34: error: cannot find 'AuditRedaction' in scope
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                                  `- error: cannot find 'AuditRedaction' in scope
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:11:5: note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
- 9 |     let source: String
-10 | 
-11 |     init(
-   |     `- note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
-12 |         requestID: String? = nil,
-13 |         traceID: String? = nil,
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:17:35: error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+15 |         req: Request
+16 |     ) async throws {
+17 |         try await req.application.auditService.record(
+   |                                   |- error: value of optional type 'AuditTrailService?' must be unwrapped to refer to member 'record' of wrapped base type 'AuditTrailService'
+   |                                   |- note: chain the optional using '?' to access member 'record' only for non-'nil' base values
+   |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+18 |             AuditDescriptor(
+19 |                 action: action,
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:7:30: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-  5 | /// response envelopes.
-  6 | struct ErrorMapper: Sendable {
-  7 |     static func map(_ error: Error, requestID: String? = nil, traceID: String? = nil) -> AppError {
-    |                              `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-  8 |         let correlation: CorrelationContext? =
-  9 |             requestID == nil && traceID == nil
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:30:17: error: extra argument 'on' in call
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
+30 |             on: req
+   |                 `- error: extra argument 'on' in call
+31 |         )
+32 |     }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:15:23: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 13 |     }
- 14 | 
- 15 |     func map(_ error: Error, correlation: CorrelationContext? = nil) -> AppError {
-    |                       `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 16 |         if let appError = error as? AppError {
- 17 |             return AppError(
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:51: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                                   `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:52:30: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 50 |     }
- 51 | 
- 52 |     func envelope(for error: Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
-    |                              `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 53 |         let mapped = map(error, correlation: correlation)
- 54 |         return .init(
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:32: error: generic parameter 'E' could not be inferred
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'E' could not be inferred
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:69:33: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 67 |     }
- 68 | 
- 69 |     func apiEnvelope(for error: Error, correlation: CorrelationContext) -> APIErrorResponseEnvelope {
-    |                                 `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 70 |         let mapped = map(error, correlation: correlation)
- 71 |         return .init(
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:26:32: error: generic parameter 'U' could not be inferred
+24 |                 actorType: actorID == nil ? "staff" : "user",
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+   |                                `- error: generic parameter 'U' could not be inferred
+27 |                 after: after.map(AuditRedaction.sanitize),
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:33:34: warning: use of protocol 'AbortError' as a type must be written 'any AbortError'; this will be an error in a future Swift language mode [#ExistentialAny]
- 31 |         }
- 32 | 
- 33 |         if let abort = error as? AbortError {
-    |                                  `- warning: use of protocol 'AbortError' as a type must be written 'any AbortError'; this will be an error in a future Swift language mode [#ExistentialAny]
- 34 |             return AppError(
- 35 |                 classify(status: abort.status),
+Swift.Optional.map:2:13: note: in call to function 'map'
+1 | generic enum Optional {
+2 | public func map<E, U>(_ transform: (Wrapped) throws(E) -> U) throws(E) -> U? where E : Error, U : ~Copyable}
+  |             `- note: in call to function 'map'
+3 | 
 
-[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:149:16: error: property cannot be declared public because its type uses an internal type
-147 |     public let userVisibility: UserVisibilityPolicy
-148 |     public let retryable: Bool
-149 |     public let correlation: CorrelationContext
-    |                `- error: property cannot be declared public because its type uses an internal type
-150 |     public let message: String
-151 |     public let metadata: [String: String]
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:30: error: generic parameter 'E' could not be inferred
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'E' could not be inferred
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
- 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
- 3 | 
- 4 | struct CorrelationContext: Content, Codable, Sendable {
-   |        `- note: type declared here
- 5 |     let requestID: String
- 6 |     let traceID: String
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:30: error: generic parameter 'U' could not be inferred
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                              `- error: generic parameter 'U' could not be inferred
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:180:12: error: initializer cannot be declared public because its parameter uses an internal type
-178 |     }
-179 | 
-180 |     public init(
-    |            `- error: initializer cannot be declared public because its parameter uses an internal type
-181 |         code: AppErrorCode,
-182 |         category: ErrorCategory,
+Swift.Optional.map:2:13: note: in call to function 'map'
+1 | generic enum Optional {
+2 | public func map<E, U>(_ transform: (Wrapped) throws(E) -> U) throws(E) -> U? where E : Error, U : ~Copyable}
+  |             `- note: in call to function 'map'
+3 | 
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: type declared here
- 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
- 3 | 
- 4 | struct CorrelationContext: Content, Codable, Sendable {
-   |        `- note: type declared here
- 5 |     let requestID: String
- 6 |     let traceID: String
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
-185 |         userVisibility: UserVisibilityPolicy,
-186 |         retryable: Bool,
-187 |         correlation: CorrelationContext = CorrelationContext(),
-    |                                           `- error: struct 'CorrelationContext' is internal and cannot be referenced from a default argument value
-188 |         message: String,
-189 |         metadata: [String: String] = [:],
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:4:8: note: struct 'CorrelationContext' is not '@usableFromInline' or public
- 2 | import Vapor // Needed because request-scoped storage and headers live on Vapor's Request type.
- 3 | 
- 4 | struct CorrelationContext: Content, Codable, Sendable {
-   |        `- note: struct 'CorrelationContext' is not '@usableFromInline' or public
- 5 |     let requestID: String
- 6 |     let traceID: String
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/AppError.swift:187:43: error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
-185 |         userVisibility: UserVisibilityPolicy,
-186 |         retryable: Bool,
-187 |         correlation: CorrelationContext = CorrelationContext(),
-    |                                           `- error: initializer 'init(requestID:traceID:actorID:actorType:source:)' is internal and cannot be referenced from a default argument value
-188 |         message: String,
-189 |         metadata: [String: String] = [:],
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Extensions/Request+RequestID.swift:11:5: note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
- 9 |     let source: String
-10 | 
-11 |     init(
-   |     `- note: initializer 'init(requestID:traceID:actorID:actorType:source:)' is not '@usableFromInline' or public
-12 |         requestID: String? = nil,
-13 |         traceID: String? = nil,
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:7:30: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-  5 | /// response envelopes.
-  6 | struct ErrorMapper: Sendable {
-  7 |     static func map(_ error: Error, requestID: String? = nil, traceID: String? = nil) -> AppError {
-    |                              `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
-  8 |         let correlation: CorrelationContext? =
-  9 |             requestID == nil && traceID == nil
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:15:23: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 13 |     }
- 14 | 
- 15 |     func map(_ error: Error, correlation: CorrelationContext? = nil) -> AppError {
-    |                       `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 16 |         if let appError = error as? AppError {
- 17 |             return AppError(
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:52:30: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 50 |     }
- 51 | 
- 52 |     func envelope(for error: Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
-    |                              `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 53 |         let mapped = map(error, correlation: correlation)
- 54 |         return .init(
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:69:33: warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 67 |     }
- 68 | 
- 69 |     func apiEnvelope(for error: Error, correlation: CorrelationContext) -> APIErrorResponseEnvelope {
-    |                                 `- warning: use of protocol 'Error' as a type must be written 'any Error'; this will be an error in a future Swift language mode [#ExistentialAny]
- 70 |         let mapped = map(error, correlation: correlation)
- 71 |         return .init(
-
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/Errors/ErrorMapper.swift:33:34: warning: use of protocol 'AbortError' as a type must be written 'any AbortError'; this will be an error in a future Swift language mode [#ExistentialAny]
- 31 |         }
- 32 | 
- 33 |         if let abort = error as? AbortError {
-    |                                  `- warning: use of protocol 'AbortError' as a type must be written 'any AbortError'; this will be an error in a future Swift language mode [#ExistentialAny]
- 34 |             return AppError(
- 35 |                 classify(status: abort.status),
-
-[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Modules/Moderation/Services/ModerationService.swift:27:49: error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+25 |                 reasonCode: reasonCode,
+26 |                 before: before.map(AuditRedaction.sanitize),
+27 |                 after: after.map(AuditRedaction.sanitize),
+   |                                                 `- error: converting non-escaping value to '([String : String]) throws(E) -> U' may allow it to escape
+28 |                 metadata: metadata.merging(["module": "moderation"]) { _, new in new }
+29 |             ),
 /Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:50:21: error: cannot find type 'AuditPayload' in scope
 48 | 
 49 |     @OptionalField(key: "before_json")
@@ -930,29 +1094,110 @@ Swift.Optional.map:2:13: note: in call to function 'map'
    |                       `- error: cannot find type 'AuditPayload' in scope
 57 | 
 58 |     init() {}
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:50:21: error: cannot find type 'AuditPayload' in scope
-48 | 
-49 |     @OptionalField(key: "before_json")
-50 |     var beforeJSON: AuditPayload?
-   |                     `- error: cannot find type 'AuditPayload' in scope
-51 | 
-52 |     @OptionalField(key: "after_json")
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:53:20: error: cannot find type 'AuditPayload' in scope
-51 | 
-52 |     @OptionalField(key: "after_json")
-53 |     var afterJSON: AuditPayload?
-   |                    `- error: cannot find type 'AuditPayload' in scope
-54 | 
-55 |     @OptionalField(key: "metadata_json")
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:63:32: error: value of type 'AuditEvent' has no member 'actorType'
+61 |         self.id = event.id
+62 |         self.occurredAt = event.occurredAt
+63 |         self.actorType = event.actorType ?? "anonymous"
+   |                                `- error: value of type 'AuditEvent' has no member 'actorType'
+64 |         self.actorUserID = event.actorUserID
+65 |         self.actorAdminID = event.actorAdminID
 
-/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:56:23: error: cannot find type 'AuditPayload' in scope
-54 | 
-55 |     @OptionalField(key: "metadata_json")
-56 |     var metadataJSON: AuditPayload?
-   |                       `- error: cannot find type 'AuditPayload' in scope
-57 | 
-58 |     init() {}
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:64:34: error: value of type 'AuditEvent' has no member 'actorUserID'
+62 |         self.occurredAt = event.occurredAt
+63 |         self.actorType = event.actorType ?? "anonymous"
+64 |         self.actorUserID = event.actorUserID
+   |                                  `- error: value of type 'AuditEvent' has no member 'actorUserID'
+65 |         self.actorAdminID = event.actorAdminID
+66 |         self.targetType = event.targetType
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:65:35: error: value of type 'AuditEvent' has no member 'actorAdminID'
+63 |         self.actorType = event.actorType ?? "anonymous"
+64 |         self.actorUserID = event.actorUserID
+65 |         self.actorAdminID = event.actorAdminID
+   |                                   `- error: value of type 'AuditEvent' has no member 'actorAdminID'
+66 |         self.targetType = event.targetType
+67 |         self.targetID = event.targetID
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:66:33: error: value of type 'AuditEvent' has no member 'targetType'
+64 |         self.actorUserID = event.actorUserID
+65 |         self.actorAdminID = event.actorAdminID
+66 |         self.targetType = event.targetType
+   |                                 `- error: value of type 'AuditEvent' has no member 'targetType'
+67 |         self.targetID = event.targetID
+68 |         self.actionName = event.action
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:67:31: error: cannot assign value of type 'UUID?' to type 'String'
+65 |         self.actorAdminID = event.actorAdminID
+66 |         self.targetType = event.targetType
+67 |         self.targetID = event.targetID
+   |                               `- error: cannot assign value of type 'UUID?' to type 'String'
+68 |         self.actionName = event.action
+69 |         self.requestID = event.requestID
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:69:32: error: value of type 'AuditEvent' has no member 'requestID'
+67 |         self.targetID = event.targetID
+68 |         self.actionName = event.action
+69 |         self.requestID = event.requestID
+   |                                `- error: value of type 'AuditEvent' has no member 'requestID'
+70 |         self.traceID = event.traceID
+71 |         self.ipHash = event.ipHash
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:70:30: error: value of type 'AuditEvent' has no member 'traceID'
+68 |         self.actionName = event.action
+69 |         self.requestID = event.requestID
+70 |         self.traceID = event.traceID
+   |                              `- error: value of type 'AuditEvent' has no member 'traceID'
+71 |         self.ipHash = event.ipHash
+72 |         self.userAgentHash = event.userAgentHash
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:71:29: error: value of type 'AuditEvent' has no member 'ipHash'
+69 |         self.requestID = event.requestID
+70 |         self.traceID = event.traceID
+71 |         self.ipHash = event.ipHash
+   |                             `- error: value of type 'AuditEvent' has no member 'ipHash'
+72 |         self.userAgentHash = event.userAgentHash
+73 |         self.result = event.result
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:72:36: error: value of type 'AuditEvent' has no member 'userAgentHash'
+70 |         self.traceID = event.traceID
+71 |         self.ipHash = event.ipHash
+72 |         self.userAgentHash = event.userAgentHash
+   |                                    `- error: value of type 'AuditEvent' has no member 'userAgentHash'
+73 |         self.result = event.result
+74 |         self.reasonCode = event.reasonCode
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:73:29: error: value of type 'AuditEvent' has no member 'result'
+71 |         self.ipHash = event.ipHash
+72 |         self.userAgentHash = event.userAgentHash
+73 |         self.result = event.result
+   |                             `- error: value of type 'AuditEvent' has no member 'result'
+74 |         self.reasonCode = event.reasonCode
+75 |         self.beforeJSON = event.before
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:74:33: error: value of type 'AuditEvent' has no member 'reasonCode'
+72 |         self.userAgentHash = event.userAgentHash
+73 |         self.result = event.result
+74 |         self.reasonCode = event.reasonCode
+   |                                 `- error: value of type 'AuditEvent' has no member 'reasonCode'
+75 |         self.beforeJSON = event.before
+76 |         self.afterJSON = event.after
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:75:33: error: value of type 'AuditEvent' has no member 'before'
+73 |         self.result = event.result
+74 |         self.reasonCode = event.reasonCode
+75 |         self.beforeJSON = event.before
+   |                                 `- error: value of type 'AuditEvent' has no member 'before'
+76 |         self.afterJSON = event.after
+77 |         self.metadataJSON = event.metadata
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Core/LoggingTracking/Audit/AuditLogEntry.swift:76:32: error: value of type 'AuditEvent' has no member 'after'
+74 |         self.reasonCode = event.reasonCode
+75 |         self.beforeJSON = event.before
+76 |         self.afterJSON = event.after
+   |                                `- error: value of type 'AuditEvent' has no member 'after'
+77 |         self.metadataJSON = event.metadata
+78 |     }
 /Users/kashk/Development/Muses3/server/Sources/MusesServer/Middleware/RequestIDMiddleware.swift:17:29: error: ambiguous use of 'init'
 15 |                 .dropFirst()
 16 |                 .first
@@ -1054,4 +1299,124 @@ Swift.ExpressibleByStringLiteral.init:2:8: note: found this candidate in module 
 2 | public init(extendedGraphemeClusterLiteral value: Self.StringLiteralType)}
   |        `- note: found this candidate in module 'Swift'
 3 | 
-Mv 
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Middleware/RequestTraceMiddleware.swift:34:32: warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
+32 |             traceID: req.correlationContext.traceID,
+33 |             routeName: req.url.path,
+34 |             method: req.method.string,
+   |                                |- warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
+   |                                `- note: use 'rawValue' instead
+35 |             userID: req.correlationContext.actorID,
+36 |             statusCode: Int(responseStatus.code),
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Middleware/RequestIDMiddleware.swift:17:29: error: ambiguous use of 'init'
+15 |                 .dropFirst()
+16 |                 .first
+17 |                 .map(String.init)
+   |                             `- error: ambiguous use of 'init'
+18 |             ?? req.headers.first(name: traceHeaderName)
+19 |             ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+
+Swift.String.init:3:21: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | @available(*, deprecated, message: "Use a copy of the String argument")
+3 |   @inlinable public init(cString nullTerminatedUTF8: String)}
+  |                     `- note: found this candidate in module 'Swift'
+4 | 
+
+Swift.String.init:2:19: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | @inlinable public init(stringLiteral value: String)}
+  |                   `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:19: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | @inlinable public init<T>(_ value: T) where T : LosslessStringConvertible}
+  |                   `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:8: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | public init<S>(_ other: S) where S : LosslessStringConvertible, S : Sequence, S.Element == Character}
+  |        `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:8: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | public init<S>(_ characters: S) where S : Sequence, S.Element == Character}
+  |        `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:8: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:19: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | @inlinable public init<Subject>(describing instance: Subject) where Subject : CustomStringConvertible}
+  |                   `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:19: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | @inlinable public init<Subject>(describing instance: Subject) where Subject : TextOutputStreamable}
+  |                   `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:19: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | @inlinable public init<Subject>(describing instance: Subject) where Subject : CustomStringConvertible, Subject : TextOutputStreamable}
+  |                   `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.String.init:2:8: note: found this candidate in module 'Swift'
+1 | struct String {
+2 | public init<Subject>(reflecting subject: Subject)}
+  |        `- note: found this candidate in module 'Swift'
+3 | 
+
+Foundation.String.init:6:10: note: found this candidate in module 'Foundation'
+4 |   @available(tvOS, deprecated: 18, message: "Use `init(contentsOfFile:encoding:)` instead")
+5 |   @available(watchOS, deprecated: 11, message: "Use `init(contentsOfFile:encoding:)` instead")
+6 |   public init(contentsOfFile path: __shared String) throws}
+  |          `- note: found this candidate in module 'Foundation'
+7 | 
+
+/Users/kashk/Development/Muses3/server/.build/checkouts/swift-system/Sources/System/PlatformString.swift:70:10: note: found this candidate in module 'SystemPackage'
+ 68 |   @_alwaysEmitIntoClient
+ 69 |   @available(*, deprecated, message: "Use a copy of the String argument")
+ 70 |   public init(platformString: String) {
+    |          `- note: found this candidate in module 'SystemPackage'
+ 71 |     if let nullLoc = platformString.firstIndex(of: "\0") {
+ 72 |       self = String(platformString[..<nullLoc])
+
+Swift.RangeReplaceableCollection.init:2:19: note: found this candidate in module 'Swift'
+1 | protocol RangeReplaceableCollection {
+2 | @inlinable public init<S>(_ elements: S) where S : Sequence, Self.Element == S.Element}
+  |                   `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.ExpressibleByExtendedGraphemeClusterLiteral.init:2:8: note: found this candidate in module 'Swift'
+1 | protocol ExpressibleByExtendedGraphemeClusterLiteral {
+2 | public init(unicodeScalarLiteral value: Self.ExtendedGraphemeClusterLiteralType)}
+  |        `- note: found this candidate in module 'Swift'
+3 | 
+
+Swift.ExpressibleByStringLiteral.init:2:8: note: found this candidate in module 'Swift'
+1 | protocol ExpressibleByStringLiteral {
+2 | public init(extendedGraphemeClusterLiteral value: Self.StringLiteralType)}
+  |        `- note: found this candidate in module 'Swift'
+3 | 
+
+/Users/kashk/Development/Muses3/server/Sources/MusesServer/Middleware/RequestTraceMiddleware.swift:34:32: warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
+32 |             traceID: req.correlationContext.traceID,
+33 |             routeName: req.url.path,
+34 |             method: req.method.string,
+   |                                |- warning: 'string' is deprecated: renamed to 'rawValue' [#DeprecatedDeclaration]
+   |                                `- note: use 'rawValue' instead
+35 |             userID: req.correlationContext.actorID,
+36 |             statusCode: Int(responseStatus.code),
