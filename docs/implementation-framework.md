@@ -117,7 +117,7 @@ This means future coding should be judged against the framework and the existing
 ### Not implemented yet
 
 - Release-health dashboards and alert execution.
-- Operational observability tooling beyond the current telemetry summary/release-health server surfaces.
+- Operational observability tooling beyond the current telemetry summary/release-health/dashboard server surfaces.
 - Full framework-wide feature coverage across feed, search, messaging, groups, commerce, notifications, profiles, recommendations, moderation, and background jobs.
 
 ## 4. The coding framework we should follow from now on

@@ -36,6 +36,7 @@ struct TelemetryController: RouteCollection {
         telemetry.get("catalog", use: catalog)
         telemetry.get("operations", "summary", use: operationsSummary)
         telemetry.get("operations", "release-health", use: releaseHealth)
+        telemetry.get("operations", "dashboard", use: dashboardSnapshot)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
         telemetry.post("errors", use: ingestError)
@@ -68,6 +69,14 @@ struct TelemetryController: RouteCollection {
 
         let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
         return try await reporter.releaseHealth(since: windowStartDate(for: query.windowHours))
+    }
+
+    func dashboardSnapshot(req: Request) async throws -> TelemetryOperationsDashboardSnapshot {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        return try await reporter.dashboardSnapshot()
     }
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {

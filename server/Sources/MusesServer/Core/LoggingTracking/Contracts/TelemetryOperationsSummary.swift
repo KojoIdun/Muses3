@@ -45,7 +45,61 @@ struct TelemetryReleaseHealthSummary: Content, Equatable, Sendable {
     let runtimeBreakdown: [TelemetryRuntimeReleaseHealth]
 }
 
+struct TelemetryReleaseHealthDashboardEntry: Content, Equatable, Sendable {
+    let dayBucket: String
+    let appVersion: String
+    let sessions: Int
+    let errorEvents: Int
+    let criticalErrorEvents: Int
+    let budgetConsumed: Double
+    let budgetRemaining: Double
+}
+
+struct TelemetryAPIRouteHealthEntry: Content, Equatable, Sendable {
+    let routeName: String
+    let errorEvents: Int
+    let uniqueFingerprints: Int
+    let actionableEvents: Int
+    let lastSeenAt: Date?
+}
+
+struct TelemetryWorkerJobHealthEntry: Content, Equatable, Sendable {
+    let workerName: String
+    let failureEvents: Int
+    let uniqueFingerprints: Int
+    let retryableFailures: Int
+    let lastSeenAt: Date?
+}
+
+struct TelemetryDependencyHealthEntry: Content, Equatable, Sendable {
+    let dependencyName: String
+    let failureEvents: Int
+    let uniqueFingerprints: Int
+    let retryableFailures: Int
+    let lastSeenAt: Date?
+}
+
+struct TelemetryAlertRuleSummary: Content, Equatable, Sendable {
+    let ruleName: String
+    let sourceRuntime: String
+    let thresholdCount: Int
+    let thresholdWindowMinutes: Int
+    let severity: String
+    let destination: String
+    let enabled: Bool
+}
+
+struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
+    let generatedAt: Date
+    let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
+    let apiRoutes: [TelemetryAPIRouteHealthEntry]
+    let workerJobs: [TelemetryWorkerJobHealthEntry]
+    let dependencies: [TelemetryDependencyHealthEntry]
+    let alertRules: [TelemetryAlertRuleSummary]
+}
+
 protocol TelemetryOperationsReporting: Sendable {
     func summarize(since: Date?) async throws -> TelemetryOperationsSummary
     func releaseHealth(since: Date?) async throws -> TelemetryReleaseHealthSummary
+    func dashboardSnapshot() async throws -> TelemetryOperationsDashboardSnapshot
 }

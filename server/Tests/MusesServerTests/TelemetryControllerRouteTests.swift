@@ -40,12 +40,82 @@ final class TelemetryControllerRouteTests: XCTestCase {
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
             XCTAssertEqual(response.status, .ok)
             let body = try response.content.decode(TelemetryOperationsSummary.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testOperationsDashboardRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryOperationsDashboardSnapshot(
+            generatedAt: Date(timeIntervalSince1970: 1_710_100_000),
+            releaseHealth: [
+                TelemetryReleaseHealthDashboardEntry(
+                    dayBucket: "2026-03-20",
+                    appVersion: "2026.03.20",
+                    sessions: 1200,
+                    errorEvents: 36,
+                    criticalErrorEvents: 4,
+                    budgetConsumed: 0.4,
+                    budgetRemaining: 0.6
+                )
+            ],
+            apiRoutes: [
+                TelemetryAPIRouteHealthEntry(
+                    routeName: "/auth/login",
+                    errorEvents: 8,
+                    uniqueFingerprints: 3,
+                    actionableEvents: 5,
+                    lastSeenAt: Date(timeIntervalSince1970: 1_710_099_500)
+                )
+            ],
+            workerJobs: [
+                TelemetryWorkerJobHealthEntry(
+                    workerName: "NotificationDeliveryWorker",
+                    failureEvents: 6,
+                    uniqueFingerprints: 2,
+                    retryableFailures: 4,
+                    lastSeenAt: Date(timeIntervalSince1970: 1_710_099_000)
+                )
+            ],
+            dependencies: [
+                TelemetryDependencyHealthEntry(
+                    dependencyName: "payments",
+                    failureEvents: 5,
+                    uniqueFingerprints: 2,
+                    retryableFailures: 1,
+                    lastSeenAt: Date(timeIntervalSince1970: 1_710_098_500)
+                )
+            ],
+            alertRules: [
+                TelemetryAlertRuleSummary(
+                    ruleName: "payment failure spikes",
+                    sourceRuntime: "dependency",
+                    thresholdCount: 20,
+                    thresholdWindowMinutes: 15,
+                    severity: "critical",
+                    destination: "pagerduty:commerce",
+                    enabled: true
+                )
+            ]
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: expected
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/dashboard", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryOperationsDashboardSnapshot.self)
             XCTAssertEqual(body, expected)
         })
     }
@@ -72,7 +142,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
             ]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected)
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
@@ -86,7 +156,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         let app = Application(.testing)
         defer { app.shutdown() }
 
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
@@ -535,6 +605,7 @@ private actor RecordingAttemptWriter: TelemetryIngestionAttemptWriter {
 private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let summary: TelemetryOperationsSummary
     let releaseHealthSummary: TelemetryReleaseHealthSummary
+    let dashboardSnapshot: TelemetryOperationsDashboardSnapshot
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
         summary
@@ -542,6 +613,10 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
 
     func releaseHealth(since _: Date?) async throws -> TelemetryReleaseHealthSummary {
         releaseHealthSummary
+    }
+
+    func dashboardSnapshot() async throws -> TelemetryOperationsDashboardSnapshot {
+        dashboardSnapshot
     }
 }
 
@@ -561,6 +636,17 @@ private func emptySummary() -> TelemetryOperationsSummary {
         countsByClientCatalogVersion: [:],
         countsByErrorCode: [:],
         mismatchedClientCatalogVersions: [:]
+    )
+}
+
+private func emptyDashboardSnapshot() -> TelemetryOperationsDashboardSnapshot {
+    TelemetryOperationsDashboardSnapshot(
+        generatedAt: Date(),
+        releaseHealth: [],
+        apiRoutes: [],
+        workerJobs: [],
+        dependencies: [],
+        alertRules: []
     )
 }
 
