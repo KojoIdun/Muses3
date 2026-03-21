@@ -20,6 +20,82 @@ final class TelemetryControllerRouteTests: XCTestCase {
         })
     }
 
+    func testPerformanceRouteAcceptsCatalogedMetricAndRecordsMatchedCatalogVersion() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = PerformanceMetric(
+            name: "network.request.completed",
+            durationMs: 142,
+            payload: [
+                "runtime": "ios",
+                "catalog_version": TelemetryCatalog.catalogVersion,
+                "endpoint": "/feed"
+            ]
+        )
+
+        try app.test(.POST, "telemetry/performance", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .accepted)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.name, "network.request.completed")
+        XCTAssertEqual(events.first?.payload["duration_ms"], "142.0")
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
+        XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, "matched")
+    }
+
+    func testPerformanceRouteRejectsUncatalogedMetricAndRecordsMissingCatalogVersion() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = PerformanceMetric(
+            name: "network.request.unknown",
+            durationMs: 55,
+            payload: [
+                "runtime": "ios",
+                "endpoint": "/feed"
+            ]
+        )
+
+        try app.test(.POST, "telemetry/performance", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .unprocessableEntity)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertTrue(events.isEmpty)
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.validationResult, "rejected_uncataloged_metric_name")
+        XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
+        XCTAssertNil(attempts.first?.clientCatalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, "missing")
+    }
+
     func testEventsRouteAcceptsCatalogedEventAndRecordsAttempt() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
