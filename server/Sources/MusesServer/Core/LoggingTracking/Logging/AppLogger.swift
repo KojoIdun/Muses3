@@ -21,7 +21,7 @@ final class AppLogger: StructuredLogger, @unchecked Sendable {
         _ severity: LogSeverity,
         category: LogCategory,
         message: String,
-        context: LogContext,
+        context: LogContext = LogContext(),
         metadata: [String: String] = [:]
     ) {
         let event = LogEvent(

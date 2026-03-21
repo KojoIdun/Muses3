@@ -2,7 +2,7 @@ import XCTest
 @testable import MusesServer
 
 final class PlaceholderTests: XCTestCase {
-    func testPlaceholder() {
+    func testPackageConfigurationBuildsTestTarget() {
         XCTAssertTrue(true)
     }
 }

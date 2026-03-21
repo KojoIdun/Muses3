@@ -14,7 +14,7 @@ struct RequestIDMiddleware: AsyncMiddleware {
                 .components(separatedBy: "-")
                 .dropFirst()
                 .first
-                .map { String($0) }
+                .map(String.init)
             ?? req.headers.first(name: traceHeaderName)
             ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 
@@ -26,10 +26,7 @@ struct RequestIDMiddleware: AsyncMiddleware {
             actorType: actor.isAuthenticated ? actor.type : nil,
             source: "http"
         )
-        req.headers.replaceOrAdd(name: requestHeaderName, value: requestID)
-        req.headers.replaceOrAdd(name: traceHeaderName, value: traceID)
-
-        let response = try await next.respond(to: req)
+        var response = try await next.respond(to: req)
         response.headers.replaceOrAdd(name: requestHeaderName, value: requestID)
         response.headers.replaceOrAdd(name: traceHeaderName, value: traceID)
         return response

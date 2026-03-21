@@ -1,6 +1,8 @@
 import Foundation // Needed for stable identifiers stored in log context values.
 import Logging // Needed because LogContext is converted into logger metadata.
 
+/// Structured contextual metadata attached to logs produced during a single
+/// request, worker execution, or other unit of work.
 struct LogContext: Codable, Sendable {
     var requestID: String?
     var traceID: String?

@@ -1,15 +1,15 @@
 import Vapor
 
 func registerServices(_ app: Application) {
-    let logger = AppLogger(logger: app.logger)
-    let eventWriter = InMemoryEventWriter()
-    let auditWriter = InMemoryAuditWriter()
-    let errorMapper = ErrorMapper()
+    let eventWriter = DatabaseEventWriter(database: app.db)
+    let auditWriter = DatabaseAuditWriter(database: app.db)
+    let requestTraceWriter = DatabaseRequestTraceWriter(database: app.db)
+    let errorEventWriter = DatabaseErrorEventWriter(database: app.db)
 
-    app.appLogger = logger
     app.eventWriter = eventWriter
     app.auditWriter = auditWriter
-    app.errorMapper = errorMapper
-    app.telemetryService = TelemetryIngestionService(writer: eventWriter, logger: logger, samplingPolicy: .always)
+    app.requestTraceWriter = requestTraceWriter
+    app.errorEventWriter = errorEventWriter
+    app.telemetryService = TelemetryIngestionService(writer: eventWriter)
     app.auditService = AuditTrailService(writer: auditWriter)
 }

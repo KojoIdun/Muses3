@@ -1,13 +1,9 @@
-import Foundation
-import Vapor
+import Foundation // Needed for UUID and Date metadata.
 
-struct TelemetryEvent: Content, Sendable {
-    let id: UUID?
+struct AnalyticsEvent: Codable, Sendable {
+    let id: UUID
     let name: String
-    let kind: String
     let occurredAt: Date
+    let context: LogContext
     let payload: [String: String]
-    let requestID: String?
-    let traceID: String?
-    let actorID: UUID?
 }

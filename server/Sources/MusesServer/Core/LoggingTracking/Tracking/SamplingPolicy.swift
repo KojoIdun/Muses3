@@ -1,5 +1,3 @@
-import Foundation
-
 struct SamplingPolicy: Sendable {
     let sampleRate: Double
 
@@ -7,9 +5,7 @@ struct SamplingPolicy: Sendable {
         self.sampleRate = sampleRate
     }
 
-    func shouldAccept() -> Bool {
+    func shouldKeep(eventNamed _: String) -> Bool {
         sampleRate >= 1.0 || Double.random(in: 0...1) <= sampleRate
     }
-
-    static let always = SamplingPolicy(sampleRate: 1)
 }

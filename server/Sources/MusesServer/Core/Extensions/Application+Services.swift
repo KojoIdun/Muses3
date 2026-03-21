@@ -24,6 +24,14 @@ private enum AuditWriterStorageKey: StorageKey {
     typealias Value = any AuditWriter
 }
 
+private enum RequestTraceWriterStorageKey: StorageKey {
+    typealias Value = any RequestTraceWriter
+}
+
+private enum ErrorEventWriterStorageKey: StorageKey {
+    typealias Value = any ErrorEventWriter
+}
+
 extension Application {
     var appLogger: AppLogger {
         get {
@@ -40,34 +48,18 @@ extension Application {
         }
     }
 
-    var telemetryService: TelemetryIngestionService {
+    var telemetryService: TelemetryIngestionService? {
         get {
-            if let existing = storage[TelemetryServiceKey.self] {
-                return existing
-            }
-
-            let created = TelemetryIngestionService(
-                writer: InMemoryEventWriter(),
-                logger: appLogger,
-                samplingPolicy: .always
-            )
-            storage[TelemetryServiceKey.self] = created
-            return created
+            storage[TelemetryServiceKey.self]
         }
         set {
             storage[TelemetryServiceKey.self] = newValue
         }
     }
 
-    var auditService: AuditTrailService {
+    var auditService: AuditTrailService? {
         get {
-            if let existing = storage[AuditServiceKey.self] {
-                return existing
-            }
-
-            let created = AuditTrailService(writer: InMemoryAuditWriter())
-            storage[AuditServiceKey.self] = created
-            return created
+            storage[AuditServiceKey.self]
         }
         set {
             storage[AuditServiceKey.self] = newValue
@@ -89,33 +81,39 @@ extension Application {
         }
     }
 
-    var eventWriter: any EventWriter {
+    var eventWriter: (any EventWriter)? {
         get {
-            if let existing = storage[EventWriterStorageKey.self] {
-                return existing
-            }
-
-            let created = InMemoryEventWriter()
-            storage[EventWriterStorageKey.self] = created
-            return created
+            storage[EventWriterStorageKey.self]
         }
         set {
             storage[EventWriterStorageKey.self] = newValue
         }
     }
 
-    var auditWriter: any AuditWriter {
+    var auditWriter: (any AuditWriter)? {
         get {
-            if let existing = storage[AuditWriterStorageKey.self] {
-                return existing
-            }
-
-            let created = InMemoryAuditWriter()
-            storage[AuditWriterStorageKey.self] = created
-            return created
+            storage[AuditWriterStorageKey.self]
         }
         set {
             storage[AuditWriterStorageKey.self] = newValue
+        }
+    }
+
+    var requestTraceWriter: (any RequestTraceWriter)? {
+        get {
+            storage[RequestTraceWriterStorageKey.self]
+        }
+        set {
+            storage[RequestTraceWriterStorageKey.self] = newValue
+        }
+    }
+
+    var errorEventWriter: (any ErrorEventWriter)? {
+        get {
+            storage[ErrorEventWriterStorageKey.self]
+        }
+        set {
+            storage[ErrorEventWriterStorageKey.self] = newValue
         }
     }
 }
