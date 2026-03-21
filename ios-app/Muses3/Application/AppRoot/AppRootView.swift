@@ -42,7 +42,7 @@ public struct AppRootView: View {
         content()
             .task {
                 let telemetry = InfrastructureTelemetry(analytics: rootState.observability.analytics, diagnostics: rootState.observability.diagnostics)
-                await telemetry.track("navigation.screen_shown", type: .screenView, featureArea: .platformCore, metadata: ["screen": name], outcome: "shown")
+                await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": name], outcome: "shown")
             }
     }
 
