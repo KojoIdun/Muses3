@@ -79,14 +79,14 @@ struct SlackAlertPayload: Content, Equatable, Sendable {
 }
 
 struct DestinationRoutingAlertNotificationDeliverer: AlertNotificationDelivering {
-    let client: Client
+    let client: any Client
     let logger: Logger
     let pagerDutyWebhookURL: URI?
     let slackWebhookURL: URI?
     let fallbackDeliverer: any AlertNotificationDelivering
 
     init(
-        client: Client,
+        client: any Client,
         logger: Logger,
         pagerDutyWebhookURL: URI?,
         slackWebhookURL: URI?,
