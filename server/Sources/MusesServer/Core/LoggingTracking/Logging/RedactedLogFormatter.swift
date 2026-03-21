@@ -1,14 +1,11 @@
 import Foundation // Needed for dictionary transformations on metadata values.
 
-struct RedactedLogFormatter {
-    private let sensitiveKeys: Set<String> = [
-        "password",
-        "token",
-        "authorization",
-        "secret",
-        "verification_code",
-        "otp"
-    ]
+struct RedactedLogFormatter: Sendable {
+    private let sensitiveKeys: Set<String> = ["authorization", "password", "token", "email", "phone", "cookie", "set-cookie"]
+
+    func redact(_ value: String, for key: String) -> String {
+        sensitiveKeys.contains(key.lowercased()) ? "[REDACTED]" : value
+    }
 
     func redact(metadata: [String: String]) -> [String: String] {
         var redacted: [String: String] = [:]

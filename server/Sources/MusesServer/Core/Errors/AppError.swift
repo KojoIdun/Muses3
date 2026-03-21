@@ -188,7 +188,7 @@ public struct AppError: Error, AbortError, Codable, Sendable {
         message: String,
         metadata: [String: String] = [:],
         classification: ServerErrorClassification = .internalError,
-        status: HTTPResponseStatus = .internalServerError,
+        status: HTTPStatus = .internalServerError,
         validationErrors: [ValidationErrorDetail]? = nil
     ) {
         self.code = code
@@ -236,38 +236,28 @@ public struct AppError: Error, AbortError, Codable, Sendable {
 
     private static func defaultCategory(for classification: ServerErrorClassification) -> ErrorCategory {
         switch classification {
-        case .validation:
-            return .validation
-        case .unauthorized:
-            return .authentication
-        case .forbidden:
-            return .authorization
-        case .notFound, .conflict:
-            return .businessRule
-        case .rateLimited, .infrastructure:
-            return .dependency
-        case .internalError:
-            return .system
+        case .validation: return .validation
+        case .unauthorized: return .authentication
+        case .forbidden: return .authorization
+        case .notFound, .conflict: return .businessRule
+        case .rateLimited: return .dependency
+        case .infrastructure: return .dependency
+        case .internalError: return .system
         }
     }
 
     private static func defaultSeverity(for classification: ServerErrorClassification) -> TelemetrySeverity {
         switch classification {
-        case .validation, .unauthorized, .forbidden, .notFound, .conflict:
-            return .warning
-        case .rateLimited:
-            return .error
-        case .infrastructure, .internalError:
-            return .critical
+        case .validation, .unauthorized, .forbidden, .notFound, .conflict: return .warning
+        case .rateLimited: return .error
+        case .infrastructure, .internalError: return .critical
         }
     }
 
     private static func defaultRetryable(for classification: ServerErrorClassification) -> Bool {
         switch classification {
-        case .rateLimited, .infrastructure, .internalError:
-            return true
-        case .validation, .unauthorized, .forbidden, .notFound, .conflict:
-            return false
+        case .rateLimited, .infrastructure, .internalError: return true
+        case .validation, .unauthorized, .forbidden, .notFound, .conflict: return false
         }
     }
 }

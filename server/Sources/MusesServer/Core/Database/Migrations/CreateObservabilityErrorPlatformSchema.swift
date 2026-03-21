@@ -693,7 +693,7 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
             return
         }
 
-        try await sqlDatabase.raw("DROP VIEW IF EXISTS \(raw: name)").run()
+        try await sqlDatabase.raw("DROP VIEW IF EXISTS \(unsafeRaw: name)").run()
     }
 
     private func createIndex(on database: any Database, name: String, table: String, columns: [String]) async throws {
@@ -702,6 +702,6 @@ struct CreateObservabilityErrorPlatformSchema: AsyncMigration {
         }
 
         let joinedColumns = columns.joined(separator: ", ")
-        try await sqlDatabase.raw("CREATE INDEX \(raw: name) ON \(ident: table) (\(raw: joinedColumns))").run()
+        try await sqlDatabase.raw("CREATE INDEX \(unsafeRaw: name) ON \(ident: table) (\(unsafeRaw: joinedColumns))").run()
     }
 }
