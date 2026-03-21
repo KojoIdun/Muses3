@@ -57,9 +57,11 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     func submitSignupPassword() async { // Called by the password screen when the user taps continue.
 
         errorMessage = nil // Clear stale screen-level errors before new validation or networking work begins.
+        trackSignupCTA("continue", screen: "password", draftID: flow.draftId, extra: ["operation": "signup_password"])
 
         guard let draftId = flow.draftId else { // Password submission is draft-bound, so the flow cannot proceed without an authoritative draft id.
             errorMessage = "Signup draft is missing. Please restart signup." // User-safe fallback keeps the UI deterministic instead of crashing on corrupt state.
+            trackSignupUserVisibleError("draft_missing", screen: "password", extra: ["operation": "signup_password"])
             return // Stop because backend submission cannot succeed without a draft id.
         }
 
@@ -68,11 +70,13 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         if let validationMessage = validatePasswordLocally(sanitizedPassword) { // Re-check password locally at submit time so direct submit calls cannot bypass field-state logic.
             passwordStatus = .invalid(message: validationMessage) // Publish invalid state so the view remains synchronized with submit-time validation.
+            trackSignupValidationFailure("password", reason: "local_validation_failed", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             return // Stop because invalid password must not hit the network.
         }
 
         guard sanitizedConfirm == sanitizedPassword else { // Confirm field must exactly match before any request is sent.
             confirmPasswordStatus = .invalid(message: "Passwords do not match") // Publish mismatch state so the view remains synchronized with submit-time validation.
+            trackSignupValidationFailure("confirm_password", reason: "mismatch", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             return // Stop because mismatched passwords must not hit the network.
         }
 
@@ -86,29 +90,32 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 password: sanitizedPassword // Submit the sanitized password exactly once through the interactor boundary.
             )
 
-            if response.nextStep == "display_name" { // Current backend contract says successful password submission advances the flow to display-name.
-                flow.step = .displayName // Move the shared flow forward to the display-name screen because password is now complete.
-            } else { // Defensive fallback handles any unexpected but non-failing next-step response shape.
-                errorMessage = "Unexpected signup step returned by server." // Loud but user-safe fallback helps catch contract drift without crashing.
-            }
+            moveToStep(named: response.nextStep) // Use backend-authoritative step progression so the presenter does not drift from server contract.
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "password", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "password", draftID: draftId, extra: ["operation": "signup_password", "next_step": response.nextStep]))
 
         } catch let clientError as APIClientError { // Typed client errors already reflect known input, server, decoding, or transport categories.
 
             switch clientError { // Map typed client errors into a user-safe screen-level message.
             case .invalidInput(let reason):
                 errorMessage = reason // Preserve boundary-validation reason because it is already user-safe.
+                trackSignupValidationFailure("password", reason: "invalid_input", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             case .server(_, let reason):
                 errorMessage = reason // Preserve backend reason because the auth service already returns user-safe password-policy text.
+                trackSignupUserVisibleError("server_error", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             case .transport(let reason):
                 errorMessage = reason // Preserve transport reason so offline or timeout problems are visible to the user.
+                trackSignupUserVisibleError("transport_error", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             case .decoding(let reason):
                 errorMessage = reason // Preserve decode failure reason because it helps detect contract drift during development.
+                trackSignupUserVisibleError("decoding_error", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             case .unauthorized(let reason):
                 errorMessage = reason // Preserve unauthorized reason because signup draft expiry or invalidation should still be user-visible.
+                trackSignupUserVisibleError("unauthorized", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
             }
 
         } catch { // Generic fallback prevents unknown errors from escaping the presenter into the UI layer.
             errorMessage = "Unable to save password right now. Please try again." // User-safe fallback keeps unexpected failures deterministic.
+            trackSignupUserVisibleError("signup_password_failed", screen: "password", draftID: draftId, extra: ["operation": "signup_password"])
         }
     }
 

@@ -224,7 +224,37 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
 
     func trackScreenEntered(for step: SignupStep) {
-        telemetry.presenterScreenEntered(flow: "signup", screen: String(describing: step))
+        telemetry.presenterScreenEntered(flow: "signup", screen: String(describing: step), metadata: signupPresenterMetadata(screen: String(describing: step), step: step))
+    }
+
+    func signupPresenterMetadata(
+        screen: String,
+        step: SignupStep? = nil,
+        draftID: UUID? = nil,
+        extra: [String: String] = [:]
+    ) -> [String: String] {
+        var metadata = extra
+        metadata["screen"] = screen
+        metadata["current_step"] = String(describing: step ?? flow.step)
+        if let draftID = draftID ?? flow.draftId {
+            metadata["draft_id"] = draftID.uuidString
+        }
+        return metadata
+    }
+
+    func trackSignupCTA(_ cta: String, screen: String? = nil, step: SignupStep? = nil, draftID: UUID? = nil, extra: [String: String] = [:]) {
+        let resolvedScreen = screen ?? String(describing: step ?? flow.step)
+        telemetry.presenterCTATapped(flow: "signup", screen: resolvedScreen, cta: cta, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
+    }
+
+    func trackSignupValidationFailure(_ field: String, reason: String, screen: String? = nil, step: SignupStep? = nil, draftID: UUID? = nil, extra: [String: String] = [:]) {
+        let resolvedScreen = screen ?? String(describing: step ?? flow.step)
+        telemetry.presenterValidationFailed(flow: "signup", screen: resolvedScreen, field: field, reason: reason, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
+    }
+
+    func trackSignupUserVisibleError(_ reason: String, screen: String? = nil, step: SignupStep? = nil, draftID: UUID? = nil, extra: [String: String] = [:]) {
+        let resolvedScreen = screen ?? String(describing: step ?? flow.step)
+        telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: resolvedScreen, reason: reason, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
     }
 
     func enforceDraftExpiryIfNeeded() { // Called when signup flow becomes active so expired drafts force a deterministic restart.
@@ -233,11 +263,11 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
         flow.cancel()
         errorMessage = "Your signup draft expired. Please restart signup."
-        telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "flow", reason: "draft_expired")
+        trackSignupUserVisibleError("draft_expired", screen: "flow", extra: ["expired_at": ISO8601DateFormatter().string(from: expiresAt)])
     }
 
     func onTapSignupBack() async { // Handles header back action using server-authoritative rollback when a draft already exists.
-        telemetry.presenterCTATapped(flow: "signup", screen: String(describing: flow.step), cta: "back")
+        trackSignupCTA("back", draftID: flow.draftId)
 
         errorMessage = nil
 
@@ -294,7 +324,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             }
         } catch {
             errorMessage = map(error: error)
-            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: String(describing: flow.step), reason: "move_back_failed")
+            trackSignupUserVisibleError("move_back_failed", draftID: flow.draftId)
         }
     }
 
@@ -338,7 +368,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }
 
-        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step))
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step), metadata: signupPresenterMetadata(screen: "flow", extra: ["previous_step": previousStep, "next_step": String(describing: flow.step)]))
     }
 
      func sanitizeMethod(_ raw: String) -> String { // Centralized method normalization avoids duplicated logic and future inconsistencies.
