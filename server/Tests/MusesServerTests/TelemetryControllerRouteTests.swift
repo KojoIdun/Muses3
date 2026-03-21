@@ -130,6 +130,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             totalRules: 2,
             triggeredRules: 1,
             recordedTriggerCount: 1,
+            deliveredNotificationCount: 1,
             results: [
                 TelemetryAlertExecutionResult(
                     ruleName: "payment failure spikes",
@@ -141,6 +142,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                     destination: "pagerduty:commerce",
                     triggered: true,
                     triggerRecorded: true,
+                    notificationDelivered: true,
                     triggerWindowStart: Date(timeIntervalSince1970: 1_710_199_100),
                     triggerWindowEnd: Date(timeIntervalSince1970: 1_710_200_000)
                 ),
@@ -154,6 +156,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                     destination: "pagerduty:identity",
                     triggered: false,
                     triggerRecorded: false,
+                    notificationDelivered: false,
                     triggerWindowStart: Date(timeIntervalSince1970: 1_710_199_100),
                     triggerWindowEnd: Date(timeIntervalSince1970: 1_710_200_000)
                 )
@@ -715,6 +718,7 @@ private func emptyAlertExecutionSummary() -> TelemetryAlertExecutionSummary {
         totalRules: 0,
         triggeredRules: 0,
         recordedTriggerCount: 0,
+        deliveredNotificationCount: 0,
         results: []
     )
 }

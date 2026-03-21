@@ -40,6 +40,10 @@ private enum TelemetryOperationsReporterStorageKey: StorageKey {
     typealias Value = any TelemetryOperationsReporting
 }
 
+private enum AlertNotificationDelivererStorageKey: StorageKey {
+    typealias Value = any AlertNotificationDelivering
+}
+
 extension Application {
     var appLogger: AppLogger {
         get {
@@ -152,6 +156,21 @@ extension Application {
         }
         set {
             storage[TelemetryOperationsReporterStorageKey.self] = newValue
+        }
+    }
+
+    var alertNotificationDeliverer: (any AlertNotificationDelivering) {
+        get {
+            if let existing = storage[AlertNotificationDelivererStorageKey.self] {
+                return existing
+            }
+
+            let created = NoOpAlertNotificationDeliverer()
+            storage[AlertNotificationDelivererStorageKey.self] = created
+            return created
+        }
+        set {
+            storage[AlertNotificationDelivererStorageKey.self] = newValue
         }
     }
 }

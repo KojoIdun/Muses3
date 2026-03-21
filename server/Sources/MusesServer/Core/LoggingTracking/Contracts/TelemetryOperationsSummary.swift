@@ -108,6 +108,7 @@ struct TelemetryAlertExecutionResult: Content, Equatable, Sendable {
     let destination: String
     let triggered: Bool
     let triggerRecorded: Bool
+    let notificationDelivered: Bool
     let triggerWindowStart: Date
     let triggerWindowEnd: Date
 }
@@ -117,6 +118,7 @@ struct TelemetryAlertExecutionSummary: Content, Equatable, Sendable {
     let totalRules: Int
     let triggeredRules: Int
     let recordedTriggerCount: Int
+    let deliveredNotificationCount: Int
     let results: [TelemetryAlertExecutionResult]
 }
 

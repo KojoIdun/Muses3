@@ -20,10 +20,16 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
     }
 
     let database: any Database
+    let alertNotificationDeliverer: any AlertNotificationDelivering
     let now: @Sendable () -> Date
 
-    init(database: any Database, now: @escaping @Sendable () -> Date = Date.init) {
+    init(
+        database: any Database,
+        alertNotificationDeliverer: any AlertNotificationDelivering = NoOpAlertNotificationDeliverer(),
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
         self.database = database
+        self.alertNotificationDeliverer = alertNotificationDeliverer
         self.now = now
     }
 
@@ -179,6 +185,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
             let observedCount = try await matchingErrorEventCount(for: rule, windowStart: triggerWindowStart, windowEnd: triggerWindowEnd)
             let triggered = observedCount >= rule.thresholdCount
             let triggerRecorded = triggered ? (try await recordTriggerIfNeeded(for: rule, observedCount: observedCount, windowStart: triggerWindowStart, windowEnd: triggerWindowEnd)) : false
+            let notificationDelivered = triggerRecorded ? (try await deliverNotification(for: rule, observedCount: observedCount, windowStart: triggerWindowStart, windowEnd: triggerWindowEnd)) : false
 
             results.append(
                 TelemetryAlertExecutionResult(
@@ -191,6 +198,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
                     destination: rule.destination,
                     triggered: triggered,
                     triggerRecorded: triggerRecorded,
+                    notificationDelivered: notificationDelivered,
                     triggerWindowStart: triggerWindowStart,
                     triggerWindowEnd: triggerWindowEnd
                 )
@@ -202,6 +210,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
             totalRules: results.count,
             triggeredRules: results.filter(\.triggered).count,
             recordedTriggerCount: results.filter(\.triggerRecorded).count,
+            deliveredNotificationCount: results.filter(\.notificationDelivered).count,
             results: results
         )
     }
@@ -304,6 +313,28 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
             (\(sqlLiteral(UUID().uuidString))::uuid, \(sqlLiteral(rule.id.uuidString))::uuid, NULL, \(sqlLiteral(now())), \(sqlLiteral(windowStart)), \(sqlLiteral(windowEnd)), \(observedCount), 'open', NULL)
         """
         try await sqlDatabase.raw(insert).run()
+        return true
+    }
+
+
+    private func deliverNotification(
+        for rule: DatabaseAlertRule,
+        observedCount: Int,
+        windowStart: Date,
+        windowEnd: Date
+    ) async throws -> Bool {
+        try await alertNotificationDeliverer.deliver(
+            AlertNotification(
+                ruleName: rule.ruleName,
+                sourceRuntime: rule.sourceRuntime,
+                severity: rule.severity,
+                destination: rule.destination,
+                observedCount: observedCount,
+                thresholdCount: rule.thresholdCount,
+                triggerWindowStart: windowStart,
+                triggerWindowEnd: windowEnd
+            )
+        )
         return true
     }
 
