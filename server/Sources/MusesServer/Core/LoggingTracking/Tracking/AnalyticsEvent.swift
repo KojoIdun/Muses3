@@ -1,17 +1,7 @@
-<<<<<<< codex/audit-subsystems-for-duplicates-in-architecture
-import Foundation // Needed for UUID and Date metadata.
-
-struct AnalyticsEvent: Codable, Sendable {
-    let id: UUID
-    let name: String
-    let occurredAt: Date
-    let context: LogContext
-    let payload: [String: String]
-=======
 import Foundation
 import Vapor
 
-struct TelemetryEvent: Content {
+struct TelemetryEvent: Content, Sendable {
     let id: UUID?
     let name: String
     let kind: String
@@ -20,5 +10,4 @@ struct TelemetryEvent: Content {
     let requestID: String?
     let traceID: String?
     let actorID: UUID?
->>>>>>> ArchitectureRestructuring
 }
