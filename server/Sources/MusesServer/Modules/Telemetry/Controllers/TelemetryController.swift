@@ -44,6 +44,11 @@ struct SecurityIncidentResolutionRequest: Content {
     let resolutionNote: String?
 }
 
+struct UserErrorCaseResolutionRequest: Content {
+    let supportTicketID: String?
+    let resolutionNotes: String?
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
@@ -57,6 +62,8 @@ struct TelemetryController: RouteCollection {
         telemetry.post("operations", "error-fingerprints", ":fingerprintID", "status", use: updateErrorFingerprintStatus)
         telemetry.get("operations", "security-incidents", use: securityIncidents)
         telemetry.post("operations", "security-incidents", ":incidentID", "resolve", use: resolveSecurityIncident)
+        telemetry.get("operations", "user-error-cases", use: userErrorCases)
+        telemetry.post("operations", "user-error-cases", ":caseID", "resolve", use: resolveUserErrorCase)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -175,6 +182,31 @@ struct TelemetryController: RouteCollection {
         let body = try req.content.decode(SecurityIncidentResolutionRequest.self)
         guard let resolution = try await reporter.resolveSecurityIncident(id: incidentID, resolvedBy: body.resolvedBy, resolutionNote: body.resolutionNote) else {
             throw Abort(.notFound, reason: "Security incident not found")
+        }
+        return resolution
+    }
+
+    func userErrorCases(req: Request) async throws -> [TelemetryUserErrorCaseSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.userErrorCases(limit: max(1, query ?? 20))
+    }
+
+    func resolveUserErrorCase(req: Request) async throws -> TelemetryUserErrorCaseResolution {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        guard let caseID = req.parameters.get("caseID", as: UUID.self) else {
+            throw Abort(.badRequest, reason: "Invalid user error case identifier")
+        }
+
+        let body = try req.content.decode(UserErrorCaseResolutionRequest.self)
+        guard let resolution = try await reporter.resolveUserErrorCase(id: caseID, supportTicketID: body.supportTicketID, resolutionNotes: body.resolutionNotes) else {
+            throw Abort(.notFound, reason: "User error case not found")
         }
         return resolution
     }

@@ -40,7 +40,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
@@ -130,6 +130,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -169,6 +171,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -199,6 +203,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -243,6 +249,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -273,6 +281,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: expected,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -300,6 +310,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -339,6 +351,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: expected,
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -371,6 +385,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: expected,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -380,6 +396,81 @@ final class TelemetryControllerRouteTests: XCTestCase {
         }, afterResponse: { response in
             XCTAssertEqual(response.status, .ok)
             let body = try response.content.decode(TelemetrySecurityIncidentResolution.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testUserErrorCasesRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = [
+            TelemetryUserErrorCaseSummary(
+                caseID: UUID(uuidString: "12121212-3434-5656-7878-909090909090")!,
+                userID: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
+                primaryFingerprintID: UUID(uuidString: "ABABABAB-ABAB-ABAB-ABAB-ABABABABABAB")!,
+                openedAt: Date(timeIntervalSince1970: 1_710_150_000),
+                lastSeenAt: Date(timeIntervalSince1970: 1_710_210_000),
+                status: "open",
+                supportTicketID: "SUP-1234",
+                summary: "Creator checkout failures impacting repeat buyer",
+                resolutionNotes: nil
+            )
+        ]
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
+            securityIncidentSummaries: [],
+            securityIncidentResolution: nil,
+            userErrorCaseSummaries: expected,
+            userErrorCaseResolution: nil,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/user-error-cases?limit=5", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode([TelemetryUserErrorCaseSummary].self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testResolveUserErrorCaseRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryUserErrorCaseResolution(
+            caseID: UUID(uuidString: "56565656-7878-9090-ABAB-CDCDCDCDCDCD")!,
+            status: "resolved",
+            supportTicketID: "SUP-9999",
+            resolutionNotes: "Refund issued and payment token reset"
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
+            securityIncidentSummaries: [],
+            securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: expected,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.POST, "telemetry/operations/user-error-cases/56565656-7878-9090-ABAB-CDCDCDCDCDCD/resolve", beforeRequest: { req in
+            try req.content.encode(UserErrorCaseResolutionRequest(supportTicketID: "SUP-9999", resolutionNotes: "Refund issued and payment token reset"))
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryUserErrorCaseResolution.self)
             XCTAssertEqual(body, expected)
         })
     }
@@ -435,6 +526,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             fingerprintStatusUpdate: nil,
             securityIncidentSummaries: [],
             securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
             alertExecutionSummary: expected
         )
         try app.register(collection: TelemetryController())
@@ -468,7 +561,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
             ]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
@@ -482,7 +575,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         let app = Application(.testing)
         defer { app.shutdown() }
 
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
@@ -938,6 +1031,8 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let fingerprintStatusUpdate: TelemetryErrorFingerprintStatusUpdate?
     let securityIncidentSummaries: [TelemetrySecurityIncidentSummary]
     let securityIncidentResolution: TelemetrySecurityIncidentResolution?
+    let userErrorCaseSummaries: [TelemetryUserErrorCaseSummary]
+    let userErrorCaseResolution: TelemetryUserErrorCaseResolution?
     let alertExecutionSummary: TelemetryAlertExecutionSummary
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
@@ -974,6 +1069,14 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
 
     func resolveSecurityIncident(id _: UUID, resolvedBy _: String, resolutionNote _: String?) async throws -> TelemetrySecurityIncidentResolution? {
         securityIncidentResolution
+    }
+
+    func userErrorCases(limit _: Int) async throws -> [TelemetryUserErrorCaseSummary] {
+        userErrorCaseSummaries
+    }
+
+    func resolveUserErrorCase(id _: UUID, supportTicketID _: String?, resolutionNotes _: String?) async throws -> TelemetryUserErrorCaseResolution? {
+        userErrorCaseResolution
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {

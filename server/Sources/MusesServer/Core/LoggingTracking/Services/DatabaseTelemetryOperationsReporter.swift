@@ -310,6 +310,49 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         return resolution
     }
 
+    func userErrorCases(limit: Int = 20) async throws -> [TelemetryUserErrorCaseSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "caseID",
+            user_id AS "userID",
+            primary_fingerprint_id AS "primaryFingerprintID",
+            opened_at AS "openedAt",
+            last_seen_at AS "lastSeenAt",
+            status,
+            support_ticket_id AS "supportTicketID",
+            summary,
+            resolution_notes AS "resolutionNotes"
+        FROM user_error_case
+        ORDER BY
+            CASE status
+                WHEN 'open' THEN 0
+                WHEN 'investigating' THEN 1
+                WHEN 'monitoring' THEN 2
+                WHEN 'resolved' THEN 3
+                ELSE 4
+            END ASC,
+            last_seen_at DESC,
+            opened_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryUserErrorCaseSummary.self)
+    }
+
+    func resolveUserErrorCase(id: UUID, supportTicketID: String?, resolutionNotes: String?) async throws -> TelemetryUserErrorCaseResolution? {
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return nil
+        }
+
+        let update = """
+        UPDATE user_error_case
+        SET status = 'resolved',
+            support_ticket_id = \(nullableLiteral(supportTicketID)),
+            resolution_notes = \(nullableLiteral(resolutionNotes))
+        WHERE id = \(sqlLiteral(id.uuidString))::uuid
+        RETURNING id AS "caseID", status, support_ticket_id AS "supportTicketID", resolution_notes AS "resolutionNotes"
+        """
+        return try await sqlDatabase.raw(update).first(decoding: TelemetryUserErrorCaseResolution.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)
