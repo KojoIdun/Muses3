@@ -80,3 +80,6 @@ This file is the source of truth for canonical event names and stable error code
 - `PERSISTENCE_WRITE_FAILED`
 - `VALIDATION_FAILED`
 - `UNKNOWN`
+- `REALTIME_CONNECTION_FAILED`
+- `OFFLINE_QUEUE_REPLAY_FAILED`
+- `ROUTE_RESOLUTION_FAILED`

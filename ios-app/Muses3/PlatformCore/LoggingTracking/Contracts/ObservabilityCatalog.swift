@@ -87,4 +87,28 @@ public enum ObservabilityCatalog {
     public static func contains(eventName: String) -> Bool {
         allEventNames.contains(eventName)
     }
+
+    public static let allErrorCodes: Set<String> = [
+        "AUTH_SESSION_EXPIRED",
+        "AUTH_VERIFICATION_FAILED",
+        "FEED_LOAD_FAILED",
+        "SEARCH_QUERY_INVALID",
+        "MESSAGE_SEND_FAILED",
+        "MEDIA_UPLOAD_FAILED",
+        "PAYMENT_DECLINED",
+        "NOTIFICATION_DELIVERY_FAILED",
+        "MODERATION_BLOCKED",
+        "BACKGROUND_JOB_TIMED_OUT",
+        "NETWORK_UNAVAILABLE",
+        "PERSISTENCE_WRITE_FAILED",
+        "VALIDATION_FAILED",
+        "UNKNOWN",
+        "REALTIME_CONNECTION_FAILED",
+        "OFFLINE_QUEUE_REPLAY_FAILED",
+        "ROUTE_RESOLUTION_FAILED"
+    ]
+
+    public static func contains(errorCode: String) -> Bool {
+        allErrorCodes.contains(errorCode)
+    }
 }
