@@ -5,9 +5,10 @@ public actor ObservabilityLifecycleCoordinator {
     private let diagnostics: DiagnosticsCenter
     private let errorReporter: ErrorReporter
     private let catalogVerifier: any TelemetryCatalogVerifying
+    private let catalogVerificationInterval: TimeInterval
     private let logger: AppLogger?
     private var hasStartedAnalytics = false
-    private var hasVerifiedCatalogVersion = false
+    private var lastCatalogVerificationAt: Date?
     private var inFlightSyncTask: Task<Void, Never>?
 
     public init(
@@ -15,12 +16,14 @@ public actor ObservabilityLifecycleCoordinator {
         diagnostics: DiagnosticsCenter,
         errorReporter: ErrorReporter,
         catalogVerifier: any TelemetryCatalogVerifying = HTTPTelemetryCatalogVerifier(),
+        catalogVerificationInterval: TimeInterval = 300,
         logger: AppLogger? = nil
     ) {
         self.analytics = analytics
         self.diagnostics = diagnostics
         self.errorReporter = errorReporter
         self.catalogVerifier = catalogVerifier
+        self.catalogVerificationInterval = catalogVerificationInterval
         self.logger = logger
     }
 
@@ -55,18 +58,24 @@ public actor ObservabilityLifecycleCoordinator {
     }
 
     private func verifyCatalogVersionIfNeeded() async {
-        guard hasVerifiedCatalogVersion == false else { return }
+        if let lastCatalogVerificationAt,
+           Date().timeIntervalSince(lastCatalogVerificationAt) < catalogVerificationInterval {
+            return
+        }
+
+        lastCatalogVerificationAt = Date()
 
         switch await catalogVerifier.verifyCatalogVersion(localVersion: ObservabilityCatalog.catalogVersion) {
         case .matching:
-            hasVerifiedCatalogVersion = true
             await diagnostics.captureBreadcrumb(
                 category: "observability_catalog",
                 message: "catalog_version_verified",
-                metadata: ["catalog_version": ObservabilityCatalog.catalogVersion]
+                metadata: [
+                    "catalog_version": ObservabilityCatalog.catalogVersion,
+                    "verification_interval_seconds": String(Int(catalogVerificationInterval))
+                ]
             )
         case .mismatch(let remoteVersion):
-            hasVerifiedCatalogVersion = true
             await analytics.track(
                 AnalyticsEvent(
                     name: ObservabilityCatalog.Validation.ruleRejected,
@@ -87,7 +96,8 @@ public actor ObservabilityLifecycleCoordinator {
                 message: "catalog_version_mismatch",
                 metadata: [
                     "local_version": ObservabilityCatalog.catalogVersion,
-                    "remote_version": remoteVersion
+                    "remote_version": remoteVersion,
+                    "verification_interval_seconds": String(Int(catalogVerificationInterval))
                 ]
             )
             await logger?.log(
@@ -107,7 +117,8 @@ public actor ObservabilityLifecycleCoordinator {
                 message: "catalog_version_verification_failed",
                 metadata: [
                     "catalog_version": ObservabilityCatalog.catalogVersion,
-                    "reason": reason
+                    "reason": reason,
+                    "verification_interval_seconds": String(Int(catalogVerificationInterval))
                 ]
             )
             await logger?.log(
