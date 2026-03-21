@@ -86,6 +86,7 @@ struct TelemetryController: RouteCollection {
                 eventID: nil,
                 sourceRuntime: metric.payload["runtime"] ?? metric.payload["source"] ?? "performance",
                 clientCatalogVersion: metric.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: metric.payload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
                 validationResult: "rejected_uncataloged_metric_name",
@@ -109,6 +110,7 @@ struct TelemetryController: RouteCollection {
             eventID: event.id,
             sourceRuntime: payload["runtime"] ?? payload["source"] ?? "performance",
             clientCatalogVersion: payload["catalog_version"],
+            serverCatalogVersion: TelemetryCatalog.catalogVersion,
             catalogVersionStatus: catalogVersionStatus(for: payload["catalog_version"]),
             httpStatus: Int(HTTPResponseStatus.accepted.code),
             validationResult: "accepted",
@@ -149,6 +151,7 @@ struct TelemetryController: RouteCollection {
                 eventID: event.id,
                 sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
                 clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
                 validationResult: "rejected_uncataloged_event_name",
@@ -166,6 +169,7 @@ struct TelemetryController: RouteCollection {
                 eventID: event.id,
                 sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
                 clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.accepted.code),
                 validationResult: "accepted",
@@ -180,6 +184,7 @@ struct TelemetryController: RouteCollection {
                 eventID: event.id,
                 sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
                 clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.internalServerError.code),
                 validationResult: "failed_ingestion_write",
@@ -198,6 +203,7 @@ struct TelemetryController: RouteCollection {
                 eventID: event.id,
                 sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
                 clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
                 validationResult: "rejected_uncataloged_event_name",
@@ -213,6 +219,7 @@ struct TelemetryController: RouteCollection {
                 eventID: event.id,
                 sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
                 clientCatalogVersion: event.payload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
                 validationResult: "rejected_uncataloged_error_code",
@@ -241,6 +248,7 @@ struct TelemetryController: RouteCollection {
                 eventID: enrichedEvent.id,
                 sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
                 clientCatalogVersion: enrichedPayload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.accepted.code),
                 validationResult: "accepted",
@@ -255,6 +263,7 @@ struct TelemetryController: RouteCollection {
                 eventID: enrichedEvent.id,
                 sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
                 clientCatalogVersion: enrichedPayload["catalog_version"],
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
                 httpStatus: Int(HTTPResponseStatus.internalServerError.code),
                 validationResult: "failed_ingestion_write",
@@ -264,6 +273,52 @@ struct TelemetryController: RouteCollection {
             )
             return (String(describing: error), .internalServerError)
         }
+    }
+
+    private func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        clientCatalogVersion: String?,
+        serverCatalogVersion: String,
+        catalogVersionStatus: String,
+        httpStatus: Int?,
+        validationResult: String,
+        errorCode: String?,
+        retryable: Bool,
+        payloadSizeBytes: Int
+    ) async {
+        guard let writer = app.telemetryIngestionAttemptWriter else { return }
+        try? await writer.write(
+            TelemetryIngestionAttempt(
+                eventID: eventID,
+                sourceRuntime: sourceRuntime,
+                clientCatalogVersion: clientCatalogVersion,
+                serverCatalogVersion: serverCatalogVersion,
+                catalogVersionStatus: catalogVersionStatus,
+                receivedAt: Date(),
+                httpStatus: httpStatus,
+                validationResult: validationResult,
+                errorCode: errorCode,
+                retryable: retryable,
+                payloadSizeBytes: payloadSizeBytes
+            )
+        )
+    }
+
+    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
+        (try? JSONEncoder().encode(event).count) ?? 0
+    }
+
+    private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
+        (try? JSONEncoder().encode(metric).count) ?? 0
+    }
+
+    private func catalogVersionStatus(for clientCatalogVersion: String?) -> String {
+        guard let clientCatalogVersion, clientCatalogVersion.isEmpty == false else {
+            return "missing"
+        }
+        return clientCatalogVersion == TelemetryCatalog.catalogVersion ? "matched" : "mismatched"
     }
 
     private func recordAttempt(

@@ -63,6 +63,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateTelemetryIngestionAttempt())
     app.migrations.add(AddClientCatalogVersionToTelemetryIngestionAttempt())
     app.migrations.add(AddCatalogVersionStatusToTelemetryIngestionAttempt())
+    app.migrations.add(AddServerCatalogVersionToTelemetryIngestionAttempt())
     app.migrations.add(CreateTelemetryCatalogTables())
     app.migrations.add(CreateAuditLog())
     app.migrations.add(CreateRequestTrace())

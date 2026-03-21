@@ -8,6 +8,7 @@ struct DatabaseTelemetryIngestionAttemptWriter: TelemetryIngestionAttemptWriter 
             eventID: attempt.eventID,
             sourceRuntime: attempt.sourceRuntime,
             clientCatalogVersion: attempt.clientCatalogVersion,
+            serverCatalogVersion: attempt.serverCatalogVersion,
             catalogVersionStatus: attempt.catalogVersionStatus,
             receivedAt: attempt.receivedAt,
             httpStatus: attempt.httpStatus,
