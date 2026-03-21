@@ -117,7 +117,7 @@ This means future coding should be judged against the framework and the existing
 ### Not implemented yet
 
 - Release-health dashboards and richer destination-specific alert delivery/escalation integrations beyond the current PagerDuty/Slack webhook + logging server pipeline.
-- Operational observability tooling beyond the current telemetry summary/release-health/dashboard/alert-evaluation/trigger-history/acknowledgement/error-fingerprint-triage/security-incident-triage/user-error-case-triage/catalog-inspection/abuse-signal-triage server surfaces.
+- Operational observability tooling beyond the current telemetry summary/release-health/dashboard/alert-evaluation/trigger-history/acknowledgement/error-fingerprint-triage/security-incident-triage/user-error-case-triage/catalog-inspection/abuse-signal-triage/audit-log-inspection/request-trace-inspection server surfaces.
 - Full framework-wide feature coverage across feed, search, messaging, groups, commerce, notifications, profiles, recommendations, moderation, and background jobs.
 
 ## 4. The coding framework we should follow from now on

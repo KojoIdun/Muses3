@@ -420,6 +420,50 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         return try await sqlDatabase.raw(update).first(decoding: TelemetryAbuseSignalActionUpdate.self)
     }
 
+    func recentAuditLogs(limit: Int = 100) async throws -> [TelemetryAuditLogSummary] {
+        try await loadRows("""
+        SELECT
+            id AS "auditLogID",
+            occurred_at AS "occurredAt",
+            actor_type AS "actorType",
+            actor_user_id AS "actorUserID",
+            actor_admin_id AS "actorAdminID",
+            target_type AS "targetType",
+            target_id AS "targetID",
+            action_name AS "actionName",
+            request_id AS "requestID",
+            trace_id AS "traceID",
+            result,
+            reason_code AS "reasonCode"
+        FROM audit_log
+        ORDER BY occurred_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryAuditLogSummary.self)
+    }
+
+    func recentRequestTraces(limit: Int = 100) async throws -> [TelemetryRequestTraceSummary] {
+        try await loadRows("""
+        SELECT
+            request_id AS "requestID",
+            trace_id AS "traceID",
+            route_name AS "routeName",
+            method,
+            user_id AS "userID",
+            status_code AS "statusCode",
+            started_at AS "startedAt",
+            ended_at AS "endedAt",
+            duration_ms AS "durationMs",
+            db_duration_ms AS "dbDurationMs",
+            cache_duration_ms AS "cacheDurationMs",
+            external_io_duration_ms AS "externalIODurationMs",
+            rate_limited AS "rateLimited",
+            error_fingerprint AS "errorFingerprint"
+        FROM request_trace
+        ORDER BY started_at DESC
+        LIMIT \(max(1, limit))
+        """, as: TelemetryRequestTraceSummary.self)
+    }
+
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
         let evaluationTime = now()
         let triggerWindowEnd = alignedMinute(for: evaluationTime)

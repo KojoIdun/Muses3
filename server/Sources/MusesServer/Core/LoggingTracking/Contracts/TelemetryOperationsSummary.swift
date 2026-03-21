@@ -211,6 +211,38 @@ struct TelemetryAbuseSignalActionUpdate: Content, Equatable, Sendable {
     let actionTaken: String
 }
 
+struct TelemetryAuditLogSummary: Content, Equatable, Sendable {
+    let auditLogID: UUID
+    let occurredAt: Date
+    let actorType: String
+    let actorUserID: UUID?
+    let actorAdminID: UUID?
+    let targetType: String
+    let targetID: String
+    let actionName: String
+    let requestID: String?
+    let traceID: String?
+    let result: String
+    let reasonCode: String?
+}
+
+struct TelemetryRequestTraceSummary: Content, Equatable, Sendable {
+    let requestID: String
+    let traceID: String
+    let routeName: String
+    let method: String
+    let userID: UUID?
+    let statusCode: Int
+    let startedAt: Date
+    let endedAt: Date
+    let durationMs: Int
+    let dbDurationMs: Int?
+    let cacheDurationMs: Int?
+    let externalIODurationMs: Int?
+    let rateLimited: Bool
+    let errorFingerprint: String?
+}
+
 struct TelemetryOperationsDashboardSnapshot: Content, Equatable, Sendable {
     let generatedAt: Date
     let releaseHealth: [TelemetryReleaseHealthDashboardEntry]
@@ -261,5 +293,7 @@ protocol TelemetryOperationsReporting: Sendable {
     func errorCodeCatalogEntries(limit: Int) async throws -> [TelemetryErrorCodeCatalogEntrySummary]
     func abuseSignals(limit: Int) async throws -> [TelemetryAbuseSignalSummary]
     func recordAbuseSignalAction(id: UUID, actionTaken: String) async throws -> TelemetryAbuseSignalActionUpdate?
+    func recentAuditLogs(limit: Int) async throws -> [TelemetryAuditLogSummary]
+    func recentRequestTraces(limit: Int) async throws -> [TelemetryRequestTraceSummary]
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary
 }

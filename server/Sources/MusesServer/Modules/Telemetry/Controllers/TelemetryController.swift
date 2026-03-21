@@ -72,6 +72,8 @@ struct TelemetryController: RouteCollection {
         telemetry.get("operations", "catalog", "error-codes", use: errorCodeCatalogEntries)
         telemetry.get("operations", "abuse-signals", use: abuseSignals)
         telemetry.post("operations", "abuse-signals", ":signalID", "action", use: recordAbuseSignalAction)
+        telemetry.get("operations", "audit-logs", use: recentAuditLogs)
+        telemetry.get("operations", "request-traces", use: recentRequestTraces)
         telemetry.post("operations", "alerts", "evaluate", use: evaluateAlerts)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
@@ -260,6 +262,24 @@ struct TelemetryController: RouteCollection {
             throw Abort(.notFound, reason: "Abuse signal not found")
         }
         return update
+    }
+
+    func recentAuditLogs(req: Request) async throws -> [TelemetryAuditLogSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentAuditLogs(limit: max(1, query ?? 100))
+    }
+
+    func recentRequestTraces(req: Request) async throws -> [TelemetryRequestTraceSummary] {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
+        }
+
+        let query = try? req.query.get(Int.self, at: "limit")
+        return try await reporter.recentRequestTraces(limit: max(1, query ?? 100))
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {

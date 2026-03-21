@@ -40,7 +40,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, eventCatalogEntrySummaries: [], errorCodeCatalogEntrySummaries: [], abuseSignalSummaries: [], abuseSignalActionUpdate: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, eventCatalogEntrySummaries: [], errorCodeCatalogEntrySummaries: [], abuseSignalSummaries: [], abuseSignalActionUpdate: nil, recentAuditLogSummaries: [], recentRequestTraceSummaries: [], alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
@@ -136,6 +136,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -181,6 +183,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -217,6 +221,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -267,6 +273,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -303,6 +311,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -336,6 +346,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -381,6 +393,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -419,6 +433,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -623,6 +639,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: expected,
             abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -658,6 +676,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             errorCodeCatalogEntrySummaries: [],
             abuseSignalSummaries: [],
             abuseSignalActionUpdate: expected,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: emptyAlertExecutionSummary()
         )
         try app.register(collection: TelemetryController())
@@ -667,6 +687,106 @@ final class TelemetryControllerRouteTests: XCTestCase {
         }, afterResponse: { response in
             XCTAssertEqual(response.status, .ok)
             let body = try response.content.decode(TelemetryAbuseSignalActionUpdate.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testRecentAuditLogsRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = [
+            TelemetryAuditLogSummary(
+                auditLogID: UUID(uuidString: "11112222-3333-4444-5555-666677778888")!,
+                occurredAt: Date(timeIntervalSince1970: 1_710_230_000),
+                actorType: "user",
+                actorUserID: UUID(uuidString: "AAAAAAAA-1111-2222-3333-BBBBBBBBBBBB"),
+                actorAdminID: nil,
+                targetType: "profile",
+                targetID: "user_123",
+                actionName: "profile.edit",
+                requestID: "req-audit-1",
+                traceID: "trace-audit-1",
+                result: "succeeded",
+                reasonCode: nil
+            )
+        ]
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
+            securityIncidentSummaries: [],
+            securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
+            eventCatalogEntrySummaries: [],
+            errorCodeCatalogEntrySummaries: [],
+            abuseSignalSummaries: [],
+            abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: expected,
+            recentRequestTraceSummaries: [],
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/audit-logs?limit=10", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode([TelemetryAuditLogSummary].self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testRecentRequestTracesRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = [
+            TelemetryRequestTraceSummary(
+                requestID: "req-trace-1",
+                traceID: "trace-1",
+                routeName: "/feed",
+                method: "GET",
+                userID: UUID(uuidString: "CCCCCCCC-DDDD-EEEE-FFFF-000000000000"),
+                statusCode: 200,
+                startedAt: Date(timeIntervalSince1970: 1_710_230_000),
+                endedAt: Date(timeIntervalSince1970: 1_710_230_120),
+                durationMs: 120,
+                dbDurationMs: 32,
+                cacheDurationMs: 8,
+                externalIODurationMs: 15,
+                rateLimited: false,
+                errorFingerprint: nil
+            )
+        ]
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: emptyDashboardSnapshot(),
+            recentTriggers: [],
+            acknowledgement: nil,
+            topFingerprints: [],
+            fingerprintStatusUpdate: nil,
+            securityIncidentSummaries: [],
+            securityIncidentResolution: nil,
+            userErrorCaseSummaries: [],
+            userErrorCaseResolution: nil,
+            eventCatalogEntrySummaries: [],
+            errorCodeCatalogEntrySummaries: [],
+            abuseSignalSummaries: [],
+            abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: expected,
+            alertExecutionSummary: emptyAlertExecutionSummary()
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/request-traces?limit=10", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode([TelemetryRequestTraceSummary].self)
             XCTAssertEqual(body, expected)
         })
     }
@@ -724,6 +844,12 @@ final class TelemetryControllerRouteTests: XCTestCase {
             securityIncidentResolution: nil,
             userErrorCaseSummaries: [],
             userErrorCaseResolution: nil,
+            eventCatalogEntrySummaries: [],
+            errorCodeCatalogEntrySummaries: [],
+            abuseSignalSummaries: [],
+            abuseSignalActionUpdate: nil,
+            recentAuditLogSummaries: [],
+            recentRequestTraceSummaries: [],
             alertExecutionSummary: expected
         )
         try app.register(collection: TelemetryController())
@@ -757,7 +883,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
             ]
         )
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, eventCatalogEntrySummaries: [], errorCodeCatalogEntrySummaries: [], abuseSignalSummaries: [], abuseSignalActionUpdate: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, eventCatalogEntrySummaries: [], errorCodeCatalogEntrySummaries: [], abuseSignalSummaries: [], abuseSignalActionUpdate: nil, recentAuditLogSummaries: [], recentRequestTraceSummaries: [], alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
@@ -771,7 +897,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
         let app = Application(.testing)
         defer { app.shutdown() }
 
-        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, eventCatalogEntrySummaries: [], errorCodeCatalogEntrySummaries: [], abuseSignalSummaries: [], abuseSignalActionUpdate: nil, alertExecutionSummary: emptyAlertExecutionSummary())
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot(), recentTriggers: [], acknowledgement: nil, topFingerprints: [], fingerprintStatusUpdate: nil, securityIncidentSummaries: [], securityIncidentResolution: nil, userErrorCaseSummaries: [], userErrorCaseResolution: nil, eventCatalogEntrySummaries: [], errorCodeCatalogEntrySummaries: [], abuseSignalSummaries: [], abuseSignalActionUpdate: nil, recentAuditLogSummaries: [], recentRequestTraceSummaries: [], alertExecutionSummary: emptyAlertExecutionSummary())
         try app.register(collection: TelemetryController())
 
         try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
@@ -1233,6 +1359,8 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
     let errorCodeCatalogEntrySummaries: [TelemetryErrorCodeCatalogEntrySummary]
     let abuseSignalSummaries: [TelemetryAbuseSignalSummary]
     let abuseSignalActionUpdate: TelemetryAbuseSignalActionUpdate?
+    let recentAuditLogSummaries: [TelemetryAuditLogSummary]
+    let recentRequestTraceSummaries: [TelemetryRequestTraceSummary]
     let alertExecutionSummary: TelemetryAlertExecutionSummary
 
     func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
@@ -1293,6 +1421,14 @@ private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
 
     func recordAbuseSignalAction(id _: UUID, actionTaken _: String) async throws -> TelemetryAbuseSignalActionUpdate? {
         abuseSignalActionUpdate
+    }
+
+    func recentAuditLogs(limit _: Int) async throws -> [TelemetryAuditLogSummary] {
+        recentAuditLogSummaries
+    }
+
+    func recentRequestTraces(limit _: Int) async throws -> [TelemetryRequestTraceSummary] {
+        recentRequestTraceSummaries
     }
 
     func evaluateAlertRules() async throws -> TelemetryAlertExecutionSummary {
