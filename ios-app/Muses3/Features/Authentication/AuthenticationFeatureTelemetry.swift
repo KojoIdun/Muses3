@@ -1,10 +1,77 @@
 import Foundation
 
 struct AuthenticationFeatureTelemetry: Sendable {
+    enum LoginIdentifierKind: String, Sendable {
+        case username
+        case email
+        case phone
+    }
+
     private let telemetry: InfrastructureTelemetry
 
     init(telemetry: InfrastructureTelemetry) {
         self.telemetry = telemetry
+    }
+
+    func loginStarted(identifierKind: LoginIdentifierKind) {
+        Task {
+            await telemetry.track(
+                ObservabilityCatalog.Auth.loginStarted,
+                featureArea: .authentication,
+                metadata: ["identifier_kind": identifierKind.rawValue],
+                outcome: "started"
+            )
+        }
+    }
+
+    func loginSucceeded(
+        userID: UserID,
+        sessionIssued: Bool,
+        verificationRequired: Bool,
+        verificationType: String? = nil,
+        availableVerificationTypes: [String]? = nil
+    ) {
+        var metadata: [String: String] = [
+            "user_id": userID.stringValue,
+            "session_issued": String(sessionIssued),
+            "verification_required": String(verificationRequired)
+        ]
+
+        if let verificationType, verificationType.isEmpty == false {
+            metadata["verification_type"] = verificationType
+        }
+
+        if let availableVerificationTypes, availableVerificationTypes.isEmpty == false {
+            metadata["verification_options"] = availableVerificationTypes.joined(separator: ",")
+        }
+
+        Task {
+            await telemetry.track(
+                ObservabilityCatalog.Auth.loginSucceeded,
+                featureArea: .authentication,
+                metadata: metadata,
+                outcome: verificationRequired ? "verification_required" : "success"
+            )
+        }
+    }
+
+    func signupCompleted(
+        draftID: UUID,
+        userID: UUID,
+        guidelinesVersion: String
+    ) {
+        Task {
+            await telemetry.track(
+                ObservabilityCatalog.Auth.signupCompleted,
+                featureArea: .authentication,
+                metadata: [
+                    "draft_id": draftID.uuidString,
+                    "user_id": userID.uuidString,
+                    "guidelines_version": guidelinesVersion
+                ],
+                outcome: "success"
+            )
+        }
     }
 
     func presenterScreenEntered(flow: String, screen: String) {
@@ -45,6 +112,35 @@ struct AuthenticationFeatureTelemetry: Sendable {
 
     func interactorOfflineFallbackEntered(flow: String, operation: String, fallback: String, metadata: [String: String] = [:]) {
         emit(.interactorOfflineFallbackEntered, severity: .notice, metadata: metadata.merging(["flow": flow, "operation": operation, "fallback": fallback], uniquingKeysWith: { _, new in new }), outcome: "entered")
+    }
+
+    func verificationRequested(flow: String, operation: String, channel: String, destinationKind: String? = nil) {
+        var metadata = [
+            "flow": flow,
+            "operation": operation,
+            "channel": channel
+        ]
+        if let destinationKind, destinationKind.isEmpty == false {
+            metadata["destination_kind"] = destinationKind
+        }
+        emit(.interactorOperationStarted, metadata: metadata, outcome: "started")
+    }
+
+    func verificationRequestSucceeded(flow: String, operation: String, channel: String, metadata extraMetadata: [String: String] = [:]) {
+        emit(.interactorOperationSucceeded, metadata: extraMetadata.merging([
+            "flow": flow,
+            "operation": operation,
+            "channel": channel
+        ], uniquingKeysWith: { _, new in new }), outcome: "success")
+    }
+
+    func verificationRequestFailed(flow: String, operation: String, channel: String, reason: String) {
+        emit(.interactorOperationFailed, severity: .warning, metadata: [
+            "flow": flow,
+            "operation": operation,
+            "channel": channel,
+            "reason": reason
+        ], outcome: "failure")
     }
 
     private func emit(

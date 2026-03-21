@@ -83,6 +83,11 @@ extension SignupPresenter {
                 guidelinesVersion: "v1"
             )
 
+            telemetry.signupCompleted(
+                draftID: response.draftId,
+                userID: response.userId,
+                guidelinesVersion: response.guidelinesVersionAccepted
+            )
             moveToStep(named: response.nextStep)
         } catch {
             errorMessage = map(error: error)
