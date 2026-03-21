@@ -273,6 +273,7 @@ struct TelemetryController: RouteCollection {
             )
             return (String(describing: error), .internalServerError)
         }
+        return clientCatalogVersion == TelemetryCatalog.catalogVersion ? "matched" : "mismatched"
     }
 
     private func recordAttempt(
