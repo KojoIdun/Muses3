@@ -1,3 +1,14 @@
+<<<<<<< codex/audit-subsystems-for-duplicates-in-architecture
+struct AuditTrailService: Sendable {
+    private let writer: any AuditWriter
+
+    init(writer: any AuditWriter) {
+        self.writer = writer
+    }
+
+    func record(_ event: AuditEvent) async throws {
+        try await writer.write(event)
+=======
 import Foundation
 import Vapor
 import CryptoKit
@@ -87,5 +98,6 @@ enum AuditRedaction {
         guard let value, value.isEmpty == false else { return nil }
         let digest = SHA256.hash(data: Data(value.utf8))
         return digest.compactMap { String(format: "%02x", $0) }.joined()
+>>>>>>> ArchitectureRestructuring
     }
 }

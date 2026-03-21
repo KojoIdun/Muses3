@@ -1,3 +1,7 @@
+<<<<<<< codex/audit-subsystems-for-duplicates-in-architecture
+protocol AuditWriter: Sendable {
+    func write(_ event: AuditEvent) async throws
+=======
 import Foundation
 import Fluent
 
@@ -17,4 +21,5 @@ actor InMemoryAuditWriter: AuditWriter {
     }
 
     func allEvents() async -> [AuditEvent] { events }
+>>>>>>> ArchitectureRestructuring
 }

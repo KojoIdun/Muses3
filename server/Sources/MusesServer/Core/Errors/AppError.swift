@@ -1,5 +1,5 @@
-import Foundation
-import Vapor
+import Foundation // Needed for UUID metadata and Codable support.
+import Vapor // Needed because AppError maps into HTTP status responses.
 
 public enum ServerErrorClassification: String, Codable, Sendable {
     case validation
@@ -18,6 +18,21 @@ public enum TelemetrySeverity: String, Codable, CaseIterable, Sendable {
     case warning
     case error
     case critical
+
+    var loggerSeverity: LogSeverity {
+        switch self {
+        case .debug:
+            return .debug
+        case .info:
+            return .info
+        case .warning:
+            return .warning
+        case .error:
+            return .error
+        case .critical:
+            return .critical
+        }
+    }
 }
 
 public enum AppErrorCode: String, Codable, CaseIterable, Sendable {
@@ -30,10 +45,10 @@ public enum AppErrorCode: String, Codable, CaseIterable, Sendable {
     case paymentDeclined = "PAYMENT_DECLINED"
     case notificationDeliveryFailed = "NOTIFICATION_DELIVERY_FAILED"
     case moderationBlocked = "MODERATION_BLOCKED"
-    case backgroundJobTimedOut = "BACKGROUND_JOB_TIMED_OUT"
+    case validationFailed = "VALIDATION_FAILED"
     case networkUnavailable = "NETWORK_UNAVAILABLE"
     case persistenceWriteFailed = "PERSISTENCE_WRITE_FAILED"
-    case validationFailed = "VALIDATION_FAILED"
+    case backgroundJobTimedOut = "BACKGROUND_JOB_TIMED_OUT"
     case unknown = "UNKNOWN"
 }
 
@@ -76,7 +91,7 @@ public struct ValidationErrorDetail: Codable, Sendable {
     }
 }
 
-struct ServerErrorEnvelope: Content {
+struct ServerErrorEnvelope: Content, Sendable {
     let errorID: String
     let fingerprint: String
     let classification: ServerErrorClassification
@@ -85,12 +100,16 @@ struct ServerErrorEnvelope: Content {
     let message: String
     let requestID: String
     let traceID: String
-    let status: HTTPStatus
+    let statusCode: Int
     let retryable: Bool
     let validationErrors: [ValidationErrorDetail]?
+
+    var status: HTTPResponseStatus {
+        HTTPResponseStatus(statusCode: statusCode)
+    }
 }
 
-public struct APIErrorResponseEnvelope: Codable, Sendable {
+public struct APIErrorResponseEnvelope: Content, Sendable {
     public let errorCode: AppErrorCode
     public let errorCategory: ErrorCategory
     public let requestId: String?
@@ -115,7 +134,12 @@ public struct APIErrorResponseEnvelope: Codable, Sendable {
     }
 }
 
-public struct AppError: Codable, Sendable, Error {
+/// Canonical application error used by middleware and server-side cross-cutting
+/// infrastructure.
+///
+/// Feature code can still throw `Abort`, but central middleware should map
+/// arbitrary errors into this stable shape before responding.
+public struct AppError: Error, AbortError, Codable, Sendable {
     public let code: AppErrorCode
     public let category: ErrorCategory
     public let severity: TelemetrySeverity
@@ -126,10 +150,32 @@ public struct AppError: Codable, Sendable, Error {
     public let message: String
     public let metadata: [String: String]
     public let classification: ServerErrorClassification
-    public let status: HTTPStatus
+    public let status: HTTPResponseStatus
     public let validationErrors: [ValidationErrorDetail]?
 
-    public var reason: String { message }
+    public var errorCode: String {
+        code.rawValue
+    }
+
+    public var errorCategory: String {
+        category.rawValue
+    }
+
+    public var requestID: String {
+        correlation.requestID
+    }
+
+    public var traceID: String {
+        correlation.traceID
+    }
+
+    public var identifier: String {
+        code.rawValue
+    }
+
+    public var reason: String {
+        message
+    }
 
     public init(
         code: AppErrorCode,
@@ -162,7 +208,7 @@ public struct AppError: Codable, Sendable, Error {
     init(
         _ classification: ServerErrorClassification,
         reason: String,
-        status: HTTPStatus,
+        status: HTTPResponseStatus,
         metadata: [String: String] = [:],
         code: AppErrorCode = .unknown,
         category: ErrorCategory? = nil,
