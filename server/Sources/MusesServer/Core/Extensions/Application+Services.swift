@@ -1,0 +1,119 @@
+import Vapor // Needed because these computed properties hang off Vapor's Application type.
+
+private enum LoggerServiceKey: StorageKey {
+    typealias Value = AppLogger
+}
+
+private enum TelemetryServiceKey: StorageKey {
+    typealias Value = TelemetryIngestionService
+}
+
+private enum AuditServiceKey: StorageKey {
+    typealias Value = AuditTrailService
+}
+
+private enum ErrorMapperStorageKey: StorageKey {
+    typealias Value = ErrorMapper
+}
+
+private enum EventWriterStorageKey: StorageKey {
+    typealias Value = any EventWriter
+}
+
+private enum AuditWriterStorageKey: StorageKey {
+    typealias Value = any AuditWriter
+}
+
+private enum RequestTraceWriterStorageKey: StorageKey {
+    typealias Value = any RequestTraceWriter
+}
+
+private enum ErrorEventWriterStorageKey: StorageKey {
+    typealias Value = any ErrorEventWriter
+}
+
+extension Application {
+    var appLogger: AppLogger {
+        get {
+            if let existing = storage[LoggerServiceKey.self] {
+                return existing
+            }
+
+            let created = AppLogger(logger: logger)
+            storage[LoggerServiceKey.self] = created
+            return created
+        }
+        set {
+            storage[LoggerServiceKey.self] = newValue
+        }
+    }
+
+    var telemetryService: TelemetryIngestionService? {
+        get {
+            storage[TelemetryServiceKey.self]
+        }
+        set {
+            storage[TelemetryServiceKey.self] = newValue
+        }
+    }
+
+    var auditService: AuditTrailService? {
+        get {
+            storage[AuditServiceKey.self]
+        }
+        set {
+            storage[AuditServiceKey.self] = newValue
+        }
+    }
+
+    var errorMapper: ErrorMapper {
+        get {
+            if let existing = storage[ErrorMapperStorageKey.self] {
+                return existing
+            }
+
+            let created = ErrorMapper()
+            storage[ErrorMapperStorageKey.self] = created
+            return created
+        }
+        set {
+            storage[ErrorMapperStorageKey.self] = newValue
+        }
+    }
+
+    var eventWriter: (any EventWriter)? {
+        get {
+            storage[EventWriterStorageKey.self]
+        }
+        set {
+            storage[EventWriterStorageKey.self] = newValue
+        }
+    }
+
+    var auditWriter: (any AuditWriter)? {
+        get {
+            storage[AuditWriterStorageKey.self]
+        }
+        set {
+            storage[AuditWriterStorageKey.self] = newValue
+        }
+    }
+
+    var requestTraceWriter: (any RequestTraceWriter)? {
+        get {
+            storage[RequestTraceWriterStorageKey.self]
+        }
+        set {
+            storage[RequestTraceWriterStorageKey.self] = newValue
+        }
+    }
+
+    var errorEventWriter: (any ErrorEventWriter)? {
+        get {
+            storage[ErrorEventWriterStorageKey.self]
+        }
+        set {
+            storage[ErrorEventWriterStorageKey.self] = newValue
+        }
+    }
+}
