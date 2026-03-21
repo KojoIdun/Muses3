@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AnalyticsEvent: Codable, Sendable {
+public nonisolated struct AnalyticsEvent: Codable, Sendable {
     public let id: UUID
     public let name: String
     public let type: AnalyticsEventType

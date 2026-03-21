@@ -7,7 +7,7 @@ public enum PrivacyClassification: String, Codable, CaseIterable, Sendable {
     case highlySensitive = "highly_sensitive"
 }
 
-public enum TelemetrySeverity: String, Codable, CaseIterable, Sendable {
+public enum TelemetryEnvelopeSeverity: String, Codable, CaseIterable, Sendable {
     case trace
     case debug
     case info
@@ -33,7 +33,7 @@ public enum FeatureArea: String, Codable, CaseIterable, Sendable {
     case platformCore = "platform_core"
 }
 
-public struct CorrelationContext: Codable, Sendable, Hashable {
+public struct TelemetryCorrelationContext: Codable, Sendable, Hashable {
     public let requestId: String?
     public let traceId: String?
     public let sessionId: String?
@@ -63,8 +63,8 @@ public struct TelemetryEventEnvelope: Codable, Sendable {
     public let receivedAt: Date
     public let featureArea: FeatureArea
     public let privacyClassification: PrivacyClassification
-    public let severity: TelemetrySeverity
-    public let correlation: CorrelationContext
+    public let severity: TelemetryEnvelopeSeverity
+    public let correlation: TelemetryCorrelationContext
     public let metadata: [String: String]
 
     public init(
@@ -75,8 +75,8 @@ public struct TelemetryEventEnvelope: Codable, Sendable {
         receivedAt: Date = Date(),
         featureArea: FeatureArea,
         privacyClassification: PrivacyClassification,
-        severity: TelemetrySeverity,
-        correlation: CorrelationContext,
+        severity: TelemetryEnvelopeSeverity,
+        correlation: TelemetryCorrelationContext,
         metadata: [String: String] = [:]
     ) {
         self.schemaVersion = schemaVersion

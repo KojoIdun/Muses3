@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AnalyticsContext: Codable, Sendable, Hashable {
+public nonisolated struct AnalyticsContext: Codable, Sendable, Hashable {
     public let featureArea: FeatureArea
     public let correlation: CorrelationContext
     public let privacyClassification: PrivacyClassification

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ClientLocalStoreRetentionPolicy: Sendable {
+public nonisolated struct ClientLocalStoreRetentionPolicy: Sendable {
     public let maxTelemetryOutboxEntries: Int
     public let telemetryMaxAge: TimeInterval
     public let maxBreadcrumbEntries: Int
@@ -37,7 +37,7 @@ public struct ClientLocalStoreRetentionPolicy: Sendable {
     }
 }
 
-public struct ClientLocalPersistenceStores: Sendable {
+public nonisolated struct ClientLocalPersistenceStores: Sendable {
     public let telemetryOutbox: TelemetryOutboxStoring
     public let breadcrumbRingBuffer: BreadcrumbRingBufferStoring
     public let featureStateSnapshot: FeatureStateSnapshotStoring

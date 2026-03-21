@@ -2,15 +2,15 @@ import Foundation
 import Vapor
 
 struct ErrorMapper: Sendable {
-    func map(_ error: Error) -> AppError {
+    func map(_ error: any Error) -> AppError {
         if let appError = error as? AppError { return appError }
-        if let abort = error as? AbortError {
+        if let abort = error as? any AbortError {
             return AppError(classify(status: abort.status), reason: abort.reason, status: abort.status)
         }
-        return AppError(.internal, reason: "An unexpected server error occurred.", status: .internalServerError)
+        return AppError(.internalError, reason: "An unexpected server error occurred.", status: .internalServerError)
     }
 
-    func envelope(for error: Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
+    func envelope(for error: any Error, correlation: CorrelationContext) -> ServerErrorEnvelope {
         let mapped = map(error)
         return .init(
             errorID: UUID().uuidString.lowercased(),
@@ -40,7 +40,7 @@ struct ErrorMapper: Sendable {
         case 409: .conflict
         case 429: .rateLimited
         case 500...599: .infrastructure
-        default: .internal
+        default: .internalError
         }
     }
 }

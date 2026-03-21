@@ -1,6 +1,6 @@
 import Foundation
 
-protocol EventWriter {
+protocol EventWriter: Sendable {
     func write(_ event: TelemetryEvent) async throws
     func allEvents() async -> [TelemetryEvent]
 }

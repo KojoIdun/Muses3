@@ -1,11 +1,11 @@
 import Foundation
 import Vapor
 
-protocol StructuredLogger {
+protocol StructuredLogger: Sendable {
     func log(_ severity: LogSeverity, category: LogCategory, message: String, context: LogContext, metadata: [String: String])
 }
 
-final class AppLogger: StructuredLogger {
+final class AppLogger: StructuredLogger, @unchecked Sendable {
     private let formatter: RedactedLogFormatter
     private let vaporLogger: Logger
     private let encoder: JSONEncoder
