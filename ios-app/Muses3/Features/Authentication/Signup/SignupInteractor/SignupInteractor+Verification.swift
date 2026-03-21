@@ -51,7 +51,16 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
 
         do {
             let response = try await apiClient.confirmSignupVerification(request) // Delegate transport to the API client so the interactor stays business-logic focused.
-            telemetry.verificationRequestSucceeded(flow: "signup", operation: "verify_signup_code", channel: sanitizedType, draftID: draftId)
+            telemetry.verificationRequestSucceeded(
+                flow: "signup",
+                operation: "verify_signup_code",
+                channel: sanitizedType,
+                draftID: draftId,
+                metadata: [
+                    "identifier_verified": String(response.identifierVerified),
+                    "next_step": response.nextStep
+                ]
+            )
             return response
         } catch {
             telemetry.verificationRequestFailed(flow: "signup", operation: "verify_signup_code", channel: sanitizedType, reason: "request_failed", draftID: draftId)
@@ -80,7 +89,16 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
 
         do {
             let response = try await apiClient.resendSignupVerificationCode(request) // Delegate transport to the API client so the interactor stays business-logic focused.
-            telemetry.verificationRequestSucceeded(flow: "signup", operation: "resend_signup_code", channel: sanitizedType, draftID: draftId)
+            telemetry.verificationRequestSucceeded(
+                flow: "signup",
+                operation: "resend_signup_code",
+                channel: sanitizedType,
+                draftID: draftId,
+                metadata: [
+                    "expires_at": response.expiresAt.ISO8601Format(),
+                    "resend_available_at": response.resendAvailableAt.ISO8601Format()
+                ]
+            )
             return response
         } catch {
             telemetry.verificationRequestFailed(flow: "signup", operation: "resend_signup_code", channel: sanitizedType, reason: "request_failed", draftID: draftId)

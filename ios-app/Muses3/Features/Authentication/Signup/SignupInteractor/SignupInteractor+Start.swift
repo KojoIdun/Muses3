@@ -67,7 +67,9 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
                 draftID: response.draftId,
                 metadata: [
                     "method": normalizedMethod,
-                    "verification_method": response.verificationMethod
+                    "verification_method": response.verificationMethod,
+                    "next_step": response.nextStep,
+                    "expires_at": response.expiresAt.ISO8601Format()
                 ]
             )
             return response

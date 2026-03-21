@@ -26,7 +26,8 @@ extension SignupInteractor {
                 draftID: draftId,
                 metadata: [
                     "has_profile_photo": String(hasProfilePhoto),
-                    "next_step": response.nextStep
+                    "next_step": response.nextStep,
+                    "profile_photo_upload_key_present": String(response.profilePhotoUploadKey?.isEmpty == false)
                 ]
             )
             return response
@@ -60,7 +61,8 @@ extension SignupInteractor {
                 draftID: draftId,
                 metadata: [
                     "guidelines_version": response.guidelinesVersionAccepted,
-                    "next_step": response.nextStep
+                    "next_step": response.nextStep,
+                    "user_id": response.userId.uuidString
                 ]
             )
             return response

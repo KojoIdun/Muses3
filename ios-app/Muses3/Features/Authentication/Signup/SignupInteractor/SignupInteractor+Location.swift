@@ -28,7 +28,10 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
                 draftID: draftId,
                 metadata: [
                     "next_step": response.nextStep,
-                    "location_permission_granted": String(response.locationPermissionGranted)
+                    "location_permission_granted": String(response.locationPermissionGranted),
+                    "has_country_code": String(response.countryCode != nil),
+                    "has_region_code": String(response.regionCode != nil),
+                    "has_city": String(response.city != nil)
                 ]
             )
             return response
@@ -46,7 +49,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
         let request = SignupBackRequestDTO(draftId: draftId)
         do {
             let response = try await apiClient.moveSignupDraftBack(request)
-            telemetry.signupDraftOperationSucceeded(operation: "signup_back", draftID: draftId, metadata: ["current_step": response.currentStep])
+            telemetry.signupDraftOperationSucceeded(operation: "signup_back", draftID: draftId, metadata: ["current_step": response.currentStep, "expires_at": response.expiresAt.ISO8601Format()])
             return response
         } catch {
             telemetry.signupDraftOperationFailed(operation: "signup_back", draftID: draftId, reason: "request_failed")

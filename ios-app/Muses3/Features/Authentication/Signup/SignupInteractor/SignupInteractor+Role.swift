@@ -27,6 +27,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
                 draftID: draftId,
                 metadata: [
                     "accepted_role": response.role,
+                    "role": response.role,
                     "next_step": response.nextStep
                 ]
             )

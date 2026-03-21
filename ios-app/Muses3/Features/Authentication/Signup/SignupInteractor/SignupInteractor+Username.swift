@@ -49,6 +49,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
                 draftID: draftId,
                 metadata: [
                     "username_available": String(response.isAvailable),
+                    "next_step": response.nextStep,
                     "reservation_expires_at": response.reservationExpiresAt.ISO8601Format()
                 ]
             )
