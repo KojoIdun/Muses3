@@ -70,7 +70,9 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         let missingCatalogVersionRate = rate(numerator: missingCatalogCount, denominator: totalAttempts)
         let failedIngestionRate = rate(numerator: failedCount, denominator: totalAttempts)
 
-        let topValidationFailures = Dictionary(grouping: records.filter { $0.validationResult != "accepted" }, by: \.validationResult)
+        let validationFailures = records.filter { $0.validationResult != "accepted" }
+        let groupedValidationFailures = Dictionary(grouping: validationFailures, by: \.validationResult)
+        let topValidationFailures = groupedValidationFailures
             .map { TelemetryNamedCount(name: $0.key, count: $0.value.count) }
             .sorted { lhs, rhs in
                 lhs.count == rhs.count ? lhs.name < rhs.name : lhs.count > rhs.count
@@ -194,7 +196,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         WHERE id = \(sqlLiteral(id.uuidString))::uuid
         RETURNING id AS "triggerID", status, acknowledged_by AS "acknowledgedBy"
         """
-        return try await sqlDatabase.raw(update).first(decoding: TelemetryAlertTriggerAcknowledgement.self)
+        return try await sqlDatabase.raw("\(unsafeRaw: update)").first(decoding: TelemetryAlertTriggerAcknowledgement.self)
     }
 
     func topErrorFingerprints(limit: Int = 20) async throws -> [TelemetryErrorFingerprintSummary] {
@@ -246,7 +248,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         WHERE id = \(sqlLiteral(id.uuidString))::uuid
         RETURNING id AS "fingerprintID", current_status AS "currentStatus", \(sqlLiteral(changedBy)) AS "changedBy"
         """
-        return try await sqlDatabase.raw(update).first(decoding: TelemetryErrorFingerprintStatusUpdate.self)
+        return try await sqlDatabase.raw("\(unsafeRaw: update)").first(decoding: TelemetryErrorFingerprintStatusUpdate.self)
     }
 
     func securityIncidents(limit: Int = 20) async throws -> [TelemetrySecurityIncidentSummary] {
@@ -296,7 +298,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         RETURNING id AS "incidentID", status, resolved_at AS "resolvedAt", \(sqlLiteral(resolvedBy)) AS "resolvedBy", \(nullableLiteral(resolutionNote)) AS "resolutionNote"
         """
 
-        guard let resolution = try await sqlDatabase.raw(update).first(decoding: TelemetrySecurityIncidentResolution.self) else {
+        guard let resolution = try await sqlDatabase.raw("\(unsafeRaw: update)").first(decoding: TelemetrySecurityIncidentResolution.self) else {
             return nil
         }
 
@@ -306,7 +308,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         VALUES
             (\(sqlLiteral(UUID().uuidString))::uuid, \(sqlLiteral(id.uuidString))::uuid, \(sqlLiteral(resolvedAt)), 'resolved', \(sqlLiteral(resolvedBy)), \(jsonLiteral(["resolution_note": resolutionNote ?? "", "status": "resolved"])))
         """
-        try await sqlDatabase.raw(timelineInsert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: timelineInsert)").run()
         return resolution
     }
 
@@ -350,7 +352,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         WHERE id = \(sqlLiteral(id.uuidString))::uuid
         RETURNING id AS "caseID", status, support_ticket_id AS "supportTicketID", resolution_notes AS "resolutionNotes"
         """
-        return try await sqlDatabase.raw(update).first(decoding: TelemetryUserErrorCaseResolution.self)
+        return try await sqlDatabase.raw("\(unsafeRaw: update)").first(decoding: TelemetryUserErrorCaseResolution.self)
     }
 
     func eventCatalogEntries(limit: Int = 100) async throws -> [TelemetryEventCatalogEntrySummary] {
@@ -417,7 +419,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         WHERE id = \(sqlLiteral(id.uuidString))::uuid
         RETURNING id AS "signalID", action_taken AS "actionTaken"
         """
-        return try await sqlDatabase.raw(update).first(decoding: TelemetryAbuseSignalActionUpdate.self)
+        return try await sqlDatabase.raw("\(unsafeRaw: update)").first(decoding: TelemetryAbuseSignalActionUpdate.self)
     }
 
     func recentAuditLogs(limit: Int = 100) async throws -> [TelemetryAuditLogSummary] {
@@ -794,7 +796,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         }
 
         let query = "SELECT COUNT(*) AS \"value\" FROM error_event WHERE \(clauses.joined(separator: " AND "))"
-        return try await sqlDatabase.raw(query).first(decoding: IntRow.self)?.value ?? 0
+        return try await sqlDatabase.raw("\(unsafeRaw: query)").first(decoding: IntRow.self)?.value ?? 0
     }
 
     private func recordTriggerIfNeeded(
@@ -814,7 +816,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
           AND trigger_window_start = \(sqlLiteral(windowStart))
           AND trigger_window_end = \(sqlLiteral(windowEnd))
         """
-        let existingCount = try await sqlDatabase.raw(duplicateCheck).first(decoding: IntRow.self)?.value ?? 0
+        let existingCount = try await sqlDatabase.raw("\(unsafeRaw: duplicateCheck)").first(decoding: IntRow.self)?.value ?? 0
         guard existingCount == 0 else {
             return false
         }
@@ -825,7 +827,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         VALUES
             (\(sqlLiteral(UUID().uuidString))::uuid, \(sqlLiteral(rule.id.uuidString))::uuid, NULL, \(sqlLiteral(now())), \(sqlLiteral(windowStart)), \(sqlLiteral(windowEnd)), \(observedCount), 'open', NULL)
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
         return true
     }
 
@@ -893,7 +895,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         guard let sqlDatabase = database as? any SQLDatabase else {
             return []
         }
-        return try await sqlDatabase.raw(query).all(decoding: type)
+        return try await sqlDatabase.raw("\(unsafeRaw: query)").all(decoding: type)
     }
 
     private func rate(numerator: Int, denominator: Int) -> Double {

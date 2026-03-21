@@ -27,7 +27,7 @@ public nonisolated struct HTTPCrashReportDeliverer: CrashReportDelivering {
     public func deliver(_ reports: [CrashStagingReportRecord]) async throws -> [UUID: String] {
         guard reports.isEmpty == false else { return [:] }
 
-        let payload = CrashTelemetryBatchRequest(reports: reports.map(CrashTelemetryRequest.init(report:)))
+        let payload = CrashTelemetryBatchRequest(events: reports.map(CrashTelemetryRequest.init(report:)))
         var request = URLRequest(url: baseURL.appendingPathComponent("telemetry/errors/batch"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

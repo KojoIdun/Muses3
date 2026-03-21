@@ -1,5 +1,6 @@
 import Crypto
 import Foundation
+import SQLKit
 import Vapor
 
 struct IncomingTelemetryEvent: Content {
@@ -688,88 +689,6 @@ struct TelemetryController: RouteCollection {
                 payloadSizeBytes: payloadSizeBytes
             )
         )
-
-        do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
-            do {
-                try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
-            } catch {
-                app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
-            }
-            do {
-                try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
-                try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
-                try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
-                try await persistRequestSpanIfPresent(for: enrichedEvent.payload, occurredAt: enrichedEvent.occurredAt, on: app)
-                try await updateReleaseErrorBudgetIfNeeded(for: enrichedEvent, on: app)
-            } catch {
-                app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
-            }
-            await recordAttempt(
-                on: app,
-                eventID: enrichedEvent.id,
-                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
-                clientCatalogVersion: enrichedPayload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: "accepted",
-                errorCode: enrichedPayload["error_code"],
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
-            )
-            return (nil, .accepted)
-        } catch {
-            await recordAttempt(
-                on: app,
-                eventID: enrichedEvent.id,
-                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
-                clientCatalogVersion: enrichedPayload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: "failed_ingestion_write",
-                errorCode: enrichedPayload["error_code"],
-                retryable: true,
-                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
-            )
-            return (String(describing: error), .internalServerError)
-        }
-    }
-
-    private func recordAttempt(
-        on app: Application,
-        eventID: UUID?,
-        sourceRuntime: String,
-        clientCatalogVersion: String?,
-        serverCatalogVersion: String,
-        catalogVersionStatus: TelemetryCatalogVersionStatus,
-        httpStatus: Int?,
-        validationResult: String,
-        errorCode: String?,
-        retryable: Bool,
-        payloadSizeBytes: Int
-    ) async {
-        guard let writer = app.telemetryIngestionAttemptWriter else { return }
-        try? await writer.write(
-            TelemetryIngestionAttempt(
-                eventID: eventID,
-                sourceRuntime: sourceRuntime,
-                clientCatalogVersion: clientCatalogVersion,
-                serverCatalogVersion: serverCatalogVersion,
-                catalogVersionStatus: catalogVersionStatus,
-                receivedAt: Date(),
-                httpStatus: httpStatus,
-                validationResult: validationResult,
-                errorCode: errorCode,
-                retryable: retryable,
-                payloadSizeBytes: payloadSizeBytes
-            )
-        )
-    }
-
-    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
-        (try? JSONEncoder().encode(event).count) ?? 0
     }
 
     private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
@@ -821,7 +740,7 @@ struct TelemetryController: RouteCollection {
             last_breadcrumb_at = EXCLUDED.last_breadcrumb_at,
             app_uptime_ms = EXCLUDED.app_uptime_ms
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistAnalyticsEventFact(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -857,7 +776,7 @@ struct TelemetryController: RouteCollection {
             )
         ON CONFLICT (event_id) DO NOTHING
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistPerformanceMetric(_ metric: PerformanceMetric, eventID: UUID, on app: Application) async throws {
@@ -886,7 +805,7 @@ struct TelemetryController: RouteCollection {
             )
         ON CONFLICT DO NOTHING
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistAnalyticsSessionFact(
@@ -943,7 +862,7 @@ struct TelemetryController: RouteCollection {
             error_count = analytics_session_fact.error_count + EXCLUDED.error_count,
             critical_error_count = analytics_session_fact.critical_error_count + EXCLUDED.critical_error_count
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistExperimentAssignmentIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -973,7 +892,7 @@ struct TelemetryController: RouteCollection {
             )
         ON CONFLICT DO NOTHING
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistAnalyticsFunnelStepIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -1016,7 +935,7 @@ struct TelemetryController: RouteCollection {
             )
         ON CONFLICT DO NOTHING
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistRequestSpanIfPresent(
@@ -1065,7 +984,7 @@ struct TelemetryController: RouteCollection {
             status = EXCLUDED.status,
             metadata_json = EXCLUDED.metadata_json
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func updateReleaseErrorBudgetIfNeeded(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -1114,7 +1033,7 @@ struct TelemetryController: RouteCollection {
                 )
             )
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func upsertErrorFingerprint(for event: IncomingTelemetryEvent, on app: Application) async throws -> UUID? {
@@ -1160,7 +1079,7 @@ struct TelemetryController: RouteCollection {
             latest_message_sanitized = EXCLUDED.latest_message_sanitized,
             regression_count = error_fingerprint.regression_count + 1
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
         return fingerprintID
     }
 
@@ -1202,7 +1121,7 @@ struct TelemetryController: RouteCollection {
             crash_count = error_fingerprint_impact_daily.crash_count + EXCLUDED.crash_count,
             critical_count = error_fingerprint_impact_daily.critical_count + EXCLUDED.critical_count
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func upsertUserErrorCaseIfNeeded(
@@ -1240,7 +1159,7 @@ struct TelemetryController: RouteCollection {
             summary = EXCLUDED.summary,
             status = CASE WHEN user_error_case.status = 'resolved' THEN 'monitoring' ELSE user_error_case.status END
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func upsertSecurityIncidentIfNeeded(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -1278,7 +1197,7 @@ struct TelemetryController: RouteCollection {
             summary = EXCLUDED.summary,
             details_json = EXCLUDED.details_json
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
 
         let timelineInsert = """
         INSERT INTO incident_timeline_event
@@ -1299,7 +1218,7 @@ struct TelemetryController: RouteCollection {
             )
         ON CONFLICT DO NOTHING
         """
-        try await sqlDatabase.raw(timelineInsert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: timelineInsert)").run()
     }
 
     private func persistErrorOccurrenceContextIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -1345,7 +1264,7 @@ struct TelemetryController: RouteCollection {
             stacktrace_sanitized = EXCLUDED.stacktrace_sanitized,
             local_state_snapshot_json = EXCLUDED.local_state_snapshot_json
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func persistClientDiagnosticSnapshotIfPresent(for event: IncomingTelemetryEvent, on app: Application) async throws {
@@ -1382,7 +1301,7 @@ struct TelemetryController: RouteCollection {
                 \(jsonColumnLiteral(snapshotJSON))
             )
         """
-        try await sqlDatabase.raw(insert).run()
+        try await sqlDatabase.raw("\(unsafeRaw: insert)").run()
     }
 
     private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
@@ -1540,199 +1459,6 @@ struct TelemetryController: RouteCollection {
         default:
             return "platform_core"
         }
-
-        let snapshotID = UUID()
-        let featureFlagsJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["feature_flags_json"])
-        let snapshotJSON = TelemetryIngressSupport.compactJSONObjectString(for: event.payload["snapshot_json"])
-        let capturedAt = parseDate(event.payload["captured_at"]) ?? event.occurredAt
-        let insert = """
-        INSERT INTO client_diagnostic_snapshot
-            (id, user_id, session_id, device_id, captured_at, app_version, build_number, os_version, network_type, battery_state, thermal_state, memory_warning_count, offline_queue_depth, feature_flags_json, snapshot_json)
-        VALUES
-            (
-                \(sqlLiteral(snapshotID.uuidString))::uuid,
-                \(nullableUUIDLiteral(event.payload["user_id"] ?? event.actorID?.uuidString)),
-                \(nullableLiteral(event.payload["session_id"])),
-                \(sqlLiteral(event.payload["device_id"] ?? event.payload["installation_id"] ?? "unknown-device")),
-                \(sqlLiteral(capturedAt)),
-                \(nullableLiteral(event.payload["app_version"])),
-                \(nullableLiteral(event.payload["build_number"])),
-                \(nullableLiteral(event.payload["os_version"])),
-                \(nullableLiteral(event.payload["network_type"])),
-                \(nullableLiteral(event.payload["battery_state"])),
-                \(nullableLiteral(event.payload["thermal_state"])),
-                \(intLiteral(event.payload["memory_warning_count"] ?? "0")),
-                \(intLiteral(event.payload["offline_queue_depth"] ?? "0")),
-                \(jsonColumnLiteral(featureFlagsJSON)),
-                \(jsonColumnLiteral(snapshotJSON))
-            )
-        """
-        try await sqlDatabase.raw(insert).run()
     }
 
-    private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
-        TelemetryCatalogVersionStatus.classify(
-            clientCatalogVersion: clientCatalogVersion,
-            serverCatalogVersion: TelemetryCatalog.catalogVersion
-        )
-    }
-
-    private func windowStartDate(for windowHours: Int?) throws -> Date? {
-        guard let windowHours else { return nil }
-        guard windowHours > 0 else {
-            throw Abort(.badRequest, reason: "windowHours must be greater than zero")
-        }
-        return Date().addingTimeInterval(-Double(windowHours) * 3600)
-    }
-
-    private func parseDate(_ value: String?) -> Date? {
-        guard let value, value.isEmpty == false else { return nil }
-
-        let iso8601Formatter = ISO8601DateFormatter()
-        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso8601Formatter.date(from: value) {
-            return date
-        }
-
-        let fallbackFormatter = ISO8601DateFormatter()
-        fallbackFormatter.formatOptions = [.withInternetDateTime]
-        return fallbackFormatter.date(from: value)
-    }
-
-    private func jsonColumnLiteral(_ jsonString: String?) -> String {
-        guard let jsonString else {
-            return "NULL"
-        }
-        return "\(sqlLiteral(jsonString))::jsonb"
-    }
-
-    private func nullableIntLiteral(_ value: String?) -> String {
-        guard let value, let intValue = Int(value) else {
-            return "NULL"
-        }
-        return String(intValue)
-    }
-
-    private func intLiteral(_ value: String) -> String {
-        String(Int(value) ?? 0)
-    }
-
-    private func nullableDoubleLiteral(_ value: String?) -> String {
-        guard let value, let doubleValue = Double(value) else {
-            return "NULL"
-        }
-        return String(doubleValue)
-    }
-
-    private func nullableUUIDLiteral(_ value: String?) -> String {
-        guard let value, UUID(uuidString: value) != nil else {
-            return "NULL"
-        }
-        return "\(sqlLiteral(value))::uuid"
-    }
-
-    private func nullableDateLiteral(_ value: Date?) -> String {
-        guard let value else {
-            return "NULL"
-        }
-        return sqlLiteral(value)
-    }
-
-    private func boolLiteral(_ value: Bool) -> String {
-        value ? "true" : "false"
-    }
-
-    private func sqlLiteral(_ value: String) -> String {
-        "'\(value.replacingOccurrences(of: "'", with: "''"))'"
-    }
-
-    private func sqlLiteral(_ value: Date) -> String {
-        sqlLiteral(ISO8601DateFormatter().string(from: value))
-    }
-
-    private func nullableLiteral(_ value: String?) -> String {
-        guard let value else { return "NULL" }
-        return sqlLiteral(value)
-    }
-
-    private func compactPayloadJSON(_ payload: [String: String]) -> String? {
-        guard payload.isEmpty == false,
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
-              let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
-    }
-
-    private func isoDateString(from date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .iso8601)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
-    }
-
-    private func inferredFeatureArea(for eventName: String) -> String {
-        switch eventName.split(separator: ".").first?.lowercased() {
-        case "auth", "authentication":
-            return "authentication"
-        case "feed":
-            return "feed"
-        case "explore", "search":
-            return "explore_search"
-        case "messaging", "message":
-            return "messaging"
-        case "commerce", "purchase", "payment":
-            return "commerce"
-        case "notification", "notifications":
-            return "notifications"
-        case "profile", "profiles":
-            return "profiles_social_graph"
-        default:
-            return "platform_core"
-        }
-        return Date().addingTimeInterval(-Double(windowHours) * 3600)
-    }
-
-    private func parseDate(_ value: String?) -> Date? {
-        guard let value, value.isEmpty == false else { return nil }
-
-        let iso8601Formatter = ISO8601DateFormatter()
-        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso8601Formatter.date(from: value) {
-            return date
-        }
-
-        let fallbackFormatter = ISO8601DateFormatter()
-        fallbackFormatter.formatOptions = [.withInternetDateTime]
-        return fallbackFormatter.date(from: value)
-    }
-
-    private func jsonColumnLiteral(_ jsonString: String?) -> String {
-        guard let jsonString else {
-            return "NULL"
-        }
-        return "\(sqlLiteral(jsonString))::jsonb"
-    }
-
-    private func nullableIntLiteral(_ value: String?) -> String {
-        guard let value, let intValue = Int(value) else {
-            return "NULL"
-        }
-        return String(intValue)
-    }
-
-    private func sqlLiteral(_ value: String) -> String {
-        "'\(value.replacingOccurrences(of: "'", with: "''"))'"
-    }
-
-    private func sqlLiteral(_ value: Date) -> String {
-        sqlLiteral(ISO8601DateFormatter().string(from: value))
-    }
-
-    private func nullableLiteral(_ value: String?) -> String {
-        guard let value else { return "NULL" }
-        return sqlLiteral(value)
-    }
 }
