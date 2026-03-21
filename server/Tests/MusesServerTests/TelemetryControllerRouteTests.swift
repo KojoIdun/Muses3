@@ -1,0 +1,666 @@
+import Foundation
+import XCTest
+import XCTVapor
+@testable import MusesServer
+
+final class TelemetryControllerRouteTests: XCTestCase {
+
+    func testCatalogRouteReturnsSortedEventAndErrorContracts() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/catalog", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryCatalogResponse.self)
+            XCTAssertEqual(body.catalogVersion, TelemetryCatalog.catalogVersion)
+            XCTAssertEqual(body.eventNames, TelemetryCatalog.allowedEventNames.sorted())
+            XCTAssertEqual(body.errorCodes, TelemetryCatalog.allowedErrorCodes.sorted())
+        })
+    }
+
+    func testOperationsSummaryRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryOperationsSummary(
+            windowStart: Date(timeIntervalSince1970: 1_709_992_800),
+            windowEnd: Date(timeIntervalSince1970: 1_710_000_000),
+            totalAttempts: 4,
+            acceptedCount: 2,
+            rejectedCount: 1,
+            failedCount: 1,
+            retryableCount: 1,
+            latestReceivedAt: Date(timeIntervalSince1970: 1_710_000_100),
+            countsBySourceRuntime: ["ios": 3, "worker": 1],
+            countsByCatalogVersionStatus: ["matched": 2, "mismatched": 1, "missing": 1],
+            countsByValidationResult: ["accepted": 2, "failed_ingestion_write": 1, "rejected_uncataloged_event_name": 1],
+            countsByClientCatalogVersion: [TelemetryCatalog.catalogVersion: 2, "catalog_client_v7": 1, "missing": 1],
+            countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
+            mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected, releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot())
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/summary?windowHours=2", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryOperationsSummary.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testOperationsDashboardRouteReturnsReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryOperationsDashboardSnapshot(
+            generatedAt: Date(timeIntervalSince1970: 1_710_100_000),
+            releaseHealth: [
+                TelemetryReleaseHealthDashboardEntry(
+                    dayBucket: "2026-03-20",
+                    appVersion: "2026.03.20",
+                    sessions: 1200,
+                    errorEvents: 36,
+                    criticalErrorEvents: 4,
+                    budgetConsumed: 0.4,
+                    budgetRemaining: 0.6
+                )
+            ],
+            apiRoutes: [
+                TelemetryAPIRouteHealthEntry(
+                    routeName: "/auth/login",
+                    errorEvents: 8,
+                    uniqueFingerprints: 3,
+                    actionableEvents: 5,
+                    lastSeenAt: Date(timeIntervalSince1970: 1_710_099_500)
+                )
+            ],
+            workerJobs: [
+                TelemetryWorkerJobHealthEntry(
+                    workerName: "NotificationDeliveryWorker",
+                    failureEvents: 6,
+                    uniqueFingerprints: 2,
+                    retryableFailures: 4,
+                    lastSeenAt: Date(timeIntervalSince1970: 1_710_099_000)
+                )
+            ],
+            dependencies: [
+                TelemetryDependencyHealthEntry(
+                    dependencyName: "payments",
+                    failureEvents: 5,
+                    uniqueFingerprints: 2,
+                    retryableFailures: 1,
+                    lastSeenAt: Date(timeIntervalSince1970: 1_710_098_500)
+                )
+            ],
+            alertRules: [
+                TelemetryAlertRuleSummary(
+                    ruleName: "payment failure spikes",
+                    sourceRuntime: "dependency",
+                    thresholdCount: 20,
+                    thresholdWindowMinutes: 15,
+                    severity: "critical",
+                    destination: "pagerduty:commerce",
+                    enabled: true
+                )
+            ]
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(
+            summary: emptySummary(),
+            releaseHealthSummary: emptyReleaseHealthSummary(),
+            dashboardSnapshot: expected
+        )
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/dashboard", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryOperationsDashboardSnapshot.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testReleaseHealthRouteReturnsDerivedReporterSnapshot() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let expected = TelemetryReleaseHealthSummary(
+            windowStart: Date(timeIntervalSince1970: 1_709_992_800),
+            windowEnd: Date(timeIntervalSince1970: 1_710_000_000),
+            totalAttempts: 20,
+            acceptanceRate: 0.7,
+            mismatchRate: 0.2,
+            missingCatalogVersionRate: 0.1,
+            failedIngestionRate: 0.05,
+            status: "warning",
+            topValidationFailures: [
+                TelemetryNamedCount(name: "rejected_uncataloged_event_name", count: 3),
+                TelemetryNamedCount(name: "failed_ingestion_write", count: 1)
+            ],
+            runtimeBreakdown: [
+                TelemetryRuntimeReleaseHealth(runtime: "ios", totalAttempts: 15, acceptedCount: 11, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 1),
+                TelemetryRuntimeReleaseHealth(runtime: "worker", totalAttempts: 5, acceptedCount: 3, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 0)
+            ]
+        )
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: expected, dashboardSnapshot: emptyDashboardSnapshot())
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/release-health?windowHours=2", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryReleaseHealthSummary.self)
+            XCTAssertEqual(body, expected)
+        })
+    }
+
+    func testOperationsSummaryRouteRejectsNonPositiveWindows() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: emptySummary(), releaseHealthSummary: emptyReleaseHealthSummary(), dashboardSnapshot: emptyDashboardSnapshot())
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/operations/summary?windowHours=0", afterResponse: { response in
+            XCTAssertEqual(response.status, .badRequest)
+        })
+    }
+
+    func testPerformanceRouteAcceptsCatalogedMetricAndRecordsMatchedCatalogVersion() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = PerformanceMetric(
+            name: "network.request.completed",
+            durationMs: 142,
+            payload: [
+                "runtime": "ios",
+                "catalog_version": TelemetryCatalog.catalogVersion,
+                "endpoint": "/feed"
+            ]
+        )
+
+        try app.test(.POST, "telemetry/performance", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .accepted)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.name, "network.request.completed")
+        XCTAssertEqual(events.first?.payload["duration_ms"], "142.0")
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
+        XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.matched)
+    }
+
+    func testPerformanceRouteRejectsUncatalogedMetricAndRecordsMissingCatalogVersion() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = PerformanceMetric(
+            name: "network.request.unknown",
+            durationMs: 55,
+            payload: [
+                "runtime": "ios",
+                "endpoint": "/feed"
+            ]
+        )
+
+        try app.test(.POST, "telemetry/performance", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .unprocessableEntity)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertTrue(events.isEmpty)
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.validationResult, "rejected_uncataloged_metric_name")
+        XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
+        XCTAssertNil(attempts.first?.clientCatalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.missing)
+    }
+
+    func testEventsRouteAcceptsCatalogedEventAndRecordsAttempt() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "navigation.route_transition",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: [
+                "runtime": "ios",
+                "catalog_version": TelemetryCatalog.catalogVersion,
+                "route": "/feed"
+            ],
+            requestID: "req-1",
+            traceID: "trace-1",
+            actorID: UUID()
+        )
+
+        try app.test(.POST, "telemetry/events", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .accepted)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.name, "navigation.route_transition")
+        XCTAssertEqual(events.first?.payload["kind"], "event")
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.validationResult, "accepted")
+        XCTAssertEqual(attempts.first?.httpStatus, 202)
+        XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
+        XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.matched)
+    }
+
+    func testErrorsRouteRejectsUncatalogedErrorCodeAndRecordsFailureAttempt() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "error.report.captured",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: [
+                "source": "ios_app",
+                "catalog_version": "catalog_client_v2",
+                "error_code": "NOT_IN_CATALOG"
+            ],
+            requestID: "req-2",
+            traceID: "trace-2",
+            actorID: UUID()
+        )
+
+        try app.test(.POST, "telemetry/errors", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .unprocessableEntity)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertTrue(events.isEmpty)
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.validationResult, "rejected_uncataloged_error_code")
+        XCTAssertEqual(attempts.first?.httpStatus, 422)
+        XCTAssertEqual(attempts.first?.errorCode, "NOT_IN_CATALOG")
+        XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_client_v2")
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.mismatched)
+    }
+
+    func testEventsRouteRecordsMissingCatalogVersionStatusWhenUploadOmitsVersion() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "navigation.route_transition",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: [
+                "runtime": "ios",
+                "route": "/search"
+            ],
+            requestID: "req-missing-catalog-version-1",
+            traceID: "trace-missing-catalog-version-1",
+            actorID: UUID()
+        )
+
+        try app.test(.POST, "telemetry/events", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .accepted)
+        })
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertNil(attempts.first?.clientCatalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.missing)
+    }
+
+
+    func testEventBatchRouteReturnsDeliveredAndRejectedIdentifiers() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let acceptedID = UUID()
+        let rejectedID = UUID()
+        let requestBody = IncomingTelemetryEventBatch(events: [
+            IncomingTelemetryEvent(
+                id: acceptedID,
+                name: "navigation.route_transition",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: ["runtime": "ios", "catalog_version": TelemetryCatalog.catalogVersion, "route": "/feed"],
+                requestID: "req-batch-1",
+                traceID: "trace-batch-1",
+                actorID: UUID()
+            ),
+            IncomingTelemetryEvent(
+                id: rejectedID,
+                name: "navigation.route.unknown",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: ["runtime": "ios", "catalog_version": "catalog_client_v4"],
+                requestID: "req-batch-2",
+                traceID: "trace-batch-2",
+                actorID: UUID()
+            )
+        ])
+
+        try app.test(.POST, "telemetry/events/batch", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .multiStatus)
+            let body = try response.content.decode(TelemetryBatchIngestResponse.self)
+            XCTAssertEqual(body.deliveredIDs, [acceptedID])
+            XCTAssertEqual(body.failedIDsByReason[rejectedID], "Uncataloged telemetry event: navigation.route.unknown")
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.id, acceptedID)
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 2)
+        XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_event_name"])
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v4")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, .matched)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, .mismatched)
+    }
+
+
+    func testErrorBatchRouteReturnsDeliveredAndRejectedIdentifiers() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let acceptedID = UUID()
+        let rejectedID = UUID()
+        let requestBody = IncomingTelemetryEventBatch(events: [
+            IncomingTelemetryEvent(
+                id: acceptedID,
+                name: "error.report.captured",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: [
+                    "source": "background_worker",
+                    "catalog_version": "catalog_worker_v1",
+                    "error_code": "BACKGROUND_JOB_TIMED_OUT",
+                    "worker_name": "analytics_flush",
+                    "operation": "flush",
+                    "message": "Job 42 timed out"
+                ],
+                requestID: "req-error-batch-1",
+                traceID: "trace-error-batch-1",
+                actorID: UUID()
+            ),
+            IncomingTelemetryEvent(
+                id: rejectedID,
+                name: "error.report.captured",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: [
+                    "source": "ios_app",
+                    "catalog_version": "catalog_client_v5",
+                    "error_code": "NOT_IN_CATALOG"
+                ],
+                requestID: "req-error-batch-2",
+                traceID: "trace-error-batch-2",
+                actorID: UUID()
+            )
+        ])
+
+        try app.test(.POST, "telemetry/errors/batch", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .multiStatus)
+            let body = try response.content.decode(TelemetryBatchIngestResponse.self)
+            XCTAssertEqual(body.deliveredIDs, [acceptedID])
+            XCTAssertEqual(body.failedIDsByReason[rejectedID], "Uncataloged telemetry error code: NOT_IN_CATALOG")
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.id, acceptedID)
+        XCTAssertEqual(events.first?.payload["kind"], "error")
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 2)
+        XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_error_code"])
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, "catalog_worker_v1")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v5")
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.catalogVersionStatus, .mismatched)
+        XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.catalogVersionStatus, .mismatched)
+    }
+
+    func testErrorsRouteEnrichesAcceptedErrorBeforeIngesting() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "error.report.captured",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: [
+                "source": "background_worker",
+                "catalog_version": "catalog_worker_v2",
+                "error_code": "BACKGROUND_JOB_TIMED_OUT",
+                "worker_name": "analytics_flush",
+                "operation": "flush",
+                "message": "Job 42 timed out"
+            ],
+            requestID: "req-3",
+            traceID: "trace-3",
+            actorID: UUID()
+        )
+
+        try app.test(.POST, "telemetry/errors", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .accepted)
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        let payload = try XCTUnwrap(events.first?.payload)
+        XCTAssertEqual(payload["kind"], "error")
+        XCTAssertEqual(payload["runtime"], "worker")
+        XCTAssertEqual(payload["owning_team"], "platform")
+        XCTAssertEqual(payload["runbook_owner"], "platform-oncall")
+        XCTAssertEqual(payload["runbook_url"], "/runbooks/platform/worker-failures")
+        XCTAssertEqual(
+            payload["error_fingerprint"],
+            TriageFingerprinting.workerFailureFingerprint(
+                name: "analytics_flush",
+                errorCode: "BACKGROUND_JOB_TIMED_OUT",
+                operation: "flush",
+                message: "Job 42 timed out"
+            )
+        )
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertEqual(attempts.first?.validationResult, "accepted")
+        XCTAssertEqual(attempts.first?.httpStatus, 202)
+        XCTAssertEqual(attempts.first?.errorCode, "BACKGROUND_JOB_TIMED_OUT")
+        XCTAssertEqual(attempts.first?.sourceRuntime, "worker")
+        XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_worker_v2")
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.mismatched)
+    }
+
+    func testErrorsRouteRecordsMissingCatalogVersionStatusWhenUploadOmitsVersion() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let requestBody = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "error.report.captured",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: [
+                "source": "background_worker",
+                "error_code": "BACKGROUND_JOB_TIMED_OUT",
+                "worker_name": "analytics_flush",
+                "operation": "flush",
+                "message": "Job 42 timed out"
+            ],
+            requestID: "req-missing-catalog-version-2",
+            traceID: "trace-missing-catalog-version-2",
+            actorID: UUID()
+        )
+
+        try app.test(.POST, "telemetry/errors", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .accepted)
+        })
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 1)
+        XCTAssertNil(attempts.first?.clientCatalogVersion)
+        XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
+        XCTAssertEqual(attempts.first?.catalogVersionStatus, TelemetryCatalogVersionStatus.missing)
+    }
+}
+
+private actor RecordingAttemptWriter: TelemetryIngestionAttemptWriter {
+    private(set) var attempts: [TelemetryIngestionAttempt] = []
+
+    func write(_ attempt: TelemetryIngestionAttempt) async throws {
+        attempts.append(attempt)
+    }
+}
+
+private struct StubTelemetryOperationsReporter: TelemetryOperationsReporting {
+    let summary: TelemetryOperationsSummary
+    let releaseHealthSummary: TelemetryReleaseHealthSummary
+    let dashboardSnapshot: TelemetryOperationsDashboardSnapshot
+
+    func summarize(since _: Date?) async throws -> TelemetryOperationsSummary {
+        summary
+    }
+
+    func releaseHealth(since _: Date?) async throws -> TelemetryReleaseHealthSummary {
+        releaseHealthSummary
+    }
+
+    func dashboardSnapshot() async throws -> TelemetryOperationsDashboardSnapshot {
+        dashboardSnapshot
+    }
+}
+
+private func emptySummary() -> TelemetryOperationsSummary {
+    TelemetryOperationsSummary(
+        windowStart: nil,
+        windowEnd: Date(),
+        totalAttempts: 0,
+        acceptedCount: 0,
+        rejectedCount: 0,
+        failedCount: 0,
+        retryableCount: 0,
+        latestReceivedAt: nil,
+        countsBySourceRuntime: [:],
+        countsByCatalogVersionStatus: [:],
+        countsByValidationResult: [:],
+        countsByClientCatalogVersion: [:],
+        countsByErrorCode: [:],
+        mismatchedClientCatalogVersions: [:]
+    )
+}
+
+private func emptyDashboardSnapshot() -> TelemetryOperationsDashboardSnapshot {
+    TelemetryOperationsDashboardSnapshot(
+        generatedAt: Date(),
+        releaseHealth: [],
+        apiRoutes: [],
+        workerJobs: [],
+        dependencies: [],
+        alertRules: []
+    )
+}
+
+private func emptyReleaseHealthSummary() -> TelemetryReleaseHealthSummary {
+    TelemetryReleaseHealthSummary(
+        windowStart: nil,
+        windowEnd: Date(),
+        totalAttempts: 0,
+        acceptanceRate: 0,
+        mismatchRate: 0,
+        missingCatalogVersionRate: 0,
+        failedIngestionRate: 0,
+        status: "healthy",
+        topValidationFailures: [],
+        runtimeBreakdown: []
+    )
+}
