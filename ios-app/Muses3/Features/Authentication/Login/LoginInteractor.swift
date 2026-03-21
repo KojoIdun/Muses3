@@ -48,6 +48,7 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
 
         // 2) Validate + normalize.
         let validated = try LoginEntity.validate(raw) // Must enforce lowercase username and remove invisible separators.
+        telemetry.loginStarted(identifierKind: identifierKind(for: validated.username))
 
         // 3) Build DTO for backend boundary.
         let requestDTO = LoginRequestDTO( // DTO exists only for client-server boundary.
@@ -90,10 +91,28 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
                 token: token
             )
         }
-         
-        
+
+        telemetry.loginSucceeded(
+            userID: userID,
+            sessionIssued: responseDTO.token?.isEmpty == false,
+            verificationRequired: responseDTO.verificationRequired,
+            verificationType: responseDTO.verificationType,
+            availableVerificationTypes: responseDTO.availableVerificationTypes
+        )
         telemetry.interactorOperationSucceeded(flow: "login", operation: "authenticate", metadata: ["verification_required": String(responseDTO.verificationRequired)])
         return responseDTO
+    }
+
+    private func identifierKind(for normalizedIdentifier: String) -> AuthenticationFeatureTelemetry.LoginIdentifierKind {
+        if normalizedIdentifier.contains("@") {
+            return .email
+        }
+
+        if normalizedIdentifier.allSatisfy(\.isNumber) {
+            return .phone
+        }
+
+        return .username
     }
 }
 
