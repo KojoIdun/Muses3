@@ -72,7 +72,8 @@ private nonisolated struct TelemetryRequestBody: Encodable {
         payload = telemetry.metadata.merging([
             "feature_area": telemetry.featureArea.rawValue,
             "privacy_class": telemetry.privacyClassification.rawValue,
-            "severity": telemetry.severity.rawValue
+            "severity": telemetry.severity.rawValue,
+            "catalog_version": ObservabilityCatalog.catalogVersion
         ]) { _, new in new }
         requestID = telemetry.correlation.requestId
         traceID = telemetry.correlation.traceId

@@ -77,6 +77,7 @@ private nonisolated struct CrashTelemetryRequest: Encodable {
             "error_code": report.error.code.rawValue,
             "error_category": report.error.category.rawValue,
             "severity": report.error.severity.rawValue,
+            "catalog_version": ObservabilityCatalog.catalogVersion,
             "retry_policy": report.error.retryPolicy.rawValue,
             "user_visibility": report.error.userVisibility.rawValue,
             "retryable": String(report.error.retryable),
