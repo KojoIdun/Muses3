@@ -32,6 +32,18 @@ private enum ErrorEventWriterStorageKey: StorageKey {
     typealias Value = any ErrorEventWriter
 }
 
+private enum TelemetryIngestionAttemptWriterStorageKey: StorageKey {
+    typealias Value = any TelemetryIngestionAttemptWriter
+}
+
+private enum TelemetryOperationsReporterStorageKey: StorageKey {
+    typealias Value = any TelemetryOperationsReporting
+}
+
+private enum AlertNotificationDelivererStorageKey: StorageKey {
+    typealias Value = any AlertNotificationDelivering
+}
+
 extension Application {
     var appLogger: AppLogger {
         get {
@@ -126,6 +138,39 @@ extension Application {
         }
         set {
             storage[ErrorEventWriterStorageKey.self] = newValue
+        }
+    }
+
+    var telemetryIngestionAttemptWriter: (any TelemetryIngestionAttemptWriter)? {
+        get {
+            storage[TelemetryIngestionAttemptWriterStorageKey.self]
+        }
+        set {
+            storage[TelemetryIngestionAttemptWriterStorageKey.self] = newValue
+        }
+    }
+
+    var telemetryOperationsReporter: (any TelemetryOperationsReporting)? {
+        get {
+            storage[TelemetryOperationsReporterStorageKey.self]
+        }
+        set {
+            storage[TelemetryOperationsReporterStorageKey.self] = newValue
+        }
+    }
+
+    var alertNotificationDeliverer: (any AlertNotificationDelivering) {
+        get {
+            if let existing = storage[AlertNotificationDelivererStorageKey.self] {
+                return existing
+            }
+
+            let created = NoOpAlertNotificationDeliverer()
+            storage[AlertNotificationDelivererStorageKey.self] = created
+            return created
+        }
+        set {
+            storage[AlertNotificationDelivererStorageKey.self] = newValue
         }
     }
 }
