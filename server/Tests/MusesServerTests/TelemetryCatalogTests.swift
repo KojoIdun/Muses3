@@ -20,6 +20,9 @@ final class TelemetryCatalogTests: XCTestCase {
         XCTAssertEqual(TelemetryCatalog.featureArea(for: "session.refresh.failed"), "authentication")
         XCTAssertEqual(TelemetryCatalog.featureArea(for: "navigation.deep_link.resolution"), "platform_core")
         XCTAssertEqual(TelemetryCatalog.featureArea(for: "realtime.reconnect.scheduled"), "messaging")
+        XCTAssertEqual(TelemetryCatalog.featureArea(for: "messaging.presenter.screen_entered"), "messaging")
+        XCTAssertEqual(TelemetryCatalog.featureArea(for: "commerce.presenter.screen_entered"), "commerce")
+        XCTAssertEqual(TelemetryCatalog.featureArea(for: "explore.presenter.screen_entered"), "explore_search")
         XCTAssertEqual(TelemetryCatalog.featureArea(for: "background.job.duration"), "background_jobs")
         XCTAssertEqual(TelemetryCatalog.featureArea(for: "notification.opened"), "notifications")
     }

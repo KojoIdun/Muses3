@@ -6,10 +6,50 @@ enum TelemetryCatalog {
         "auth.login.succeeded",
         "auth.signup.completed",
         "feed.load.completed",
+        "feed.presenter.screen_entered",
+        "feed.presenter.cta_tapped",
+        "feed.presenter.validation_failed",
+        "feed.presenter.state_transition_changed",
+        "feed.presenter.user_visible_error_shown",
+        "feed.interactor.operation_started",
+        "feed.interactor.operation_succeeded",
+        "feed.interactor.operation_failed",
+        "feed.interactor.retry_scheduled",
+        "feed.interactor.offline_fallback_entered",
         "search.query.submitted",
+        "explore.presenter.screen_entered",
+        "explore.presenter.cta_tapped",
+        "explore.presenter.validation_failed",
+        "explore.presenter.state_transition_changed",
+        "explore.presenter.user_visible_error_shown",
+        "explore.interactor.operation_started",
+        "explore.interactor.operation_succeeded",
+        "explore.interactor.operation_failed",
+        "explore.interactor.retry_scheduled",
+        "explore.interactor.offline_fallback_entered",
         "message.send.attempted",
+        "messaging.presenter.screen_entered",
+        "messaging.presenter.cta_tapped",
+        "messaging.presenter.validation_failed",
+        "messaging.presenter.state_transition_changed",
+        "messaging.presenter.user_visible_error_shown",
+        "messaging.interactor.operation_started",
+        "messaging.interactor.operation_succeeded",
+        "messaging.interactor.operation_failed",
+        "messaging.interactor.retry_scheduled",
+        "messaging.interactor.offline_fallback_entered",
         "media.upload.completed",
         "purchase.checkout.started",
+        "commerce.presenter.screen_entered",
+        "commerce.presenter.cta_tapped",
+        "commerce.presenter.validation_failed",
+        "commerce.presenter.state_transition_changed",
+        "commerce.presenter.user_visible_error_shown",
+        "commerce.interactor.operation_started",
+        "commerce.interactor.operation_succeeded",
+        "commerce.interactor.operation_failed",
+        "commerce.interactor.retry_scheduled",
+        "commerce.interactor.offline_fallback_entered",
         "notification.opened",
         "profile.follow.changed",
         "navigation.screen_shown",
@@ -125,15 +165,18 @@ enum TelemetryCatalog {
             return "platform_core"
         case let value where value.hasPrefix("realtime."),
              let value where value.hasPrefix("offline_queue."),
-             let value where value.hasPrefix("message."):
+             let value where value.hasPrefix("message."),
+             let value where value.hasPrefix("messaging."):
             return "messaging"
         case let value where value.hasPrefix("feed."):
             return "feed"
-        case let value where value.hasPrefix("search."):
+        case let value where value.hasPrefix("search."),
+             let value where value.hasPrefix("explore."):
             return "explore_search"
         case let value where value.hasPrefix("media."):
             return "moodboard_media"
-        case let value where value.hasPrefix("purchase."):
+        case let value where value.hasPrefix("purchase."),
+             let value where value.hasPrefix("commerce."):
             return "commerce"
         case let value where value.hasPrefix("notification."):
             return "notifications"

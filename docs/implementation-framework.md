@@ -110,7 +110,7 @@ This means future coding should be judged against the framework and the existing
 
 ### Partially implemented areas
 
-- Feature telemetry beyond authentication and infrastructure-adjacent slices.
+- Feature telemetry beyond authentication and infrastructure-adjacent slices (now partially scaffolded for feed, explore, messaging, and commerce presenter/interactor flows).
 - Shared canonical event/error taxonomy enforcement across runtime code.
 - Advanced server observability schema represented in code but not wired into active startup migrations.
 

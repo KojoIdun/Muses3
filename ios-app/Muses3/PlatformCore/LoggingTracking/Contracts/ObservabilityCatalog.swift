@@ -10,6 +10,16 @@ public enum ObservabilityCatalog {
     public enum Feed {
         public static let loadCompleted = "feed.load.completed"
         public static let renderLatency = "feed.render.latency"
+        public static let presenterScreenEntered = "feed.presenter.screen_entered"
+        public static let presenterCTATapped = "feed.presenter.cta_tapped"
+        public static let presenterValidationFailed = "feed.presenter.validation_failed"
+        public static let presenterStateTransitionChanged = "feed.presenter.state_transition_changed"
+        public static let presenterUserVisibleErrorShown = "feed.presenter.user_visible_error_shown"
+        public static let interactorOperationStarted = "feed.interactor.operation_started"
+        public static let interactorOperationSucceeded = "feed.interactor.operation_succeeded"
+        public static let interactorOperationFailed = "feed.interactor.operation_failed"
+        public static let interactorRetryScheduled = "feed.interactor.retry_scheduled"
+        public static let interactorOfflineFallbackEntered = "feed.interactor.offline_fallback_entered"
     }
 
     public enum Search {
@@ -27,8 +37,47 @@ public enum ObservabilityCatalog {
         public static let uploadDuration = "media.upload.duration"
     }
 
+    public enum Explore {
+        public static let presenterScreenEntered = "explore.presenter.screen_entered"
+        public static let presenterCTATapped = "explore.presenter.cta_tapped"
+        public static let presenterValidationFailed = "explore.presenter.validation_failed"
+        public static let presenterStateTransitionChanged = "explore.presenter.state_transition_changed"
+        public static let presenterUserVisibleErrorShown = "explore.presenter.user_visible_error_shown"
+        public static let interactorOperationStarted = "explore.interactor.operation_started"
+        public static let interactorOperationSucceeded = "explore.interactor.operation_succeeded"
+        public static let interactorOperationFailed = "explore.interactor.operation_failed"
+        public static let interactorRetryScheduled = "explore.interactor.retry_scheduled"
+        public static let interactorOfflineFallbackEntered = "explore.interactor.offline_fallback_entered"
+    }
+
     public enum Purchase {
         public static let checkoutStarted = "purchase.checkout.started"
+    }
+
+    public enum Commerce {
+        public static let presenterScreenEntered = "commerce.presenter.screen_entered"
+        public static let presenterCTATapped = "commerce.presenter.cta_tapped"
+        public static let presenterValidationFailed = "commerce.presenter.validation_failed"
+        public static let presenterStateTransitionChanged = "commerce.presenter.state_transition_changed"
+        public static let presenterUserVisibleErrorShown = "commerce.presenter.user_visible_error_shown"
+        public static let interactorOperationStarted = "commerce.interactor.operation_started"
+        public static let interactorOperationSucceeded = "commerce.interactor.operation_succeeded"
+        public static let interactorOperationFailed = "commerce.interactor.operation_failed"
+        public static let interactorRetryScheduled = "commerce.interactor.retry_scheduled"
+        public static let interactorOfflineFallbackEntered = "commerce.interactor.offline_fallback_entered"
+    }
+
+    public enum Messaging {
+        public static let presenterScreenEntered = "messaging.presenter.screen_entered"
+        public static let presenterCTATapped = "messaging.presenter.cta_tapped"
+        public static let presenterValidationFailed = "messaging.presenter.validation_failed"
+        public static let presenterStateTransitionChanged = "messaging.presenter.state_transition_changed"
+        public static let presenterUserVisibleErrorShown = "messaging.presenter.user_visible_error_shown"
+        public static let interactorOperationStarted = "messaging.interactor.operation_started"
+        public static let interactorOperationSucceeded = "messaging.interactor.operation_succeeded"
+        public static let interactorOperationFailed = "messaging.interactor.operation_failed"
+        public static let interactorRetryScheduled = "messaging.interactor.retry_scheduled"
+        public static let interactorOfflineFallbackEntered = "messaging.interactor.offline_fallback_entered"
     }
 
     public enum Notification {
@@ -139,13 +188,53 @@ public enum ObservabilityCatalog {
         Auth.signupCompleted,
         Feed.loadCompleted,
         Feed.renderLatency,
+        Feed.presenterScreenEntered,
+        Feed.presenterCTATapped,
+        Feed.presenterValidationFailed,
+        Feed.presenterStateTransitionChanged,
+        Feed.presenterUserVisibleErrorShown,
+        Feed.interactorOperationStarted,
+        Feed.interactorOperationSucceeded,
+        Feed.interactorOperationFailed,
+        Feed.interactorRetryScheduled,
+        Feed.interactorOfflineFallbackEntered,
         Search.querySubmitted,
         Search.responseLatency,
+        Explore.presenterScreenEntered,
+        Explore.presenterCTATapped,
+        Explore.presenterValidationFailed,
+        Explore.presenterStateTransitionChanged,
+        Explore.presenterUserVisibleErrorShown,
+        Explore.interactorOperationStarted,
+        Explore.interactorOperationSucceeded,
+        Explore.interactorOperationFailed,
+        Explore.interactorRetryScheduled,
+        Explore.interactorOfflineFallbackEntered,
         Message.sendAttempted,
         Message.deliveryLatency,
+        Messaging.presenterScreenEntered,
+        Messaging.presenterCTATapped,
+        Messaging.presenterValidationFailed,
+        Messaging.presenterStateTransitionChanged,
+        Messaging.presenterUserVisibleErrorShown,
+        Messaging.interactorOperationStarted,
+        Messaging.interactorOperationSucceeded,
+        Messaging.interactorOperationFailed,
+        Messaging.interactorRetryScheduled,
+        Messaging.interactorOfflineFallbackEntered,
         Media.uploadCompleted,
         Media.uploadDuration,
         Purchase.checkoutStarted,
+        Commerce.presenterScreenEntered,
+        Commerce.presenterCTATapped,
+        Commerce.presenterValidationFailed,
+        Commerce.presenterStateTransitionChanged,
+        Commerce.presenterUserVisibleErrorShown,
+        Commerce.interactorOperationStarted,
+        Commerce.interactorOperationSucceeded,
+        Commerce.interactorOperationFailed,
+        Commerce.interactorRetryScheduled,
+        Commerce.interactorOfflineFallbackEntered,
         Notification.opened,
         Notification.fanoutDuration,
         Profile.followChanged,
