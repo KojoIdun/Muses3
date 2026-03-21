@@ -42,7 +42,7 @@ public struct AppRootView: View {
         content()
             .task {
                 let telemetry = InfrastructureTelemetry(analytics: rootState.observability.analytics, diagnostics: rootState.observability.diagnostics)
-                await telemetry.track("navigation.screen_shown", type: .screenView, featureArea: .platformCore, metadata: ["screen": name], outcome: "shown")
+                await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": name], outcome: "shown")
             }
     }
 
@@ -60,10 +60,11 @@ public struct AppRootView: View {
             }
         case .home(let userID):
             trackedScreen("home") {
-                VStack {
-                    Text("Home Screen")
-                    Text("User: \(userID.stringValue)")
-                }
+                HomeHubView(
+                    userID: userID,
+                    router: router,
+                    telemetry: rootState.infrastructureTelemetry
+                )
             }
         case .profile(let userID):
             trackedScreen("profile") {
@@ -71,7 +72,19 @@ public struct AppRootView: View {
             }
         case .feed(let userID):
             trackedScreen("feed") {
-                Text("Feed Placeholder for \(userID.stringValue)")
+                FeedPlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
+            }
+        case .explore(let userID):
+            trackedScreen("explore") {
+                ExplorePlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
+            }
+        case .messages(let userID):
+            trackedScreen("messages") {
+                MessagingPlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
+            }
+        case .creatorStore(let userID):
+            trackedScreen("creator_store") {
+                CreatorStorePlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
             }
         case .emailVerification(let userID):
             trackedScreen("email_verification") {
