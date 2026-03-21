@@ -7,6 +7,7 @@ struct DatabaseTelemetryIngestionAttemptWriter: TelemetryIngestionAttemptWriter 
         let record = TelemetryIngestionAttemptRecord(
             eventID: attempt.eventID,
             sourceRuntime: attempt.sourceRuntime,
+            clientCatalogVersion: attempt.clientCatalogVersion,
             receivedAt: attempt.receivedAt,
             httpStatus: attempt.httpStatus,
             validationResult: attempt.validationResult,
