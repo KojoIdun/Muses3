@@ -4,6 +4,21 @@ import XCTVapor
 @testable import MusesServer
 
 final class TelemetryControllerRouteTests: XCTestCase {
+
+    func testCatalogRouteReturnsSortedEventAndErrorContracts() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        try app.register(collection: TelemetryController())
+
+        try app.test(.GET, "telemetry/catalog", afterResponse: { response in
+            XCTAssertEqual(response.status, .ok)
+            let body = try response.content.decode(TelemetryCatalogResponse.self)
+            XCTAssertEqual(body.eventNames, TelemetryCatalog.allowedEventNames.sorted())
+            XCTAssertEqual(body.errorCodes, TelemetryCatalog.allowedErrorCodes.sorted())
+        })
+    }
+
     func testEventsRouteAcceptsCatalogedEventAndRecordsAttempt() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }

@@ -20,14 +20,28 @@ struct TelemetryBatchIngestResponse: Content {
     let failedIDsByReason: [UUID: String]
 }
 
+struct TelemetryCatalogResponse: Content {
+    let eventNames: [String]
+    let errorCodes: [String]
+}
+
 struct TelemetryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
+        telemetry.get("catalog", use: catalog)
         telemetry.post("events", use: ingestEvent)
         telemetry.post("events", "batch", use: ingestEventBatch)
         telemetry.post("errors", use: ingestError)
         telemetry.post("errors", "batch", use: ingestErrorBatch)
         telemetry.post("performance", use: ingestPerformance)
+    }
+
+
+    func catalog(req _: Request) async throws -> TelemetryCatalogResponse {
+        TelemetryCatalogResponse(
+            eventNames: TelemetryCatalog.allowedEventNames.sorted(),
+            errorCodes: TelemetryCatalog.allowedErrorCodes.sorted()
+        )
     }
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
