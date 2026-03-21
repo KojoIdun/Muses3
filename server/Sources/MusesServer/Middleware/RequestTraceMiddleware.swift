@@ -31,7 +31,7 @@ struct RequestTraceMiddleware: AsyncMiddleware {
             requestID: req.correlationContext.requestID,
             traceID: req.correlationContext.traceID,
             routeName: req.url.path,
-            method: req.method.string,
+            method: req.method.rawValue,
             userID: req.correlationContext.actorID,
             statusCode: Int(responseStatus.code),
             startedAt: startedAt,

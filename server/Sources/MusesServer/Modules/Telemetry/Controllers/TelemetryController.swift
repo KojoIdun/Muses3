@@ -21,7 +21,7 @@ struct TelemetryController: RouteCollection {
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
-        try await req.application.telemetryService?.ingest(makeAnalyticsEvent(from: event, kind: "event"))
+        try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: event, kind: "event"))
         return .accepted
     }
 
@@ -52,7 +52,7 @@ struct TelemetryController: RouteCollection {
             actorID: event.actorID
         )
 
-        try await req.application.telemetryService?.ingest(makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+        try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
         return .accepted
     }
 
@@ -66,7 +66,7 @@ struct TelemetryController: RouteCollection {
             context: LogContext(category: .telemetry, source: "performance"),
             payload: payload
         )
-        try await req.application.telemetryService?.ingest(event)
+        try await req.application.telemetryService.ingest(event)
         return .accepted
     }
 

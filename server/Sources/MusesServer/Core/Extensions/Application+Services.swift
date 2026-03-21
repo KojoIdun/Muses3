@@ -48,9 +48,15 @@ extension Application {
         }
     }
 
-    var telemetryService: TelemetryIngestionService? {
+    var telemetryService: TelemetryIngestionService {
         get {
-            storage[TelemetryServiceKey.self]
+            if let existing = storage[TelemetryServiceKey.self] {
+                return existing
+            }
+
+            let created = TelemetryIngestionService(writer: NoOpEventWriter())
+            storage[TelemetryServiceKey.self] = created
+            return created
         }
         set {
             storage[TelemetryServiceKey.self] = newValue

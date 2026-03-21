@@ -26,7 +26,7 @@ struct RequestIDMiddleware: AsyncMiddleware {
             actorType: actor.isAuthenticated ? actor.type : nil,
             source: "http"
         )
-        var response = try await next.respond(to: req)
+        let response = try await next.respond(to: req)
         response.headers.replaceOrAdd(name: requestHeaderName, value: requestID)
         response.headers.replaceOrAdd(name: traceHeaderName, value: traceID)
         return response
