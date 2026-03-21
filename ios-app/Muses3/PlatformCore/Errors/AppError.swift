@@ -104,22 +104,39 @@ public actor ErrorReporter {
     private let classifier: AppErrorClassifier
     private let crashStore: CrashStagingReportStoring
     private let breadcrumbs: BreadcrumbRingBufferStoring
+    private let deliverer: CrashReportDelivering
+    private let deliveryDiagnostics: any ObservabilityDeliveryDiagnosing
     private let redactor: SecretRedactor
 
     public init(
         classifier: AppErrorClassifier = AppErrorClassifier(),
         crashStore: CrashStagingReportStoring,
         breadcrumbs: BreadcrumbRingBufferStoring,
+        deliverer: CrashReportDelivering = HTTPCrashReportDeliverer(),
+        deliveryDiagnostics: any ObservabilityDeliveryDiagnosing = NoOpObservabilityDeliveryDiagnostics(),
         redactor: SecretRedactor = SecretRedactor()
     ) {
         self.classifier = classifier
         self.crashStore = crashStore
         self.breadcrumbs = breadcrumbs
+        self.deliverer = deliverer
+        self.deliveryDiagnostics = deliveryDiagnostics
         self.redactor = redactor
     }
 
     public func report(_ error: Error, correlation: CorrelationContext = CorrelationContext(), attachments: [String: Data] = [:]) async -> AppError {
         let classified = classifier.classify(error, correlation: correlation)
+        if ObservabilityCatalog.contains(errorCode: classified.code.rawValue) == false {
+            let breadcrumb = BreadcrumbRecord(
+                category: "observability_catalog",
+                message: "uncataloged_error_code",
+                metadata: [
+                    "error_code": classified.code.rawValue,
+                    "category": classified.category.rawValue
+                ]
+            )
+            try? await breadcrumbs.append(breadcrumb)
+        }
         let sanitized = AppError(
             code: classified.code,
             category: classified.category,
@@ -134,5 +151,65 @@ public actor ErrorReporter {
         let recentBreadcrumbs = (try? await breadcrumbs.recent(limit: 25)) ?? []
         try? await crashStore.stage(CrashStagingReportRecord(error: sanitized, breadcrumbs: recentBreadcrumbs, attachmentPayloads: attachments))
         return sanitized
+    }
+
+    public func uploadPendingReports(limit: Int = 10, maxBatches: Int = 5) async {
+        guard limit > 0, maxBatches > 0 else { return }
+
+        for _ in 0..<maxBatches {
+            let reports: [CrashStagingReportRecord]
+            do {
+                reports = try await crashStore.pendingReports(asOf: Date(), limit: limit)
+            } catch {
+                return
+            }
+
+            guard reports.isEmpty == false else { return }
+
+            do {
+                await deliveryDiagnostics.recordCrashUploadStarted(reportCount: reports.count)
+                let failuresByReportID = try await deliverer.deliver(reports)
+                let failedIDs = Set(failuresByReportID.keys)
+                let deliveredIDs = reports.map(\.reportID).filter { failedIDs.contains($0) == false }
+
+                if deliveredIDs.isEmpty == false {
+                    try await crashStore.markUploaded(reportIDs: deliveredIDs)
+                }
+
+                if failuresByReportID.isEmpty == false {
+                    let nextUploadAt = nextRetryDate(for: reports)
+                    let groupedFailures = Dictionary(grouping: failuresByReportID, by: \.value)
+                    for (reason, failures) in groupedFailures {
+                        try await crashStore.markUploadScheduled(
+                            reportIDs: failures.map(\.key),
+                            nextUploadAt: nextUploadAt,
+                            reason: reason
+                        )
+                    }
+                }
+
+                await deliveryDiagnostics.recordCrashUploadSucceeded(
+                    reportCount: reports.count,
+                    deliveredCount: deliveredIDs.count,
+                    failedCount: failuresByReportID.count
+                )
+            } catch {
+                let reason = String(describing: error)
+                let nextUploadAt = nextRetryDate(for: reports)
+                try? await crashStore.markUploadScheduled(
+                    reportIDs: reports.map(\.reportID),
+                    nextUploadAt: nextUploadAt,
+                    reason: reason
+                )
+                await deliveryDiagnostics.recordCrashUploadFailed(reportCount: reports.count, reason: reason)
+                return
+            }
+        }
+    }
+
+    private func nextRetryDate(for reports: [CrashStagingReportRecord]) -> Date {
+        let attemptCount = reports.map(\.uploadAttemptCount).max() ?? 0
+        let backoffSeconds = min(pow(2.0, Double(attemptCount + 1)), 300)
+        return Date().addingTimeInterval(backoffSeconds)
     }
 }
