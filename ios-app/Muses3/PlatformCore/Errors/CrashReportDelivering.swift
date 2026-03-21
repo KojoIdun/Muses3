@@ -8,54 +8,56 @@ public nonisolated struct HTTPCrashReportDeliverer: CrashReportDelivering {
     private let session: URLSession
     private let baseURL: URL
     private let encoder: JSONEncoder
+    private let decoder: JSONDecoder
 
     public init(
         session: URLSession = .shared,
         baseURL: URL = NetworkEnvironment.currentBaseURL,
-        encoder: JSONEncoder = JSONEncoder()
+        encoder: JSONEncoder = JSONEncoder(),
+        decoder: JSONDecoder = JSONDecoder()
     ) {
         self.session = session
         self.baseURL = baseURL
         encoder.dateEncodingStrategy = .iso8601
         self.encoder = encoder
+        decoder.dateDecodingStrategy = .iso8601
+        self.decoder = decoder
     }
 
     public func deliver(_ reports: [CrashStagingReportRecord]) async throws -> [UUID: String] {
-        var failuresByReportID: [UUID: String] = [:]
+        guard reports.isEmpty == false else { return [:] }
 
-        for report in reports {
-            do {
-                try await deliverSingle(report)
-            } catch {
-                failuresByReportID[report.reportID] = String(describing: error)
-            }
-        }
-
-        return failuresByReportID
-    }
-
-    private func deliverSingle(_ report: CrashStagingReportRecord) async throws {
-        let payload = CrashTelemetryRequest(report: report)
-        var request = URLRequest(url: baseURL.appendingPathComponent("telemetry/errors"))
+        let payload = CrashTelemetryBatchRequest(reports: reports.map(CrashTelemetryRequest.init(report:)))
+        var request = URLRequest(url: baseURL.appendingPathComponent("telemetry/errors/batch"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let requestID = payload.requestID {
-            request.setValue(requestID, forHTTPHeaderField: "X-Request-ID")
-        }
-        if let traceID = payload.traceID {
-            request.setValue(traceID, forHTTPHeaderField: "X-Trace-ID")
-        }
         request.httpBody = try encoder.encode(payload)
 
-        let (_, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw CrashReportDeliveryError.invalidResponse
         }
-        guard (200...299).contains(httpResponse.statusCode) else {
+        guard [200, 202, 207].contains(httpResponse.statusCode) else {
             throw CrashReportDeliveryError.unsuccessfulStatus(httpResponse.statusCode)
         }
+
+        if data.isEmpty {
+            return [:]
+        }
+
+        let decoded = try decoder.decode(CrashTelemetryBatchResponse.self, from: data)
+        return decoded.failedIDsByReason
     }
+}
+
+private nonisolated struct CrashTelemetryBatchRequest: Encodable {
+    let events: [CrashTelemetryRequest]
+}
+
+private nonisolated struct CrashTelemetryBatchResponse: Decodable {
+    let deliveredIDs: [UUID]
+    let failedIDsByReason: [UUID: String]
 }
 
 private nonisolated struct CrashTelemetryRequest: Encodable {

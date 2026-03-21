@@ -136,6 +136,68 @@ final class TelemetryControllerRouteTests: XCTestCase {
         XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_event_name"])
     }
 
+
+    func testErrorBatchRouteReturnsDeliveredAndRejectedIdentifiers() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let eventWriter = RecordingEventWriter()
+        let attemptWriter = RecordingAttemptWriter()
+        app.telemetryService = TelemetryIngestionService(writer: eventWriter, sampling: SamplingPolicy(sampleRate: 1.0))
+        app.telemetryIngestionAttemptWriter = attemptWriter
+        try app.register(collection: TelemetryController())
+
+        let acceptedID = UUID()
+        let rejectedID = UUID()
+        let requestBody = IncomingTelemetryEventBatch(events: [
+            IncomingTelemetryEvent(
+                id: acceptedID,
+                name: "error.report.captured",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: [
+                    "source": "background_worker",
+                    "error_code": "BACKGROUND_JOB_TIMED_OUT",
+                    "worker_name": "analytics_flush",
+                    "operation": "flush",
+                    "message": "Job 42 timed out"
+                ],
+                requestID: "req-error-batch-1",
+                traceID: "trace-error-batch-1",
+                actorID: UUID()
+            ),
+            IncomingTelemetryEvent(
+                id: rejectedID,
+                name: "error.report.captured",
+                occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+                payload: [
+                    "source": "ios_app",
+                    "error_code": "NOT_IN_CATALOG"
+                ],
+                requestID: "req-error-batch-2",
+                traceID: "trace-error-batch-2",
+                actorID: UUID()
+            )
+        ])
+
+        try app.test(.POST, "telemetry/errors/batch", beforeRequest: { req in
+            try req.content.encode(requestBody)
+        }, afterResponse: { response in
+            XCTAssertEqual(response.status, .multiStatus)
+            let body = try response.content.decode(TelemetryBatchIngestResponse.self)
+            XCTAssertEqual(body.deliveredIDs, [acceptedID])
+            XCTAssertEqual(body.failedIDsByReason[rejectedID], "Uncataloged telemetry error code: NOT_IN_CATALOG")
+        })
+
+        let events = await eventWriter.events
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.id, acceptedID)
+        XCTAssertEqual(events.first?.payload["kind"], "error")
+
+        let attempts = await attemptWriter.attempts
+        XCTAssertEqual(attempts.count, 2)
+        XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_error_code"])
+    }
+
     func testErrorsRouteEnrichesAcceptedErrorBeforeIngesting() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
