@@ -17,7 +17,7 @@ public struct DeepLinkParser {
             route = nil
         }
         await telemetry.track(
-            "navigation.deep_link.resolution",
+            ObservabilityCatalog.Navigation.deepLinkResolution,
             featureArea: .platformCore,
             severity: route == nil ? .warning : .info,
             metadata: ["url": url.absoluteString, "resolved_route": route.map(String.init(describing:)) ?? "unresolved"],
