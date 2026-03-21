@@ -1147,6 +1147,7 @@ Beyond event/error rows, a mature system should also maintain metadata registrie
 
 These registries stop the platform from becoming an ungoverned pile of ad hoc event names and inconsistent error codes.
 
+
 ---
 
 ## 10. Minimum robust implementation order

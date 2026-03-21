@@ -28,15 +28,17 @@ enum SignupAssembly { // Enum namespace avoids accidental instantiation and keep
 
     static func makeModule(
         router: any Routing,
-        apiClient: any APIClient
+        apiClient: any APIClient,
+        telemetry: InfrastructureTelemetry
     ) -> Module { // Builds and returns the retained signup graph without constructing a view yet.
 
         let flowState = SignupFlowState() // Shared flow state must live for the lifetime of the signup flow and be observable by all signup screens.
-        let interactor = SignupInteractor(apiClient: apiClient) // Interactor owns signup business logic and outbound API calls.
+        let interactor = SignupInteractor(apiClient: apiClient, telemetry: .signup(telemetry)) // Interactor owns signup business logic and outbound API calls.
         let presenter = SignupPresenter( // Presenter coordinates flow state, validation, and server draft creation.
             interactor: interactor,
             flow: flowState,
-            router: router
+            router: router,
+            telemetry: .signup(telemetry)
         )
 
         return Module(flowState: flowState, presenter: presenter)

@@ -29,6 +29,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     private let interactor: LoginInteracting // Interactor performs validation + API + session start.
     private let router: Routing
+    private let telemetry: AuthenticationFeatureTelemetry
 
     // MARK: - Published UI State
 
@@ -41,9 +42,10 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     // MARK: - Init
 
-    init(interactor: LoginInteracting, router: Routing) { // DI initializer.
+    init(interactor: LoginInteracting, router: Routing, telemetry: AuthenticationFeatureTelemetry) { // DI initializer.
         self.interactor = interactor // Store interactor so we can execute login use-case.
         self.router = router
+        self.telemetry = telemetry
         self.username = "" // Empty initial username.
         self.password = "" // Empty initial password.
         self.isLoading = false // Not loading initially.
@@ -124,7 +126,13 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         return cleaned.lowercased(with: stableLocale)
     }
 
+    func onScreenEntered() {
+        telemetry.presenterScreenEntered(flow: "login", screen: "login")
+    }
+
     func onTapLogin() { // Called by view on login tap.
+        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "login")
+        telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "idle", to: "submitting")
 
         clearErrors() // Clear previous errors for clean attempt UX.
         isLoading = true // Disable UI and show progress.
@@ -196,10 +204,12 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
     
     func onTapSignup() {
+        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "signup")
         router.push(.signupBirthday)
     }
 
     func onTapForgotPassword() { // Route to a temporary placeholder until a real forgot-password endpoint is implemented.
+        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "forgot_password")
         router.push(.forgotPasswordPlaceholder)
     }
 
@@ -236,6 +246,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             case .decoding:
                 bannerErrorText = "App/server mismatch. Please update and try again." // Contract mismatch hint.
             }
+            telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "api_error")
+            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed")
             return // Stop after handling API client errors.
         }
 
@@ -254,6 +266,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         for issue in validationFailures.errors { // Iterate each validation issue.
             apply(singleValidationError: issue) // Reuse single-error mapping.
         }
+        telemetry.presenterValidationFailed(flow: "login", screen: "login", field: "multiple", reason: "validation_failures")
+        telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "validation_failed")
         if usernameErrorText == nil && passwordErrorText == nil { // Defensive fallback.
             bannerErrorText = "Please check your input and try again." // Generic validation message.
         }

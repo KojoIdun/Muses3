@@ -17,17 +17,20 @@ enum PhoneVerificationAssembly { // Enum namespace keeps module construction sco
     static func build(
         userID: UserID, // Pending-verification user identity required by the interactor.
         sessionManager: SessionManaging, // Global session boundary required so successful verification can complete authenticated app state.
-        apiClient: any APIClient // Shared API boundary injected from app root so module construction does not recreate transport dependencies.
+        apiClient: any APIClient, // Shared API boundary injected from app root so module construction does not recreate transport dependencies.
+        telemetry: InfrastructureTelemetry
     ) -> some View {
 
         let interactor = PhoneVerificationInteractor(
             userID: userID, // Inject the pending-verification user identity because backend verification calls depend on it.
             apiClient: apiClient, // Inject the concrete networking client that satisfies the feature's API boundary needs.
-            sessionManager: sessionManager // Inject the shared session boundary so successful verification can establish authenticated app state.
+            sessionManager: sessionManager, // Inject the shared session boundary so successful verification can establish authenticated app state.
+            telemetry: .phoneVerification(telemetry)
         )
 
         let presenter = PhoneVerificationPresenter(
-            interactor: interactor // Inject the interactor so presenter can delegate verification and resend actions properly.
+            interactor: interactor, // Inject the interactor so presenter can delegate verification and resend actions properly.
+            telemetry: .phoneVerification(telemetry)
         )
 
         interactor.presenter = presenter // Wire interactor outputs into the presenter so async results update observable presentation state.

@@ -1,7 +1,12 @@
-//
-//  LogCategory.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/8/26.
-//
+import Foundation
 
+public enum LogCategory: String, Codable, CaseIterable, Sendable {
+    case application
+    case analytics
+    case diagnostics
+    case networking
+    case persistence
+    case security
+    case ui
+    case error
+}

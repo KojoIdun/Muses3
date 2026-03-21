@@ -1,35 +1,26 @@
-//
-//  APIClientError.swift
-//  Muses3
-//
-//  Created by Kojo  on 3/8/26.
-//
-// Typed error surface for the networking boundary.
-//
-
 import Foundation
 
-/// Errors that can occur while performing API requests.
-///
-/// These errors represent the boundary between
-/// networking infrastructure and the rest of the app.
-///
-/// Interactors and presenters should handle these
-/// instead of raw URLSession or decoding errors.
 enum APIClientError: Error {
-
-    /// Input validation failed before the request was sent.
     case invalidInput(reason: String)
-
-    /// HTTP transport failure (network offline, DNS failure, etc).
     case transport(reason: String)
-
-    /// Server returned a non-success HTTP response.
     case server(statusCode: Int, reason: String)
-
-    /// Authorization token was missing or invalid.
     case unauthorized(reason: String)
-
-    /// JSON decoding failed due to contract mismatch.
     case decoding(reason: String)
+}
+
+extension APIClientError: AppErrorConvertible {
+    func asAppError(correlation: CorrelationContext) -> AppError {
+        switch self {
+        case .invalidInput(let reason):
+            return AppError(code: .validationFailed, category: .validation, severity: .warning, retryPolicy: .requiresUserAction, userVisibility: .inline, retryable: false, correlation: correlation, message: reason)
+        case .transport(let reason):
+            return AppError(code: .networkUnavailable, category: .network, severity: .error, retryPolicy: .afterBackoff, userVisibility: .banner, retryable: true, correlation: correlation, message: reason)
+        case .server(let statusCode, let reason):
+            return AppError(code: .unknown, category: .dependency, severity: .error, retryPolicy: .afterBackoff, userVisibility: .banner, retryable: statusCode >= 500, correlation: correlation, message: reason, metadata: ["status_code": String(statusCode)])
+        case .unauthorized(let reason):
+            return AppError(code: .authSessionExpired, category: .authentication, severity: .warning, retryPolicy: .requiresUserAction, userVisibility: .blocking, retryable: false, correlation: correlation, message: reason)
+        case .decoding(let reason):
+            return AppError(code: .unknown, category: .dependency, severity: .error, retryPolicy: .never, userVisibility: .banner, retryable: false, correlation: correlation, message: reason)
+        }
+    }
 }

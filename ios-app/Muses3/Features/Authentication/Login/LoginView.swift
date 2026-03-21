@@ -152,6 +152,9 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom) // Avoid full-screen layout jumps when switching focus between fields with different keyboard internals.
+        .onAppear {
+            presenter.onScreenEntered()
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

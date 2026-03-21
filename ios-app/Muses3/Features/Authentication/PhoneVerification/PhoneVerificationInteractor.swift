@@ -51,6 +51,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     private let sessionManager: any SessionManaging // Session manager is needed so a successful verification can establish authenticated app state.
     private let userID: UserID // Pending-verification user identity required by the backend.
     private let analytics: any PhoneVerificationAnalyticsTracking // Lightweight analytics boundary keeps this interactor ready for later analytics system wiring.
+    private let telemetry: AuthenticationFeatureTelemetry
 
     weak var presenter: PhoneVerificationInteractorOutput? // Weak output reference avoids retain cycles between interactor and presenter.
 
@@ -65,12 +66,14 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
         userID: UserID, // Inject the verified user's identity because verify and resend both depend on it.
         apiClient: any APIClient, // Inject the abstract API boundary so tests can swap in mocks.
         sessionManager: any SessionManaging, // Inject the session manager so successful verification can start a session.
-        analytics: any PhoneVerificationAnalyticsTracking = NoOpPhoneVerificationAnalyticsTracker() // Default no-op tracker keeps current assembly code simple while preserving the analytics seam.
+        analytics: any PhoneVerificationAnalyticsTracking = NoOpPhoneVerificationAnalyticsTracker(), // Default no-op tracker keeps current assembly code simple while preserving the analytics seam.
+        telemetry: AuthenticationFeatureTelemetry
     ) {
         self.userID = userID // Store the user identity because all backend verification calls need it.
         self.apiClient = apiClient // Store the API client because this interactor delegates network work through it.
         self.sessionManager = sessionManager // Store the session manager because verified auth completion must update global session state.
         self.analytics = analytics // Store the analytics boundary because this interactor is the right place to record coarse verification milestones later.
+        self.telemetry = telemetry
     }
 
     // MARK: - Confirm Verification
@@ -78,6 +81,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     func confirmVerification(code: PhoneVerificationEntity.VerifiedCode) async { // Called by the presenter after local validation succeeds.
 
         analytics.trackPhoneVerificationStarted() // Record that a verification attempt actually began without storing the sensitive OTP itself.
+        telemetry.interactorOperationStarted(flow: "phone_verification", operation: "confirm_verification")
 
         await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can show loading.
 
@@ -90,12 +94,14 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
             guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines), token.isEmpty == false else { // Verification success must return a usable token because successful verification completes login.
                 analytics.trackPhoneVerificationFailed() // Record failure because auth completion could not proceed.
+                telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "missing_token")
                 await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent auth state.
                 return // Stop here because session startup cannot continue without a valid token.
             }
 
             guard let verifiedUserID = UserID(response.userId) else { // Convert the backend UUID into the app’s strong UserID type.
                 analytics.trackPhoneVerificationFailed() // Record failure because the returned identity was not usable.
+                telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "invalid_user_id")
                 await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely if the server returned malformed identity data.
                 return // Stop here because session creation depends on valid typed identity.
             }
@@ -106,9 +112,11 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
             )
 
             analytics.trackPhoneVerificationSucceeded() // Record success only after session state has been established correctly.
+            telemetry.interactorOperationSucceeded(flow: "phone_verification", operation: "confirm_verification")
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {
             analytics.trackPhoneVerificationFailed() // Record verification failure without leaking sensitive request data.
+            telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "request_failed")
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface backend/network/decoding failures back to the presenter for user messaging.
         }
     }
@@ -118,12 +126,14 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     func resendVerification() async { // Called by the presenter when the user taps the resend action.
 
         analytics.trackPhoneResendAttempted() // Record resend intent because OTP resend frequency is useful auth-funnel telemetry.
+        telemetry.interactorOperationStarted(flow: "phone_verification", operation: "resend_verification")
 
         if let last = lastResendTime { // Check whether a successful resend happened recently.
             let elapsed = Date().timeIntervalSince(last) // Compute elapsed time so the local cooldown can be enforced immediately.
             if elapsed < resendCooldown { // Prevent rapid repeated requests while still inside the cooldown window.
                 let remaining = Int(resendCooldown - elapsed) // Compute the whole-second remainder so the UI can display a countdown.
                 analytics.trackPhoneResendCooldownBlocked() // Record that resend was blocked locally because repeated resend friction is useful to understand later.
+                telemetry.interactorRetryScheduled(flow: "phone_verification", operation: "resend_verification", retryInSeconds: remaining)
                 await presenter?.resendCooldownActive(secondsRemaining: remaining) // Inform the presenter that resend is currently blocked by cooldown.
                 return // Stop here because another resend should not be attempted yet.
             }
@@ -137,8 +147,10 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect local cooldown immediately.
             analytics.trackPhoneResendSucceeded() // Record resend success without including destination or OTP contents.
+            telemetry.interactorOperationSucceeded(flow: "phone_verification", operation: "resend_verification")
             await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
+            telemetry.interactorOperationFailed(flow: "phone_verification", operation: "resend_verification", reason: "request_failed")
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures through the existing error path for consistent UX.
         }
     }

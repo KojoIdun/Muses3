@@ -21,7 +21,8 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
     static func build(
         userID: UserID,
         sessionManager: SessionManaging,
-        apiClient: any APIClient
+        apiClient: any APIClient,
+        telemetry: InfrastructureTelemetry
     ) -> some View {
 
         // MARK: Interactor
@@ -30,7 +31,8 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
         let interactor = EmailVerificationInteractor(
             userID: userID,
             apiClient: apiClient,
-            sessionManager: sessionManager
+            sessionManager: sessionManager,
+            telemetry: .emailVerification(telemetry)
         )
 
         // MARK: Presenter
@@ -39,7 +41,8 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
         // In SwiftUI, the presenter should expose observable state instead of
         // holding an imperative reference to a struct view.
         let presenter = EmailVerificationPresenter(
-            interactor: interactor
+            interactor: interactor,
+            telemetry: .emailVerification(telemetry)
         )
 
         // MARK: VIPER Wiring

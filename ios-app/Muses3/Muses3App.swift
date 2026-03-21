@@ -29,13 +29,15 @@ struct Muses3App: App {
     /// required for the vertical login slice.
     init() {
         _themeManager = StateObject(wrappedValue: ThemeManager())
+        let dependencies = DependencyContainer()
+        let infrastructureTelemetry = InfrastructureTelemetry(analytics: dependencies.observability.analytics, diagnostics: dependencies.observability.diagnostics)
         let sharedAuthTokenStore = AuthTokenStore() // Create one shared auth token store so session and networking read/write the same persisted token.
         /// Construct the concrete session manager.
         /// This is the runtime auth state engine.
-        let sessionManager = SessionManager(tokenStore: sharedAuthTokenStore, initialSession: nil)
+        let sessionManager = SessionManager(tokenStore: sharedAuthTokenStore, initialSession: nil, telemetry: infrastructureTelemetry)
         /// Construct the concrete router.
         /// This owns the navigation stack path.
-        let router = AppRouter()
+        let router = AppRouter(telemetry: infrastructureTelemetry)
         /// Set an initial root route.
         /// Even though coordinator will also set it,
         /// we initialize deterministically to avoid empty-path edge cases.
@@ -45,7 +47,8 @@ struct Muses3App: App {
         self.rootState = AppRootState(
             sessionManager: sessionManager,
             router: router,
-            authTokenStore: sharedAuthTokenStore
+            authTokenStore: sharedAuthTokenStore,
+            observability: dependencies.observability
         )
     }
 

@@ -9,7 +9,7 @@ struct CreateSignupDraft: AsyncMigration { // AsyncMigration is used so schema c
 
     func prepare(on database: any Database) async throws { // This function runs when the migration is applied and creates the required table plus enum types.
 
-        try await database.enum("signup_draft_status") // Define database enum type for draft lifecycle status so status values stay constrained and queryable.
+        _ = try await database.enum("signup_draft_status") // Define database enum type for draft lifecycle status so status values stay constrained and queryable.
             .case("in_progress") // New draft exists and is actively incomplete.
             .case("awaiting_identifier_verification") // Identifier was entered and code verification is pending.
             .case("identifier_verified") // Email or phone verification succeeded for the draft.
@@ -18,7 +18,7 @@ struct CreateSignupDraft: AsyncMigration { // AsyncMigration is used so schema c
             .case("cancelled") // Draft was explicitly cancelled.
             .create() // Persist the enum type before it is referenced by the table schema.
 
-        try await database.enum("signup_method") // Define database enum type for email-vs-phone signup method.
+        _ = try await database.enum("signup_method") // Define database enum type for email-vs-phone signup method.
             .case("email") // Email-based signup path.
             .case("phone") // Phone-based signup path.
             .create() // Persist the enum type before it is referenced by the table schema.
@@ -61,10 +61,10 @@ struct CreateSignupDraft: AsyncMigration { // AsyncMigration is used so schema c
         try await database.schema("signup_drafts") // Reference the signup_drafts table for deletion.
             .delete() // Remove the table during rollback.
 
-        try await database.enum("signup_method") // Reference the signup_method enum type.
+        _ = try await database.enum("signup_method") // Reference the signup_method enum type.
             .delete() // Remove the enum type during rollback.
 
-        try await database.enum("signup_draft_status") // Reference the signup_draft_status enum type.
+        _ = try await database.enum("signup_draft_status") // Reference the signup_draft_status enum type.
             .delete() // Remove the enum type during rollback.
     }
 }
