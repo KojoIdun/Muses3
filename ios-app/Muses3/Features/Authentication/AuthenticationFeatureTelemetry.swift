@@ -89,24 +89,24 @@ struct AuthenticationFeatureTelemetry: Sendable {
         }
     }
 
-    func presenterScreenEntered(flow: String, screen: String) {
-        emit(.presenterScreenEntered, type: .screenView, metadata: ["flow": flow, "screen": screen], outcome: "entered")
+    func presenterScreenEntered(flow: String, screen: String, metadata extraMetadata: [String: String] = [:]) {
+        emit(.presenterScreenEntered, type: .screenView, metadata: extraMetadata.merging(["flow": flow, "screen": screen], uniquingKeysWith: { _, new in new }), outcome: "entered")
     }
 
-    func presenterCTATapped(flow: String, screen: String, cta: String) {
-        emit(.presenterCTATapped, metadata: ["flow": flow, "screen": screen, "cta": cta], outcome: "tapped")
+    func presenterCTATapped(flow: String, screen: String, cta: String, metadata extraMetadata: [String: String] = [:]) {
+        emit(.presenterCTATapped, metadata: extraMetadata.merging(["flow": flow, "screen": screen, "cta": cta], uniquingKeysWith: { _, new in new }), outcome: "tapped")
     }
 
-    func presenterValidationFailed(flow: String, screen: String, field: String, reason: String) {
-        emit(.presenterValidationFailed, severity: .notice, metadata: ["flow": flow, "screen": screen, "field": field, "reason": reason], outcome: "validation_failed")
+    func presenterValidationFailed(flow: String, screen: String, field: String, reason: String, metadata extraMetadata: [String: String] = [:]) {
+        emit(.presenterValidationFailed, severity: .notice, metadata: extraMetadata.merging(["flow": flow, "screen": screen, "field": field, "reason": reason], uniquingKeysWith: { _, new in new }), outcome: "validation_failed")
     }
 
-    func presenterStateTransitionChanged(flow: String, screen: String, from: String, to: String) {
-        emit(.presenterStateTransitionChanged, severity: .notice, metadata: ["flow": flow, "screen": screen, "from": from, "to": to], outcome: "transitioned")
+    func presenterStateTransitionChanged(flow: String, screen: String, from: String, to: String, metadata extraMetadata: [String: String] = [:]) {
+        emit(.presenterStateTransitionChanged, severity: .notice, metadata: extraMetadata.merging(["flow": flow, "screen": screen, "from": from, "to": to], uniquingKeysWith: { _, new in new }), outcome: "transitioned")
     }
 
-    func presenterUserVisibleErrorShown(flow: String, screen: String, reason: String) {
-        emit(.presenterUserVisibleErrorShown, severity: .warning, metadata: ["flow": flow, "screen": screen, "reason": reason], outcome: "shown")
+    func presenterUserVisibleErrorShown(flow: String, screen: String, reason: String, metadata extraMetadata: [String: String] = [:]) {
+        emit(.presenterUserVisibleErrorShown, severity: .warning, metadata: extraMetadata.merging(["flow": flow, "screen": screen, "reason": reason], uniquingKeysWith: { _, new in new }), outcome: "shown")
     }
 
     func interactorOperationStarted(flow: String, operation: String, metadata: [String: String] = [:]) {

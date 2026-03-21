@@ -19,11 +19,13 @@ extension SignupPresenter {
 
     /// Submits explicit profile-photo skip state (`Not now`) and advances to guidelines.
     func skipSignupProfilePhotoStep() async {
+        trackSignupCTA("skip_profile_photo", screen: "profilePhoto", draftID: flow.draftId, extra: ["operation": "signup_profile_photo"])
         await submitSignupProfilePhotoStep(hasProfilePhoto: false)
     }
 
     /// Submits selected profile-photo state (`Continue`) and advances to guidelines.
     func continueSignupProfilePhotoStep() async {
+        trackSignupCTA("continue", screen: "profilePhoto", draftID: flow.draftId, extra: ["operation": "signup_profile_photo"])
         await submitSignupProfilePhotoStep(hasProfilePhoto: true)
     }
 
@@ -32,12 +34,14 @@ extension SignupPresenter {
 
         guard let draftId = flow.draftId else {
             errorMessage = "This signup draft is missing. Please start again."
+            trackSignupUserVisibleError("draft_missing", screen: "profilePhoto", extra: ["operation": "signup_profile_photo"])
             return
         }
 
         if hasProfilePhoto {
             guard flow.profilePhotoUploadKey?.isEmpty == false else {
                 errorMessage = "Please upload a profile photo or tap Not now."
+                trackSignupValidationFailure("profile_photo", reason: "missing_upload", screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo"])
                 return
             }
         }
@@ -54,22 +58,27 @@ extension SignupPresenter {
 
             flow.profilePhotoUploadKey = response.profilePhotoUploadKey
             moveToStep(named: response.nextStep)
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "profilePhoto", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo", "next_step": response.nextStep, "has_profile_photo": String(hasProfilePhoto)]))
         } catch {
             errorMessage = map(error: error)
+            trackSignupUserVisibleError("signup_profile_photo_failed", screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo"])
         }
     }
 
     /// Submits guidelines acceptance and finalizes signup draft.
     func acceptSignupGuidelinesStep() async {
         errorMessage = nil
+        trackSignupCTA("accept_guidelines", screen: "guidelines", draftID: flow.draftId, extra: ["operation": "signup_guidelines_accept"])
 
         guard let draftId = flow.draftId else {
             errorMessage = "This signup draft is missing. Please start again."
+            trackSignupUserVisibleError("draft_missing", screen: "guidelines", extra: ["operation": "signup_guidelines_accept"])
             return
         }
 
         guard flow.hasAcceptedTCPP else {
             errorMessage = "You must accept terms and privacy policy before continuing."
+            trackSignupValidationFailure("guidelines", reason: "required", screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept"])
             return
         }
 
@@ -89,8 +98,10 @@ extension SignupPresenter {
                 guidelinesVersion: response.guidelinesVersionAccepted
             )
             moveToStep(named: response.nextStep)
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "guidelines", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept", "next_step": response.nextStep]))
         } catch {
             errorMessage = map(error: error)
+            trackSignupUserVisibleError("signup_guidelines_accept_failed", screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept"])
         }
     }
 }
