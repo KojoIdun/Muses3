@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RequestAudit: Codable, Sendable {
+public nonisolated struct RequestAudit: Codable, Sendable {
     public let id: UUID
     public let endpoint: String
     public let method: String

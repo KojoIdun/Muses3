@@ -1,6 +1,6 @@
 import Foundation
 
-public struct SecretRedactor: Sendable {
+public nonisolated struct SecretRedactor: Sendable {
     public static let redactionToken = "<redacted>"
 
     private let sensitiveKeys: Set<String>

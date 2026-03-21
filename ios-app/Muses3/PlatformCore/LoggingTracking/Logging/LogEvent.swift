@@ -1,6 +1,6 @@
 import Foundation
 
-public struct LogEvent: Codable, Sendable {
+public nonisolated struct LogEvent: Codable, Sendable {
     public let id: UUID
     public let timestamp: Date
     public let severity: LogSeverity

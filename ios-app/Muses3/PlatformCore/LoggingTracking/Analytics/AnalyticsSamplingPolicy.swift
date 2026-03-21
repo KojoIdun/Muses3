@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AnalyticsSamplingPolicy: Sendable {
+public nonisolated struct AnalyticsSamplingPolicy: Sendable {
     public let defaultRate: Double
     public let criticalEvents: Set<String>
 

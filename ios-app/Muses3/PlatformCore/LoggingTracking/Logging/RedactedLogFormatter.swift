@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RedactedLogFormatter: Sendable {
+public nonisolated struct RedactedLogFormatter: Sendable {
     private let redactor: SecretRedactor
     private let dateFormatter: ISO8601DateFormatter
 

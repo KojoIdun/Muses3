@@ -17,9 +17,9 @@ public actor TelemetryFlushScheduler {
         guard isRunning == false else { return }
         isRunning = true
         Task {
-            while await self.isRunning {
+            while self.isRunning {
                 try? await Task.sleep(nanoseconds: UInt64(self.interval * 1_000_000_000))
-                guard await self.isRunning else { break }
+                guard self.isRunning else { break }
                 await self.operation()
             }
         }

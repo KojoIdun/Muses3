@@ -1,6 +1,6 @@
 import Foundation
 
-public struct PersistedTelemetryEnvelope: Codable, Sendable {
+public nonisolated struct PersistedTelemetryEnvelope: Codable, Sendable {
     public let id: UUID
     public let telemetry: TelemetryEventEnvelope
     public let createdAt: Date
@@ -25,7 +25,7 @@ public struct PersistedTelemetryEnvelope: Codable, Sendable {
     }
 }
 
-public struct BreadcrumbRecord: Codable, Sendable {
+public nonisolated struct BreadcrumbRecord: Codable, Sendable {
     public let id: UUID
     public let category: String
     public let message: String
@@ -47,7 +47,7 @@ public struct BreadcrumbRecord: Codable, Sendable {
     }
 }
 
-public struct FeatureStateSnapshotRecord: Codable, Sendable {
+public nonisolated struct FeatureStateSnapshotRecord: Codable, Sendable {
     public let featureKey: String
     public let payload: Data
     public let createdAt: Date

@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-public struct PrivacyAwareEventFilter: Sendable {
+public nonisolated struct PrivacyAwareEventFilter: Sendable {
     private let redactor: SecretRedactor
 
     public init(redactor: SecretRedactor = SecretRedactor()) {
