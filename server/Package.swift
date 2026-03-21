@@ -40,6 +40,7 @@ let package = Package(
             dependencies: [
                 .target(name: "MusesServer"),
                 .product(name: "VaporTesting", package: "vapor"),
+                .product(name: "XCTVapor", package: "vapor"),
             ],
             path: "Tests/MusesServerTests",
             swiftSettings: swiftSettings

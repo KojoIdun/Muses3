@@ -13,6 +13,7 @@ public nonisolated struct PrivacyAwareEventFilter: Sendable {
             id: event.id,
             name: event.name,
             type: event.type,
+            severity: event.severity,
             payload: AnalyticsPayload(attributes: redactor.redact(metadata: event.payload.attributes)),
             context: AnalyticsContext(
                 featureArea: event.context.featureArea,
