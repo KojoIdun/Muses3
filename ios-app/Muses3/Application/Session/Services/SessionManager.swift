@@ -56,7 +56,15 @@ public final class SessionManager: SessionManaging {
         self.telemetry = telemetry
         if initialSession != nil {
             Task {
-                await telemetry.trackSession(.restored, metadata: ["source": "initial_session"], outcome: "restored")
+                await telemetry.trackSession(
+                    .restored,
+                    correlation: CorrelationContext(
+                        sessionId: initialSession?.sessionID.stringValue,
+                        userId: initialSession?.userID.stringValue
+                    ),
+                    metadata: ["source": "initial_session"],
+                    outcome: "restored"
+                )
             }
         }
     }
@@ -108,18 +116,42 @@ public final class SessionManager: SessionManaging {
             tokenStore.clear() // Defensive cleanup ensures no stale token remains persisted if an invalid session was attempted.
             self.session = nil // Clear in-memory session so auth state remains truthful.
             Task {
-                await telemetry.trackSession(.refreshFailed, severity: .warning, metadata: ["reason": "expired_session"], outcome: "failure")
+                await telemetry.trackSession(
+                    .refreshFailed,
+                    severity: .warning,
+                    correlation: CorrelationContext(
+                        sessionId: session.sessionID.stringValue,
+                        userId: session.userID.stringValue
+                    ),
+                    metadata: ["reason": "expired_session"],
+                    outcome: "failure")
             }
             return
         }
         
         Task {
-            await telemetry.trackSession(.refreshStarted, metadata: ["user_id": session.userID.stringValue], outcome: "started")
+            await telemetry.trackSession(
+                .refreshStarted,
+                correlation: CorrelationContext(
+                    sessionId: session.sessionID.stringValue,
+                    userId: session.userID.stringValue
+                ),
+                metadata: ["user_id": session.userID.stringValue],
+                outcome: "started"
+            )
         }
         tokenStore.save(sanitizedToken) // Persist token first so networking can immediately attach Authorization on subsequent requests.
         self.session = session // Publish the fully-defined runtime session once secure persistence succeeded.
         Task {
-            await telemetry.trackSession(.refreshSucceeded, metadata: ["user_id": session.userID.stringValue], outcome: "success")
+            await telemetry.trackSession(
+                .refreshSucceeded,
+                correlation: CorrelationContext(
+                    sessionId: session.sessionID.stringValue,
+                    userId: session.userID.stringValue
+                ),
+                metadata: ["user_id": session.userID.stringValue],
+                outcome: "success"
+            )
         }
     }
     
@@ -173,9 +205,21 @@ public final class SessionManager: SessionManaging {
     public func endSession(clearPersistedToken: Bool = true) {
         
         if clearPersistedToken { // Only clear secure storage when the caller explicitly wants full auth teardown.
+            let endingSession = session
             tokenStore.clear() // Remove the persisted token so future authenticated requests cannot continue.
             Task {
-                await telemetry.trackSession(.logout, metadata: ["clear_persisted_token": String(clearPersistedToken)], outcome: "logout")
+                await telemetry.trackSession(
+                    .logout,
+                    correlation: CorrelationContext(
+                        sessionId: endingSession?.sessionID.stringValue,
+                        userId: endingSession?.userID.stringValue
+                    ),
+                    metadata: [
+                        "clear_persisted_token": String(clearPersistedToken),
+                        "user_id": endingSession?.userID.stringValue ?? "unknown"
+                    ],
+                    outcome: "logout"
+                )
             }
         }
         
@@ -194,7 +238,19 @@ public final class SessionManager: SessionManaging {
         guard session.isExpired else { return } // Only perform teardown when the current runtime session is actually expired.
         
         Task {
-            await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["reason": "expired_session"], outcome: "forced_signout")
+            await telemetry.trackSession(
+                .forcedSignout,
+                severity: .warning,
+                correlation: CorrelationContext(
+                    sessionId: session.sessionID.stringValue,
+                    userId: session.userID.stringValue
+                ),
+                metadata: [
+                    "reason": "expired_session",
+                    "user_id": session.userID.stringValue
+                ],
+                outcome: "forced_signout"
+            )
         }
         endSession(clearPersistedToken: true) // Expired authenticated state must be removed from both memory and token storage.
     }

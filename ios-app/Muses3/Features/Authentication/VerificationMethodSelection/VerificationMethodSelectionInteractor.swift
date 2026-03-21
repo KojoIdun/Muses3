@@ -52,6 +52,7 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 flow: "verification_method_selection",
                 operation: "start_verification",
                 metadata: [
+                    "user_id": userID.stringValue,
                     "verification_type": normalizedMethod,
                     "channel": normalizedMethod
                 ]

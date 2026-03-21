@@ -24,6 +24,20 @@ struct AuthenticationFeatureTelemetry: Sendable {
         }
     }
 
+    func loginVerificationRequired(
+        userID: UserID,
+        verificationType: String? = nil,
+        availableVerificationTypes: [String]? = nil
+    ) {
+        loginSucceeded(
+            userID: userID,
+            sessionIssued: false,
+            verificationRequired: true,
+            verificationType: verificationType,
+            availableVerificationTypes: availableVerificationTypes
+        )
+    }
+
     func loginSucceeded(
         userID: UserID,
         sessionIssued: Bool,
@@ -49,6 +63,7 @@ struct AuthenticationFeatureTelemetry: Sendable {
             await telemetry.track(
                 ObservabilityCatalog.Auth.loginSucceeded,
                 featureArea: .authentication,
+                correlation: CorrelationContext(userId: userID.stringValue),
                 metadata: metadata,
                 outcome: verificationRequired ? "verification_required" : "success"
             )
@@ -114,44 +129,91 @@ struct AuthenticationFeatureTelemetry: Sendable {
         emit(.interactorOfflineFallbackEntered, severity: .notice, metadata: metadata.merging(["flow": flow, "operation": operation, "fallback": fallback], uniquingKeysWith: { _, new in new }), outcome: "entered")
     }
 
-    func verificationRequested(flow: String, operation: String, channel: String, destinationKind: String? = nil) {
+    func verificationRequested(
+        flow: String,
+        operation: String,
+        channel: String,
+        userID: UserID? = nil,
+        draftID: UUID? = nil,
+        destinationKind: String? = nil
+    ) {
         var metadata = [
             "flow": flow,
             "operation": operation,
             "channel": channel
         ]
+        if let userID {
+            metadata["user_id"] = userID.stringValue
+        }
+        if let draftID {
+            metadata["draft_id"] = draftID.uuidString
+        }
         if let destinationKind, destinationKind.isEmpty == false {
             metadata["destination_kind"] = destinationKind
         }
-        emit(.interactorOperationStarted, metadata: metadata, outcome: "started")
+        emit(.interactorOperationStarted, correlation: userID.map { CorrelationContext(userId: $0.stringValue) } ?? CorrelationContext(), metadata: metadata, outcome: "started")
     }
 
-    func verificationRequestSucceeded(flow: String, operation: String, channel: String, metadata extraMetadata: [String: String] = [:]) {
-        emit(.interactorOperationSucceeded, metadata: extraMetadata.merging([
+    func verificationRequestSucceeded(
+        flow: String,
+        operation: String,
+        channel: String,
+        userID: UserID? = nil,
+        draftID: UUID? = nil,
+        metadata extraMetadata: [String: String] = [:]
+    ) {
+        var baseMetadata = [
             "flow": flow,
             "operation": operation,
             "channel": channel
-        ], uniquingKeysWith: { _, new in new }), outcome: "success")
+        ]
+        if let userID {
+            baseMetadata["user_id"] = userID.stringValue
+        }
+        if let draftID {
+            baseMetadata["draft_id"] = draftID.uuidString
+        }
+        emit(
+            .interactorOperationSucceeded,
+            correlation: userID.map { CorrelationContext(userId: $0.stringValue) } ?? CorrelationContext(),
+            metadata: extraMetadata.merging(baseMetadata, uniquingKeysWith: { _, new in new }),
+            outcome: "success"
+        )
     }
 
-    func verificationRequestFailed(flow: String, operation: String, channel: String, reason: String) {
-        emit(.interactorOperationFailed, severity: .warning, metadata: [
+    func verificationRequestFailed(
+        flow: String,
+        operation: String,
+        channel: String,
+        reason: String,
+        userID: UserID? = nil,
+        draftID: UUID? = nil
+    ) {
+        var metadata = [
             "flow": flow,
             "operation": operation,
             "channel": channel,
             "reason": reason
-        ], outcome: "failure")
+        ]
+        if let userID {
+            metadata["user_id"] = userID.stringValue
+        }
+        if let draftID {
+            metadata["draft_id"] = draftID.uuidString
+        }
+        emit(.interactorOperationFailed, severity: .warning, correlation: userID.map { CorrelationContext(userId: $0.stringValue) } ?? CorrelationContext(), metadata: metadata, outcome: "failure")
     }
 
     private func emit(
         _ name: AuthenticationTelemetryName,
         type: AnalyticsEventType = .userAction,
         severity: TelemetrySeverity = .info,
+        correlation: CorrelationContext = CorrelationContext(),
         metadata: [String: String],
         outcome: String
     ) {
         Task {
-            await telemetry.trackAuthentication(name, type: type, severity: severity, metadata: metadata, outcome: outcome)
+            await telemetry.trackAuthentication(name, type: type, severity: severity, correlation: correlation, metadata: metadata, outcome: outcome)
         }
     }
 }

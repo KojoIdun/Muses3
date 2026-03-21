@@ -81,7 +81,12 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     func confirmVerification(code: PhoneVerificationEntity.VerifiedCode) async { // Called by the presenter after local validation succeeds.
 
         analytics.trackPhoneVerificationStarted() // Record that a verification attempt actually began without storing the sensitive OTP itself.
-        telemetry.verificationRequested(flow: "phone_verification", operation: "confirm_verification", channel: VerificationInputPolicy.phoneType)
+        telemetry.verificationRequested(
+            flow: "phone_verification",
+            operation: "confirm_verification",
+            channel: VerificationInputPolicy.phoneType,
+            userID: userID
+        )
 
         await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can show loading.
 
@@ -122,12 +127,19 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 flow: "phone_verification",
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.phoneType,
+                userID: verifiedUserID,
                 metadata: ["session_issued": "true"]
             )
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {
             analytics.trackPhoneVerificationFailed() // Record verification failure without leaking sensitive request data.
-            telemetry.verificationRequestFailed(flow: "phone_verification", operation: "confirm_verification", channel: VerificationInputPolicy.phoneType, reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "phone_verification",
+                operation: "confirm_verification",
+                channel: VerificationInputPolicy.phoneType,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface backend/network/decoding failures back to the presenter for user messaging.
         }
     }
@@ -137,7 +149,12 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     func resendVerification() async { // Called by the presenter when the user taps the resend action.
 
         analytics.trackPhoneResendAttempted() // Record resend intent because OTP resend frequency is useful auth-funnel telemetry.
-        telemetry.verificationRequested(flow: "phone_verification", operation: "resend_verification", channel: VerificationInputPolicy.phoneType)
+        telemetry.verificationRequested(
+            flow: "phone_verification",
+            operation: "resend_verification",
+            channel: VerificationInputPolicy.phoneType,
+            userID: userID
+        )
 
         if let last = lastResendTime { // Check whether a successful resend happened recently.
             let elapsed = Date().timeIntervalSince(last) // Compute elapsed time so the local cooldown can be enforced immediately.
@@ -158,10 +175,21 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect local cooldown immediately.
             analytics.trackPhoneResendSucceeded() // Record resend success without including destination or OTP contents.
-            telemetry.verificationRequestSucceeded(flow: "phone_verification", operation: "resend_verification", channel: VerificationInputPolicy.phoneType)
+            telemetry.verificationRequestSucceeded(
+                flow: "phone_verification",
+                operation: "resend_verification",
+                channel: VerificationInputPolicy.phoneType,
+                userID: userID
+            )
             await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
-            telemetry.verificationRequestFailed(flow: "phone_verification", operation: "resend_verification", channel: VerificationInputPolicy.phoneType, reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "phone_verification",
+                operation: "resend_verification",
+                channel: VerificationInputPolicy.phoneType,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures through the existing error path for consistent UX.
         }
     }
