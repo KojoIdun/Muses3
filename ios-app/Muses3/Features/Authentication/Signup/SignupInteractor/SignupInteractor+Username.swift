@@ -27,6 +27,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         draftId: UUID, // Draft identity used by the backend to resolve which signup draft should reserve the username.
         username: String // Raw username typed by the user.
     ) async throws -> SignupUsernameCheckResponseDTO { // Checks username availability and reservation after boundary sanitization.
+        telemetry.signupDraftOperationStarted(operation: "signup_username_check", draftID: draftId)
 
         let sanitizedUsername = username // Boundary user input is always untrusted and must be normalized before transport.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so pasted usernames behave predictably.
@@ -41,6 +42,20 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             username: sanitizedUsername // Send normalized username so transport payload matches client-side expectations.
         )
 
-        return try await apiClient.checkSignupUsername(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+        do {
+            let response = try await apiClient.checkSignupUsername(request) // Delegate transport to the API client so the interactor stays business-logic focused.
+            telemetry.signupDraftOperationSucceeded(
+                operation: "signup_username_check",
+                draftID: draftId,
+                metadata: [
+                    "username_available": String(response.isAvailable),
+                    "reservation_expires_at": response.reservationExpiresAt.ISO8601Format()
+                ]
+            )
+            return response
+        } catch {
+            telemetry.signupDraftOperationFailed(operation: "signup_username_check", draftID: draftId, reason: "request_failed")
+            throw error
+        }
     }
 }
