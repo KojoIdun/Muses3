@@ -29,7 +29,13 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
             latestReceivedAt: records.map(\.receivedAt).max(),
             countsBySourceRuntime: groupedCounts(for: records, keyPath: \.sourceRuntime),
             countsByCatalogVersionStatus: groupedCounts(for: records, keyPath: \.catalogVersionStatus),
-            countsByValidationResult: groupedCounts(for: records, keyPath: \.validationResult)
+            countsByValidationResult: groupedCounts(for: records, keyPath: \.validationResult),
+            countsByClientCatalogVersion: groupedOptionalCounts(for: records, keyPath: \.clientCatalogVersion),
+            countsByErrorCode: groupedOptionalCounts(for: records, keyPath: \.errorCode),
+            mismatchedClientCatalogVersions: Dictionary(
+                grouping: records.filter { $0.catalogVersionStatus == "mismatched" },
+                by: { $0.clientCatalogVersion ?? "missing" }
+            ).mapValues(\.count)
         )
     }
 
@@ -38,5 +44,12 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         keyPath: KeyPath<TelemetryIngestionAttemptRecord, String>
     ) -> [String: Int] {
         Dictionary(grouping: records, by: { $0[keyPath: keyPath] }).mapValues(\.count)
+    }
+
+    private func groupedOptionalCounts(
+        for records: [TelemetryIngestionAttemptRecord],
+        keyPath: KeyPath<TelemetryIngestionAttemptRecord, String?>
+    ) -> [String: Int] {
+        Dictionary(grouping: records, by: { $0[keyPath: keyPath] ?? "missing" }).mapValues(\.count)
     }
 }

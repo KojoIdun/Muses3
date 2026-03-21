@@ -104,6 +104,7 @@ This means future coding should be judged against the framework and the existing
 
 - Shared client observability contracts and services.
 - Client-local persistence stores for telemetry, diagnostics, retry, and crash staging.
+- Client delivery outcome diagnostics for telemetry flushes and crash uploads.
 - Infrastructure-first client instrumentation for networking, routing, session, realtime, and offline queue flows.
 - Server telemetry ingestion routes plus request trace, audit, and error-event persistence.
 
@@ -115,7 +116,6 @@ This means future coding should be judged against the framework and the existing
 
 ### Not implemented yet
 
-- Client delivery pipeline that flushes buffered telemetry to server endpoints and records delivery outcomes.
 - Release-health dashboards, alert execution, and operational observability tooling.
 - Full framework-wide feature coverage across feed, search, messaging, groups, commerce, notifications, profiles, recommendations, moderation, and background jobs.
 

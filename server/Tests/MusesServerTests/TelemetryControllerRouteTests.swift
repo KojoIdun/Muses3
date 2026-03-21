@@ -35,7 +35,10 @@ final class TelemetryControllerRouteTests: XCTestCase {
             latestReceivedAt: Date(timeIntervalSince1970: 1_710_000_100),
             countsBySourceRuntime: ["ios": 3, "worker": 1],
             countsByCatalogVersionStatus: ["matched": 2, "mismatched": 1, "missing": 1],
-            countsByValidationResult: ["accepted": 2, "failed_ingestion_write": 1, "rejected_uncataloged_event_name": 1]
+            countsByValidationResult: ["accepted": 2, "failed_ingestion_write": 1, "rejected_uncataloged_event_name": 1],
+            countsByClientCatalogVersion: [TelemetryCatalog.catalogVersion: 2, "catalog_client_v7": 1, "missing": 1],
+            countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
+            mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
         )
         app.telemetryOperationsReporter = StubTelemetryOperationsReporter(summary: expected)
         try app.register(collection: TelemetryController())
@@ -63,7 +66,10 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 latestReceivedAt: nil,
                 countsBySourceRuntime: [:],
                 countsByCatalogVersionStatus: [:],
-                countsByValidationResult: [:]
+                countsByValidationResult: [:],
+                countsByClientCatalogVersion: [:],
+                countsByErrorCode: [:],
+                mismatchedClientCatalogVersions: [:]
             )
         )
         try app.register(collection: TelemetryController())

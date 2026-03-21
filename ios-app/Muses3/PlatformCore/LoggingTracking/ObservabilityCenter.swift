@@ -44,23 +44,26 @@ public struct ObservabilityCenter: Sendable {
             LocalStoreLogDestination(outbox: stores.telemetryOutbox, formatter: formatter),
             UploadQueueLogDestination(outbox: stores.telemetryOutbox, formatter: formatter)
         ])
-        let analytics = AnalyticsEngine(
-            filter: PrivacyAwareEventFilter(),
-            samplingPolicy: AnalyticsSamplingPolicy(defaultRate: 1.0),
-            outbox: stores.telemetryOutbox,
-            deliverer: HTTPTelemetryBatchDeliverer(),
-            logger: logger
-        )
         let diagnostics = DiagnosticsCenter(
             breadcrumbStore: stores.breadcrumbRingBuffer,
             snapshotStore: stores.featureStateSnapshot,
             logger: logger,
             debugOverlayState: capabilities.supportsDebugOverlay ? DebugOverlayState() : nil
         )
+        let deliveryDiagnostics = ObservabilityDeliveryDiagnostics(diagnostics: diagnostics, logger: logger)
+        let analytics = AnalyticsEngine(
+            filter: PrivacyAwareEventFilter(),
+            samplingPolicy: AnalyticsSamplingPolicy(defaultRate: 1.0),
+            outbox: stores.telemetryOutbox,
+            deliverer: HTTPTelemetryBatchDeliverer(),
+            deliveryDiagnostics: deliveryDiagnostics,
+            logger: logger
+        )
         let errorReporter = ErrorReporter(
             crashStore: stores.crashStagingReport,
             breadcrumbs: stores.breadcrumbRingBuffer,
-            deliverer: HTTPCrashReportDeliverer()
+            deliverer: HTTPCrashReportDeliverer(),
+            deliveryDiagnostics: deliveryDiagnostics
         )
         return ObservabilityCenter(
             logger: logger,

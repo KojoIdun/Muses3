@@ -5,6 +5,7 @@ public actor AnalyticsEngine {
     private let samplingPolicy: AnalyticsSamplingPolicy
     private let outbox: TelemetryOutboxStoring
     private let deliverer: TelemetryBatchDelivering
+    private let deliveryDiagnostics: any ObservabilityDeliveryDiagnosing
     private let logger: AppLogger?
     private let flushInterval: TimeInterval
     private var flushScheduler: TelemetryFlushScheduler?
@@ -14,6 +15,7 @@ public actor AnalyticsEngine {
         samplingPolicy: AnalyticsSamplingPolicy = AnalyticsSamplingPolicy(),
         outbox: TelemetryOutboxStoring,
         deliverer: TelemetryBatchDelivering = NoOpTelemetryBatchDeliverer(),
+        deliveryDiagnostics: any ObservabilityDeliveryDiagnosing = NoOpObservabilityDeliveryDiagnostics(),
         logger: AppLogger? = nil,
         flushInterval: TimeInterval = 30
     ) {
@@ -21,6 +23,7 @@ public actor AnalyticsEngine {
         self.samplingPolicy = samplingPolicy
         self.outbox = outbox
         self.deliverer = deliverer
+        self.deliveryDiagnostics = deliveryDiagnostics
         self.logger = logger
         self.flushInterval = flushInterval
     }
@@ -66,6 +69,7 @@ public actor AnalyticsEngine {
             guard batch.isEmpty == false else { return }
 
             do {
+                await deliveryDiagnostics.recordTelemetryFlushStarted(batchSize: batch.count)
                 let result = try await deliverer.deliver(batch)
 
                 if result.deliveredIDs.isEmpty == false {
@@ -83,14 +87,22 @@ public actor AnalyticsEngine {
                         )
                     }
                 }
+
+                await deliveryDiagnostics.recordTelemetryFlushSucceeded(
+                    batchSize: batch.count,
+                    deliveredCount: result.deliveredIDs.count,
+                    failedCount: result.failedIDsByReason.count
+                )
             } catch {
                 let nextAttemptAt = nextRetryDate(for: batch)
+                let reason = String(describing: error)
                 try? await outbox.recordDeliveryFailure(
                     ids: batch.map(\.id),
-                    reason: String(describing: error),
+                    reason: reason,
                     nextAttemptAt: nextAttemptAt
                 )
-                await logger?.log(.error, "Telemetry batch delivery failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error), "batch_size": String(batch.count)]))
+                await deliveryDiagnostics.recordTelemetryFlushFailed(batchSize: batch.count, reason: reason)
+                await logger?.log(.error, "Telemetry batch delivery failed", context: LogContext(category: .analytics, metadata: ["reason": reason, "batch_size": String(batch.count)]))
                 return
             }
         }

@@ -13,6 +13,9 @@ struct TelemetryOperationsSummary: Content, Equatable, Sendable {
     let countsBySourceRuntime: [String: Int]
     let countsByCatalogVersionStatus: [String: Int]
     let countsByValidationResult: [String: Int]
+    let countsByClientCatalogVersion: [String: Int]
+    let countsByErrorCode: [String: Int]
+    let mismatchedClientCatalogVersions: [String: Int]
 }
 
 protocol TelemetryOperationsReporting: Sendable {

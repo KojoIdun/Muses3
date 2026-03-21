@@ -105,6 +105,7 @@ public actor ErrorReporter {
     private let crashStore: CrashStagingReportStoring
     private let breadcrumbs: BreadcrumbRingBufferStoring
     private let deliverer: CrashReportDelivering
+    private let deliveryDiagnostics: any ObservabilityDeliveryDiagnosing
     private let redactor: SecretRedactor
 
     public init(
@@ -112,12 +113,14 @@ public actor ErrorReporter {
         crashStore: CrashStagingReportStoring,
         breadcrumbs: BreadcrumbRingBufferStoring,
         deliverer: CrashReportDelivering = HTTPCrashReportDeliverer(),
+        deliveryDiagnostics: any ObservabilityDeliveryDiagnosing = NoOpObservabilityDeliveryDiagnostics(),
         redactor: SecretRedactor = SecretRedactor()
     ) {
         self.classifier = classifier
         self.crashStore = crashStore
         self.breadcrumbs = breadcrumbs
         self.deliverer = deliverer
+        self.deliveryDiagnostics = deliveryDiagnostics
         self.redactor = redactor
     }
 
@@ -164,6 +167,7 @@ public actor ErrorReporter {
             guard reports.isEmpty == false else { return }
 
             do {
+                await deliveryDiagnostics.recordCrashUploadStarted(reportCount: reports.count)
                 let failuresByReportID = try await deliverer.deliver(reports)
                 let failedIDs = Set(failuresByReportID.keys)
                 let deliveredIDs = reports.map(\.reportID).filter { failedIDs.contains($0) == false }
@@ -183,13 +187,21 @@ public actor ErrorReporter {
                         )
                     }
                 }
+
+                await deliveryDiagnostics.recordCrashUploadSucceeded(
+                    reportCount: reports.count,
+                    deliveredCount: deliveredIDs.count,
+                    failedCount: failuresByReportID.count
+                )
             } catch {
+                let reason = String(describing: error)
                 let nextUploadAt = nextRetryDate(for: reports)
                 try? await crashStore.markUploadScheduled(
                     reportIDs: reports.map(\.reportID),
                     nextUploadAt: nextUploadAt,
-                    reason: String(describing: error)
+                    reason: reason
                 )
+                await deliveryDiagnostics.recordCrashUploadFailed(reportCount: reports.count, reason: reason)
                 return
             }
         }
