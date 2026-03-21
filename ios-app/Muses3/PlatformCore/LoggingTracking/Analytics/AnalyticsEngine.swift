@@ -35,6 +35,11 @@ public actor AnalyticsEngine {
     }
 
     public func track(_ event: AnalyticsEvent) async {
+        guard ObservabilityCatalog.contains(eventName: event.name) else {
+            await logger?.log(.notice, "Analytics event dropped by observability catalog", context: LogContext(category: .analytics, metadata: ["event": event.name]))
+            return
+        }
+
         guard filter.allows(event) else {
             await logger?.log(.notice, "Analytics event dropped by privacy filter", context: LogContext(category: .analytics, metadata: ["event": event.name]))
             return
