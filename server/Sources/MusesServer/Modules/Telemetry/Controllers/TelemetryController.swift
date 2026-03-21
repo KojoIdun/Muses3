@@ -22,19 +22,59 @@ struct TelemetryController: RouteCollection {
     func ingestEvent(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
         guard TelemetryCatalog.contains(eventName: event.name) else {
+            await recordAttempt(
+                on: req.application,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_event_name",
+                errorCode: nil,
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
             throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry event: \(event.name)")
         }
         try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: event, kind: "event"))
+        await recordAttempt(
+            on: req.application,
+            eventID: event.id,
+            sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+            httpStatus: Int(HTTPResponseStatus.accepted.code),
+            validationResult: "accepted",
+            errorCode: nil,
+            retryable: false,
+            payloadSizeBytes: payloadSizeBytes(for: event)
+        )
         return .accepted
     }
 
     func ingestError(req: Request) async throws -> HTTPStatus {
         let event = try req.content.decode(IncomingTelemetryEvent.self)
         guard TelemetryCatalog.contains(eventName: event.name) else {
+            await recordAttempt(
+                on: req.application,
+                eventID: event.id,
+                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_event_name",
+                errorCode: event.payload["error_code"],
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: event)
+            )
             throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry event: \(event.name)")
         }
         if let errorCode = event.payload["error_code"] {
             guard TelemetryCatalog.contains(errorCode: errorCode) else {
+                await recordAttempt(
+                    on: req.application,
+                    eventID: event.id,
+                    sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
+                    httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                    validationResult: "rejected_uncataloged_error_code",
+                    errorCode: errorCode,
+                    retryable: false,
+                    payloadSizeBytes: payloadSizeBytes(for: event)
+                )
                 throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry error code: \(errorCode)")
             }
         }
@@ -64,12 +104,32 @@ struct TelemetryController: RouteCollection {
         )
 
         try await req.application.telemetryService.ingest(makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+        await recordAttempt(
+            on: req.application,
+            eventID: enrichedEvent.id,
+            sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+            httpStatus: Int(HTTPResponseStatus.accepted.code),
+            validationResult: "accepted",
+            errorCode: enrichedPayload["error_code"],
+            retryable: false,
+            payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+        )
         return .accepted
     }
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
         guard TelemetryCatalog.contains(eventName: metric.name) else {
+            await recordAttempt(
+                on: req.application,
+                eventID: nil,
+                sourceRuntime: metric.payload["runtime"] ?? metric.payload["source"] ?? "performance",
+                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                validationResult: "rejected_uncataloged_metric_name",
+                errorCode: nil,
+                retryable: false,
+                payloadSizeBytes: payloadSizeBytes(for: metric)
+            )
             throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry metric: \(metric.name)")
         }
         let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
@@ -81,6 +141,16 @@ struct TelemetryController: RouteCollection {
             payload: payload
         )
         try await req.application.telemetryService.ingest(event)
+        await recordAttempt(
+            on: req.application,
+            eventID: event.id,
+            sourceRuntime: payload["runtime"] ?? payload["source"] ?? "performance",
+            httpStatus: Int(HTTPResponseStatus.accepted.code),
+            validationResult: "accepted",
+            errorCode: nil,
+            retryable: false,
+            payloadSizeBytes: payloadSizeBytes(for: metric)
+        )
         return .accepted
     }
 
@@ -151,5 +221,38 @@ struct TelemetryController: RouteCollection {
                 ]
             )
         }
+    }
+
+    private func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        httpStatus: Int?,
+        validationResult: String,
+        errorCode: String?,
+        retryable: Bool,
+        payloadSizeBytes: Int
+    ) async {
+        guard let writer = app.telemetryIngestionAttemptWriter else { return }
+        try? await writer.write(
+            TelemetryIngestionAttempt(
+                eventID: eventID,
+                sourceRuntime: sourceRuntime,
+                receivedAt: Date(),
+                httpStatus: httpStatus,
+                validationResult: validationResult,
+                errorCode: errorCode,
+                retryable: retryable,
+                payloadSizeBytes: payloadSizeBytes
+            )
+        )
+    }
+
+    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
+        (try? JSONEncoder().encode(event).count) ?? 0
+    }
+
+    private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
+        (try? JSONEncoder().encode(metric).count) ?? 0
     }
 }
