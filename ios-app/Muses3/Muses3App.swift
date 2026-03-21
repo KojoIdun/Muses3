@@ -66,6 +66,7 @@ struct Muses3App: App {
                 .task {
                     await rootState.observability.analytics.start()
                     await rootState.observability.analytics.triggerFlush()
+                    await rootState.observability.errorReporter.uploadPendingReports()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
@@ -73,10 +74,12 @@ struct Muses3App: App {
                         Task {
                             await rootState.observability.analytics.start()
                             await rootState.observability.analytics.triggerFlush()
+                            await rootState.observability.errorReporter.uploadPendingReports()
                         }
                     case .background:
                         Task {
                             await rootState.observability.analytics.triggerFlush()
+                            await rootState.observability.errorReporter.uploadPendingReports()
                         }
                     default:
                         break

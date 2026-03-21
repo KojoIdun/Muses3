@@ -46,7 +46,8 @@ public struct ObservabilityCenter: Sendable {
         )
         let errorReporter = ErrorReporter(
             crashStore: stores.crashStagingReport,
-            breadcrumbs: stores.breadcrumbRingBuffer
+            breadcrumbs: stores.breadcrumbRingBuffer,
+            deliverer: HTTPCrashReportDeliverer()
         )
         return ObservabilityCenter(
             logger: logger,
