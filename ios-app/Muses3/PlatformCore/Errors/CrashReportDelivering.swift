@@ -69,7 +69,7 @@ private nonisolated struct CrashTelemetryRequest: Encodable {
 
     init(report: CrashStagingReportRecord) {
         id = report.reportID
-        name = report.error.code.rawValue
+        name = ObservabilityCatalog.Errors.reportCaptured
         occurredAt = report.stagedAt
         payload = report.error.metadata.merging([
             "error_code": report.error.code.rawValue,

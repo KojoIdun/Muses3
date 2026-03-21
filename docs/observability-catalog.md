@@ -44,6 +44,7 @@ This file is the source of truth for canonical event names and stable error code
 - `validation.rule.rejected`
 - `policy.block.recorded`
 - `retry.queue.replayed`
+- `error.report.captured`
 - `realtime.connect.start`
 - `realtime.connected`
 - `realtime.disconnected`

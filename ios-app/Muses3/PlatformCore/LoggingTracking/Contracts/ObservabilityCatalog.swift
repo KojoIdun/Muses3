@@ -50,6 +50,10 @@ public enum ObservabilityCatalog {
         public static let interactorOfflineFallbackEntered = "authentication.interactor.offline_fallback_entered"
     }
 
+    public enum Errors {
+        public static let reportCaptured = "error.report.captured"
+    }
+
     public static let allEventNames: Set<String> = [
         Navigation.screenShown,
         Navigation.routeTransition,
@@ -81,7 +85,8 @@ public enum ObservabilityCatalog {
         Authentication.interactorOperationSucceeded,
         Authentication.interactorOperationFailed,
         Authentication.interactorRetryScheduled,
-        Authentication.interactorOfflineFallbackEntered
+        Authentication.interactorOfflineFallbackEntered,
+        Errors.reportCaptured
     ]
 
     public static func contains(eventName: String) -> Bool {

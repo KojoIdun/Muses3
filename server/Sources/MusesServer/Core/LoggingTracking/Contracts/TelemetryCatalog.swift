@@ -39,6 +39,7 @@ enum TelemetryCatalog {
         "validation.rule.rejected",
         "policy.block.recorded",
         "retry.queue.replayed",
+        "error.report.captured",
         "realtime.connect.start",
         "realtime.connected",
         "realtime.disconnected",
