@@ -35,6 +35,7 @@ public struct ObservabilityCenter: Sendable {
             filter: PrivacyAwareEventFilter(),
             samplingPolicy: AnalyticsSamplingPolicy(defaultRate: 1.0),
             outbox: stores.telemetryOutbox,
+            deliverer: HTTPTelemetryBatchDeliverer(),
             logger: logger
         )
         let diagnostics = DiagnosticsCenter(
@@ -45,7 +46,8 @@ public struct ObservabilityCenter: Sendable {
         )
         let errorReporter = ErrorReporter(
             crashStore: stores.crashStagingReport,
-            breadcrumbs: stores.breadcrumbRingBuffer
+            breadcrumbs: stores.breadcrumbRingBuffer,
+            deliverer: HTTPCrashReportDeliverer()
         )
         return ObservabilityCenter(
             logger: logger,
