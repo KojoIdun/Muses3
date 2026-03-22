@@ -202,7 +202,13 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 userID: userID,
                 metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response)
             )
-            await presenter?.resendSucceeded(until: response.resendAvailableAt) // Notify the presenter so the UI can show success feedback and the refreshed cooldown window.
+            await presenter?.resendSucceeded(
+                challenge: VerificationChallengeState(
+                    channel: response.channel,
+                    expiresAt: response.expiresAt,
+                    resendAvailableAt: response.resendAvailableAt
+                )
+            ) // Notify the presenter using the full backend-authored challenge state so phone resend UI stays aligned with both cooldown and expiry.
         } catch {
             telemetry.verificationRequestFailed(
                 flow: "phone_verification",
@@ -222,6 +228,6 @@ protocol PhoneVerificationInteractorOutput: AnyObject { // Presenter output cont
     func verificationDidStart() async // Called when verification begins so the presenter can show loading.
     func verificationSucceeded() async // Called when verification succeeds so the presenter can update the UI.
     func verificationFailed(message: String) async // Called when verification or resend fails so the presenter can show an error.
-    func resendSucceeded(until resendAvailableAt: Date) async // Called when resend succeeds so the presenter can show confirmation and refresh cooldown state.
+    func resendSucceeded(challenge: VerificationChallengeState) async // Called when resend succeeds so the presenter can refresh both cooldown and expiry from backend-authored timing.
     func resendCooldownActive(until resendAvailableAt: Date) async // Called when resend is locally throttled so the presenter can show remaining time.
 }
