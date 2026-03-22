@@ -63,16 +63,16 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
 
 extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInteractorOutput {
 
-    func verificationStarted(method: String) async {
+    func verificationStarted(method: String, challenge: VerificationChallengeState) async {
         await MainActor.run {
             isLoading = false
 
             telemetry.presenterStateTransitionChanged(flow: "verification_method_selection", screen: "verification_method_selection", from: "selecting", to: method, metadata: ["user_id": userID.stringValue, "verification_type": method])
 
             if method == "phone" {
-                router.push(.phoneVerification(userID: userID))
+                router.push(.phoneVerification(userID: userID, challenge: challenge))
             } else {
-                router.push(.emailVerification(userID: userID))
+                router.push(.emailVerification(userID: userID, challenge: challenge))
             }
         }
     }

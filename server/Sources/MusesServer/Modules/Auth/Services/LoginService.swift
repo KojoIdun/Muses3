@@ -113,6 +113,8 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 expiresAt: nil, // No authenticated session exists yet, so there is no session expiry to return.
                 verificationRequired: true, // Login is blocked on verification.
                 verificationType: nil, // No single channel is chosen yet because the user must choose first.
+                verificationExpiresAt: nil,
+                verificationResendAvailableAt: nil,
                 availableVerificationTypes: availableVerificationTypes // Provide the full set of currently available verification methods.
             )
         }
@@ -122,6 +124,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         if availableVerificationTypes.count == 1 { // If exactly one channel exists, the user should not be forced to choose.
 
             let chosenType = availableVerificationTypes[0] // The only available channel becomes the authoritative next verification step.
+            let verificationDestination: String
 
             if chosenType == "email" { // Auto-start email verification when email is the only valid unverified channel.
 
@@ -129,27 +132,21 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                     throw Abort(.internalServerError, reason: "User email missing.") // Defensive integrity check in case persisted state drifted.
                 }
 
-                try await VerificationService.generateVerificationCode(
-                    userID: userId, // Bind the verification code to the authenticated user account.
-                    destination: email, // Deliver the code to the stored email destination.
-                    type: "email", // Explicit channel keeps multi-channel logic deterministic.
-                    req: req // Pass request through so verification service can use request-scoped dependencies.
-                )
-            }
-
-            if chosenType == "phone" { // Auto-start phone verification when phone is the only valid unverified channel.
-
+                verificationDestination = email
+            } else {
                 guard let phone = user.phone?.trimmingCharacters(in: .whitespacesAndNewlines), phone.isEmpty == false else {
                     throw Abort(.internalServerError, reason: "User phone missing.") // Defensive integrity check in case persisted state drifted.
                 }
 
-                try await VerificationService.generateVerificationCode(
-                    userID: userId, // Bind the verification code to the authenticated user account.
-                    destination: phone, // Deliver the code to the stored phone destination.
-                    type: "phone", // Explicit channel tells the verification service to use SMS delivery.
-                    req: req // Pass request through so verification service can use request-scoped dependencies.
-                )
+                verificationDestination = phone
             }
+
+            let verificationState = try await VerificationService.generateVerificationCode(
+                userID: userId, // Bind the verification code to the authenticated user account.
+                destination: verificationDestination, // Deliver the code to the stored destination for the chosen channel.
+                type: chosenType, // Explicit channel keeps multi-channel logic deterministic.
+                req: req // Pass request through so verification service can use request-scoped dependencies.
+            )
 
             try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "verification_required", actorUserID: userId, actorType: "user", after: AuditRedaction.sanitize(["verification_type": chosenType]), metadata: ["verification_type": chosenType]), on: req)
 
@@ -159,6 +156,8 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 expiresAt: nil, // No authenticated session exists yet, so there is no session expiry to return.
                 verificationRequired: true, // Explicit flag keeps client auth-state handling deterministic.
                 verificationType: chosenType, // Tell the client exactly which verification screen to show next.
+                verificationExpiresAt: verificationState.expiresAt,
+                verificationResendAvailableAt: verificationState.resendAvailableAt,
                 availableVerificationTypes: nil // Nil because there is no choice to present.
             )
         }
@@ -184,6 +183,8 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             expiresAt: expiresAt, // Return the server-authoritative session expiry so the client does not have to guess.
             verificationRequired: false, // Fully verified user can enter the app immediately.
             verificationType: nil, // No verification screen is needed because login is complete.
+            verificationExpiresAt: nil,
+            verificationResendAvailableAt: nil,
             availableVerificationTypes: nil // Nil because no verification choice is needed.
         )
     }

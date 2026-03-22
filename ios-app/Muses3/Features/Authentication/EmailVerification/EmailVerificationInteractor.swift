@@ -35,6 +35,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
 
     init( // Dependency injection keeps the module testable and decoupled from concrete infrastructure.
         userID: UserID, // Inject the pending-verification user identity.
+        initialChallenge: VerificationChallengeState? = nil, // Optional initial backend timing from login/method-selection keeps resend behavior aligned from screen entry.
         apiClient: any APIClient, // Inject the abstract networking boundary so mocks can be used in tests.
         sessionManager: any SessionManaging, // Inject the session manager so successful verification can start an authenticated session.
         telemetry: AuthenticationFeatureTelemetry
@@ -43,6 +44,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
         self.apiClient = apiClient // Store the API client because backend verification calls depend on it.
         self.sessionManager = sessionManager // Store the session manager because successful verification must start a session.
         self.telemetry = telemetry
+        self.nextResendAvailableAt = initialChallenge?.resendAvailableAt
     }
 
     // MARK: - Verification Submission

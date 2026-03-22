@@ -63,6 +63,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
     init( // Dependency-injection initializer keeps the module testable and avoids hidden globals.
         userID: UserID, // Inject the verified user's identity because verify and resend both depend on it.
+        initialChallenge: VerificationChallengeState? = nil, // Optional initial backend timing from login/method-selection keeps resend behavior aligned from screen entry.
         apiClient: any APIClient, // Inject the abstract API boundary so tests can swap in mocks.
         sessionManager: any SessionManaging, // Inject the session manager so successful verification can start a session.
         analytics: any PhoneVerificationAnalyticsTracking = NoOpPhoneVerificationAnalyticsTracker(), // Default no-op tracker keeps current assembly code simple while preserving the analytics seam.
@@ -73,6 +74,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
         self.sessionManager = sessionManager // Store the session manager because verified auth completion must update global session state.
         self.analytics = analytics // Store the analytics boundary because this interactor is the right place to record coarse verification milestones later.
         self.telemetry = telemetry
+        self.nextResendAvailableAt = initialChallenge?.resendAvailableAt
     }
 
     // MARK: - Confirm Verification

@@ -63,9 +63,19 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
 
     // MARK: - Init
 
-    init(interactor: EmailVerificationInteracting, telemetry: AuthenticationFeatureTelemetry) {
+    init(
+        interactor: EmailVerificationInteracting,
+        initialChallenge: VerificationChallengeState? = nil,
+        telemetry: AuthenticationFeatureTelemetry
+    ) {
         self.interactor = interactor
         self.telemetry = telemetry
+        self.resendCooldownSecondsRemaining = Self.initialCooldownSeconds(from: initialChallenge)
+    }
+
+    private static func initialCooldownSeconds(from challenge: VerificationChallengeState?) -> Int {
+        guard let resendAvailableAt = challenge?.resendAvailableAt else { return 0 }
+        return max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow)))
     }
 
 

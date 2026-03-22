@@ -20,6 +20,14 @@ enum AuthenticationTelemetryResponseMetadata {
             metadata["verification_type"] = verificationType
         }
 
+        if let verificationExpiresAt = response.verificationExpiresAt {
+            metadata["verification_expires_at"] = verificationExpiresAt.ISO8601Format()
+        }
+
+        if let verificationResendAvailableAt = response.verificationResendAvailableAt {
+            metadata["verification_resend_available_at"] = verificationResendAvailableAt.ISO8601Format()
+        }
+
         if let availableVerificationTypes = response.availableVerificationTypes,
            availableVerificationTypes.isEmpty == false {
             metadata["available_verification_types"] = availableVerificationTypes.joined(separator: ",")

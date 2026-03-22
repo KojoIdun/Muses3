@@ -48,5 +48,11 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// - verification has already succeeded
     let verificationType: String?
 
+    /// Authoritative OTP expiration for an auto-started verification challenge.
+    let verificationExpiresAt: Date?
+
+    /// Authoritative resend availability for an auto-started verification challenge.
+    let verificationResendAvailableAt: Date?
+
     let availableVerificationTypes: [String]?
 }

@@ -20,6 +20,7 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
     /// It returns the SwiftUI view ready to present in the navigation stack.
     static func build(
         userID: UserID,
+        challenge: VerificationChallengeState? = nil,
         sessionManager: SessionManaging,
         apiClient: any APIClient,
         telemetry: InfrastructureTelemetry
@@ -30,6 +31,7 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
         // Interactor handles business logic and communicates with backend.
         let interactor = EmailVerificationInteractor(
             userID: userID,
+            initialChallenge: challenge,
             apiClient: apiClient,
             sessionManager: sessionManager,
             telemetry: .emailVerification(telemetry)
@@ -42,6 +44,7 @@ enum EmailVerificationAssembly { // Namespace container so we avoid polluting th
         // holding an imperative reference to a struct view.
         let presenter = EmailVerificationPresenter(
             interactor: interactor,
+            initialChallenge: challenge,
             telemetry: .emailVerification(telemetry)
         )
 

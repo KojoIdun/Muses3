@@ -189,14 +189,14 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
                             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "phone_verification", metadata: ["identifier_kind": identifierKind.rawValue, "verification_type": "phone"])
                             router.push(
-                                .phoneVerification(userID: userID)
+                                 .phoneVerification(userID: userID, challenge: verificationChallenge(from: response, fallbackChannel: "phone"))
                             )
 
                         } else {
 
                             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "email_verification", metadata: ["identifier_kind": identifierKind.rawValue, "verification_type": "email"])
                             router.push(
-                                .emailVerification(userID: userID)
+                                 .emailVerification(userID: userID, challenge: verificationChallenge(from: response, fallbackChannel: "email"))
                             )
                         }
                     }
@@ -216,6 +216,14 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         }
     }
     
+    private func verificationChallenge(from response: LoginResponseDTO, fallbackChannel: String) -> VerificationChallengeState {
+        VerificationChallengeState(
+            channel: response.verificationType ?? fallbackChannel,
+            expiresAt: response.verificationExpiresAt,
+            resendAvailableAt: response.verificationResendAvailableAt
+        )
+    }
+
     func onTapSignup() {
         telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "signup")
         router.push(.signupBirthday)

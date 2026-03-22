@@ -50,6 +50,12 @@ struct LoginResponseDTO: Codable, Sendable {
     let verificationRequired: Bool
     
     let verificationType: String?
+
+    /// Server-authoritative verification-code expiration for auto-started challenges.
+    let verificationExpiresAt: Date?
+
+    /// Server-authoritative resend availability for auto-started challenges.
+    let verificationResendAvailableAt: Date?
     
     /// If multiple channels are available,
     /// server provides all options.

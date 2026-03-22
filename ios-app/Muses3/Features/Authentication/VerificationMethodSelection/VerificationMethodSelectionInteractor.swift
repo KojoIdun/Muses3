@@ -66,7 +66,14 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 userID: userID,
                 metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response).merging(["verification_type": normalizedMethod], uniquingKeysWith: { _, new in new })
             )
-            await presenter?.verificationStarted(method: normalizedMethod)
+            await presenter?.verificationStarted(
+                method: normalizedMethod,
+                challenge: VerificationChallengeState(
+                    channel: response.channel,
+                    expiresAt: response.expiresAt,
+                    resendAvailableAt: response.resendAvailableAt
+                )
+            )
         } catch {
             telemetry.verificationRequestFailed(
                 flow: "verification_method_selection",
@@ -81,6 +88,6 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
 }
 
 protocol VerificationMethodSelectionInteractorOutput: AnyObject {
-    func verificationStarted(method: String) async
+    func verificationStarted(method: String, challenge: VerificationChallengeState) async
     func verificationFailed(message: String) async
 }
