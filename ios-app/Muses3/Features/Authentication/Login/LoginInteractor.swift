@@ -95,24 +95,18 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         if responseDTO.verificationRequired {
             telemetry.loginVerificationRequired(
                 userID: userID,
-                verificationType: responseDTO.verificationType,
-                availableVerificationTypes: responseDTO.availableVerificationTypes
+                response: responseDTO
             )
         } else {
             telemetry.loginSucceeded(
                 userID: userID,
-                sessionIssued: true,
-                verificationRequired: false
+                response: responseDTO
             )
         }
         telemetry.interactorOperationSucceeded(
             flow: "login",
             operation: "authenticate",
-            metadata: [
-                "verification_required": String(responseDTO.verificationRequired),
-                "verification_type": responseDTO.verificationType ?? "none",
-                "verification_options": responseDTO.availableVerificationTypes?.joined(separator: ",") ?? "none"
-            ]
+            metadata: AuthenticationTelemetryResponseMetadata.login(from: responseDTO)
         )
         return responseDTO
     }

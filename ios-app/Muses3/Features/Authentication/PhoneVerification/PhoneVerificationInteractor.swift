@@ -131,19 +131,14 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
             analytics.trackPhoneVerificationSucceeded() // Record success only after session state has been established correctly.
             telemetry.loginSucceeded(
                 userID: verifiedUserID,
-                sessionIssued: true,
-                verificationRequired: false,
-                verificationType: VerificationInputPolicy.phoneType
+                response: response
             )
             telemetry.verificationRequestSucceeded(
                 flow: "phone_verification",
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.phoneType,
                 userID: verifiedUserID,
-                metadata: [
-                    "session_issued": "true",
-                    "verified_user_id": verifiedUserID.stringValue
-                ]
+                metadata: AuthenticationTelemetryResponseMetadata.login(from: response)
             )
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {

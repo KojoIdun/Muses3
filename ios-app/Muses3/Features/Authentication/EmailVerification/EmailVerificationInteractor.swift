@@ -96,19 +96,14 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
 
             telemetry.loginSucceeded(
                 userID: verifiedUserID,
-                sessionIssued: true,
-                verificationRequired: false,
-                verificationType: VerificationInputPolicy.emailType
+                response: response
             )
             telemetry.verificationRequestSucceeded(
                 flow: "email_verification",
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.emailType,
                 userID: verifiedUserID,
-                metadata: [
-                    "session_issued": "true",
-                    "verified_user_id": verifiedUserID.stringValue
-                ]
+                metadata: AuthenticationTelemetryResponseMetadata.login(from: response)
             )
             await presenter?.verificationSucceeded() // Notify the presenter so the UI can transition out of verification.
         } catch {

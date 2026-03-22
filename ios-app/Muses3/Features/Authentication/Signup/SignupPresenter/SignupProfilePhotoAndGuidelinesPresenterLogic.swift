@@ -92,11 +92,7 @@ extension SignupPresenter {
                 guidelinesVersion: "v1"
             )
 
-            telemetry.signupCompleted(
-                draftID: response.draftId,
-                userID: response.userId,
-                guidelinesVersion: response.guidelinesVersionAccepted
-            )
+            telemetry.signupCompleted(response: response)
             moveToStep(named: response.nextStep)
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "guidelines", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept", "next_step": response.nextStep]))
         } catch {

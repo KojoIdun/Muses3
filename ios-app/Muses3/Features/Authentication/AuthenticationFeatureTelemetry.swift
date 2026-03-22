@@ -26,38 +26,17 @@ struct AuthenticationFeatureTelemetry: Sendable {
 
     func loginVerificationRequired(
         userID: UserID,
-        verificationType: String? = nil,
-        availableVerificationTypes: [String]? = nil
+        response: LoginResponseDTO
     ) {
-        loginSucceeded(
-            userID: userID,
-            sessionIssued: false,
-            verificationRequired: true,
-            verificationType: verificationType,
-            availableVerificationTypes: availableVerificationTypes
-        )
+        loginSucceeded(userID: userID, response: response)
     }
 
     func loginSucceeded(
         userID: UserID,
-        sessionIssued: Bool,
-        verificationRequired: Bool,
-        verificationType: String? = nil,
-        availableVerificationTypes: [String]? = nil
+        response: LoginResponseDTO
     ) {
-        var metadata: [String: String] = [
-            "user_id": userID.stringValue,
-            "session_issued": String(sessionIssued),
-            "verification_required": String(verificationRequired)
-        ]
-
-        if let verificationType, verificationType.isEmpty == false {
-            metadata["verification_type"] = verificationType
-        }
-
-        if let availableVerificationTypes, availableVerificationTypes.isEmpty == false {
-            metadata["verification_options"] = availableVerificationTypes.joined(separator: ",")
-        }
+        var metadata = AuthenticationTelemetryResponseMetadata.login(from: response)
+        metadata["user_id"] = userID.stringValue
 
         Task {
             await telemetry.track(
@@ -65,25 +44,17 @@ struct AuthenticationFeatureTelemetry: Sendable {
                 featureArea: .authentication,
                 correlation: CorrelationContext(userId: userID.stringValue),
                 metadata: metadata,
-                outcome: verificationRequired ? "verification_required" : "success"
+                outcome: response.verificationRequired ? "verification_required" : "success"
             )
         }
     }
 
-    func signupCompleted(
-        draftID: UUID,
-        userID: UUID,
-        guidelinesVersion: String
-    ) {
+    func signupCompleted(response: SignupGuidelinesAcceptResponseDTO) {
         Task {
             await telemetry.track(
                 ObservabilityCatalog.Auth.signupCompleted,
                 featureArea: .authentication,
-                metadata: [
-                    "draft_id": draftID.uuidString,
-                    "user_id": userID.uuidString,
-                    "guidelines_version": guidelinesVersion
-                ],
+                metadata: AuthenticationTelemetryResponseMetadata.signupCompleted(from: response),
                 outcome: "success"
             )
         }
