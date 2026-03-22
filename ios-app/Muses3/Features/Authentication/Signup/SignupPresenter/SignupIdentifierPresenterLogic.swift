@@ -150,9 +150,11 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             flow.draftToken = response.draftToken // Store server-issued draft token because future resume or guarded transitions may depend on it.
             flow.draftExpiresAt = response.expiresAt // Store server-authoritative draft expiry so app foreground guards can restart expired drafts deterministically.
             flow.verificationMethod = response.verificationMethod // Store server-returned verification method because verification UI should reflect backend truth.
+            flow.verificationChallengeExpiresAt = response.verificationExpiresAt // Preserve server-authored OTP expiry for the initial verification challenge.
+            flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve server-authored resend availability so the verify screen does not guess cooldown.
             verificationCodeInput = "" // Clear any stale code state before entering the verification screen.
 
-            startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Initial code was just sent, so begin the resend cooldown immediately on entering verify step.
+            startResendCooldown(until: response.resendAvailableAt) // Initial code was just sent, so begin the resend cooldown from the backend timestamp.
             moveToStep(named: response.nextStep) // Advance flow according to backend next-step metadata rather than guessing client-side.
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "verification_method": response.verificationMethod, "next_step": response.nextStep]))
         } catch {

@@ -128,8 +128,10 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
             verificationCodeInput = "" // Clear any partially entered old code because a fresh code has now been issued.
             flow.draftExpiresAt = response.expiresAt // Preserve the server-authoritative draft expiry returned by resend so expiry guards remain accurate.
+            flow.verificationChallengeExpiresAt = response.expiresAt // Preserve the server-authoritative OTP expiry returned by resend for the active challenge.
+            flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve the server-authoritative resend boundary for the active challenge.
             let cooldownRemainingSeconds = max(0, Int(ceil(response.resendAvailableAt.timeIntervalSinceNow))) // Derive cooldown from the backend timestamp rather than guessing locally.
-            startResendCooldown(from: cooldownRemainingSeconds) // Use server-authoritative cooldown so the client stays aligned with backend resend policy.
+            startResendCooldown(until: response.resendAvailableAt) // Use server-authoritative cooldown so the client stays aligned with backend resend policy.
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "resending", to: "idle", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code", "verification_method": verificationMethod, "cooldown_remaining": String(cooldownRemainingSeconds)]))
         } catch { // Failures should surface through the existing user-safe error channel.
             errorMessage = map(error: error) // Surface resend failures through the existing user-safe error mapping.
@@ -138,9 +140,10 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
     }
 
-    func startResendCooldown(from seconds: Int) { // Starts or restarts the one-second resend cooldown timer.
+    func startResendCooldown(until resendAvailableAt: Date) { // Starts or restarts the one-second resend cooldown timer from a backend-authored deadline.
         resendCooldownTimer?.cancel() // Cancel any existing timer first so overlapping timers cannot fight over state.
-        resendCooldownRemaining = max(0, seconds) // Seed the countdown with the requested seconds while protecting against negatives.
+        flow.verificationResendAvailableAt = resendAvailableAt // Keep the shared flow state aligned with the active backend resend boundary.
+        resendCooldownRemaining = max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow))) // Seed the countdown from the backend deadline while protecting against negatives.
 
         guard resendCooldownRemaining > 0 else { return } // No timer is needed when cooldown is already zero.
 

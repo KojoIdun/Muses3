@@ -83,8 +83,9 @@ struct SignupVerifyIdentifierView: View {
         .onAppear {
             presenter.errorMessage = nil
             presenter.updateVerificationCodeInput(presenter.verificationCodeInput)
-            if presenter.resendCooldownRemaining == 0 {
-                presenter.startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds))
+            if presenter.resendCooldownRemaining == 0,
+               let resendAvailableAt = flow.verificationResendAvailableAt {
+                presenter.startResendCooldown(until: resendAvailableAt)
             }
         }
     }
