@@ -143,7 +143,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             if remainingInterval > 0 { // If still inside cooldown, do not hit the backend again yet.
                 let remaining = Int(ceil(remainingInterval)) // Round up so the user never sees a resend enabled too early.
                 telemetry.interactorRetryScheduled(flow: "email_verification", operation: "resend_verification", retryInSeconds: remaining)
-                await presenter?.resendCooldownActive(secondsRemaining: remaining) // Tell the presenter cooldown is still active.
+                await presenter?.resendCooldownActive(until: nextResendAvailableAt) // Tell the presenter cooldown is still active using the authoritative deadline.
                 return // Stop here because resend should not proceed while local cooldown is active.
             }
         }
@@ -155,7 +155,6 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             )
 
             nextResendAvailableAt = response.resendAvailableAt // Record the server-authored next resend boundary so future taps stay aligned with backend policy.
-            let remaining = max(0, Int(ceil(response.resendAvailableAt.timeIntervalSinceNow))) // Convert server cooldown into a presenter-friendly whole-second countdown.
             telemetry.verificationRequestSucceeded(
                 flow: "email_verification",
                 operation: "resend_verification",
@@ -163,7 +162,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 userID: userID,
                 metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response)
             )
-            await presenter?.resendSucceeded(secondsRemaining: remaining) // Notify the presenter so the UI can show success feedback and the new cooldown window.
+            await presenter?.resendSucceeded(until: response.resendAvailableAt) // Notify the presenter so the UI can show success feedback and the new cooldown window.
         } catch {
             telemetry.verificationRequestFailed(
                 flow: "email_verification",
@@ -183,6 +182,6 @@ protocol EmailVerificationInteractorOutput: AnyObject { // Presenter output cont
     func verificationDidStart() async // Called when verification begins so UI can show loading.
     func verificationSucceeded() async // Called when verification succeeds so UI can transition.
     func verificationFailed(message: String) async // Called when verification fails so UI can show a message.
-    func resendSucceeded(secondsRemaining: Int) async // Called when resend succeeds so UI can show confirmation and refresh cooldown state.
-    func resendCooldownActive(secondsRemaining: Int) async // Called when resend is blocked by cooldown so UI can show remaining time.
+    func resendSucceeded(until resendAvailableAt: Date) async // Called when resend succeeds so UI can show confirmation and refresh cooldown state.
+    func resendCooldownActive(until resendAvailableAt: Date) async // Called when resend is blocked by cooldown so UI can show remaining time.
 }

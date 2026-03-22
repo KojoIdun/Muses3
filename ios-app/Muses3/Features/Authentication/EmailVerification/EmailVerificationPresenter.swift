@@ -59,6 +59,8 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
     /// The presenter must not perform verification or resend work directly.
     private let interactor: EmailVerificationInteracting
     private let telemetry: AuthenticationFeatureTelemetry
+    private var cooldownDeadline: Date?
+    private var cooldownTask: Task<Void, Never>?
 
 
     // MARK: - Init
@@ -70,12 +72,52 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
     ) {
         self.interactor = interactor
         self.telemetry = telemetry
-        self.resendCooldownSecondsRemaining = Self.initialCooldownSeconds(from: initialChallenge)
+        applyCooldown(until: initialChallenge?.resendAvailableAt)
     }
 
-    private static func initialCooldownSeconds(from challenge: VerificationChallengeState?) -> Int {
-        guard let resendAvailableAt = challenge?.resendAvailableAt else { return 0 }
-        return max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow)))
+    deinit {
+        cooldownTask?.cancel()
+    }
+
+    private func applyCooldown(until resendAvailableAt: Date?) {
+        cooldownDeadline = resendAvailableAt
+        cooldownTask?.cancel()
+
+        guard let resendAvailableAt else {
+            resendCooldownSecondsRemaining = 0
+            return
+        }
+
+        updateCooldownRemaining(relativeTo: resendAvailableAt)
+
+        guard resendCooldownSecondsRemaining > 0 else { return }
+
+        cooldownTask = Task { [weak self] in
+            while let self, Task.isCancelled == false {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await self.tickCooldown()
+            }
+        }
+    }
+
+    private func tickCooldown() {
+        guard let cooldownDeadline else {
+            resendCooldownSecondsRemaining = 0
+            cooldownTask?.cancel()
+            cooldownTask = nil
+            return
+        }
+
+        updateCooldownRemaining(relativeTo: cooldownDeadline)
+
+        if resendCooldownSecondsRemaining == 0 {
+            cooldownTask?.cancel()
+            cooldownTask = nil
+        }
+    }
+
+    private func updateCooldownRemaining(relativeTo resendAvailableAt: Date) {
+        resendCooldownSecondsRemaining = max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow)))
     }
 
 
@@ -152,16 +194,16 @@ extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
         }
     }
 
-    func resendSucceeded(secondsRemaining: Int) async {
+    func resendSucceeded(until resendAvailableAt: Date) async {
         await MainActor.run {
-            resendCooldownSecondsRemaining = secondsRemaining
+            applyCooldown(until: resendAvailableAt)
             message = "Verification code resent."
         }
     }
 
-    func resendCooldownActive(secondsRemaining: Int) async {
+    func resendCooldownActive(until resendAvailableAt: Date) async {
         await MainActor.run {
-            resendCooldownSecondsRemaining = secondsRemaining
+            applyCooldown(until: resendAvailableAt)
         }
     }
 }
