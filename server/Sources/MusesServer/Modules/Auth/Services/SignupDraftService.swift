@@ -176,7 +176,9 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
             draftToken: draftToken, // Return the resumable draft token so client-side continuation can remain stable across screens/retries.
             verificationMethod: normalizedMethod, // Tell the client which verification screen/channel is active for this draft.
             nextStep: "verify_identifier", // Tell the client the immediate next screen so routing remains deterministic.
-            expiresAt: draftExpiresAt // Return server-authoritative expiry so clients can restart immediately once this draft times out.
+            expiresAt: draftExpiresAt, // Return server-authoritative expiry so clients can restart immediately once this draft times out.
+            verificationExpiresAt: challengeExpiresAt,
+            resendAvailableAt: resendAfter
         )
     }
 
