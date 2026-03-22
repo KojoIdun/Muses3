@@ -98,6 +98,18 @@ struct EmailVerificationView: View {
                     .font(.footnote)
             }
 
+            // MARK: Challenge Status
+
+            if let verificationExpiresInSeconds = presenter.verificationExpiresInSeconds {
+                Text(
+                    presenter.isChallengeExpired
+                    ? "This verification code expired. Request a new one to continue."
+                    : "Code expires in \(verificationExpiresInSeconds)s"
+                )
+                    .font(.footnote)
+                    .foregroundColor(presenter.isChallengeExpired ? .orange : .secondary)
+            }
+
             // MARK: Resend Section
 
             if presenter.resendCooldownSecondsRemaining > 0 {

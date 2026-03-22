@@ -36,17 +36,19 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     // MARK: - Draft Verification Submission
 
     func submitSignupVerificationCode() async { // Called by the verify-identifier screen when the user submits the signup draft code.
-        telemetry.presenterCTATapped(flow: "signup", screen: "verifyIdentifier", cta: "verify_code")
+        trackSignupCTA("verify_code", screen: "verifyIdentifier", draftID: flow.draftId, extra: ["operation": "signup_verify", "verification_method": flow.verificationMethod ?? "missing"])
 
         errorMessage = nil // Clear stale errors before beginning new validation or networking work.
 
         guard let draftId = flow.draftId else { // Draft-bound verification cannot proceed without the authoritative draft id.
             errorMessage = "This signup draft is missing. Please start again." // User-safe message helps recover from inconsistent flow state.
+            trackSignupUserVisibleError("draft_missing", screen: "verifyIdentifier", extra: ["operation": "signup_verify"])
             return // Stop because the server cannot verify a draft without draft identity.
         }
 
         guard let verificationMethod = flow.verificationMethod, verificationMethod == "email" || verificationMethod == "phone" else { // Backend verification requires a supported channel type.
             errorMessage = "Verification method is missing. Please start again." // User-safe message helps recover from inconsistent flow state.
+            trackSignupValidationFailure("verification_method", reason: "missing", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify"])
             return // Stop because the server cannot verify against an unknown channel bucket.
         }
 
@@ -55,16 +57,17 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         guard sanitizedCode.isEmpty == false else { // Reject empty codes before making a network request.
             errorMessage = "Verification code is required." // User-safe validation message guides the user.
-            telemetry.presenterValidationFailed(flow: "signup", screen: "verifyIdentifier", field: "code", reason: "empty")
+            trackSignupValidationFailure("code", reason: "empty", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify"])
             return // Stop because there is no meaningful code to verify.
         }
 
         guard sanitizedCode.count == SignupInputPolicy.verificationCodeLength else { // Even if the field somehow drifts, submit should hard-refuse anything other than configured OTP length.
             errorMessage = "Enter the 6-digit verification code." // Clear, specific guidance keeps the user on the happy path.
-            telemetry.presenterValidationFailed(flow: "signup", screen: "verifyIdentifier", field: "code", reason: "invalid_length")
+            trackSignupValidationFailure("code", reason: "invalid_length", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify"])
             return // Stop before the network call because incomplete codes are always invalid.
         }
 
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "idle", to: "submitting", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
         isLoading = true // Enter loading state so the view can disable controls and prevent duplicate taps.
         defer { isLoading = false } // Ensure loading always ends even if validation, transport, or decoding fails later.
 
@@ -78,47 +81,60 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             if response.identifierVerified { // Only advance if the backend explicitly confirmed verification success.
                 verificationCodeInput = "" // Clear the code field after successful verification so stale codes do not linger in UI state.
                 moveToStep(named: response.nextStep) // Advance according to backend next-step metadata rather than guessing client-side.
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod, "next_step": response.nextStep, "identifier_verified": String(response.identifierVerified)]))
             } else { // Defensive branch handles unexpected false-success responses without crashing or silently advancing.
                 errorMessage = "Verification did not complete. Please try again." // User-safe fallback message keeps the flow deterministic.
-                telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "verifyIdentifier", reason: "identifier_not_verified")
+                trackSignupUserVisibleError("identifier_not_verified", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod])
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
             }
         } catch { // Any thrown validation, network, or decoding error should surface as user-safe text.
             errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
-            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "verifyIdentifier", reason: "verify_code_failed")
+            trackSignupUserVisibleError("verify_code_failed", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod])
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
         }
     }
 
     func resendSignupVerificationCode() async { // Called by the verify screen when the user requests a fresh signup verification code.
-        telemetry.presenterCTATapped(flow: "signup", screen: "verifyIdentifier", cta: "resend_code")
+        trackSignupCTA("resend_code", screen: "verifyIdentifier", draftID: flow.draftId, extra: ["operation": "signup_resend_code", "verification_method": flow.verificationMethod ?? "missing"])
 
         errorMessage = nil // Clear stale errors before starting resend work so the UI reflects the latest attempt.
 
-        guard canResendVerificationCode else { return } // Defensive guard prevents accidental duplicate or early resend requests.
+        guard canResendVerificationCode else {
+            trackSignupValidationFailure("resend_code", reason: "cooldown_active", screen: "verifyIdentifier", draftID: flow.draftId, extra: ["operation": "signup_resend_code", "cooldown_remaining": String(resendCooldownRemaining)])
+            return
+        } // Defensive guard prevents accidental duplicate or early resend requests.
 
         guard let draftId = flow.draftId else { // Resend is draft-bound so a missing draft means the verify flow is invalid.
             errorMessage = "This signup draft is missing. Please start again." // User-safe recovery message for broken flow state.
+            trackSignupUserVisibleError("draft_missing", screen: "verifyIdentifier", extra: ["operation": "signup_resend_code"])
             return
         }
 
         guard let verificationMethod = flow.verificationMethod, verificationMethod == "email" || verificationMethod == "phone" else { // Resend needs a real delivery channel.
             errorMessage = "Verification method is missing. Please start again." // User-safe recovery message for broken flow state.
+            trackSignupValidationFailure("verification_method", reason: "missing", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code"])
             return
         }
 
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "idle", to: "resending", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code", "verification_method": verificationMethod]))
         isResendingCode = true // Enter resend loading state so the button is disabled and UI remains deterministic.
         defer { isResendingCode = false } // Always leave resend loading state when the async call finishes.
 
         do { // Wrap resend request so failures can be mapped predictably.
-            _ = try await interactor.resendSignupVerificationCode(
+            let response = try await interactor.resendSignupVerificationCode(
                 draftId: draftId, // Pass authoritative draft identity because resend is draft-scoped.
                 type: verificationMethod // Pass the active verification channel so the correct backend challenge bucket is refreshed.
             )
 
             verificationCodeInput = "" // Clear any partially entered old code because a fresh code has now been issued.
-            startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Begin the configured resend cooldown immediately after successful resend.
+            flow.draftExpiresAt = response.expiresAt // Preserve the server-authoritative draft expiry returned by resend so expiry guards remain accurate.
+            let cooldownRemainingSeconds = max(0, Int(ceil(response.resendAvailableAt.timeIntervalSinceNow))) // Derive cooldown from the backend timestamp rather than guessing locally.
+            startResendCooldown(from: cooldownRemainingSeconds) // Use server-authoritative cooldown so the client stays aligned with backend resend policy.
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "resending", to: "idle", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code", "verification_method": verificationMethod, "cooldown_remaining": String(cooldownRemainingSeconds)]))
         } catch { // Failures should surface through the existing user-safe error channel.
             errorMessage = map(error: error) // Surface resend failures through the existing user-safe error mapping.
-            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "verifyIdentifier", reason: "resend_code_failed")
+            trackSignupUserVisibleError("resend_code_failed", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code", "verification_method": verificationMethod])
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "resending", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code", "verification_method": verificationMethod]))
         }
     }
 
