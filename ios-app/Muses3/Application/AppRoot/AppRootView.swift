@@ -86,19 +86,21 @@ public struct AppRootView: View {
             trackedScreen("creator_store") {
                 CreatorStorePlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
             }
-        case .emailVerification(let userID):
+        case .emailVerification(let userID, let challenge):
             trackedScreen("email_verification") {
                 EmailVerificationAssembly.build(
                     userID: userID,
+                    challenge: challenge,
                     sessionManager: rootState.sessionManager,
                     apiClient: rootState.authAPIClient,
                     telemetry: rootState.infrastructureTelemetry
                 )
             }
-        case .phoneVerification(let userID):
+        case .phoneVerification(let userID, let challenge):
             trackedScreen("phone_verification") {
                 PhoneVerificationAssembly.build(
                     userID: userID,
+                    challenge: challenge,
                     sessionManager: rootState.sessionManager,
                     apiClient: rootState.authAPIClient,
                     telemetry: rootState.infrastructureTelemetry

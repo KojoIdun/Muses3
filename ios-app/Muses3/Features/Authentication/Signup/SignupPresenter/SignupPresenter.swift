@@ -71,6 +71,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     @Published var isLoading: Bool // Loading state prevents duplicate submissions while a request is in flight.
     @Published var errorMessage: String? // User-safe error state shown by signup step views when validation or networking fails.
     @Published var resendCooldownRemaining: Int // Remaining seconds before the resend button becomes enabled again.
+    @Published var verificationExpiresRemaining: Int? // Remaining seconds before the active verification code expires when the backend provided an expiry.
+    @Published var isVerificationChallengeExpired: Bool // Tracks whether the active verification challenge has expired according to backend timing.
     @Published var isResendingCode: Bool // Tracks whether a resend request is currently in flight so duplicate taps are blocked.
 
     @Published var passwordInput: String // Shared password field state used by the password step.
@@ -92,7 +94,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
      var latestUsernameCheckValue: String? // Tracks the exact sanitized username currently being checked so stale async responses can be ignored safely.
      var usernameAvailabilityTask: Task<Void, Never>? // Debounced username-check task so typing continuously rechecks without flooding the backend.
-     var resendCooldownTimer: AnyCancellable? // One-second timer used to drive the resend cooldown label while the verify screen is active.
+     var verificationTimingTimer: AnyCancellable? // One-second timer used to drive resend cooldown and verification-expiry labels while the verify screen is active.
 
     // MARK: - Init
 
@@ -116,7 +118,9 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.errorMessage = nil // No error should be shown initially.
         self.latestUsernameCheckValue = nil // No username availability request should be tracked initially.
         self.usernameAvailabilityTask = nil // No debounced username-check task should exist initially.
-        self.resendCooldownRemaining = Int(VerificationInputPolicy.resendCooldownSeconds) // Verification screen should begin with the configured resend cooldown after signup start sends the initial code.
+        self.resendCooldownRemaining = 0 // Resend cooldown should be seeded from backend timing once the verification challenge exists.
+        self.verificationExpiresRemaining = nil // Verification expiry should remain unknown until the backend returns challenge timing.
+        self.isVerificationChallengeExpired = false // No challenge exists initially, so expiry should be false.
         self.isResendingCode = false // No resend request is in flight initially.
 
         self.passwordInput = "" // Start password input empty so the password screen has deterministic initial state.
@@ -224,20 +228,51 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
 
     func trackScreenEntered(for step: SignupStep) {
-        telemetry.presenterScreenEntered(flow: "signup", screen: String(describing: step))
+        telemetry.presenterScreenEntered(flow: "signup", screen: String(describing: step), metadata: signupPresenterMetadata(screen: String(describing: step), step: step))
+    }
+
+    func signupPresenterMetadata(
+        screen: String,
+        step: SignupStep? = nil,
+        draftID: UUID? = nil,
+        extra: [String: String] = [:]
+    ) -> [String: String] {
+        var metadata = extra
+        metadata["screen"] = screen
+        metadata["current_step"] = String(describing: step ?? flow.step)
+        if let draftID = draftID ?? flow.draftId {
+            metadata["draft_id"] = draftID.uuidString
+        }
+        return metadata
+    }
+
+    func trackSignupCTA(_ cta: String, screen: String? = nil, step: SignupStep? = nil, draftID: UUID? = nil, extra: [String: String] = [:]) {
+        let resolvedScreen = screen ?? String(describing: step ?? flow.step)
+        telemetry.presenterCTATapped(flow: "signup", screen: resolvedScreen, cta: cta, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
+    }
+
+    func trackSignupValidationFailure(_ field: String, reason: String, screen: String? = nil, step: SignupStep? = nil, draftID: UUID? = nil, extra: [String: String] = [:]) {
+        let resolvedScreen = screen ?? String(describing: step ?? flow.step)
+        telemetry.presenterValidationFailed(flow: "signup", screen: resolvedScreen, field: field, reason: reason, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
+    }
+
+    func trackSignupUserVisibleError(_ reason: String, screen: String? = nil, step: SignupStep? = nil, draftID: UUID? = nil, extra: [String: String] = [:]) {
+        let resolvedScreen = screen ?? String(describing: step ?? flow.step)
+        telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: resolvedScreen, reason: reason, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
     }
 
     func enforceDraftExpiryIfNeeded() { // Called when signup flow becomes active so expired drafts force a deterministic restart.
         guard let expiresAt = flow.draftExpiresAt else { return }
         guard Date() >= expiresAt else { return }
 
+        stopVerificationTimingCountdown(clearBackendDeadlines: true) // Expired drafts invalidate any active OTP timing, so countdown work must stop before the flow resets.
         flow.cancel()
         errorMessage = "Your signup draft expired. Please restart signup."
-        telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "flow", reason: "draft_expired")
+        trackSignupUserVisibleError("draft_expired", screen: "flow", extra: ["expired_at": ISO8601DateFormatter().string(from: expiresAt)])
     }
 
     func onTapSignupBack() async { // Handles header back action using server-authoritative rollback when a draft already exists.
-        telemetry.presenterCTATapped(flow: "signup", screen: String(describing: flow.step), cta: "back")
+        trackSignupCTA("back", draftID: flow.draftId)
 
         errorMessage = nil
 
@@ -294,7 +329,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             }
         } catch {
             errorMessage = map(error: error)
-            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: String(describing: flow.step), reason: "move_back_failed")
+            trackSignupUserVisibleError("move_back_failed", draftID: flow.draftId)
         }
     }
 
@@ -303,6 +338,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
      func moveToStep(named rawStep: String) { // Converts backend next-step strings into local SignupStep values.
 
         let previousStep = String(describing: flow.step)
+        let previousSignupStep = flow.step
         let sanitizedStep = rawStep // Backend step names are still untrusted input at the decoding boundary and should be normalized before matching.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental outer whitespace so comparisons remain deterministic.
             .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so matching is deterministic across devices.
@@ -338,7 +374,13 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
         }
 
-        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step))
+        if previousSignupStep == .verifyIdentifier && flow.step != .verifyIdentifier { // Leaving the verify step means its OTP timing should not continue mutating later signup screens.
+            stopVerificationTimingCountdown(clearBackendDeadlines: true) // Clear both timer work and backend challenge timing so the next verify session starts from fresh server data.
+        } else if previousSignupStep != .verifyIdentifier && flow.step == .verifyIdentifier { // Entering verify from another step should always render from current backend timing immediately.
+            refreshVerificationTimingState() // Seed the countdown labels from stored server timestamps before any timer restart decision.
+        }
+
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step), metadata: signupPresenterMetadata(screen: "flow", extra: ["previous_step": previousStep, "next_step": String(describing: flow.step)]))
     }
 
      func sanitizeMethod(_ raw: String) -> String { // Centralized method normalization avoids duplicated logic and future inconsistencies.

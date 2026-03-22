@@ -26,6 +26,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         draftId: UUID, // Draft identity used by the backend to resolve which signup draft should receive the password hash.
         password: String // Raw password typed by the user.
     ) async throws -> SignupPasswordResponseDTO { // Attaches a password to the active signup draft after client-side boundary validation.
+        telemetry.signupDraftOperationStarted(operation: "signup_password", draftID: draftId)
 
         let sanitizedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines) // Trim accidental outer whitespace so pasted values do not fail for invisible boundary reasons.
 
@@ -62,6 +63,13 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             password: sanitizedPassword // Send the minimally sanitized password exactly once across the transport boundary.
         )
 
-        return try await apiClient.submitSignupPassword(request) // Delegate transport and decoding to the API client so the interactor remains a business-logic boundary.
+        do {
+            let response = try await apiClient.submitSignupPassword(request) // Delegate transport and decoding to the API client so the interactor remains a business-logic boundary.
+            telemetry.signupDraftOperationSucceeded(operation: "signup_password", draftID: draftId, metadata: SignupTelemetryMetadata.password(from: response))
+            return response
+        } catch {
+            telemetry.signupDraftOperationFailed(operation: "signup_password", draftID: draftId, reason: "request_failed")
+            throw error
+        }
     }
 }
