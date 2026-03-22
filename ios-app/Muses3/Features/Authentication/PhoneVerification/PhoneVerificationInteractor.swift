@@ -193,18 +193,35 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 type: VerificationInputPolicy.phoneType // Explicitly bind this resend request to the phone verification channel.
             )
 
+            let backendChannel = response.channel
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(with: Locale(identifier: "en_US_POSIX"))
+
+            guard backendChannel == VerificationInputPolicy.phoneType else {
+                analytics.trackPhoneVerificationFailed() // Treat an unexpected channel as a failed verification-related backend response because the module cannot proceed safely.
+                telemetry.verificationRequestFailed(
+                    flow: "phone_verification",
+                    operation: "resend_verification",
+                    channel: VerificationInputPolicy.phoneType,
+                    reason: "unexpected_backend_channel",
+                    userID: userID
+                )
+                await presenter?.verificationFailed(message: "App/server mismatch. Please update and try again.")
+                return
+            }
+
             nextResendAvailableAt = response.resendAvailableAt // Record the authoritative next resend boundary returned by the backend.
             analytics.trackPhoneResendSucceeded() // Record resend success without including destination or OTP contents.
             telemetry.verificationRequestSucceeded(
                 flow: "phone_verification",
                 operation: "resend_verification",
-                channel: VerificationInputPolicy.phoneType,
+                channel: backendChannel,
                 userID: userID,
                 metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response)
             )
             await presenter?.resendSucceeded(
                 challenge: VerificationChallengeState(
-                    channel: response.channel,
+                    channel: backendChannel,
                     expiresAt: response.expiresAt,
                     resendAvailableAt: response.resendAvailableAt
                 )

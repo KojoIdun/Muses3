@@ -154,17 +154,33 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 type: VerificationInputPolicy.emailType // Explicitly bind this module to the email verification channel.
             )
 
+            let backendChannel = response.channel
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(with: Locale(identifier: "en_US_POSIX"))
+
+            guard backendChannel == VerificationInputPolicy.emailType else {
+                telemetry.verificationRequestFailed(
+                    flow: "email_verification",
+                    operation: "resend_verification",
+                    channel: VerificationInputPolicy.emailType,
+                    reason: "unexpected_backend_channel",
+                    userID: userID
+                )
+                await presenter?.verificationFailed(message: "App/server mismatch. Please update and try again.")
+                return
+            }
+
             nextResendAvailableAt = response.resendAvailableAt // Record the server-authored next resend boundary so future taps stay aligned with backend policy.
             telemetry.verificationRequestSucceeded(
                 flow: "email_verification",
                 operation: "resend_verification",
-                channel: VerificationInputPolicy.emailType,
+                channel: backendChannel,
                 userID: userID,
                 metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response)
             )
             await presenter?.resendSucceeded(
                 challenge: VerificationChallengeState(
-                    channel: response.channel,
+                    channel: backendChannel,
                     expiresAt: response.expiresAt,
                     resendAvailableAt: response.resendAvailableAt
                 )
