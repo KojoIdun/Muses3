@@ -65,6 +65,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         guard let draftId = flow.draftId else { // Username availability is draft-bound in the current signup pipeline.
             errorMessage = "This signup draft is missing. Please start again." // User-safe message helps recover from inconsistent state.
             usernameStatus = .idle // Reset field state because no safe availability request can be made.
+            trackSignupUserVisibleError("draft_missing", screen: "username", extra: ["operation": "signup_username_check"])
             return // Stop because the request contract requires a draft id.
         }
 
@@ -78,11 +79,13 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         if let validationMessage = validateUsernameLocally(sanitized) { // Local validation must reject obviously bad values before network.
             usernameStatus = .invalid(message: validationMessage) // Publish inline local validation failure so the field can render it immediately.
+            trackSignupValidationFailure("username", reason: "local_validation_failed", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
             return // Stop because invalid input should never go to the server.
         }
 
         latestUsernameCheckValue = sanitized // Store the exact value being checked so stale async responses can be ignored if the user edits mid-flight.
         usernameStatus = .checking // Publish loading state so the view can show the spinner indicator.
+        trackSignupCTA("check_username", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
         isLoading = true // Use shared loading state so the UI can prevent duplicate taps and submits while the request is running.
         defer { isLoading = false } // Always clear loading when the request finishes, regardless of success or failure.
 
@@ -98,9 +101,11 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             if response.isAvailable { // Server-authoritative success means the username is available and reserved for this draft.
                 usernameInput = response.normalizedUsername // Store backend-normalized username so the client matches server truth exactly.
                 usernameStatus = .available // Publish success state so the view can show the green indicator and clear old errors.
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "checking", to: "available", metadata: signupPresenterMetadata(screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"]))
                 errorMessage = nil // Clear any stale screen-level error because the field now has a successful server state.
             } else { // Defensive branch handles false availability results even if the current backend prefers throwing server errors.
                 usernameStatus = .unavailable(message: "Username is taken") // Publish unavailable state so the field can show the red x and message.
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "checking", to: "unavailable", metadata: signupPresenterMetadata(screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"]))
             }
         } catch { // Any thrown validation, network, or server conflict error should surface in user-safe field state.
             guard latestUsernameCheckValue == sanitized else { return } // Ignore stale error responses if the user changed the field while the request was in flight.
@@ -111,17 +116,21 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 case .server(let statusCode, _): // Server-side rejection for username conflicts or business rules should become inline field messages when possible.
                     if statusCode == 409 { // Conflict should be treated as the standard taken-username case.
                         usernameStatus = .unavailable(message: "Username is taken") // Publish unavailable field state for server conflicts.
+                        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "checking", to: "unavailable", metadata: signupPresenterMetadata(screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"]))
                     } else { // Other server errors may still contain business-rule messages that should appear inline.
                         usernameStatus = .invalid(message: map(error: error)) // Keep field state actionable instead of surfacing only a generic screen error.
                     }
                 case .invalidInput(let reason): // Local or business boundary invalid input should stay inline on the field.
                     usernameStatus = .invalid(message: reason) // Publish inline invalid state using the provided safe reason.
+                    trackSignupValidationFailure("username", reason: "server_invalid_input", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
                 default: // Transport, decoding, or unauthorized issues are broader than field-only validation.
                     errorMessage = map(error: error) // Surface broader failures at the screen level so the user understands why the check could not complete.
+                    trackSignupUserVisibleError("signup_username_check_failed", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
                     usernameStatus = .idle // Reset field state because no authoritative availability result exists.
                 }
             } else { // Unknown errors should fail safely and predictably.
                 errorMessage = map(error: error) // Surface unknown failures at the screen level.
+                trackSignupUserVisibleError("signup_username_check_failed", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
                 usernameStatus = .idle // Reset the field to a neutral state because no safe availability result exists.
             }
         }
@@ -130,17 +139,20 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     func submitUsername() async { // Called by the username screen when the user taps continue after the field reaches an available state.
 
         errorMessage = nil // Clear stale screen-level errors before submit handling begins.
+        trackSignupCTA("continue", screen: "username", draftID: flow.draftId, extra: ["operation": "submit_username"])
 
         let sanitized = sanitizeUsername(usernameInput) // Re-sanitize current field value defensively before final submit logic.
         usernameInput = sanitized // Re-publish the sanitized value so visible UI matches the submitted value.
 
         guard sanitized.isEmpty == false else { // Empty username should not submit.
             usernameStatus = .invalid(message: "Username is required.") // Publish a field-level message so the user knows exactly what to fix.
+            trackSignupValidationFailure("username", reason: "required", screen: "username", draftID: flow.draftId, extra: ["operation": "submit_username"])
             return // Stop because there is no meaningful username to continue with.
         }
 
         if let validationMessage = validateUsernameLocally(sanitized) { // Local validation should still guard final submit even if availability was previously checked.
             usernameStatus = .invalid(message: validationMessage) // Publish field-level invalid state because the current input no longer satisfies local rules.
+            trackSignupValidationFailure("username", reason: "local_validation_failed", screen: "username", draftID: flow.draftId, extra: ["operation": "submit_username"])
             return // Stop because invalid input must not continue.
         }
 
@@ -156,6 +168,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             }
         }
 
-        flow.step = .password // Advance to password because username has already been reserved on the server during the availability check.
+        moveToStep(named: "password") // Advance using the same backend-aligned step mapper used elsewhere in signup.
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "available", to: "password", metadata: signupPresenterMetadata(screen: "username", draftID: flow.draftId, extra: ["operation": "submit_username", "next_step": "password"]))
     }
 }

@@ -84,6 +84,16 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                     .font(.footnote) // Smaller size keeps the layout compact.
             }
 
+            if let verificationExpiresInSeconds = presenter.verificationExpiresInSeconds { // Show server-authored code lifetime when available.
+                Text(
+                    presenter.isChallengeExpired
+                    ? "This verification code expired. Request a new one to continue."
+                    : "Code expires in \(verificationExpiresInSeconds)s"
+                )
+                    .font(.footnote) // Helper-text size is appropriate for expiry messaging.
+                    .foregroundColor(presenter.isChallengeExpired ? .orange : .secondary) // Expired state is elevated slightly above neutral helper copy.
+            }
+
             if presenter.resendCooldownSecondsRemaining > 0 { // Show countdown while resend is blocked by cooldown.
                 Text("Resend available in \(presenter.resendCooldownSecondsRemaining)s") // Explain why resend is temporarily unavailable.
                     .font(.footnote) // Helper-text size is appropriate for cooldown messaging.

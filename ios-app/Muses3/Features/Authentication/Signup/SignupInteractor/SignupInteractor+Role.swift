@@ -8,6 +8,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
         draftId: UUID,
         role: String
     ) async throws -> SignupRoleResponseDTO {
+        telemetry.signupDraftOperationStarted(operation: "signup_role", draftID: draftId)
 
         let sanitizedRole = sanitizeRole(role)
         guard sanitizedRole.isEmpty == false else {
@@ -19,7 +20,18 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
             role: sanitizedRole
         )
 
-        return try await apiClient.submitSignupRole(request)
+        do {
+            let response = try await apiClient.submitSignupRole(request)
+            telemetry.signupDraftOperationSucceeded(
+                operation: "signup_role",
+                draftID: draftId,
+                metadata: SignupTelemetryMetadata.role(from: response)
+            )
+            return response
+        } catch {
+            telemetry.signupDraftOperationFailed(operation: "signup_role", draftID: draftId, reason: "request_failed")
+            throw error
+        }
     }
 
     // MARK: - Helpers
