@@ -41,6 +41,12 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     /// Remaining resend cooldown in seconds.
     @Published var resendCooldownSecondsRemaining: Int = 0
 
+    /// Remaining verification-code lifetime in seconds when the backend provided an expiry.
+    @Published var verificationExpiresInSeconds: Int? = nil
+
+    /// True once the current backend-issued verification challenge has expired.
+    @Published var isChallengeExpired: Bool = false
+
 
     // MARK: - Dependencies
 
@@ -48,7 +54,8 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     private let interactor: PhoneVerificationInteracting
     private let telemetry: AuthenticationFeatureTelemetry
     private var cooldownDeadline: Date?
-    private var cooldownTask: Task<Void, Never>?
+    private var expirationDeadline: Date?
+    private var countdownTask: Task<Void, Never>?
 
 
     // MARK: - Init
@@ -60,64 +67,72 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     ) {
         self.interactor = interactor
         self.telemetry = telemetry
-        applyCooldown(until: initialChallenge?.resendAvailableAt)
+        applyChallengeState(initialChallenge)
     }
 
     deinit {
-        cooldownTask?.cancel()
+        countdownTask?.cancel()
     }
 
-    private func applyCooldown(until resendAvailableAt: Date?) {
-        cooldownDeadline = resendAvailableAt
-        cooldownTask?.cancel()
+    private func applyChallengeState(_ challenge: VerificationChallengeState?) {
+        cooldownDeadline = challenge?.resendAvailableAt
+        expirationDeadline = challenge?.expiresAt
+        refreshCountdownState()
+        restartCountdownTaskIfNeeded()
+    }
 
-        guard let resendAvailableAt else {
-            resendCooldownSecondsRemaining = 0
+    private func restartCountdownTaskIfNeeded() {
+        countdownTask?.cancel()
+
+        guard resendCooldownSecondsRemaining > 0 || verificationExpiresInSeconds != nil else {
+            countdownTask = nil
             return
         }
 
-        updateCooldownRemaining(relativeTo: resendAvailableAt)
-
-        guard resendCooldownSecondsRemaining > 0 else { return }
-
-        cooldownTask = Task { [weak self] in
+        countdownTask = Task { [weak self] in
             while let self, Task.isCancelled == false {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                await self.tickCooldown()
+                await self.tickCountdowns()
             }
         }
     }
 
-    private func tickCooldown() {
-        guard let cooldownDeadline else {
-            resendCooldownSecondsRemaining = 0
-            cooldownTask?.cancel()
-            cooldownTask = nil
-            return
-        }
+    private func tickCountdowns() {
+        refreshCountdownState()
 
-        updateCooldownRemaining(relativeTo: cooldownDeadline)
-
-        if resendCooldownSecondsRemaining == 0 {
-            cooldownTask?.cancel()
-            cooldownTask = nil
+        if resendCooldownSecondsRemaining == 0 && verificationExpiresInSeconds == nil {
+            countdownTask?.cancel()
+            countdownTask = nil
         }
     }
 
-    private func updateCooldownRemaining(relativeTo resendAvailableAt: Date) {
-        resendCooldownSecondsRemaining = max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow)))
+    private func refreshCountdownState() {
+        if let cooldownDeadline {
+            resendCooldownSecondsRemaining = max(0, Int(ceil(cooldownDeadline.timeIntervalSinceNow)))
+        } else {
+            resendCooldownSecondsRemaining = 0
+        }
+
+        if let expirationDeadline {
+            let remaining = max(0, Int(ceil(expirationDeadline.timeIntervalSinceNow)))
+            verificationExpiresInSeconds = remaining
+            isChallengeExpired = remaining == 0
+        } else {
+            verificationExpiresInSeconds = nil
+            isChallengeExpired = false
+        }
     }
 
 
     // MARK: - Submit Code
 
     func onScreenEntered() {
-        telemetry.presenterScreenEntered(flow: "phone_verification", screen: "phone_verification", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+        telemetry.presenterScreenEntered(flow: "phone_verification", screen: "phone_verification", metadata: countdownTelemetryMetadata())
     }
 
     func submitCode(_ code: String) {
-        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "verify", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
-        telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "idle", to: "submitting", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "verify", metadata: countdownTelemetryMetadata())
+        telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "idle", to: "submitting", metadata: countdownTelemetryMetadata())
 
         isLoading = true
         message = nil
@@ -128,8 +143,8 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
         ) else {
             isLoading = false
             message = "Invalid verification code."
-            telemetry.presenterValidationFailed(flow: "phone_verification", screen: "phone_verification", field: "code", reason: "invalid_code", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
-            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "invalid_code", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+            telemetry.presenterValidationFailed(flow: "phone_verification", screen: "phone_verification", field: "code", reason: "invalid_code", metadata: countdownTelemetryMetadata())
+            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "invalid_code", metadata: countdownTelemetryMetadata())
             return
         }
 
@@ -142,7 +157,7 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     // MARK: - Resend Code
 
     func resendCode() {
-        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "resend_code", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "resend_code", metadata: countdownTelemetryMetadata())
 
         message = nil
 
@@ -168,7 +183,9 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
             isLoading = false
             message = nil
             didVerifySuccessfully = true
-            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "verified", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+            countdownTask?.cancel()
+            countdownTask = nil
+            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "verified", metadata: countdownTelemetryMetadata())
         }
     }
 
@@ -177,21 +194,27 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
             isLoading = false
             self.message = message
             didVerifySuccessfully = false
-            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "verification_failed", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
-            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "failed", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "verification_failed", metadata: countdownTelemetryMetadata())
+            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "failed", metadata: countdownTelemetryMetadata())
         }
     }
 
-    func resendSucceeded(until resendAvailableAt: Date) async {
+    func resendSucceeded(challenge: VerificationChallengeState) async {
         await MainActor.run {
-            applyCooldown(until: resendAvailableAt)
+            applyChallengeState(challenge)
             message = "Verification code resent."
         }
     }
 
     func resendCooldownActive(until resendAvailableAt: Date) async {
         await MainActor.run {
-            applyCooldown(until: resendAvailableAt)
+            applyChallengeState(
+                VerificationChallengeState(
+                    channel: "phone",
+                    expiresAt: expirationDeadline,
+                    resendAvailableAt: resendAvailableAt
+                )
+            )
         }
     }
 }

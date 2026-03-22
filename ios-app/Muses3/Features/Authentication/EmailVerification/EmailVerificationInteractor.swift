@@ -162,7 +162,13 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 userID: userID,
                 metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response)
             )
-            await presenter?.resendSucceeded(until: response.resendAvailableAt) // Notify the presenter so the UI can show success feedback and the new cooldown window.
+            await presenter?.resendSucceeded(
+                challenge: VerificationChallengeState(
+                    channel: response.channel,
+                    expiresAt: response.expiresAt,
+                    resendAvailableAt: response.resendAvailableAt
+                )
+            ) // Notify the presenter so the UI can show success feedback and the new cooldown window.
         } catch {
             telemetry.verificationRequestFailed(
                 flow: "email_verification",
@@ -182,6 +188,6 @@ protocol EmailVerificationInteractorOutput: AnyObject { // Presenter output cont
     func verificationDidStart() async // Called when verification begins so UI can show loading.
     func verificationSucceeded() async // Called when verification succeeds so UI can transition.
     func verificationFailed(message: String) async // Called when verification fails so UI can show a message.
-    func resendSucceeded(until resendAvailableAt: Date) async // Called when resend succeeds so UI can show confirmation and refresh cooldown state.
+    func resendSucceeded(challenge: VerificationChallengeState) async // Called when resend succeeds so UI can show confirmation and refresh cooldown/expiry state.
     func resendCooldownActive(until resendAvailableAt: Date) async // Called when resend is blocked by cooldown so UI can show remaining time.
 }
