@@ -265,6 +265,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         guard let expiresAt = flow.draftExpiresAt else { return }
         guard Date() >= expiresAt else { return }
 
+        stopVerificationTimingCountdown(clearBackendDeadlines: true) // Expired drafts invalidate any active OTP timing, so countdown work must stop before the flow resets.
         flow.cancel()
         errorMessage = "Your signup draft expired. Please restart signup."
         trackSignupUserVisibleError("draft_expired", screen: "flow", extra: ["expired_at": ISO8601DateFormatter().string(from: expiresAt)])
@@ -337,6 +338,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
      func moveToStep(named rawStep: String) { // Converts backend next-step strings into local SignupStep values.
 
         let previousStep = String(describing: flow.step)
+        let previousSignupStep = flow.step
         let sanitizedStep = rawStep // Backend step names are still untrusted input at the decoding boundary and should be normalized before matching.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental outer whitespace so comparisons remain deterministic.
             .lowercased(with: Locale(identifier: "en_US_POSIX")) // Normalize case using a stable locale so matching is deterministic across devices.
@@ -370,6 +372,12 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             router.pop()
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
+        }
+
+        if previousSignupStep == .verifyIdentifier && flow.step != .verifyIdentifier { // Leaving the verify step means its OTP timing should not continue mutating later signup screens.
+            stopVerificationTimingCountdown(clearBackendDeadlines: true) // Clear both timer work and backend challenge timing so the next verify session starts from fresh server data.
+        } else if previousSignupStep != .verifyIdentifier && flow.step == .verifyIdentifier { // Entering verify from another step should always render from current backend timing immediately.
+            refreshVerificationTimingState() // Seed the countdown labels from stored server timestamps before any timer restart decision.
         }
 
         telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step), metadata: signupPresenterMetadata(screen: "flow", extra: ["previous_step": previousStep, "next_step": String(describing: flow.step)]))

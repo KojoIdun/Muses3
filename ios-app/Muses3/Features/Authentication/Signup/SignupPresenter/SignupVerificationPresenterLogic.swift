@@ -79,6 +79,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             )
 
             if response.identifierVerified { // Only advance if the backend explicitly confirmed verification success.
+                stopVerificationTimingCountdown(clearBackendDeadlines: true) // Verified drafts leave the OTP screen, so timer work and stale server timing must be torn down before the step changes.
                 verificationCodeInput = "" // Clear the code field after successful verification so stale codes do not linger in UI state.
                 moveToStep(named: response.nextStep) // Advance according to backend next-step metadata rather than guessing client-side.
                 telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod, "next_step": response.nextStep, "identifier_verified": String(response.identifierVerified)]))
@@ -141,7 +142,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     }
 
     func startVerificationTimingCountdown() { // Starts or restarts the one-second verification timing timer from backend-authored deadlines.
-        verificationTimingTimer?.cancel() // Cancel any existing timer first so overlapping timers cannot fight over state.
+        stopVerificationTimingCountdown(clearBackendDeadlines: false) // Cancel any existing timer first so overlapping timers cannot fight over state without erasing still-valid backend timing.
         refreshVerificationTimingState() // Seed published cooldown/expiry values before deciding whether a timer is needed.
 
         let hasActiveExpiryCountdown = verificationExpiresRemaining != nil && isVerificationChallengeExpired == false
@@ -158,6 +159,20 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                     self.verificationTimingTimer = nil // Release the timer reference so future restarts are clean.
                 }
             }
+    }
+
+    func stopVerificationTimingCountdown(clearBackendDeadlines: Bool) { // Stops active verify-step timing work and optionally clears backend-derived challenge timestamps once the flow no longer needs them.
+        verificationTimingTimer?.cancel() // Cancel first so no further timer ticks mutate presenter state after the flow leaves verification.
+        verificationTimingTimer = nil // Release the timer reference so future verification sessions always start from a clean state.
+
+        resendCooldownRemaining = 0 // Reset visible resend cooldown because no active timer should continue showing stale countdown values.
+        verificationExpiresRemaining = nil // Reset visible expiry because no active challenge countdown should remain on non-verification steps.
+        isVerificationChallengeExpired = false // Reset expiry flag so future verification sessions start neutral instead of inheriting old expiry state.
+
+        guard clearBackendDeadlines else { return } // Callers that are merely restarting the timer should keep the server-authored deadlines intact.
+
+        flow.verificationChallengeExpiresAt = nil // Clear challenge expiry because the active verification challenge is no longer the live step context.
+        flow.verificationResendAvailableAt = nil // Clear resend timing because later signup steps must not inherit stale OTP cooldown state.
     }
 
     func refreshVerificationTimingState() { // Recomputes the visible cooldown and expiry state from backend-authored timestamps.
