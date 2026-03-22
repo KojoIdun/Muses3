@@ -25,6 +25,11 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// - non-nil when login or verification completed successfully
     let token: String?
 
+    /// Authoritative server expiration for the issued session token.
+    ///
+    /// This is nil whenever login is not yet complete and no session exists.
+    let expiresAt: Date?
+
     /// Tells the client whether the user must still complete a verification step.
     ///
     /// When true:
@@ -42,6 +47,12 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// - login is already complete
     /// - verification has already succeeded
     let verificationType: String?
+
+    /// Authoritative OTP expiration for an auto-started verification challenge.
+    let verificationExpiresAt: Date?
+
+    /// Authoritative resend availability for an auto-started verification challenge.
+    let verificationResendAvailableAt: Date?
 
     let availableVerificationTypes: [String]?
 }

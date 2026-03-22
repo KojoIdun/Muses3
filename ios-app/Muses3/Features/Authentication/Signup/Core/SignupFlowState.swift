@@ -53,6 +53,12 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
     /// Verification method returned by the backend for the active draft.
     @Published var verificationMethod: String? // Stored centrally so the verification screen knows which channel is active.
 
+    /// Verification challenge expiration returned by the backend for the active draft.
+    @Published var verificationChallengeExpiresAt: Date? // Stored centrally so the verification screen can reflect server-authoritative OTP lifetime.
+
+    /// Verification resend availability returned by the backend for the active draft.
+    @Published var verificationResendAvailableAt: Date? // Stored centrally so resend UX can stay aligned with server cooldown policy.
+
     /// Current step of the signup UI.
     @Published var step: SignupStep = .birthday // The flow container switches visible screens from this single source of truth.
     
@@ -115,6 +121,8 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         draftToken = nil // Clear resumable token because the flow is abandoning the draft.
         draftExpiresAt = nil // Clear expiration metadata because abandoned signup should not keep stale timeout state.
         verificationMethod = nil // Clear verification metadata because the flow is resetting.
+        verificationChallengeExpiresAt = nil // Clear verification challenge expiry because the flow is resetting.
+        verificationResendAvailableAt = nil // Clear verification resend timing because the flow is resetting.
         displayName = nil // Clear display name because abandoned signup should not keep stale profile data in memory.
         locationPermissionGranted = nil // Clear location permission choice because abandoned signup should not keep stale consent state in memory.
         locationCountryCode = nil // Clear coarse location country because abandoned signup should not keep stale location data in memory.
