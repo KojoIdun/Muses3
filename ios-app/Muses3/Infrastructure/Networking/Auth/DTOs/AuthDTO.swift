@@ -42,11 +42,20 @@ struct LoginResponseDTO: Codable, Sendable {
     /// Opaque session token issued by the server.
     /// This token must be stored securely and attached to future requests.
     let token: String?
+
+    /// Server-authoritative session expiration timestamp when a session token was issued.
+    let expiresAt: Date?
     
     /// Indicates the user must verify email/phone before login completes
     let verificationRequired: Bool
     
     let verificationType: String?
+
+    /// Server-authoritative verification-code expiration for auto-started challenges.
+    let verificationExpiresAt: Date?
+
+    /// Server-authoritative resend availability for auto-started challenges.
+    let verificationResendAvailableAt: Date?
     
     /// If multiple channels are available,
     /// server provides all options.

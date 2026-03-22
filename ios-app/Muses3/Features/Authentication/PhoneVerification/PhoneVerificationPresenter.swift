@@ -51,21 +51,31 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
 
     // MARK: - Init
 
-    init(interactor: PhoneVerificationInteracting, telemetry: AuthenticationFeatureTelemetry) {
+    init(
+        interactor: PhoneVerificationInteracting,
+        initialChallenge: VerificationChallengeState? = nil,
+        telemetry: AuthenticationFeatureTelemetry
+    ) {
         self.interactor = interactor
         self.telemetry = telemetry
+        self.resendCooldownSecondsRemaining = Self.initialCooldownSeconds(from: initialChallenge)
+    }
+
+    private static func initialCooldownSeconds(from challenge: VerificationChallengeState?) -> Int {
+        guard let resendAvailableAt = challenge?.resendAvailableAt else { return 0 }
+        return max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow)))
     }
 
 
     // MARK: - Submit Code
 
     func onScreenEntered() {
-        telemetry.presenterScreenEntered(flow: "phone_verification", screen: "phone_verification")
+        telemetry.presenterScreenEntered(flow: "phone_verification", screen: "phone_verification", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
     }
 
     func submitCode(_ code: String) {
-        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "verify")
-        telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "idle", to: "submitting")
+        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "verify", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+        telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "idle", to: "submitting", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
 
         isLoading = true
         message = nil
@@ -76,8 +86,8 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
         ) else {
             isLoading = false
             message = "Invalid verification code."
-            telemetry.presenterValidationFailed(flow: "phone_verification", screen: "phone_verification", field: "code", reason: "invalid_code")
-            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "invalid_code")
+            telemetry.presenterValidationFailed(flow: "phone_verification", screen: "phone_verification", field: "code", reason: "invalid_code", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "invalid_code", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
             return
         }
 
@@ -90,7 +100,7 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     // MARK: - Resend Code
 
     func resendCode() {
-        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "resend_code")
+        telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "resend_code", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
 
         message = nil
 
@@ -116,7 +126,7 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
             isLoading = false
             message = nil
             didVerifySuccessfully = true
-            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "verified")
+            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "verified", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
         }
     }
 
@@ -125,13 +135,14 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
             isLoading = false
             self.message = message
             didVerifySuccessfully = false
-            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "verification_failed")
-            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "failed")
+            telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "verification_failed", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
+            telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "submitting", to: "failed", metadata: ["cooldown_remaining": String(resendCooldownSecondsRemaining)])
         }
     }
 
-    func resendSucceeded() async {
+    func resendSucceeded(secondsRemaining: Int) async {
         await MainActor.run {
+            resendCooldownSecondsRemaining = secondsRemaining
             message = "Verification code resent."
         }
     }
