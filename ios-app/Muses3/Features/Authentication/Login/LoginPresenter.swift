@@ -168,10 +168,13 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                         throw LoginError.invalidServerResponse
                     }
 
+                    let normalizedVerificationType = normalizedVerificationType(from: response.verificationType)
+                    let normalizedVerificationOptions = normalizedVerificationOptions(from: response.availableVerificationTypes)
+
                     await MainActor.run {
 
                         // Multiple verification methods available
-                        if let methods = response.availableVerificationTypes, methods.count > 1 {
+                        if let methods = normalizedVerificationOptions, methods.count > 1 {
 
                             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "verification_method_selection", metadata: ["identifier_kind": identifierKind.rawValue, "verification_options": methods.joined(separator: ",")])
                             router.push(
@@ -185,19 +188,23 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                         }
 
                         // Single verification method
-                        if response.verificationType == "phone" {
+                        if normalizedVerificationType == "phone" {
 
                             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "phone_verification", metadata: ["identifier_kind": identifierKind.rawValue, "verification_type": "phone"])
                             router.push(
-                                 .phoneVerification(userID: userID, challenge: verificationChallenge(from: response, fallbackChannel: "phone"))
+                                 .phoneVerification(userID: userID, challenge: verificationChallenge(from: response, channel: "phone"))
                             )
 
-                        } else {
+                        } else if normalizedVerificationType == "email" {
 
                             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "email_verification", metadata: ["identifier_kind": identifierKind.rawValue, "verification_type": "email"])
                             router.push(
-                                 .emailVerification(userID: userID, challenge: verificationChallenge(from: response, fallbackChannel: "email"))
+                                 .emailVerification(userID: userID, challenge: verificationChallenge(from: response, channel: "email"))
                             )
+                        } else {
+                            bannerErrorText = "App/server mismatch. Please update and try again." // Fail safely if the backend returns an unsupported single verification type.
+                            telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "unsupported_verification_type", metadata: ["identifier_kind": identifierKind.rawValue])
+                            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": identifierKind.rawValue])
                         }
                     }
 
@@ -216,12 +223,39 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         }
     }
     
-    private func verificationChallenge(from response: LoginResponseDTO, fallbackChannel: String) -> VerificationChallengeState {
-        VerificationChallengeState(
-            channel: response.verificationType ?? fallbackChannel,
+    private func verificationChallenge(from response: LoginResponseDTO, channel: String) -> VerificationChallengeState? {
+        guard response.verificationExpiresAt != nil || response.verificationResendAvailableAt != nil else { return nil }
+
+        return VerificationChallengeState(
+            channel: channel,
             expiresAt: response.verificationExpiresAt,
             resendAvailableAt: response.verificationResendAvailableAt
         )
+    }
+
+    private func normalizedVerificationType(from rawValue: String?) -> String? {
+        guard let rawValue else { return nil }
+
+        let normalized = rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(with: Locale(identifier: "en_US_POSIX"))
+
+        guard normalized == "email" || normalized == "phone" else { return nil }
+        return normalized
+    }
+
+    private func normalizedVerificationOptions(from rawValues: [String]?) -> [String]? {
+        guard let rawValues else { return nil }
+
+        let normalized = rawValues
+            .map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased(with: Locale(identifier: "en_US_POSIX"))
+            }
+            .filter { $0 == "email" || $0 == "phone" }
+
+        guard normalized.isEmpty == false else { return nil }
+        return Array(NSOrderedSet(array: normalized)) as? [String] ?? normalized
     }
 
     func onTapSignup() {
