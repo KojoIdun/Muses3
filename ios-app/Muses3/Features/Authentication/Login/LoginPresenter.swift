@@ -113,6 +113,14 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
     }
 
+
+    private func presenterIdentifierKind(for value: String) -> AuthenticationFeatureTelemetry.LoginIdentifierKind {
+        let normalized = normalizeLoginIdentifier(value)
+        if normalized.contains("@") { return .email }
+        if normalized.isEmpty == false && normalized.allSatisfy(\.isNumber) { return .phone }
+        return .username
+    }
+
     private func normalizeLoginIdentifier(_ rawValue: String) -> String { // Shared normalization keeps live edits and submit-time behavior deterministic.
         let stableLocale = Locale(identifier: "en_US_POSIX")
         let stripped = rawValue.unicodeScalars.filter { scalar in
@@ -127,12 +135,13 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func onScreenEntered() {
-        telemetry.presenterScreenEntered(flow: "login", screen: "login")
+        telemetry.presenterScreenEntered(flow: "login", screen: "login", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
     }
 
     func onTapLogin() { // Called by view on login tap.
-        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "login")
-        telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "idle", to: "submitting")
+        let identifierKind = presenterIdentifierKind(for: username)
+        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "login", metadata: ["identifier_kind": identifierKind.rawValue])
+        telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "idle", to: "submitting", metadata: ["identifier_kind": identifierKind.rawValue])
 
         clearErrors() // Clear previous errors for clean attempt UX.
         isLoading = true // Disable UI and show progress.
@@ -164,6 +173,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                         // Multiple verification methods available
                         if let methods = response.availableVerificationTypes, methods.count > 1 {
 
+                            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "verification_method_selection", metadata: ["identifier_kind": identifierKind.rawValue, "verification_options": methods.joined(separator: ",")])
                             router.push(
                                 .verificationMethodSelection(
                                     userID: userID,
@@ -177,14 +187,16 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                         // Single verification method
                         if response.verificationType == "phone" {
 
+                            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "phone_verification", metadata: ["identifier_kind": identifierKind.rawValue, "verification_type": "phone"])
                             router.push(
-                                .phoneVerification(userID: userID)
+                                 .phoneVerification(userID: userID, challenge: verificationChallenge(from: response, fallbackChannel: "phone"))
                             )
 
                         } else {
 
+                            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "email_verification", metadata: ["identifier_kind": identifierKind.rawValue, "verification_type": "email"])
                             router.push(
-                                .emailVerification(userID: userID)
+                                 .emailVerification(userID: userID, challenge: verificationChallenge(from: response, fallbackChannel: "email"))
                             )
                         }
                     }
@@ -194,6 +206,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
                 // On success, we DO NOT navigate here.
                 // SessionManager updates should cause AppRoot routing to flip automatically.
+                telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "authenticated", metadata: ["identifier_kind": identifierKind.rawValue, "verification_required": String(response.verificationRequired)])
 
             } catch {
                 Task { @MainActor in // Ensure UI updates occur on main actor.
@@ -203,13 +216,21 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         }
     }
     
+    private func verificationChallenge(from response: LoginResponseDTO, fallbackChannel: String) -> VerificationChallengeState {
+        VerificationChallengeState(
+            channel: response.verificationType ?? fallbackChannel,
+            expiresAt: response.verificationExpiresAt,
+            resendAvailableAt: response.verificationResendAvailableAt
+        )
+    }
+
     func onTapSignup() {
         telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "signup")
         router.push(.signupBirthday)
     }
 
     func onTapForgotPassword() { // Route to a temporary placeholder until a real forgot-password endpoint is implemented.
-        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "forgot_password")
+        telemetry.presenterCTATapped(flow: "login", screen: "login", cta: "forgot_password", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
         router.push(.forgotPasswordPlaceholder)
     }
 
@@ -246,8 +267,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             case .decoding:
                 bannerErrorText = "App/server mismatch. Please update and try again." // Contract mismatch hint.
             }
-            telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "api_error")
-            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed")
+            telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "api_error", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
+            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
             return // Stop after handling API client errors.
         }
 
@@ -266,8 +287,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         for issue in validationFailures.errors { // Iterate each validation issue.
             apply(singleValidationError: issue) // Reuse single-error mapping.
         }
-        telemetry.presenterValidationFailed(flow: "login", screen: "login", field: "multiple", reason: "validation_failures")
-        telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "validation_failed")
+        telemetry.presenterValidationFailed(flow: "login", screen: "login", field: "multiple", reason: "validation_failures", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
+        telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "validation_failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
         if usernameErrorText == nil && passwordErrorText == nil { // Defensive fallback.
             bannerErrorText = "Please check your input and try again." // Generic validation message.
         }
