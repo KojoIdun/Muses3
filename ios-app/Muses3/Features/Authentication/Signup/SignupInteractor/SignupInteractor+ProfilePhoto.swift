@@ -24,11 +24,7 @@ extension SignupInteractor {
             telemetry.signupDraftOperationSucceeded(
                 operation: "signup_profile_photo",
                 draftID: draftId,
-                metadata: [
-                    "has_profile_photo": String(hasProfilePhoto),
-                    "next_step": response.nextStep,
-                    "profile_photo_upload_key_present": String(response.profilePhotoUploadKey?.isEmpty == false)
-                ]
+                metadata: SignupTelemetryMetadata.profilePhoto(from: response)
             )
             return response
         } catch {
@@ -59,11 +55,7 @@ extension SignupInteractor {
             telemetry.signupDraftOperationSucceeded(
                 operation: "signup_guidelines_accept",
                 draftID: draftId,
-                metadata: [
-                    "guidelines_version": response.guidelinesVersionAccepted,
-                    "next_step": response.nextStep,
-                    "user_id": response.userId.uuidString
-                ]
+                metadata: SignupTelemetryMetadata.guidelines(from: response)
             )
             return response
         } catch {

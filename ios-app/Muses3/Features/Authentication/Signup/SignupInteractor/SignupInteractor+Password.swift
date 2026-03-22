@@ -65,7 +65,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
 
         do {
             let response = try await apiClient.submitSignupPassword(request) // Delegate transport and decoding to the API client so the interactor remains a business-logic boundary.
-            telemetry.signupDraftOperationSucceeded(operation: "signup_password", draftID: draftId, metadata: ["next_step": response.nextStep])
+            telemetry.signupDraftOperationSucceeded(operation: "signup_password", draftID: draftId, metadata: SignupTelemetryMetadata.password(from: response))
             return response
         } catch {
             telemetry.signupDraftOperationFailed(operation: "signup_password", draftID: draftId, reason: "request_failed")

@@ -18,11 +18,7 @@ extension SignupInteractor {
             telemetry.signupDraftOperationSucceeded(
                 operation: "signup_interests",
                 draftID: draftId,
-                metadata: [
-                    "interest_count": String(response.interests.count),
-                    "interests": response.interests.joined(separator: ","),
-                    "next_step": response.nextStep
-                ]
+                metadata: SignupTelemetryMetadata.interests(from: response)
             )
             return response
         } catch {

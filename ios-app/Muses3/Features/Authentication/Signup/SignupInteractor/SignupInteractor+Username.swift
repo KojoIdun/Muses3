@@ -47,11 +47,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             telemetry.signupDraftOperationSucceeded(
                 operation: "signup_username_check",
                 draftID: draftId,
-                metadata: [
-                    "username_available": String(response.isAvailable),
-                    "next_step": response.nextStep,
-                    "reservation_expires_at": response.reservationExpiresAt.ISO8601Format()
-                ]
+                metadata: SignupTelemetryMetadata.usernameCheck(from: response)
             )
             return response
         } catch {

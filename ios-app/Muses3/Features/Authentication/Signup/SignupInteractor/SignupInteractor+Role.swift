@@ -25,11 +25,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
             telemetry.signupDraftOperationSucceeded(
                 operation: "signup_role",
                 draftID: draftId,
-                metadata: [
-                    "accepted_role": response.role,
-                    "role": response.role,
-                    "next_step": response.nextStep
-                ]
+                metadata: SignupTelemetryMetadata.role(from: response)
             )
             return response
         } catch {

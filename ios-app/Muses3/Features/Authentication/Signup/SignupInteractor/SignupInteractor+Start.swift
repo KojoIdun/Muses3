@@ -65,12 +65,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
             telemetry.signupDraftOperationSucceeded(
                 operation: "signup_start",
                 draftID: response.draftId,
-                metadata: [
-                    "method": normalizedMethod,
-                    "verification_method": response.verificationMethod,
-                    "next_step": response.nextStep,
-                    "expires_at": response.expiresAt.ISO8601Format()
-                ]
+                metadata: SignupTelemetryMetadata.start(from: response, method: normalizedMethod)
             )
             return response
         } catch {

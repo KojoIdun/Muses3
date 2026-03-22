@@ -56,10 +56,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
                 operation: "verify_signup_code",
                 channel: sanitizedType,
                 draftID: draftId,
-                metadata: [
-                    "identifier_verified": String(response.identifierVerified),
-                    "next_step": response.nextStep
-                ]
+                metadata: SignupTelemetryMetadata.verifyCode(from: response)
             )
             return response
         } catch {
@@ -94,10 +91,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
                 operation: "resend_signup_code",
                 channel: sanitizedType,
                 draftID: draftId,
-                metadata: [
-                    "expires_at": response.expiresAt.ISO8601Format(),
-                    "resend_available_at": response.resendAvailableAt.ISO8601Format()
-                ]
+                metadata: SignupTelemetryMetadata.resendCode(from: response)
             )
             return response
         } catch {
