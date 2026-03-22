@@ -123,10 +123,19 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 return // Stop here because session creation depends on valid typed identity.
             }
 
-            sessionManager.startSession( // Start the authenticated app session after backend verification fully succeeded.
-                for: verifiedUserID, // Use the strongly typed user identifier to keep session state consistent.
-                token: token // Store the backend-issued session token because future authenticated calls depend on it.
-            )
+            if let expiresAt = response.expiresAt {
+                sessionManager.startSession( // Start the authenticated app session using the backend-authored lifetime whenever it is available.
+                    for: verifiedUserID, // Use the strongly typed user identifier to keep session state consistent.
+                    token: token, // Store the backend-issued session token because future authenticated calls depend on it.
+                    issuedAt: Date(), // Capture local receipt time while preserving server expiry for runtime auth checks.
+                    expiresAt: expiresAt // Prefer backend expiry so the client does not guess session lifetime.
+                )
+            } else {
+                sessionManager.startSession( // Fall back to the legacy client-side expiry path only if an older backend omitted expiry.
+                    for: verifiedUserID, // Use the strongly typed user identifier to keep session state consistent.
+                    token: token // Store the backend-issued session token because future authenticated calls depend on it.
+                )
+            }
 
             analytics.trackPhoneVerificationSucceeded() // Record success only after session state has been established correctly.
             telemetry.loginSucceeded(

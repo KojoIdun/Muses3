@@ -86,10 +86,19 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
 
             /// Start authenticated session.
             /// SessionManager will persist the token and publish auth state change.
-            sessionManager.startSession(
-                for: userID,
-                token: token
-            )
+            if let expiresAt = responseDTO.expiresAt {
+                sessionManager.startSession(
+                    for: userID,
+                    token: token,
+                    issuedAt: Date(),
+                    expiresAt: expiresAt
+                )
+            } else {
+                sessionManager.startSession(
+                    for: userID,
+                    token: token
+                )
+            }
         }
 
         if responseDTO.verificationRequired {

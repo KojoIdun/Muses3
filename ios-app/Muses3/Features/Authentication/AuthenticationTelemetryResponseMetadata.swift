@@ -12,6 +12,10 @@ enum AuthenticationTelemetryResponseMetadata {
             "verification_required": String(response.verificationRequired)
         ]
 
+        if let expiresAt = response.expiresAt {
+            metadata["session_expires_at"] = expiresAt.ISO8601Format()
+        }
+
         if let verificationType = response.verificationType, verificationType.isEmpty == false {
             metadata["verification_type"] = verificationType
         }
