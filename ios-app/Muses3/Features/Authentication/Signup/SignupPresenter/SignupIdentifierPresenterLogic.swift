@@ -144,19 +144,27 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 phone: method == "phone" ? sanitizedIdentifier : nil // Only send phone when the phone path is selected so payload matches backend contract.
             )
 
+            let backendVerificationMethod = sanitizeMethod(response.verificationMethod) // Normalize the backend verification method once so all downstream flow state uses one canonical value.
+            guard backendVerificationMethod == "email" || backendVerificationMethod == "phone" else { // Signup verify UI only supports the two backend-documented identifier channels.
+                errorMessage = "We could not continue signup. Please try again." // Fail safely instead of seeding verify UI from an unsupported backend method.
+                trackSignupUserVisibleError("unsupported_verification_method", screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "backend_verification_method": response.verificationMethod])
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "backend_verification_method": response.verificationMethod]))
+                return
+            }
+
             flow.email = method == "email" ? sanitizedIdentifier : nil // Persist normalized email into shared flow state when relevant for later verification UI.
             flow.phone = method == "phone" ? sanitizedIdentifier : nil // Persist normalized phone into shared flow state when relevant for later verification UI.
             flow.draftId = response.draftId // Store server-authoritative draft id because every later signup endpoint is draft-bound.
             flow.draftToken = response.draftToken // Store server-issued draft token because future resume or guarded transitions may depend on it.
             flow.draftExpiresAt = response.expiresAt // Store server-authoritative draft expiry so app foreground guards can restart expired drafts deterministically.
-            flow.verificationMethod = response.verificationMethod // Store server-returned verification method because verification UI should reflect backend truth.
+            flow.verificationMethod = backendVerificationMethod // Store normalized server-returned verification method because verification UI should reflect backend truth.
             flow.verificationChallengeExpiresAt = response.verificationExpiresAt // Preserve server-authored OTP expiry for the initial verification challenge.
             flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve server-authored resend availability so the verify screen does not guess cooldown.
             verificationCodeInput = "" // Clear any stale code state before entering the verification screen.
 
             startVerificationTimingCountdown() // Initial code was just sent, so begin cooldown/expiry tracking from backend challenge timing.
             moveToStep(named: response.nextStep) // Advance flow according to backend next-step metadata rather than guessing client-side.
-            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "verification_method": response.verificationMethod, "next_step": response.nextStep]))
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "verification_method": backendVerificationMethod, "next_step": response.nextStep]))
         } catch {
             errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
             trackSignupUserVisibleError("start_signup_failed", screen: "identifier", extra: ["operation": "signup_start", "method": method])
