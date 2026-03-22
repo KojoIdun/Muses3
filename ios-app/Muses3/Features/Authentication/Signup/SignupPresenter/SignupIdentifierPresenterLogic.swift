@@ -59,12 +59,12 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         guard sanitizedMethod == "email" || sanitizedMethod == "phone" else { // Defensive guard prevents corrupt flow state from unsupported values.
             errorMessage = "Please choose email or phone." // User-safe message helps recover from invalid UI state without crashing.
-            telemetry.presenterValidationFailed(flow: "signup", screen: "method", field: "method", reason: "unsupported")
+            trackSignupValidationFailure("method", reason: "unsupported", screen: "method", extra: ["operation": "select_method"])
             return // Stop because unsupported values should never advance the flow.
         }
 
         errorMessage = nil // Clear prior errors because the new selection is valid.
-        telemetry.presenterCTATapped(flow: "signup", screen: "method", cta: "select_\(sanitizedMethod)")
+        trackSignupCTA("select_\(sanitizedMethod)", screen: "method", extra: ["operation": "select_method", "method": sanitizedMethod])
         flow.method = sanitizedMethod // Persist selected method to shared flow state because later identifier and verification steps depend on it.
         identifierInput = "" // Reset the shared identifier field whenever the method changes so stale values do not cross between email and phone modes.
 
@@ -76,31 +76,35 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     }
 
     func continueFromMethodSelection() { // Called when the user taps continue on the method screen.
-        telemetry.presenterCTATapped(flow: "signup", screen: "method", cta: "continue")
+        trackSignupCTA("continue", screen: "method", extra: ["operation": "continue_from_method", "selected_method": flow.method ?? "missing"])
 
         guard let method = flow.method, method == "email" || method == "phone" else { // A valid method must exist before entering the identifier screen.
             errorMessage = "Please choose email or phone." // Keep the UI deterministic and user-safe.
+            trackSignupValidationFailure("method", reason: "missing", screen: "method", extra: ["operation": "continue_from_method"])
             return // Do not advance without a valid selected method.
         }
 
         errorMessage = nil // Clear prior errors because the flow can proceed safely.
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "method", from: "method", to: "identifier", metadata: signupPresenterMetadata(screen: "method", extra: ["operation": "continue_from_method", "selected_method": method]))
         flow.next() // Move from .method to .identifier because the next screen collects the chosen identifier.
     }
 
     // MARK: - Identifier Submission
 
     func submitIdentifier() async { // Called by the identifier screen when the user submits email or phone.
-        telemetry.presenterCTATapped(flow: "signup", screen: "identifier", cta: "continue")
+        trackSignupCTA("continue", screen: "identifier", extra: ["operation": "signup_start", "selected_method": flow.method ?? "missing"])
 
         errorMessage = nil // Clear stale errors before beginning new validation or networking work.
 
         guard let birthday = flow.birthday else { // Backend signup start requires birthday, so the flow cannot proceed if that step somehow failed.
             errorMessage = "Birthday is required before continuing." // User-safe message helps recover from inconsistent flow state.
+            trackSignupUserVisibleError("birthday_missing", screen: "identifier", extra: ["operation": "signup_start"])
             return // Stop because this screen depends on earlier birthday completion.
         }
 
         guard let method = flow.method, method == "email" || method == "phone" else { // Backend signup start also requires a valid selected method.
             errorMessage = "Please choose email or phone." // User-safe message helps recover from inconsistent flow state.
+            trackSignupValidationFailure("method", reason: "missing", screen: "identifier", extra: ["operation": "signup_start"])
             return // Stop because this screen depends on valid method selection.
         }
 
@@ -109,7 +113,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         if method == "phone" { // Phone path requires a full 10-digit number before continue is allowed.
             guard sanitizedIdentifier.count == PhoneInputPolicy.maximumDigits else { // Partial numbers like 3 digits should not be submittable.
                 errorMessage = "Enter a valid 10-digit phone number." // User-safe validation message guides the user toward the exact requirement.
-                telemetry.presenterValidationFailed(flow: "signup", screen: "identifier", field: "phone", reason: "invalid_phone")
+                trackSignupValidationFailure("phone", reason: "invalid_phone", screen: "identifier", extra: ["operation": "signup_start"])
                 return // Stop because the phone number is incomplete or invalid.
             }
         }
@@ -117,16 +121,18 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         if method == "email" { // Email path requires practical email validation before continue is allowed.
             guard isValidEmail(sanitizedIdentifier) else { // Obvious invalid emails should be blocked client-side before network submission.
                 errorMessage = "Enter a valid email address." // User-safe validation message guides the user toward a plausible email shape.
-                telemetry.presenterValidationFailed(flow: "signup", screen: "identifier", field: "email", reason: "invalid_email")
+                trackSignupValidationFailure("email", reason: "invalid_email", screen: "identifier", extra: ["operation": "signup_start"])
                 return // Stop because the email is incomplete or malformed.
             }
         }
 
         guard sanitizedIdentifier.isEmpty == false else { // Empty identifier should never trigger a backend call.
             errorMessage = method == "email" ? "Email is required." : "Phone number is required." // User-safe field-specific message guides the user.
+            trackSignupValidationFailure(method, reason: "required", screen: "identifier", extra: ["operation": "signup_start"])
             return // Stop because there is nothing meaningful to send to the server.
         }
 
+        telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "idle", to: "submitting", metadata: signupPresenterMetadata(screen: "identifier", extra: ["operation": "signup_start", "method": method]))
         isLoading = true // Enter loading state so the view can disable controls and prevent duplicate taps.
         defer { isLoading = false } // Ensure loading always ends even if validation, transport, or decoding fails later.
 
@@ -138,19 +144,31 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 phone: method == "phone" ? sanitizedIdentifier : nil // Only send phone when the phone path is selected so payload matches backend contract.
             )
 
+            let backendVerificationMethod = sanitizeMethod(response.verificationMethod) // Normalize the backend verification method once so all downstream flow state uses one canonical value.
+            guard backendVerificationMethod == "email" || backendVerificationMethod == "phone" else { // Signup verify UI only supports the two backend-documented identifier channels.
+                errorMessage = "We could not continue signup. Please try again." // Fail safely instead of seeding verify UI from an unsupported backend method.
+                trackSignupUserVisibleError("unsupported_verification_method", screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "backend_verification_method": response.verificationMethod])
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "backend_verification_method": response.verificationMethod]))
+                return
+            }
+
             flow.email = method == "email" ? sanitizedIdentifier : nil // Persist normalized email into shared flow state when relevant for later verification UI.
             flow.phone = method == "phone" ? sanitizedIdentifier : nil // Persist normalized phone into shared flow state when relevant for later verification UI.
             flow.draftId = response.draftId // Store server-authoritative draft id because every later signup endpoint is draft-bound.
             flow.draftToken = response.draftToken // Store server-issued draft token because future resume or guarded transitions may depend on it.
             flow.draftExpiresAt = response.expiresAt // Store server-authoritative draft expiry so app foreground guards can restart expired drafts deterministically.
-            flow.verificationMethod = response.verificationMethod // Store server-returned verification method because verification UI should reflect backend truth.
+            flow.verificationMethod = backendVerificationMethod // Store normalized server-returned verification method because verification UI should reflect backend truth.
+            flow.verificationChallengeExpiresAt = response.verificationExpiresAt // Preserve server-authored OTP expiry for the initial verification challenge.
+            flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve server-authored resend availability so the verify screen does not guess cooldown.
             verificationCodeInput = "" // Clear any stale code state before entering the verification screen.
 
-            startResendCooldown(from: Int(VerificationInputPolicy.resendCooldownSeconds)) // Initial code was just sent, so begin the resend cooldown immediately on entering verify step.
+            startVerificationTimingCountdown() // Initial code was just sent, so begin cooldown/expiry tracking from backend challenge timing.
             moveToStep(named: response.nextStep) // Advance flow according to backend next-step metadata rather than guessing client-side.
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "verification_method": backendVerificationMethod, "next_step": response.nextStep]))
         } catch {
             errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
-            telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: "identifier", reason: "start_signup_failed")
+            trackSignupUserVisibleError("start_signup_failed", screen: "identifier", extra: ["operation": "signup_start", "method": method])
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "identifier", extra: ["operation": "signup_start", "method": method]))
         }
     }
 }
