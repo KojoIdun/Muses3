@@ -241,6 +241,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         return LoginResponseDTO( // Return the same response shape used by login so the client auth pipeline stays simple.
             userId: userID, // The client needs the user ID for authenticated state.
             token: token, // The client needs the token to make future authenticated requests.
+            expiresAt: expiresAt, // Return the server-authoritative session expiry so the client runtime can mirror server lifetime exactly.
             verificationRequired: false, // Verification is complete, so the client can enter the main application.
             verificationType: nil, // No verification screen is needed anymore because verification has completed.
             availableVerificationTypes: nil // No verification options are needed anymore because verification has completed.

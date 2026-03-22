@@ -110,6 +110,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             return LoginResponseDTO(
                 userId: userId, // Client needs the user ID so the next step can start verification for the selected channel.
                 token: nil, // No session token is issued until verification completes.
+                expiresAt: nil, // No authenticated session exists yet, so there is no session expiry to return.
                 verificationRequired: true, // Login is blocked on verification.
                 verificationType: nil, // No single channel is chosen yet because the user must choose first.
                 availableVerificationTypes: availableVerificationTypes // Provide the full set of currently available verification methods.
@@ -155,6 +156,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             return LoginResponseDTO(
                 userId: userId, // Client needs the user ID for follow-up verification requests.
                 token: nil, // No session token is issued until verification succeeds.
+                expiresAt: nil, // No authenticated session exists yet, so there is no session expiry to return.
                 verificationRequired: true, // Explicit flag keeps client auth-state handling deterministic.
                 verificationType: chosenType, // Tell the client exactly which verification screen to show next.
                 availableVerificationTypes: nil // Nil because there is no choice to present.
@@ -179,6 +181,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         return LoginResponseDTO(
             userId: userId, // Provide the user ID for client-side authenticated state.
             token: token, // Provide the issued session token for subsequent authenticated requests.
+            expiresAt: expiresAt, // Return the server-authoritative session expiry so the client does not have to guess.
             verificationRequired: false, // Fully verified user can enter the app immediately.
             verificationType: nil, // No verification screen is needed because login is complete.
             availableVerificationTypes: nil // Nil because no verification choice is needed.

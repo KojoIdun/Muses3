@@ -81,7 +81,12 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     func confirmVerification(code: PhoneVerificationEntity.VerifiedCode) async { // Called by the presenter after local validation succeeds.
 
         analytics.trackPhoneVerificationStarted() // Record that a verification attempt actually began without storing the sensitive OTP itself.
-        telemetry.interactorOperationStarted(flow: "phone_verification", operation: "confirm_verification")
+        telemetry.verificationRequested(
+            flow: "phone_verification",
+            operation: "confirm_verification",
+            channel: VerificationInputPolicy.phoneType,
+            userID: userID
+        )
 
         await presenter?.verificationDidStart() // Notify the presenter immediately so the UI can show loading.
 
@@ -94,29 +99,66 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
             guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines), token.isEmpty == false else { // Verification success must return a usable token because successful verification completes login.
                 analytics.trackPhoneVerificationFailed() // Record failure because auth completion could not proceed.
-                telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "missing_token")
+                telemetry.verificationRequestFailed(
+                    flow: "phone_verification",
+                    operation: "confirm_verification",
+                    channel: VerificationInputPolicy.phoneType,
+                    reason: "missing_token",
+                    userID: userID
+                )
                 await presenter?.verificationFailed(message: "Verification succeeded but no session token was returned.") // Fail safely instead of entering inconsistent auth state.
                 return // Stop here because session startup cannot continue without a valid token.
             }
 
             guard let verifiedUserID = UserID(response.userId) else { // Convert the backend UUID into the app’s strong UserID type.
                 analytics.trackPhoneVerificationFailed() // Record failure because the returned identity was not usable.
-                telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "invalid_user_id")
+                telemetry.verificationRequestFailed(
+                    flow: "phone_verification",
+                    operation: "confirm_verification",
+                    channel: VerificationInputPolicy.phoneType,
+                    reason: "invalid_user_id",
+                    userID: userID
+                )
                 await presenter?.verificationFailed(message: "Invalid user identifier.") // Fail safely if the server returned malformed identity data.
                 return // Stop here because session creation depends on valid typed identity.
             }
 
-            sessionManager.startSession( // Start the authenticated app session after backend verification fully succeeded.
-                for: verifiedUserID, // Use the strongly typed user identifier to keep session state consistent.
-                token: token // Store the backend-issued session token because future authenticated calls depend on it.
-            )
+            if let expiresAt = response.expiresAt {
+                sessionManager.startSession( // Start the authenticated app session using the backend-authored lifetime whenever it is available.
+                    for: verifiedUserID, // Use the strongly typed user identifier to keep session state consistent.
+                    token: token, // Store the backend-issued session token because future authenticated calls depend on it.
+                    issuedAt: Date(), // Capture local receipt time while preserving server expiry for runtime auth checks.
+                    expiresAt: expiresAt // Prefer backend expiry so the client does not guess session lifetime.
+                )
+            } else {
+                sessionManager.startSession( // Fall back to the legacy client-side expiry path only if an older backend omitted expiry.
+                    for: verifiedUserID, // Use the strongly typed user identifier to keep session state consistent.
+                    token: token // Store the backend-issued session token because future authenticated calls depend on it.
+                )
+            }
 
             analytics.trackPhoneVerificationSucceeded() // Record success only after session state has been established correctly.
-            telemetry.interactorOperationSucceeded(flow: "phone_verification", operation: "confirm_verification")
+            telemetry.loginSucceeded(
+                userID: verifiedUserID,
+                response: response
+            )
+            telemetry.verificationRequestSucceeded(
+                flow: "phone_verification",
+                operation: "confirm_verification",
+                channel: VerificationInputPolicy.phoneType,
+                userID: verifiedUserID,
+                metadata: AuthenticationTelemetryResponseMetadata.login(from: response)
+            )
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {
             analytics.trackPhoneVerificationFailed() // Record verification failure without leaking sensitive request data.
-            telemetry.interactorOperationFailed(flow: "phone_verification", operation: "confirm_verification", reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "phone_verification",
+                operation: "confirm_verification",
+                channel: VerificationInputPolicy.phoneType,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface backend/network/decoding failures back to the presenter for user messaging.
         }
     }
@@ -126,7 +168,12 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
     func resendVerification() async { // Called by the presenter when the user taps the resend action.
 
         analytics.trackPhoneResendAttempted() // Record resend intent because OTP resend frequency is useful auth-funnel telemetry.
-        telemetry.interactorOperationStarted(flow: "phone_verification", operation: "resend_verification")
+        telemetry.verificationRequested(
+            flow: "phone_verification",
+            operation: "resend_verification",
+            channel: VerificationInputPolicy.phoneType,
+            userID: userID
+        )
 
         if let last = lastResendTime { // Check whether a successful resend happened recently.
             let elapsed = Date().timeIntervalSince(last) // Compute elapsed time so the local cooldown can be enforced immediately.
@@ -147,10 +194,21 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
             lastResendTime = Date() // Record the successful resend time so future taps can respect local cooldown immediately.
             analytics.trackPhoneResendSucceeded() // Record resend success without including destination or OTP contents.
-            telemetry.interactorOperationSucceeded(flow: "phone_verification", operation: "resend_verification")
+            telemetry.verificationRequestSucceeded(
+                flow: "phone_verification",
+                operation: "resend_verification",
+                channel: VerificationInputPolicy.phoneType,
+                userID: userID
+            )
             await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
         } catch {
-            telemetry.interactorOperationFailed(flow: "phone_verification", operation: "resend_verification", reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "phone_verification",
+                operation: "resend_verification",
+                channel: VerificationInputPolicy.phoneType,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures through the existing error path for consistent UX.
         }
     }
