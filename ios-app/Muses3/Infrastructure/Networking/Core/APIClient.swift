@@ -60,7 +60,7 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
     func resendVerification(
         userID: UUID,
         type: String
-    ) async throws
+    ) async throws -> VerificationResponseDTO
 
     // MARK: - Signup
 

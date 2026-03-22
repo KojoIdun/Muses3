@@ -58,7 +58,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
     func resendVerification(
         userID: UUID, // User identity used by the backend to resolve which verification code should be reissued.
         type: String // Verification channel such as email or phone.
-    ) async throws { // Requests a fresh verification challenge for the existing-user verification flow.
+    ) async throws -> VerificationResponseDTO { // Requests a fresh verification challenge and returns server-authored cooldown/expiry timing.
 
         let sanitizedType = sanitizeVerificationType(type) // Normalize the verification channel so client and server use the same canonical value.
 
@@ -71,11 +71,13 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             type: sanitizedType // Send normalized verification type so the backend refreshes the correct challenge bucket.
         )
 
-        try await sendEmptySuccessRequest(
+        return try await sendJSONRequest(
             pathComponents: ["auth", "resend"], // Exact backend route for existing-user verification resend.
             method: "POST", // Resend creates a fresh challenge and therefore must be POST.
             body: requestBody, // Encode the resend DTO as the outbound JSON body.
-            requiresAuthorization: false // Resend occurs before authenticated session establishment.
+            requiresAuthorization: false, // Resend occurs before authenticated session establishment.
+            responseType: VerificationResponseDTO.self, // Successful resend returns authoritative cooldown/expiry timing.
+            decodingFailureReason: "Unexpected response format from /auth/resend." // Loud failure message helps catch DTO drift quickly during development.
         )
     }
 }
