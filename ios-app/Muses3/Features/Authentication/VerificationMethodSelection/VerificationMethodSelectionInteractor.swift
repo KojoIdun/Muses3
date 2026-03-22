@@ -54,7 +54,7 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
         }
 
         do {
-            try await apiClient.resendVerification(
+            let response = try await apiClient.resendVerification(
                 userID: userID.rawUUID,
                 type: normalizedMethod
             )
@@ -64,7 +64,7 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 operation: "start_verification",
                 channel: normalizedMethod,
                 userID: userID,
-                metadata: ["verification_type": normalizedMethod]
+                metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response).merging(["verification_type": normalizedMethod], uniquingKeysWith: { _, new in new })
             )
             await presenter?.verificationStarted(method: normalizedMethod)
         } catch {

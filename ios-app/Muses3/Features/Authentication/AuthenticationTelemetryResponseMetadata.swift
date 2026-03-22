@@ -28,6 +28,14 @@ enum AuthenticationTelemetryResponseMetadata {
         return metadata
     }
 
+    static func verificationResend(from response: VerificationResponseDTO) -> [String: String] {
+        [
+            "channel": response.channel,
+            "expires_at": response.expiresAt.ISO8601Format(),
+            "resend_available_at": response.resendAvailableAt.ISO8601Format()
+        ]
+    }
+
     static func signupCompleted(from response: SignupGuidelinesAcceptResponseDTO) -> [String: String] {
         [
             "draft_id": response.draftId.uuidString,

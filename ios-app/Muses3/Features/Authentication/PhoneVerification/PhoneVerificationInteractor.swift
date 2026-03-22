@@ -57,8 +57,7 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
 
     // MARK: - Cooldown State
 
-    private var lastResendTime: Date? // Tracks the last successful resend so repeated taps can be throttled locally before hitting the server.
-    private let resendCooldown: TimeInterval = VerificationInputPolicy.resendCooldownSeconds // Must remain aligned with backend resend rules so local UX and server enforcement feel consistent.
+    private var nextResendAvailableAt: Date? // Tracks the server-authored cooldown boundary so repeated taps stay aligned with backend policy.
 
     // MARK: - Init
 
@@ -175,10 +174,10 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
             userID: userID
         )
 
-        if let last = lastResendTime { // Check whether a successful resend happened recently.
-            let elapsed = Date().timeIntervalSince(last) // Compute elapsed time so the local cooldown can be enforced immediately.
-            if elapsed < resendCooldown { // Prevent rapid repeated requests while still inside the cooldown window.
-                let remaining = Int(resendCooldown - elapsed) // Compute the whole-second remainder so the UI can display a countdown.
+        if let nextResendAvailableAt { // Check whether the backend still considers resend to be in cooldown.
+            let remainingInterval = nextResendAvailableAt.timeIntervalSinceNow // Compute remaining cooldown directly from the last server response.
+            if remainingInterval > 0 { // Prevent rapid repeated requests while still inside the cooldown window.
+                let remaining = Int(ceil(remainingInterval)) // Round up so the client never enables resend before the server does.
                 analytics.trackPhoneResendCooldownBlocked() // Record that resend was blocked locally because repeated resend friction is useful to understand later.
                 telemetry.interactorRetryScheduled(flow: "phone_verification", operation: "resend_verification", retryInSeconds: remaining)
                 await presenter?.resendCooldownActive(secondsRemaining: remaining) // Inform the presenter that resend is currently blocked by cooldown.
@@ -187,20 +186,22 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
         }
 
         do {
-            try await apiClient.resendVerification( // Request a fresh code using the same shared channel-aware API boundary.
+            let response = try await apiClient.resendVerification( // Request a fresh code using the same shared channel-aware API boundary.
                 userID: userID.rawUUID, // Pass the backend-facing UUID for the user whose verification is pending.
                 type: VerificationInputPolicy.phoneType // Explicitly bind this resend request to the phone verification channel.
             )
 
-            lastResendTime = Date() // Record the successful resend time so future taps can respect local cooldown immediately.
+            nextResendAvailableAt = response.resendAvailableAt // Record the authoritative next resend boundary returned by the backend.
+            let remaining = max(0, Int(ceil(response.resendAvailableAt.timeIntervalSinceNow))) // Convert server cooldown into a presenter-friendly whole-second countdown.
             analytics.trackPhoneResendSucceeded() // Record resend success without including destination or OTP contents.
             telemetry.verificationRequestSucceeded(
                 flow: "phone_verification",
                 operation: "resend_verification",
                 channel: VerificationInputPolicy.phoneType,
-                userID: userID
+                userID: userID,
+                metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response)
             )
-            await presenter?.resendSucceeded() // Notify the presenter so the UI can show success feedback.
+            await presenter?.resendSucceeded(secondsRemaining: remaining) // Notify the presenter so the UI can show success feedback and the refreshed cooldown window.
         } catch {
             telemetry.verificationRequestFailed(
                 flow: "phone_verification",
@@ -220,6 +221,6 @@ protocol PhoneVerificationInteractorOutput: AnyObject { // Presenter output cont
     func verificationDidStart() async // Called when verification begins so the presenter can show loading.
     func verificationSucceeded() async // Called when verification succeeds so the presenter can update the UI.
     func verificationFailed(message: String) async // Called when verification or resend fails so the presenter can show an error.
-    func resendSucceeded() async // Called when resend succeeds so the presenter can show confirmation.
+    func resendSucceeded(secondsRemaining: Int) async // Called when resend succeeds so the presenter can show confirmation and refresh cooldown state.
     func resendCooldownActive(secondsRemaining: Int) async // Called when resend is locally throttled so the presenter can show remaining time.
 }

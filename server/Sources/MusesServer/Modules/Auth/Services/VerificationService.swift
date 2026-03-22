@@ -31,7 +31,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         destination: String, // The delivery destination, currently email or phone.
         type: String, // Verification channel type, expected for now to be "email" or "phone".
         req: Request // Full Vapor request is passed so the service can use req.db and req.client consistently.
-    ) async throws { // Throws on invalid state, cooldown violation, DB failure, hashing failure, or transport failure.
+    ) async throws -> VerificationResendResponseDTO { // Returns authoritative OTP timing so clients can stay aligned with server cooldown/expiry state.
 
         let db = req.db // Capture the request-scoped database once so all DB operations stay consistent within this request.
         let sanitizedDestination = destination.trimmingCharacters(in: .whitespacesAndNewlines) // Trim invisible surrounding whitespace so stored destinations behave predictably.
@@ -97,7 +97,11 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 )
             )
 
-            return // Exit after successful queue submission so function does not fall through to unsupported type handling.
+            return VerificationResendResponseDTO(
+                channel: normalizedType,
+                expiresAt: expiresAt,
+                resendAvailableAt: resendAfter
+            ) // Return authoritative timing after successful queue submission so the client can mirror server cooldown state.
         }
 
         if normalizedType == VerificationPolicyService.phoneType { // Phone transport is handled here so the same verification service can support SMS without duplicating verification logic.
@@ -108,9 +112,14 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 code: rawCode // Pass the raw verification code only to the delivery layer because only the user should receive it in plaintext.
             )
 
-            return // Exit after successful SMS submission so function does not fall through to unsupported type handling.
+            return VerificationResendResponseDTO(
+                channel: normalizedType,
+                expiresAt: expiresAt,
+                resendAvailableAt: resendAfter
+            ) // Return authoritative timing after successful SMS submission so the client can mirror server cooldown state.
         }
 
+        throw Abort(.internalServerError, reason: "Unsupported verification type.") // Defensive fallback keeps return behavior explicit if policy support drifts unexpectedly.
     }
 
     // MARK: - RESEND VERIFICATION CODE
@@ -120,7 +129,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         userID: UUID, // The user requesting that a new code be delivered.
         type: String, // The verification channel to resend, currently expected to be "email" or "phone".
         req: Request // Full request gives access to request-scoped DB and client dependencies.
-    ) async throws { // Throws on user lookup failure, unsupported type, cooldown failure, or transport failure.
+    ) async throws -> VerificationResendResponseDTO { // Returns server-authored timing so clients can render cooldown/expiry accurately.
 
         let db = req.db // Capture the request-scoped database handle for user lookup and any downstream verification work.
         let normalizedType = try VerificationPolicyService.requireSupportedVerificationType(type) // Normalize and validate the verification channel once so all downstream logic uses one canonical value.
@@ -135,7 +144,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 throw Abort(.internalServerError, reason: "User email missing.") // Missing email indicates inconsistent persisted state.
             }
 
-            try await generateVerificationCode( // Reuse exact generation logic so cleanup, cooldown, hashing, and delivery rules stay identical.
+            let resendState = try await generateVerificationCode( // Reuse exact generation logic so cleanup, cooldown, hashing, and delivery rules stay identical.
                 userID: userID, // Same user is receiving the resend.
                 destination: email, // Persisted email is the destination for the resend.
                 type: VerificationPolicyService.emailType, // Preserve explicit channel type so the correct records are affected.
@@ -143,7 +152,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             )
             try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.resend", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", metadata: ["channel": VerificationPolicyService.emailType]), on: req)
 
-            return // Stop after successful resend so no unsupported-type error is thrown.
+            return resendState // Stop after successful resend so no unsupported-type error is thrown.
         }
 
         if normalizedType == VerificationPolicyService.phoneType { // Phone resend path uses the user's persisted phone number as the destination.
@@ -152,7 +161,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 throw Abort(.internalServerError, reason: "User phone missing.") // Missing phone indicates inconsistent persisted state.
             }
 
-            try await generateVerificationCode( // Reuse exact generation logic so cleanup, cooldown, hashing, and delivery rules stay identical.
+            let resendState = try await generateVerificationCode( // Reuse exact generation logic so cleanup, cooldown, hashing, and delivery rules stay identical.
                 userID: userID, // Same user is receiving the resend.
                 destination: phone, // Persisted phone is the destination for the resend.
                 type: VerificationPolicyService.phoneType, // Preserve explicit channel type so the correct records are affected.
@@ -160,7 +169,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             )
             try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.resend", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", metadata: ["channel": VerificationPolicyService.phoneType]), on: req)
 
-            return // Stop after successful resend so no unsupported-type error is thrown.
+            return resendState // Stop after successful resend so no unsupported-type error is thrown.
         }
     }
 

@@ -142,8 +142,9 @@ extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
         }
     }
 
-    func resendSucceeded() async {
+    func resendSucceeded(secondsRemaining: Int) async {
         await MainActor.run {
+            resendCooldownSecondsRemaining = secondsRemaining
             message = "Verification code resent."
         }
     }
