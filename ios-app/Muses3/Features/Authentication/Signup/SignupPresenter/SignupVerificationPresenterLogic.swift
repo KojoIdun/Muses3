@@ -131,7 +131,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             flow.verificationChallengeExpiresAt = response.expiresAt // Preserve the server-authoritative OTP expiry returned by resend for the active challenge.
             flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve the server-authoritative resend boundary for the active challenge.
             let cooldownRemainingSeconds = max(0, Int(ceil(response.resendAvailableAt.timeIntervalSinceNow))) // Derive cooldown from the backend timestamp rather than guessing locally.
-            startResendCooldown(until: response.resendAvailableAt) // Use server-authoritative cooldown so the client stays aligned with backend resend policy.
+            startVerificationTimingCountdown() // Use server-authoritative cooldown and expiry so the client stays aligned with backend verification timing.
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "resending", to: "idle", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_resend_code", "verification_method": verificationMethod, "cooldown_remaining": String(cooldownRemainingSeconds)]))
         } catch { // Failures should surface through the existing user-safe error channel.
             errorMessage = map(error: error) // Surface resend failures through the existing user-safe error mapping.
@@ -140,25 +140,38 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
     }
 
-    func startResendCooldown(until resendAvailableAt: Date) { // Starts or restarts the one-second resend cooldown timer from a backend-authored deadline.
-        resendCooldownTimer?.cancel() // Cancel any existing timer first so overlapping timers cannot fight over state.
-        flow.verificationResendAvailableAt = resendAvailableAt // Keep the shared flow state aligned with the active backend resend boundary.
-        resendCooldownRemaining = max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow))) // Seed the countdown from the backend deadline while protecting against negatives.
+    func startVerificationTimingCountdown() { // Starts or restarts the one-second verification timing timer from backend-authored deadlines.
+        verificationTimingTimer?.cancel() // Cancel any existing timer first so overlapping timers cannot fight over state.
+        refreshVerificationTimingState() // Seed published cooldown/expiry values before deciding whether a timer is needed.
 
-        guard resendCooldownRemaining > 0 else { return } // No timer is needed when cooldown is already zero.
+        guard resendCooldownRemaining > 0 || verificationExpiresRemaining != nil else { return } // No timer is needed when there is no active backend timing to track.
 
-        resendCooldownTimer = Timer.publish(every: 1, on: .main, in: .common) // Publish one tick per second on the main run loop for UI-safe updates.
-            .autoconnect() // Start the timer immediately so the countdown label begins moving without extra ceremony.
-            .sink { [weak self] _ in // Consume timer ticks and mutate published cooldown state safely.
+        verificationTimingTimer = Timer.publish(every: 1, on: .main, in: .common) // Publish one tick per second on the main run loop for UI-safe updates.
+            .autoconnect() // Start the timer immediately so the countdown labels begin moving without extra ceremony.
+            .sink { [weak self] _ in // Consume timer ticks and mutate published timing state safely.
                 guard let self else { return } // If presenter is gone, simply stop doing work.
-                if self.resendCooldownRemaining > 0 { // Only decrement while there is real cooldown remaining.
-                    self.resendCooldownRemaining -= 1 // Reduce the countdown by one second per tick.
-                }
-                if self.resendCooldownRemaining <= 0 { // Once cooldown completes, stop the timer so it does not keep firing forever.
-                    self.resendCooldownRemaining = 0 // Clamp final value at zero for stable UI rendering.
-                    self.resendCooldownTimer?.cancel() // Cancel the timer because the cooldown window has ended.
-                    self.resendCooldownTimer = nil // Release the timer reference so future restarts are clean.
+                self.refreshVerificationTimingState() // Recompute both cooldown and expiry against the backend-authored deadlines.
+                if self.resendCooldownRemaining == 0, self.verificationExpiresRemaining == nil { // Once all timing is exhausted, stop the timer so it does not keep firing forever.
+                    self.verificationTimingTimer?.cancel() // Cancel the timer because no active verification timing remains.
+                    self.verificationTimingTimer = nil // Release the timer reference so future restarts are clean.
                 }
             }
+    }
+
+    func refreshVerificationTimingState() { // Recomputes the visible cooldown and expiry state from backend-authored timestamps.
+        if let resendAvailableAt = flow.verificationResendAvailableAt {
+            resendCooldownRemaining = max(0, Int(ceil(resendAvailableAt.timeIntervalSinceNow)))
+        } else {
+            resendCooldownRemaining = 0
+        }
+
+        if let verificationExpiresAt = flow.verificationChallengeExpiresAt {
+            let remaining = max(0, Int(ceil(verificationExpiresAt.timeIntervalSinceNow)))
+            verificationExpiresRemaining = remaining
+            isVerificationChallengeExpired = remaining == 0
+        } else {
+            verificationExpiresRemaining = nil
+            isVerificationChallengeExpired = false
+        }
     }
 }

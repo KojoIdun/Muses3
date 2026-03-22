@@ -71,6 +71,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     @Published var isLoading: Bool // Loading state prevents duplicate submissions while a request is in flight.
     @Published var errorMessage: String? // User-safe error state shown by signup step views when validation or networking fails.
     @Published var resendCooldownRemaining: Int // Remaining seconds before the resend button becomes enabled again.
+    @Published var verificationExpiresRemaining: Int? // Remaining seconds before the active verification code expires when the backend provided an expiry.
+    @Published var isVerificationChallengeExpired: Bool // Tracks whether the active verification challenge has expired according to backend timing.
     @Published var isResendingCode: Bool // Tracks whether a resend request is currently in flight so duplicate taps are blocked.
 
     @Published var passwordInput: String // Shared password field state used by the password step.
@@ -92,7 +94,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
      var latestUsernameCheckValue: String? // Tracks the exact sanitized username currently being checked so stale async responses can be ignored safely.
      var usernameAvailabilityTask: Task<Void, Never>? // Debounced username-check task so typing continuously rechecks without flooding the backend.
-     var resendCooldownTimer: AnyCancellable? // One-second timer used to drive the resend cooldown label while the verify screen is active.
+     var verificationTimingTimer: AnyCancellable? // One-second timer used to drive resend cooldown and verification-expiry labels while the verify screen is active.
 
     // MARK: - Init
 
@@ -117,6 +119,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.latestUsernameCheckValue = nil // No username availability request should be tracked initially.
         self.usernameAvailabilityTask = nil // No debounced username-check task should exist initially.
         self.resendCooldownRemaining = 0 // Resend cooldown should be seeded from backend timing once the verification challenge exists.
+        self.verificationExpiresRemaining = nil // Verification expiry should remain unknown until the backend returns challenge timing.
+        self.isVerificationChallengeExpired = false // No challenge exists initially, so expiry should be false.
         self.isResendingCode = false // No resend request is in flight initially.
 
         self.passwordInput = "" // Start password input empty so the password screen has deterministic initial state.

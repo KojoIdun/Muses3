@@ -48,6 +48,18 @@ struct SignupVerifyIdentifierView: View {
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                     }
+
+                    if let verificationExpiresRemaining = presenter.verificationExpiresRemaining {
+                        Text(
+                            presenter.isVerificationChallengeExpired
+                            ? "This verification code expired. Request a new code to continue."
+                            : "Code expires in \(verificationExpiresRemaining)s"
+                        )
+                            .font(.footnote)
+                            .foregroundStyle(presenter.isVerificationChallengeExpired ? .orange : .secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
                 }
 
                 HStack(spacing: 12) {
@@ -83,9 +95,8 @@ struct SignupVerifyIdentifierView: View {
         .onAppear {
             presenter.errorMessage = nil
             presenter.updateVerificationCodeInput(presenter.verificationCodeInput)
-            if presenter.resendCooldownRemaining == 0,
-               let resendAvailableAt = flow.verificationResendAvailableAt {
-                presenter.startResendCooldown(until: resendAvailableAt)
+            if flow.verificationResendAvailableAt != nil || flow.verificationChallengeExpiresAt != nil {
+                presenter.startVerificationTimingCountdown()
             }
         }
     }

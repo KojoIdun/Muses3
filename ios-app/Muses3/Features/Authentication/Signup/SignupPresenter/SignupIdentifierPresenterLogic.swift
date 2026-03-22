@@ -154,7 +154,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve server-authored resend availability so the verify screen does not guess cooldown.
             verificationCodeInput = "" // Clear any stale code state before entering the verification screen.
 
-            startResendCooldown(until: response.resendAvailableAt) // Initial code was just sent, so begin the resend cooldown from the backend timestamp.
+            startVerificationTimingCountdown() // Initial code was just sent, so begin cooldown/expiry tracking from backend challenge timing.
             moveToStep(named: response.nextStep) // Advance flow according to backend next-step metadata rather than guessing client-side.
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "verification_method": response.verificationMethod, "next_step": response.nextStep]))
         } catch {
