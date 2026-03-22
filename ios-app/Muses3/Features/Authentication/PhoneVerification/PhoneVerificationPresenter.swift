@@ -84,7 +84,8 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     private func restartCountdownTaskIfNeeded() {
         countdownTask?.cancel()
 
-        guard resendCooldownSecondsRemaining > 0 || verificationExpiresInSeconds != nil else {
+        let hasActiveExpiryCountdown = verificationExpiresInSeconds != nil && isChallengeExpired == false
+        guard resendCooldownSecondsRemaining > 0 || hasActiveExpiryCountdown else {
             countdownTask = nil
             return
         }
@@ -100,7 +101,7 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     private func tickCountdowns() {
         refreshCountdownState()
 
-        if resendCooldownSecondsRemaining == 0 && verificationExpiresInSeconds == nil {
+        if resendCooldownSecondsRemaining == 0 && (verificationExpiresInSeconds == nil || isChallengeExpired) {
             countdownTask?.cancel()
             countdownTask = nil
         }

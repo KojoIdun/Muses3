@@ -144,14 +144,16 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         verificationTimingTimer?.cancel() // Cancel any existing timer first so overlapping timers cannot fight over state.
         refreshVerificationTimingState() // Seed published cooldown/expiry values before deciding whether a timer is needed.
 
-        guard resendCooldownRemaining > 0 || verificationExpiresRemaining != nil else { return } // No timer is needed when there is no active backend timing to track.
+        let hasActiveExpiryCountdown = verificationExpiresRemaining != nil && isVerificationChallengeExpired == false
+        guard resendCooldownRemaining > 0 || hasActiveExpiryCountdown else { return } // No timer is needed when there is no active backend timing to track.
 
         verificationTimingTimer = Timer.publish(every: 1, on: .main, in: .common) // Publish one tick per second on the main run loop for UI-safe updates.
             .autoconnect() // Start the timer immediately so the countdown labels begin moving without extra ceremony.
             .sink { [weak self] _ in // Consume timer ticks and mutate published timing state safely.
                 guard let self else { return } // If presenter is gone, simply stop doing work.
                 self.refreshVerificationTimingState() // Recompute both cooldown and expiry against the backend-authored deadlines.
-                if self.resendCooldownRemaining == 0, self.verificationExpiresRemaining == nil { // Once all timing is exhausted, stop the timer so it does not keep firing forever.
+                if self.resendCooldownRemaining == 0,
+                   (self.verificationExpiresRemaining == nil || self.isVerificationChallengeExpired) { // Once all active timing is exhausted, stop the timer so it does not keep firing forever.
                     self.verificationTimingTimer?.cancel() // Cancel the timer because no active verification timing remains.
                     self.verificationTimingTimer = nil // Release the timer reference so future restarts are clean.
                 }
