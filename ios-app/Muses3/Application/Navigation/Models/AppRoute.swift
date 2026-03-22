@@ -30,10 +30,10 @@ public enum AppRoute: Hashable, Sendable { // Hashable supports navigation state
     case creatorStore(userID: UserID) // Commerce placeholder remains user-scoped for future storefront state.
 
     /// Email verification route.
-    case emailVerification(userID: UserID) // Existing route used when the backend requires email verification.
+    case emailVerification(userID: UserID, challenge: VerificationChallengeState? = nil) // Existing route used when the backend requires email verification.
 
     /// Phone verification route.
-    case phoneVerification(userID: UserID) // New route used when the backend requires phone verification.
+    case phoneVerification(userID: UserID, challenge: VerificationChallengeState? = nil) // New route used when the backend requires phone verification.
     
     case verificationMethodSelection(userID: UserID, methods:[String])
     
