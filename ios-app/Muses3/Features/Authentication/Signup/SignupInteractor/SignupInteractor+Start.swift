@@ -28,7 +28,7 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
         email: String?, // Optional email value when email path is selected.
         phone: String? // Optional phone value when phone path is selected.
     ) async throws -> SignupStartResponseDTO { // Starts a backend signup draft after sanitization and validation.
-        telemetry.interactorOperationStarted(flow: "signup", operation: "start_signup", metadata: ["method": method])
+        telemetry.signupDraftOperationStarted(operation: "signup_start", metadata: ["method": method])
 
         let normalizedMethod = method // Boundary user input is always untrusted and must be normalized before transport.
             .trimmingCharacters(in: .whitespacesAndNewlines) // Remove accidental edge whitespace so picker or text-based values behave predictably.
@@ -62,10 +62,14 @@ extension SignupInteractor { // Extend the existing concrete interactor so publi
 
         do {
             let response = try await apiClient.startSignup(request) // Delegate the actual transport call to the API client so interactor stays business-logic focused.
-            telemetry.interactorOperationSucceeded(flow: "signup", operation: "start_signup", metadata: ["method": normalizedMethod])
+            telemetry.signupDraftOperationSucceeded(
+                operation: "signup_start",
+                draftID: response.draftId,
+                metadata: SignupTelemetryMetadata.start(from: response, method: normalizedMethod)
+            )
             return response
         } catch {
-            telemetry.interactorOperationFailed(flow: "signup", operation: "start_signup", reason: "request_failed")
+            telemetry.signupDraftOperationFailed(operation: "signup_start", reason: "request_failed", metadata: ["method": normalizedMethod])
             throw error
         }
     }

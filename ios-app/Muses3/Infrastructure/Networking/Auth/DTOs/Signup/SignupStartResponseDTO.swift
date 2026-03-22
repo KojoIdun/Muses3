@@ -30,6 +30,12 @@ struct SignupStartResponseDTO: Codable, Sendable { // Codable is required for JS
 
     // Server-authoritative draft expiration timestamp for local resume guards.
     let expiresAt: Date
+
+    /// Server-authoritative OTP expiration for the initial verification challenge.
+    let verificationExpiresAt: Date
+
+    /// Server-authoritative resend cooldown completion for the initial verification challenge.
+    let resendAvailableAt: Date
 }
 
 

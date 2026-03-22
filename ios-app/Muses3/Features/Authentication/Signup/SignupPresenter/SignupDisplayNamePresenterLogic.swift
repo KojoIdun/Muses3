@@ -45,9 +45,11 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         errorMessage = nil // Clear stale screen-level errors before submit handling begins.
         displayNameBoundaryMessage = nil // Clear stale boundary messaging because submit is beginning.
+        trackSignupCTA("continue", screen: "displayName", draftID: flow.draftId, extra: ["operation": "signup_display_name"])
 
         guard let draftId = flow.draftId else { // Display-name submission is draft-bound in the current signup pipeline.
             errorMessage = "This signup draft is missing. Please start again." // User-safe message helps recover from inconsistent state.
+            trackSignupUserVisibleError("draft_missing", screen: "displayName", extra: ["operation": "signup_display_name"])
             return // Stop because the request contract requires a draft id.
         }
 
@@ -57,6 +59,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
         if let validationMessage = validateDisplayNameLocally(sanitized) { // Local validation should still guard final submit even if the field already looked valid.
             displayNameStatus = .invalid(message: validationMessage) // Publish field-level invalid state because the current input no longer satisfies local rules.
+            trackSignupValidationFailure("display_name", reason: "local_validation_failed", screen: "displayName", draftID: draftId, extra: ["operation": "signup_display_name"])
             return // Stop because invalid input must not continue.
         }
 
@@ -72,8 +75,10 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
             flow.displayName = response.displayName // Store backend-normalized display name so the client matches server truth exactly.
             moveToStep(named: response.nextStep) // Advance using backend-authoritative step progression so client and server remain aligned.
+            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "displayName", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "displayName", draftID: draftId, extra: ["operation": "signup_display_name", "next_step": response.nextStep]))
         } catch { // Any thrown validation, network, or server error should surface in user-safe state.
             errorMessage = map(error: error) // Surface failures at the screen level because submit is broader than a local field-only validation issue.
+            trackSignupUserVisibleError("signup_display_name_failed", screen: "displayName", draftID: draftId, extra: ["operation": "signup_display_name"])
         }
     }
 }

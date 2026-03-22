@@ -37,11 +37,11 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
     }
 
     func onScreenEntered() {
-        telemetry.presenterScreenEntered(flow: "verification_method_selection", screen: "verification_method_selection")
+        telemetry.presenterScreenEntered(flow: "verification_method_selection", screen: "verification_method_selection", metadata: ["user_id": userID.stringValue])
     }
 
     func selectEmail() {
-        telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_email")
+        telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_email", metadata: ["user_id": userID.stringValue, "verification_type": "email"])
         errorMessage = nil
         isLoading = true
 
@@ -51,7 +51,7 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
     }
 
     func selectPhone() {
-        telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_phone")
+        telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_phone", metadata: ["user_id": userID.stringValue, "verification_type": "phone"])
         errorMessage = nil
         isLoading = true
 
@@ -63,16 +63,16 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
 
 extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInteractorOutput {
 
-    func verificationStarted(method: String) async {
+    func verificationStarted(method: String, challenge: VerificationChallengeState) async {
         await MainActor.run {
             isLoading = false
 
-            telemetry.presenterStateTransitionChanged(flow: "verification_method_selection", screen: "verification_method_selection", from: "selecting", to: method)
+            telemetry.presenterStateTransitionChanged(flow: "verification_method_selection", screen: "verification_method_selection", from: "selecting", to: method, metadata: ["user_id": userID.stringValue, "verification_type": method])
 
             if method == "phone" {
-                router.push(.phoneVerification(userID: userID))
+                router.push(.phoneVerification(userID: userID, challenge: challenge))
             } else {
-                router.push(.emailVerification(userID: userID))
+                router.push(.emailVerification(userID: userID, challenge: challenge))
             }
         }
     }
@@ -81,7 +81,7 @@ extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInter
         await MainActor.run {
             isLoading = false
             errorMessage = message
-            telemetry.presenterUserVisibleErrorShown(flow: "verification_method_selection", screen: "verification_method_selection", reason: "verification_start_failed")
+            telemetry.presenterUserVisibleErrorShown(flow: "verification_method_selection", screen: "verification_method_selection", reason: "verification_start_failed", metadata: ["user_id": userID.stringValue])
         }
     }
 }
