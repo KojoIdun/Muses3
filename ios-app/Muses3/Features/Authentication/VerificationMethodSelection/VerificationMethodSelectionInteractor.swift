@@ -30,35 +30,80 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
     }
 
     func startVerification(method: String) async {
-        telemetry.interactorOperationStarted(flow: "verification_method_selection", operation: "start_verification", metadata: ["requested_method": method])
+        telemetry.verificationRequested(
+            flow: "verification_method_selection",
+            operation: "start_verification",
+            channel: method,
+            userID: userID
+        )
 
         let normalizedMethod = method
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased(with: Locale(identifier: "en_US_POSIX"))
 
         guard normalizedMethod == "email" || normalizedMethod == "phone" else {
-            telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "unsupported_method")
+            telemetry.verificationRequestFailed(
+                flow: "verification_method_selection",
+                operation: "start_verification",
+                channel: normalizedMethod,
+                reason: "unsupported_method",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: "Unsupported verification method.")
             return
         }
 
         do {
-            try await apiClient.resendVerification(
+            let response = try await apiClient.resendVerification(
                 userID: userID.rawUUID,
                 type: normalizedMethod
             )
 
-            telemetry.interactorOperationSucceeded(flow: "verification_method_selection", operation: "start_verification", metadata: ["method": normalizedMethod])
-            await presenter?.verificationStarted(method: normalizedMethod)
+            let backendChannel = response.channel
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(with: Locale(identifier: "en_US_POSIX"))
+
+            guard backendChannel == "email" || backendChannel == "phone" else {
+                telemetry.verificationRequestFailed(
+                    flow: "verification_method_selection",
+                    operation: "start_verification",
+                    channel: normalizedMethod,
+                    reason: "unsupported_backend_channel",
+                    userID: userID
+                )
+                await presenter?.verificationFailed(message: "Unsupported verification method.")
+                return
+            }
+
+            telemetry.verificationRequestSucceeded(
+                flow: "verification_method_selection",
+                operation: "start_verification",
+                channel: backendChannel,
+                userID: userID,
+                metadata: AuthenticationTelemetryResponseMetadata.verificationResend(from: response).merging(["verification_type": backendChannel], uniquingKeysWith: { _, new in new })
+            )
+            await presenter?.verificationStarted(
+                method: backendChannel,
+                challenge: VerificationChallengeState(
+                    channel: backendChannel,
+                    expiresAt: response.expiresAt,
+                    resendAvailableAt: response.resendAvailableAt
+                )
+            )
         } catch {
-            telemetry.interactorOperationFailed(flow: "verification_method_selection", operation: "start_verification", reason: "request_failed")
+            telemetry.verificationRequestFailed(
+                flow: "verification_method_selection",
+                operation: "start_verification",
+                channel: normalizedMethod,
+                reason: "request_failed",
+                userID: userID
+            )
             await presenter?.verificationFailed(message: error.localizedDescription)
         }
     }
 }
 
 protocol VerificationMethodSelectionInteractorOutput: AnyObject {
-    func verificationStarted(method: String) async
+    func verificationStarted(method: String, challenge: VerificationChallengeState) async
     func verificationFailed(message: String) async
 }
-

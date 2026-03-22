@@ -11,6 +11,7 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
         regionCode: String?,
         city: String?
     ) async throws -> SignupLocationResponseDTO {
+        telemetry.signupDraftOperationStarted(operation: "signup_location", draftID: draftId, metadata: ["location_permission_granted": String(locationPermissionGranted)])
 
         let request = SignupLocationRequestDTO(
             draftId: draftId,
@@ -20,15 +21,34 @@ extension SignupInteractor { // Extend existing concrete interactor so public ca
             city: sanitizeLocationText(city)
         )
 
-        return try await apiClient.submitSignupLocation(request)
+        do {
+            let response = try await apiClient.submitSignupLocation(request)
+            telemetry.signupDraftOperationSucceeded(
+                operation: "signup_location",
+                draftID: draftId,
+                metadata: SignupTelemetryMetadata.location(from: response)
+            )
+            return response
+        } catch {
+            telemetry.signupDraftOperationFailed(operation: "signup_location", draftID: draftId, reason: "request_failed")
+            throw error
+        }
     }
 
     func moveSignupDraftBack(
         draftId: UUID
     ) async throws -> SignupBackResponseDTO {
+        telemetry.signupDraftOperationStarted(operation: "signup_back", draftID: draftId)
 
         let request = SignupBackRequestDTO(draftId: draftId)
-        return try await apiClient.moveSignupDraftBack(request)
+        do {
+            let response = try await apiClient.moveSignupDraftBack(request)
+            telemetry.signupDraftOperationSucceeded(operation: "signup_back", draftID: draftId, metadata: SignupTelemetryMetadata.back(from: response))
+            return response
+        } catch {
+            telemetry.signupDraftOperationFailed(operation: "signup_back", draftID: draftId, reason: "request_failed")
+            throw error
+        }
     }
 
     // MARK: - Helpers

@@ -60,15 +60,14 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     }
 
     /// Handles POST /auth/resend.
-    func resend(req: Request) async throws -> HTTPStatus { // Returns status only because resend does not issue a session token.
+    func resend(req: Request) async throws -> VerificationResendResponseDTO { // Returns authoritative resend timing so clients can render cooldown/expiry from server truth.
         try await withControllerTelemetry(req: req, action: "resend") {
             let body = try req.content.decode(ResendVerificationDTO.self) // Decode untrusted resend request payload containing target user id and type.
-            try await VerificationService.resendVerificationCode( // Delegate resend policy to dedicated verification service so cooldown rules stay centralized.
+            return try await VerificationService.resendVerificationCode( // Delegate resend policy to dedicated verification service so cooldown rules stay centralized.
                 userID: body.userId, // Identify the user receiving the resent verification code.
                 type: body.type, // Identify which verification channel should be resent.
                 req: req // Pass full request through to service for request-scoped dependencies.
             )
-            return .ok // 200 OK indicates resend flow completed successfully.
         }
     }
 

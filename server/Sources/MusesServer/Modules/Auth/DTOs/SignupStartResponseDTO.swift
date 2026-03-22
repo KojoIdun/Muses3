@@ -36,4 +36,10 @@ struct SignupStartResponseDTO: Content, Sendable {
 
     // Server-authoritative draft expiration timestamp.
     let expiresAt: Date
+
+    // Server-authoritative OTP expiration timestamp for the initial draft verification challenge.
+    let verificationExpiresAt: Date
+
+    // Server-authoritative resend cooldown completion timestamp for the initial draft verification challenge.
+    let resendAvailableAt: Date
 }
