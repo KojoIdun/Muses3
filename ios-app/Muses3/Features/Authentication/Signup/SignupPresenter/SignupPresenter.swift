@@ -277,6 +277,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         errorMessage = nil
 
         if flow.step == .birthday { // First step should exit signup flow back to login stack.
+            resetForFreshSignupStart() // Exiting at the first step should clear any stale local/signup state so reopening starts clean.
             router.pop()
             return
         }
@@ -369,6 +370,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         case "guidelines":
             flow.step = .guidelines
         case "completed":
+            resetForFreshSignupStart() // Completed signup must retire the previous draft locally so tapping Signup again starts a brand-new draft flow.
             router.pop()
         default: // Unknown next-step values should fail safely instead of crashing or advancing incorrectly.
             flow.step = .verifyIdentifier // Current safest fallback in this unfinished flow is to remain on verification.
@@ -381,6 +383,40 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         }
 
         telemetry.presenterStateTransitionChanged(flow: "signup", screen: "flow", from: previousStep, to: String(describing: flow.step), metadata: signupPresenterMetadata(screen: "flow", extra: ["previous_step": previousStep, "next_step": String(describing: flow.step)]))
+    }
+
+    /// Resets presenter-owned UI state + flow draft state so a subsequent signup entry starts from a clean birthday step.
+    func resetForFreshSignupStart() {
+        stopVerificationTimingCountdown(clearBackendDeadlines: true) // Fresh signup should never carry stale OTP timers or backend challenge deadlines.
+        usernameAvailabilityTask?.cancel() // Cancel pending username checks so stale async completions cannot mutate the next signup attempt.
+        usernameAvailabilityTask = nil
+        latestUsernameCheckValue = nil
+
+        identifierInput = ""
+        verificationCodeInput = ""
+        usernameInput = ""
+        passwordInput = ""
+        confirmPasswordInput = ""
+        displayNameInput = ""
+
+        usernameStatus = .idle
+        passwordStatus = .idle
+        confirmPasswordStatus = .idle
+        displayNameStatus = .idle
+
+        passwordBoundaryMessage = nil
+        confirmPasswordBoundaryMessage = nil
+        displayNameBoundaryMessage = nil
+
+        isLoading = false
+        isResendingCode = false
+        isRequestingLocationPermission = false
+        isVerificationChallengeExpired = false
+        resendCooldownRemaining = 0
+        verificationExpiresRemaining = nil
+        errorMessage = nil
+
+        flow.cancel() // Clears draft id/token, submitted step data, legal acceptance, and returns the flow to birthday.
     }
 
      func sanitizeMethod(_ raw: String) -> String { // Centralized method normalization avoids duplicated logic and future inconsistencies.
