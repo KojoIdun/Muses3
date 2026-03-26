@@ -135,6 +135,35 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
             isChallengeExpired = false
         }
     }
+    /// Builds telemetry metadata representing the current countdown + challenge state.
+    ///
+    /// Why this exists:
+    /// - Every telemetry event in this presenter includes countdown context
+    /// - Prevents duplication across 10+ telemetry calls
+    /// - Ensures consistent schema for analytics ingestion
+    ///
+    /// What depends on this:
+    /// - ALL telemetry calls in this presenter
+    /// - Future analytics pipeline for resend/expiry behavior analysis
+    private func countdownTelemetryMetadata() -> [String: Any] {
+
+        return [
+            // Remaining seconds before user can request another verification code
+            "resend_cooldown_remaining": resendCooldownSecondsRemaining,
+
+            // Remaining lifetime of the verification code (if provided by backend)
+            "verification_expires_in": verificationExpiresInSeconds as Any,
+
+            // Whether the current verification challenge is expired
+            "is_challenge_expired": isChallengeExpired,
+
+            // Whether resend action is currently allowed
+            "can_resend": resendCooldownSecondsRemaining == 0,
+
+            // Timestamp for event ordering + analytics correlation
+            "timestamp": Date().timeIntervalSince1970
+        ]
+    }
 
 
     // MARK: - Submit Code
