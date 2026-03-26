@@ -527,7 +527,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             case .invalidInput(let reason): return reason // Input errors are already safe and actionable for the user.
             case .transport: return "Network error. Check your connection and try again." // Transport failures should suggest a retry without leaking stack details.
             case .server(_, let reason): return reason // Server reasons are already being treated as user-safe in the current client architecture.
-            case .unauthorized(let reason): return reason // Preserve server-provided unauthorized reason so invalid-code feedback stays accurate.
+            case .unauthorized:
+                return VerificationFailureSignalClassifier.classify(error, operation: .confirmCode).userMessage // Route through the verification error tree so invalid-code and unauthorized-request states are separated.
             case .decoding: return "App and server are out of sync. Please try again." // Decoding mismatch should surface as a safe contract-drift message.
             }
         }
