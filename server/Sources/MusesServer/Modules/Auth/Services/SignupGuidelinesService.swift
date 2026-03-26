@@ -115,7 +115,26 @@ struct SignupGuidelinesService {
             draft.lastInteractedAt = now
             try await draft.save(on: database)
 
-            try await req.application.auditService.record(AuditDescriptor(action: "auth.account.create", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", before: AuditRedaction.sanitize(["draft_id": request.draftId.uuidString, "email": draft.email ?? "", "phone": draft.phone ?? "", "status": previousDraftStatus]), after: AuditRedaction.sanitize(["user_id": userID.uuidString, "username": username, "email": draft.email ?? "", "phone": draft.phone ?? "", "email_verified": String(draft.emailVerified), "phone_verified": String(draft.phoneVerified)]), metadata: ["guidelines_version": guidelinesVersion]), on: req)
+            // Keep audit metadata compact here because some deployed environments still
+            // store `audit_log.metadata_json` in a bounded string column. Large payloads
+            // (especially expanded `before_*` / `after_*` fields) can exceed that limit
+            // and fail the overall signup finalization transaction.
+            try await req.application.auditService.record(
+                AuditDescriptor(
+                    action: "auth.account.create",
+                    targetType: "user",
+                    targetID: userID.uuidString,
+                    result: "success",
+                    actorUserID: userID,
+                    actorType: "user",
+                    metadata: [
+                        "guidelines_version": guidelinesVersion,
+                        "draft_id": request.draftId.uuidString,
+                        "previous_draft_status": previousDraftStatus
+                    ]
+                ),
+                on: req
+            )
 
             return SignupGuidelinesAcceptResponseDTO(
                 draftId: request.draftId,
