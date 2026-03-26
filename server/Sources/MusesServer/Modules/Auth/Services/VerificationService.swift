@@ -347,7 +347,17 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 draft.lastInteractedAt = now // Record that the user interacted with the draft even though verification failed.
                 try await challenge.save(on: database) // Persist the incremented attempt count inside the same transaction.
                 try await draft.save(on: database) // Persist updated last interaction timestamp for cleanup/resume accuracy.
-                try await req.application.auditService.record(AuditDescriptor(action: "auth.signup.verification", targetType: "signup_draft", targetID: draftID.uuidString, result: "failure", reasonCode: "invalid_code", metadata: ["channel": normalizedType]), on: req)
+                await recordSignupVerificationAudit(
+                    req: req,
+                    descriptor: AuditDescriptor(
+                        action: "auth.signup.verification",
+                        targetType: "signup_draft",
+                        targetID: draftID.uuidString,
+                        result: "failure",
+                        reasonCode: "invalid_code",
+                        metadata: ["channel": normalizedType]
+                    )
+                )
                 throw Abort(.unauthorized, reason: "Invalid verification code.") // Tell the client the submitted code was wrong.
             }
 
@@ -367,7 +377,17 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
             try await challenge.save(on: database) // Persist challenge completion before returning.
             try await draft.save(on: database) // Persist draft advancement before returning.
-            try await req.application.auditService.record(AuditDescriptor(action: "auth.signup.verification", targetType: "signup_draft", targetID: draftID.uuidString, result: "success", after: ["status": draft.status.rawValue, "current_step": draft.currentStep], metadata: ["channel": normalizedType]), on: req)
+            await recordSignupVerificationAudit(
+                req: req,
+                descriptor: AuditDescriptor(
+                    action: "auth.signup.verification",
+                    targetType: "signup_draft",
+                    targetID: draftID.uuidString,
+                    result: "success",
+                    after: ["status": draft.status.rawValue, "current_step": draft.currentStep],
+                    metadata: ["channel": normalizedType]
+                )
+            )
 
             return SignupVerifyCodeResponseDTO( // Return minimal continuation data for the client routing layer.
                 draftId: draftID, // Echo the authoritative draft identifier for client continuity.
@@ -495,6 +515,16 @@ struct VerificationService { // Stateless namespace-style service is appropriate
                 expiresAt: expiresAt, // Frontend uses this to render the live expiration countdown.
                 resendAvailableAt: resendAfter // Frontend uses this to render resend cooldown and button enabled state.
             )
+        }
+    }
+}
+
+private extension VerificationService {
+    static func recordSignupVerificationAudit(req: Request, descriptor: AuditDescriptor) async {
+        do {
+            try await req.application.auditService.record(descriptor, on: req)
+        } catch {
+            req.logger.warning("audit emit failed for \(descriptor.action): \(error)")
         }
     }
 }
