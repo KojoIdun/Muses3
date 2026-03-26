@@ -23,6 +23,7 @@ public func configure(_ app: Application) async throws {
     /// This connects Vapor to the `muses` database you created earlier.
     app.http.server.configuration.hostname = "0.0.0.0"
     app.http.server.configuration.port = 8080
+    app.routes.defaultMaxBodySize = "10mb" // Allow telemetry batch payloads without triggering HTTP 413 for normal client flush windows.
 
     let hostname = Environment.get("DATABASE_HOST") ?? "127.0.0.1"
     let port =
