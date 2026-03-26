@@ -518,6 +518,10 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
      func map(error: Error) -> String { // Converts thrown errors into user-safe messages for the UI.
 
+        if let appError = error as? AppError { // Networking pipeline normalizes failures to AppError, so surface its safe message directly.
+            return appError.message
+        }
+
         if let apiError = error as? APIClientError { // Typed API client errors can be mapped more precisely than unknown errors.
             switch apiError { // Keep messaging specific enough to help recovery without leaking technical details.
             case .invalidInput(let reason): return reason // Input errors are already safe and actionable for the user.
