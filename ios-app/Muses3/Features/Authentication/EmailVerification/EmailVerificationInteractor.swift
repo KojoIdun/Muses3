@@ -117,14 +117,18 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
             )
             await presenter?.verificationSucceeded() // Notify the presenter so the UI can transition out of verification.
         } catch {
+            let failureSignal = VerificationFailureSignalClassifier.classify(
+                error,
+                operation: .confirmCode
+            )
             telemetry.verificationRequestFailed(
                 flow: "email_verification",
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.emailType,
-                reason: "request_failed",
+                reason: failureSignal.telemetryReason,
                 userID: userID
             )
-            await presenter?.verificationFailed(message: error.localizedDescription) // Surface transport/backend/decoding failures back to the presenter for UI messaging.
+            await presenter?.verificationFailed(message: failureSignal.userMessage) // Surface classified verification failure so user feedback matches the actual error leaf.
         }
     }
 
@@ -186,14 +190,18 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 )
             ) // Notify the presenter so the UI can show success feedback and the new cooldown window.
         } catch {
+            let failureSignal = VerificationFailureSignalClassifier.classify(
+                error,
+                operation: .resendCode
+            )
             telemetry.verificationRequestFailed(
                 flow: "email_verification",
                 operation: "resend_verification",
                 channel: VerificationInputPolicy.emailType,
-                reason: "request_failed",
+                reason: failureSignal.telemetryReason,
                 userID: userID
             )
-            await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures back to the presenter for UI messaging.
+            await presenter?.verificationFailed(message: failureSignal.userMessage) // Surface classified resend failure so user feedback remains accurate.
         }
     }
 }

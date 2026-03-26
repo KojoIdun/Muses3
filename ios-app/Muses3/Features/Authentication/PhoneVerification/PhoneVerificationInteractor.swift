@@ -152,15 +152,19 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
             )
             await presenter?.verificationSucceeded() // Tell the presenter verification completed so the UI can transition out of this screen.
         } catch {
+            let failureSignal = VerificationFailureSignalClassifier.classify(
+                error,
+                operation: .confirmCode
+            )
             analytics.trackPhoneVerificationFailed() // Record verification failure without leaking sensitive request data.
             telemetry.verificationRequestFailed(
                 flow: "phone_verification",
                 operation: "confirm_verification",
                 channel: VerificationInputPolicy.phoneType,
-                reason: "request_failed",
+                reason: failureSignal.telemetryReason,
                 userID: userID
             )
-            await presenter?.verificationFailed(message: error.localizedDescription) // Surface backend/network/decoding failures back to the presenter for user messaging.
+            await presenter?.verificationFailed(message: failureSignal.userMessage) // Surface classified failure so UI messaging matches the concrete verification issue.
         }
     }
 
@@ -227,14 +231,18 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 )
             ) // Notify the presenter using the full backend-authored challenge state so phone resend UI stays aligned with both cooldown and expiry.
         } catch {
+            let failureSignal = VerificationFailureSignalClassifier.classify(
+                error,
+                operation: .resendCode
+            )
             telemetry.verificationRequestFailed(
                 flow: "phone_verification",
                 operation: "resend_verification",
                 channel: VerificationInputPolicy.phoneType,
-                reason: "request_failed",
+                reason: failureSignal.telemetryReason,
                 userID: userID
             )
-            await presenter?.verificationFailed(message: error.localizedDescription) // Surface resend failures through the existing error path for consistent UX.
+            await presenter?.verificationFailed(message: failureSignal.userMessage) // Surface classified resend failures through the existing error path for consistent UX.
         }
     }
 }
