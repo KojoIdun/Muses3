@@ -171,6 +171,8 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
             return resendState // Stop after successful resend so no unsupported-type error is thrown.
         }
+
+        throw Abort(.badRequest, reason: "Unsupported verification type.") // Defensive fallback for compiler exhaustiveness; normalizedType should already be validated.
     }
 
     // MARK: - VERIFY CODE
