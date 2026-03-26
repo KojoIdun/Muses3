@@ -518,7 +518,18 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
      func map(error: Error) -> String { // Converts thrown errors into user-safe messages for the UI.
 
-        if let appError = error as? AppError { // Networking pipeline normalizes failures to AppError, so surface its safe message directly.
+        if let appError = error as? AppError { // Networking pipeline normalizes failures to AppError, so preserve typed handling instead of blindly surfacing raw transport text.
+            if appError.code == .authVerificationFailed || appError.code == .authSessionExpired { // Verification failures can arrive through AppError after transport normalization.
+                let signal = VerificationFailureSignalClassifier.classify(appError, operation: .confirmCode) // Reuse shared verification classifier so invalid-code failures are shown with actionable copy.
+                if signal.leaf == .invalidCode { // Wrong code should never render as a generic unauthorized error.
+                    return signal.userMessage
+                }
+            }
+
+            if flow.step == .guidelines, looksLikeGenericServerFailureMessage(appError.message) { // Guidelines acceptance should avoid a vague "Server error" experience.
+                return "Unable to accept terms right now. Please try again." // User-safe fallback keeps the legal step actionable.
+            }
+
             return appError.message
         }
 
@@ -534,5 +545,10 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         }
 
         return "Unable to continue signup right now. Please try again." // Fallback unknown-error message keeps UI deterministic and safe.
+    }
+
+    private func looksLikeGenericServerFailureMessage(_ message: String) -> Bool { // Detects transport-generic copy that is not actionable for users.
+        let normalized = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return normalized == "server error." || normalized == "server error" || normalized == "unauthorized." || normalized == "unauthorized"
     }
 }

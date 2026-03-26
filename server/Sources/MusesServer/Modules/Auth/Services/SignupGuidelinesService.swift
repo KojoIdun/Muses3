@@ -117,24 +117,38 @@ struct SignupGuidelinesService {
 
             // Keep audit metadata compact here because some deployed environments still
             // store `audit_log.metadata_json` in a bounded string column. Large payloads
-            // (especially expanded `before_*` / `after_*` fields) can exceed that limit
-            // and fail the overall signup finalization transaction.
-            try await req.application.auditService.record(
-                AuditDescriptor(
-                    action: "auth.account.create",
-                    targetType: "user",
-                    targetID: userID.uuidString,
-                    result: "success",
-                    actorUserID: userID,
-                    actorType: "user",
+            // (especially expanded `before_*` / `after_*` fields) can exceed that limit.
+            //
+            // Audit should remain best-effort at this point: once the user row and draft
+            // completion state are persisted, a telemetry write failure must not roll back
+            // signup finalization and surface as a 500 to the client.
+            do {
+                try await req.application.auditService.record(
+                    AuditDescriptor(
+                        action: "auth.account.create",
+                        targetType: "user",
+                        targetID: userID.uuidString,
+                        result: "success",
+                        actorUserID: userID,
+                        actorType: "user",
+                        metadata: [
+                            "guidelines_version": guidelinesVersion,
+                            "draft_id": request.draftId.uuidString,
+                            "previous_draft_status": previousDraftStatus
+                        ]
+                    ),
+                    on: req
+                )
+            } catch {
+                req.logger.warning(
+                    "signup_guidelines_accept.audit_record_failed",
                     metadata: [
-                        "guidelines_version": guidelinesVersion,
-                        "draft_id": request.draftId.uuidString,
-                        "previous_draft_status": previousDraftStatus
+                        "draft_id": .string(request.draftId.uuidString),
+                        "user_id": .string(userID.uuidString),
+                        "error": .string(String(describing: error))
                     ]
-                ),
-                on: req
-            )
+                )
+            }
 
             return SignupGuidelinesAcceptResponseDTO(
                 draftId: request.draftId,
