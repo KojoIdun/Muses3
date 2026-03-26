@@ -165,6 +165,21 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
         ]
     }
 
+    private func countdownTelemetryMetadata() -> [String: String] {
+        var metadata: [String: String] = [
+            "resend_cooldown_remaining_seconds": String(resendCooldownSecondsRemaining),
+            "challenge_expired": isChallengeExpired ? "true" : "false"
+        ]
+
+        if let verificationExpiresInSeconds {
+            metadata["verification_expires_in_seconds"] = String(verificationExpiresInSeconds)
+        } else {
+            metadata["verification_expires_in_seconds"] = "none"
+        }
+
+        return metadata
+    }
+
 
     // MARK: - Submit Code
 
