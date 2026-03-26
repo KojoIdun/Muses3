@@ -253,6 +253,8 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             expiresAt: expiresAt, // Return the server-authoritative session expiry so the client runtime can mirror server lifetime exactly.
             verificationRequired: false, // Verification is complete, so the client can enter the main application.
             verificationType: nil, // No verification screen is needed anymore because verification has completed.
+            verificationExpiresAt: nil, // There is no active pending challenge after successful verification completion.
+            verificationResendAvailableAt: nil, // Resend timing is irrelevant once verification has fully completed.
             availableVerificationTypes: nil // No verification options are needed anymore because verification has completed.
         )
     }
