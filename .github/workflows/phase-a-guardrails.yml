@@ -6,6 +6,7 @@ on:
       - 'server/Sources/MusesServer/**'
       - 'ios-app/Muses3/Domain/Contracts/**'
       - 'tools/phase_a/**'
+      - 'docs/phase-a-*.md'
       - '.github/workflows/phase-a-guardrails.yml'
   push:
     branches:
@@ -15,6 +16,7 @@ on:
       - 'server/Sources/MusesServer/**'
       - 'ios-app/Muses3/Domain/Contracts/**'
       - 'tools/phase_a/**'
+      - 'docs/phase-a-*.md'
       - '.github/workflows/phase-a-guardrails.yml'
 
 jobs:
@@ -28,6 +30,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Preflight docs review
+        run: python tools/phase_a/preflight_docs_review.py
+
+      - name: Phase A status dashboard
+        run: python tools/phase_a/phase_a_status_dashboard.py
 
       - name: Contract authority check
         run: python tools/phase_a/check_contract_authority.py

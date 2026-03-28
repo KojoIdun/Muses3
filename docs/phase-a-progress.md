@@ -18,6 +18,8 @@ This ledger is the day-to-day convergence log for Phase A.
 
 **Phase A status:** Completed (framework/tooling/documentation complete).
 
+**Preflight review gate:** run `python tools/phase_a/preflight_docs_review.py` before any follow-on work session.
+
 **Do not start:** Profile setup implementation, Follow graph modeling, Feed feature work.
 
 ## Evidence links
@@ -46,6 +48,7 @@ This ledger is the day-to-day convergence log for Phase A.
 - Added module activation framework.
 - Added CI workflow for Phase A guardrails.
 - Added formal Phase A closeout report with stop line.
+- Added preflight docs review script and status dashboard script for session-start convergence checks.
 
 **Next deterministic step**
 1. Run dedicated Profile architecture design session (no implementation).

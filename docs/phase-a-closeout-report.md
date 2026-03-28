@@ -22,6 +22,8 @@ Complete structural hardening before any Profile implementation begins.
   - `tools/phase_a/check_auth_endpoint_parity.py`
   - `tools/phase_a/check_route_group_parity.py`
   - `tools/phase_a/check_migration_parity.py`
+  - `tools/phase_a/preflight_docs_review.py`
+  - `tools/phase_a/phase_a_status_dashboard.py`
 - Tooling guide: `tools/phase_a/README.md`
 - CI workflow: `.github/workflows/phase-a-guardrails.yml`
 - Governance docs:

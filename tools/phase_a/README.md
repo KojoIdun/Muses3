@@ -2,9 +2,51 @@
 
 This directory contains executable checks used for Phase A structural hardening.
 
+## Mandatory execution order
+
+Run checks in this order so each session starts from reviewed governance context:
+
+1. `preflight_docs_review.py`
+2. `phase_a_status_dashboard.py`
+3. contract + parity checks
+
+---
+
 ## Checks
 
-### 1) Contract authority presence
+### 0) Preflight docs review (required first)
+
+Command:
+
+```bash
+python tools/phase_a/preflight_docs_review.py
+```
+
+Purpose:
+- Enforce "review relevant docs before proceeding" as a concrete precondition.
+- Verify core governance docs exist and contain required section anchors.
+
+Failure means:
+- required Phase A governance docs are missing or incomplete,
+- do not proceed with Phase A execution steps.
+
+---
+
+### 1) Phase A status dashboard
+
+Command:
+
+```bash
+python tools/phase_a/phase_a_status_dashboard.py
+```
+
+Purpose:
+- Provide a quick progress snapshot from `docs/phase-a-progress.md`.
+- Keep convergence visible (done/pending goals + next deterministic steps).
+
+---
+
+### 2) Contract authority presence
 
 Command:
 
@@ -22,7 +64,7 @@ Failure means:
 
 ---
 
-### 2) Auth endpoint parity
+### 3) Auth endpoint parity
 
 Command:
 
@@ -40,7 +82,7 @@ Failure means:
 
 ---
 
-### 3) Route group parity
+### 4) Route group parity
 
 Command:
 
@@ -57,7 +99,7 @@ Failure means:
 
 ---
 
-### 4) Migration parity
+### 5) Migration parity
 
 Command:
 
@@ -83,9 +125,9 @@ Migration policy note:
 
 ## Recommended usage in local workflow
 
-Run all checks before commit while Phase A is active:
-
 ```bash
+python tools/phase_a/preflight_docs_review.py && \
+python tools/phase_a/phase_a_status_dashboard.py && \
 python tools/phase_a/check_contract_authority.py && \
 python tools/phase_a/check_auth_endpoint_parity.py && \
 python tools/phase_a/check_route_group_parity.py && \
@@ -98,6 +140,7 @@ Add these checks as required jobs for branches that touch:
 - `server/Sources/MusesServer/**`
 - `ios-app/Muses3/Domain/Contracts/**`
 - `tools/phase_a/**`
+- `docs/phase-a-*.md`
 
 ## Phase boundary reminder
 
