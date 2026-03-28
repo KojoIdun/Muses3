@@ -8,6 +8,7 @@ It enforces the exact convergence flow requested by project policy:
 2) Print current status dashboard
 3) Run all structural guardrail checks
 4) Persist a timestamped session artifact with pass/fail evidence
+5) Update a stable pointer file to the latest artifact
 
 Why this exists:
 - remove ambiguity from manual step ordering,
@@ -17,7 +18,6 @@ Why this exists:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
@@ -25,25 +25,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT_DIR = ROOT / "docs/phase-a-session-artifacts"
+LATEST_POINTER = ARTIFACT_DIR / "LATEST.md"
 
-
-@dataclass(frozen=True)
-class CheckCommand:
-    """Represents one ordered session step command."""
-
-    name: str
-    args: tuple[str, ...]
-
-
-# The command order is intentional and policy-driven.
-CHECKS: tuple[CheckCommand, ...] = (
-    CheckCommand("Preflight docs review", ("python", "tools/phase_a/preflight_docs_review.py")),
-    CheckCommand("Phase A status dashboard", ("python", "tools/phase_a/phase_a_status_dashboard.py")),
-    CheckCommand("Contract authority check", ("python", "tools/phase_a/check_contract_authority.py")),
-    CheckCommand("Auth endpoint parity check", ("python", "tools/phase_a/check_auth_endpoint_parity.py")),
-    CheckCommand("Route group parity check", ("python", "tools/phase_a/check_route_group_parity.py")),
-    CheckCommand("Migration parity check", ("python", "tools/phase_a/check_migration_parity.py")),
-)
+# Import shared policy from tools/phase_a.
+sys.path.append(str(ROOT / "tools/phase_a"))
+from phase_a_policy import CHECK_SEQUENCE, CheckCommand  # noqa: E402
 
 
 def run_check(cmd: CheckCommand) -> tuple[int, str]:
@@ -93,6 +79,21 @@ def write_artifact(timestamp: str, results: list[tuple[CheckCommand, int, str]])
     return artifact_path
 
 
+def write_latest_pointer(artifact_path: Path, overall_pass: bool) -> None:
+    """Write a stable pointer file so humans/CI can find the latest artifact quickly."""
+    relative = artifact_path.relative_to(ROOT)
+    lines = [
+        "# Latest Phase A Session Artifact",
+        "",
+        f"Status: {'PASS' if overall_pass else 'FAIL'}",
+        f"Artifact: `{relative}`",
+        "",
+        "Do not begin Profile implementation automatically.",
+        "Run the dedicated Profile architecture design pass first.",
+    ]
+    LATEST_POINTER.write_text("\n".join(lines) + "\n")
+
+
 def main() -> int:
     now = datetime.now(timezone.utc)
     timestamp = now.strftime("%Y%m%dT%H%M%SZ")
@@ -101,7 +102,7 @@ def main() -> int:
     print(f"UTC timestamp: {timestamp}")
 
     results: list[tuple[CheckCommand, int, str]] = []
-    for cmd in CHECKS:
+    for cmd in CHECK_SEQUENCE:
         print(f"\n--> Running: {cmd.name}")
         code, output = run_check(cmd)
         print(output.rstrip())
@@ -109,9 +110,11 @@ def main() -> int:
         results.append((cmd, code, output))
 
     artifact = write_artifact(timestamp, results)
-    print(f"\nSession artifact written: {artifact.relative_to(ROOT)}")
-
     overall_pass = all(code == 0 for _, code, _ in results)
+    write_latest_pointer(artifact, overall_pass)
+
+    print(f"\nSession artifact written: {artifact.relative_to(ROOT)}")
+    print(f"Latest pointer updated: {LATEST_POINTER.relative_to(ROOT)}")
     return 0 if overall_pass else 1
 
 

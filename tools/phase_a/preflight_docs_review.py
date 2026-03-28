@@ -11,66 +11,14 @@ sections needed for safe execution.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
-@dataclass(frozen=True)
-class DocRequirement:
-    """Represents one required governance document + required text anchors.
-
-    anchors are lightweight structural markers that prove the doc includes
-    expected sections. This prevents accidental truncation/regression.
-    """
-
-    relative_path: str
-    required_anchors: tuple[str, ...]
-
-
-# Central list of docs that must be reviewed before any Phase A execution step.
-DOC_REQUIREMENTS: tuple[DocRequirement, ...] = (
-    DocRequirement(
-        "docs/phase-a-execution-playbook.md",
-        (
-            "## 5) Unified Tracker",
-            "## 7) Definition of Done (Phase A only)",
-            "No Profile implementation work begins",
-        ),
-    ),
-    DocRequirement(
-        "docs/phase-a-progress.md",
-        (
-            "## Goal checklist",
-            "## Current heading",
-            "## Session log",
-        ),
-    ),
-    DocRequirement(
-        "docs/phase-a-closeout-report.md",
-        (
-            "## Goal status",
-            "## Stop line (mandatory)",
-        ),
-    ),
-    DocRequirement(
-        "docs/module-activation-framework.md",
-        (
-            "## States",
-            "## Promotion Checklist",
-            "After that, stop Phase A and run dedicated Profile design.",
-        ),
-    ),
-    DocRequirement(
-        "docs/structural-architecture-roadmap.md",
-        (
-            "## Phase A completion status",
-            "dedicated Profile architecture design pass",
-        ),
-    ),
-)
+# Import shared policy from tools/phase_a.
+sys.path.append(str(ROOT / "tools/phase_a"))
+from phase_a_policy import DOC_REQUIREMENTS, DocRequirement  # noqa: E402
 
 
 def validate_doc(req: DocRequirement) -> list[str]:

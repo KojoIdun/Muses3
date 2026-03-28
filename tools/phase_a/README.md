@@ -25,6 +25,7 @@ python tools/phase_a/run_phase_a_session.py
 Purpose:
 - Executes the full ordered Phase A check sequence.
 - Writes a timestamped artifact to `docs/phase-a-session-artifacts/` with command outputs.
+- Updates `docs/phase-a-session-artifacts/LATEST.md` to point to the newest run.
 - Gives an auditable record of each convergence check session.
 
 ---

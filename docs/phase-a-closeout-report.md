@@ -28,6 +28,7 @@ Complete structural hardening before any Profile implementation begins.
 - Tooling guide: `tools/phase_a/README.md`
 - CI workflow: `.github/workflows/phase-a-guardrails.yml`
 - Session artifacts: `docs/phase-a-session-artifacts/*`
+- Latest artifact pointer: `docs/phase-a-session-artifacts/LATEST.md`
 - Governance docs:
   - `docs/phase-a-execution-playbook.md`
   - `docs/phase-a-progress.md`

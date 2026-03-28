@@ -33,7 +33,7 @@ This ledger is the day-to-day convergence log for Phase A.
 - Migration policy allowlist: `tools/phase_a/migration_policy_allowlist.txt`
 - CI guardrails: `.github/workflows/phase-a-guardrails.yml`
 - Closeout report: `docs/phase-a-closeout-report.md`
-- Latest session artifact: `docs/phase-a-session-artifacts/phase-a-session-20260328T232253Z.md`
+- Latest session pointer: `docs/phase-a-session-artifacts/LATEST.md`
 
 ## Session log
 
