@@ -1,0 +1,50 @@
+name: phase-a-guardrails
+
+on:
+  pull_request:
+    paths:
+      - 'server/Sources/MusesServer/**'
+      - 'ios-app/Muses3/Domain/Contracts/**'
+      - 'tools/phase_a/**'
+      - 'docs/phase-a-*.md'
+      - '.github/workflows/phase-a-guardrails.yml'
+  push:
+    branches:
+      - main
+      - work
+    paths:
+      - 'server/Sources/MusesServer/**'
+      - 'ios-app/Muses3/Domain/Contracts/**'
+      - 'tools/phase_a/**'
+      - 'docs/phase-a-*.md'
+      - '.github/workflows/phase-a-guardrails.yml'
+
+jobs:
+  phase-a-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Preflight docs review
+        run: python tools/phase_a/preflight_docs_review.py
+
+      - name: Phase A status dashboard
+        run: python tools/phase_a/phase_a_status_dashboard.py
+
+      - name: Contract authority check
+        run: python tools/phase_a/check_contract_authority.py
+
+      - name: Auth endpoint parity check
+        run: python tools/phase_a/check_auth_endpoint_parity.py
+
+      - name: Route group parity check
+        run: python tools/phase_a/check_route_group_parity.py
+
+      - name: Migration parity check
+        run: python tools/phase_a/check_migration_parity.py
