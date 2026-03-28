@@ -181,6 +181,15 @@ Notes:
 
 ---
 
+## Phase A completion status
+
+Phase A structural framework/tooling is now complete, with closeout captured in:
+- `docs/phase-a-closeout-report.md`
+
+Per stop-line policy, the next step is a dedicated Profile architecture design pass (no automatic implementation jump).
+
+---
+
 ## 6) Risks if you skip this structural work
 
 1. Feature velocity appears high but produces compounding refactors.

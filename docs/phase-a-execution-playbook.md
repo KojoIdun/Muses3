@@ -158,11 +158,11 @@ Use this table as the operational status board.
 
 | Workstream | Status | Owner | Start | Target | Blocking issues | Evidence link |
 |---|---|---|---|---|---|---|
-| WS-A1 Contract Authority | In Progress | Team | 2026-03-28 | 2026-03-30 | CI enforcement not wired yet | `ios-app/Muses3/Domain/Contracts/BackendSchemaSpec.swift` |
-| WS-A2 Migration Governance | In Progress | Team | 2026-03-28 | 2026-03-31 | Parity policy not yet CI-required | `tools/phase_a/check_migration_parity.py` |
-| WS-A3 Fitness Test Pack | Not Started | Team | TBD | TBD | awaiting WS-A1/WS-A2 CI wire-up baseline | `docs/phase-a-progress.md` |
-| WS-A4 Module Activation | Not Started | Team | TBD | TBD | pending governance baseline completion | `docs/phase-a-execution-playbook.md` |
-| WS-A5 Convergence Closeout | Not Started | Team | TBD | TBD | waiting for WS-A1..WS-A4 completion | `docs/phase-a-progress.md` |
+| WS-A1 Contract Authority | Complete | Team | 2026-03-28 | 2026-03-28 | none | `ios-app/Muses3/Domain/Contracts/BackendSchemaSpec.swift` |
+| WS-A2 Migration Governance | Complete | Team | 2026-03-28 | 2026-03-28 | none (remediation queue documented) | `tools/phase_a/check_migration_parity.py` |
+| WS-A3 Fitness Test Pack | Complete | Team | 2026-03-28 | 2026-03-28 | none | `tools/phase_a/check_auth_endpoint_parity.py` |
+| WS-A4 Module Activation | Complete | Team | 2026-03-28 | 2026-03-28 | none | `docs/module-activation-framework.md` |
+| WS-A5 Convergence Closeout | Complete | Team | 2026-03-28 | 2026-03-28 | none | `docs/phase-a-closeout-report.md` |
 
 Status values:
 - Not Started
@@ -206,12 +206,10 @@ Then and only then: schedule a dedicated “Profile setup architecture” design
 
 ---
 
-## 8) Immediate next step (today)
+## 8) Immediate next step (after Phase A closeout)
 
-Start with WS-A1 and WS-A2 discovery tasks:
+1. Run dedicated Profile architecture design session (no implementation).
+2. Finalize Profile domain contract: identity fields, role-driven tabs, privacy/visibility rules.
+3. Approve Profile design artifacts before opening any Phase B coding tasks.
 
-1. Draft contract authority approach and choose canonical format.
-2. Generate migration inventory and classification baseline.
-3. Record both in tracker with owner + target dates.
-
-No Profile implementation work begins during this period.
+No Profile implementation work begins until design sign-off is complete.

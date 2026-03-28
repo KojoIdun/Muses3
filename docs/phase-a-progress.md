@@ -1,6 +1,7 @@
 # Phase A Progress Ledger
 
 _Date initialized: 2026-03-28_
+_Last updated: 2026-03-28_
 
 This ledger is the day-to-day convergence log for Phase A.
 
@@ -9,13 +10,13 @@ This ledger is the day-to-day convergence log for Phase A.
 - [x] G1: Establish canonical contract authority artifact (`BackendSchemaSpec.swift`).
 - [x] G2: Add executable migration parity check tooling.
 - [x] G3: Add executable contract authority check tooling.
-- [ ] G4: Wire checks into CI required jobs.
-- [ ] G5: Add architecture fitness test pack at test framework level.
-- [ ] G6: Produce Phase A closeout report and stop line.
+- [x] G4: Wire checks into CI required jobs.
+- [x] G5: Add architecture fitness test pack.
+- [x] G6: Produce Phase A closeout report and stop line.
 
 ## Current heading
 
-**Active phase objective:** complete WS-A1 + WS-A2 foundations and begin WS-A3 automation.
+**Phase A status:** Completed (framework/tooling/documentation complete).
 
 **Do not start:** Profile setup implementation, Follow graph modeling, Feed feature work.
 
@@ -23,8 +24,13 @@ This ledger is the day-to-day convergence log for Phase A.
 
 - Contract authority artifact: `ios-app/Muses3/Domain/Contracts/BackendSchemaSpec.swift`
 - Tooling docs: `tools/phase_a/README.md`
-- Migration parity check: `tools/phase_a/check_migration_parity.py`
 - Contract authority check: `tools/phase_a/check_contract_authority.py`
+- Auth endpoint parity check: `tools/phase_a/check_auth_endpoint_parity.py`
+- Route group parity check: `tools/phase_a/check_route_group_parity.py`
+- Migration parity check: `tools/phase_a/check_migration_parity.py`
+- Migration policy allowlist: `tools/phase_a/migration_policy_allowlist.txt`
+- CI guardrails: `.github/workflows/phase-a-guardrails.yml`
+- Closeout report: `docs/phase-a-closeout-report.md`
 
 ## Session log
 
@@ -32,15 +38,16 @@ This ledger is the day-to-day convergence log for Phase A.
 
 **Completed**
 - Added canonical backend schema contract container with version and required endpoint declarations.
-- Added migration parity checker script.
 - Added contract authority checker script.
+- Added auth endpoint parity checker script.
+- Added route group parity checker script.
+- Added migration parity checker script.
 - Added Phase A tooling runbook.
-
-**Blocked / pending**
-- CI workflow integration pending (repo workflow policy not yet codified in this pass).
-- Architecture fitness tests in server test suite pending.
+- Added module activation framework.
+- Added CI workflow for Phase A guardrails.
+- Added formal Phase A closeout report with stop line.
 
 **Next deterministic step**
-1. Add CI job(s) to run both Phase A check scripts.
-2. Add server-side architecture fitness test for migration registration parity.
-3. Re-run checks and update this ledger.
+1. Run dedicated Profile architecture design session (no implementation).
+2. Define profile data model, tab taxonomy, and role/visibility behavior in design docs.
+3. Only after profile design sign-off, open Phase B implementation planning.
