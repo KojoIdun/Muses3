@@ -1,0 +1,20 @@
+# Unregistered migration classes intentionally allowed during Phase A.
+# Policy: entries must be reviewed and removed when module activation begins.
+
+CreateConversation
+CreateConversationMember
+CreateGroup
+CreateGroupMember
+CreateGroupTask
+CreateMessage
+CreateMoodboard
+CreateMoodboardItem
+CreateNotification
+CreateOrder
+CreateOrderItem
+CreateProfile
+CreateProfileLink
+CreateProfileTabPreference
+CreateStore
+CreateStoreItem
+CreateUserSettings
