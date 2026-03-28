@@ -158,11 +158,11 @@ Use this table as the operational status board.
 
 | Workstream | Status | Owner | Start | Target | Blocking issues | Evidence link |
 |---|---|---|---|---|---|---|
-| WS-A1 Contract Authority | Not Started | TBD | TBD | TBD | TBD | TBD |
-| WS-A2 Migration Governance | Not Started | TBD | TBD | TBD | TBD | TBD |
-| WS-A3 Fitness Test Pack | Not Started | TBD | TBD | TBD | TBD | TBD |
-| WS-A4 Module Activation | Not Started | TBD | TBD | TBD | TBD | TBD |
-| WS-A5 Convergence Closeout | Not Started | TBD | TBD | TBD | TBD | TBD |
+| WS-A1 Contract Authority | In Progress | Team | 2026-03-28 | 2026-03-30 | CI enforcement not wired yet | `ios-app/Muses3/Domain/Contracts/BackendSchemaSpec.swift` |
+| WS-A2 Migration Governance | In Progress | Team | 2026-03-28 | 2026-03-31 | Parity policy not yet CI-required | `tools/phase_a/check_migration_parity.py` |
+| WS-A3 Fitness Test Pack | Not Started | Team | TBD | TBD | awaiting WS-A1/WS-A2 CI wire-up baseline | `docs/phase-a-progress.md` |
+| WS-A4 Module Activation | Not Started | Team | TBD | TBD | pending governance baseline completion | `docs/phase-a-execution-playbook.md` |
+| WS-A5 Convergence Closeout | Not Started | Team | TBD | TBD | waiting for WS-A1..WS-A4 completion | `docs/phase-a-progress.md` |
 
 Status values:
 - Not Started
