@@ -133,6 +133,15 @@ Why this before feed/messaging/commerce:
 
 ---
 
+## Execution note
+
+A dedicated execution companion for Phase A now exists at:
+- `docs/phase-a-execution-playbook.md`
+
+That playbook is the operational tracker and enforces an explicit stop after Phase A completion before any automatic jump into Profile implementation.
+
+---
+
 ## 5) Concrete 2-phase implementation plan from today
 
 ## Phase A (structural hardening, 1–2 weeks)
