@@ -14,6 +14,21 @@ Run checks in this order so each session starts from reviewed governance context
 
 ## Checks
 
+## Single-command session runner (recommended)
+
+Command:
+
+```bash
+python tools/phase_a/run_phase_a_session.py
+```
+
+Purpose:
+- Executes the full ordered Phase A check sequence.
+- Writes a timestamped artifact to `docs/phase-a-session-artifacts/` with command outputs.
+- Gives an auditable record of each convergence check session.
+
+---
+
 ### 0) Preflight docs review (required first)
 
 Command:

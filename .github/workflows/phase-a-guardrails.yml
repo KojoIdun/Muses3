@@ -31,20 +31,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Preflight docs review
-        run: python tools/phase_a/preflight_docs_review.py
-
-      - name: Phase A status dashboard
-        run: python tools/phase_a/phase_a_status_dashboard.py
-
-      - name: Contract authority check
-        run: python tools/phase_a/check_contract_authority.py
-
-      - name: Auth endpoint parity check
-        run: python tools/phase_a/check_auth_endpoint_parity.py
-
-      - name: Route group parity check
-        run: python tools/phase_a/check_route_group_parity.py
-
-      - name: Migration parity check
-        run: python tools/phase_a/check_migration_parity.py
+      # One command runs preflight+dashboard+all guardrails in policy order
+      # and writes a timestamped session artifact for traceability.
+      - name: Run phase A session
+        run: python tools/phase_a/run_phase_a_session.py

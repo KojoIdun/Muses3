@@ -24,8 +24,10 @@ Complete structural hardening before any Profile implementation begins.
   - `tools/phase_a/check_migration_parity.py`
   - `tools/phase_a/preflight_docs_review.py`
   - `tools/phase_a/phase_a_status_dashboard.py`
+  - `tools/phase_a/run_phase_a_session.py`
 - Tooling guide: `tools/phase_a/README.md`
 - CI workflow: `.github/workflows/phase-a-guardrails.yml`
+- Session artifacts: `docs/phase-a-session-artifacts/*`
 - Governance docs:
   - `docs/phase-a-execution-playbook.md`
   - `docs/phase-a-progress.md`
