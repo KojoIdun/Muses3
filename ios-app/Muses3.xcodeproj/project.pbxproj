@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		6149F8A02F76B34E007095C5 /* GiphyUISDK in Frameworks */ = {isa = PBXBuildFile; productRef = 6149F89F2F76B34E007095C5 /* GiphyUISDK */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		6169D6FF2F10076F00AFDB8A /* Muses3.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Muses3.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -155,6 +159,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6149F8A02F76B34E007095C5 /* GiphyUISDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -197,6 +202,7 @@
 			);
 			name = Muses3;
 			packageProductDependencies = (
+				6149F89F2F76B34E007095C5 /* GiphyUISDK */,
 			);
 			productName = Muses3;
 			productReference = 6169D6FF2F10076F00AFDB8A /* Muses3.app */;
@@ -226,6 +232,9 @@
 			);
 			mainGroup = 6169D6F62F10076F00AFDB8A;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				6149F89E2F76B34D007095C5 /* XCRemoteSwiftPackageReference "giphy-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 6169D7002F10076F00AFDB8A /* Products */;
 			projectDirPath = "";
@@ -468,6 +477,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		6149F89E2F76B34D007095C5 /* XCRemoteSwiftPackageReference "giphy-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Giphy/giphy-ios-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 2.1.3;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6149F89F2F76B34E007095C5 /* GiphyUISDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6149F89E2F76B34D007095C5 /* XCRemoteSwiftPackageReference "giphy-ios-sdk" */;
+			productName = GiphyUISDK;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 6169D6F72F10076F00AFDB8A /* Project object */;
 }
