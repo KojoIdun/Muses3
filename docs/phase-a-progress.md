@@ -34,6 +34,7 @@ This ledger is the day-to-day convergence log for Phase A.
 - CI guardrails: `.github/workflows/phase-a-guardrails.yml`
 - Closeout report: `docs/phase-a-closeout-report.md`
 - Latest session pointer: `docs/phase-a-session-artifacts/LATEST.md`
+- Convergence report: `docs/phase-a-convergence-report.md`
 
 ## Session log
 
@@ -51,6 +52,7 @@ This ledger is the day-to-day convergence log for Phase A.
 - Added formal Phase A closeout report with stop line.
 - Added preflight docs review script and status dashboard script for session-start convergence checks.
 - Added one-command session runner with artifact output: `tools/phase_a/run_phase_a_session.py`.
+- Added convergence report generator: `tools/phase_a/generate_convergence_report.py`.
 
 **Next deterministic step**
 1. Run dedicated Profile architecture design session (no implementation).

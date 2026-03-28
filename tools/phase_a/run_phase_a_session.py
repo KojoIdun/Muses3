@@ -94,6 +94,21 @@ def write_latest_pointer(artifact_path: Path, overall_pass: bool) -> None:
     LATEST_POINTER.write_text("\n".join(lines) + "\n")
 
 
+
+
+def run_convergence_report_generation() -> tuple[int, str]:
+    """Generate the consolidated convergence report after session evidence is written."""
+    completed = subprocess.run(
+        ("python", "tools/phase_a/generate_convergence_report.py"),
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    output = (completed.stdout or "") + (completed.stderr or "")
+    return completed.returncode, output
+
+
 def main() -> int:
     now = datetime.now(timezone.utc)
     timestamp = now.strftime("%Y%m%dT%H%M%SZ")
@@ -115,7 +130,12 @@ def main() -> int:
 
     print(f"\nSession artifact written: {artifact.relative_to(ROOT)}")
     print(f"Latest pointer updated: {LATEST_POINTER.relative_to(ROOT)}")
-    return 0 if overall_pass else 1
+
+    # Generate convergence report as the final session output artifact.
+    report_code, report_output = run_convergence_report_generation()
+    print(report_output.rstrip())
+
+    return 0 if (overall_pass and report_code == 0) else 1
 
 
 if __name__ == "__main__":

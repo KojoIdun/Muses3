@@ -120,7 +120,8 @@ Failure means:
 Command:
 
 ```bash
-python tools/phase_a/check_migration_parity.py
+python tools/phase_a/check_migration_parity.py && \
+python tools/phase_a/generate_convergence_report.py
 ```
 
 Purpose:
@@ -139,6 +140,21 @@ Migration policy note:
 
 ---
 
+
+### 6) Convergence report generator
+
+Command:
+
+```bash
+python tools/phase_a/generate_convergence_report.py
+```
+
+Purpose:
+- Build `docs/phase-a-convergence-report.md` from progress + latest session evidence.
+- Provide a stable, human-readable summary of current heading and next deterministic steps.
+
+---
+
 ## Recommended usage in local workflow
 
 ```bash
@@ -147,7 +163,8 @@ python tools/phase_a/phase_a_status_dashboard.py && \
 python tools/phase_a/check_contract_authority.py && \
 python tools/phase_a/check_auth_endpoint_parity.py && \
 python tools/phase_a/check_route_group_parity.py && \
-python tools/phase_a/check_migration_parity.py
+python tools/phase_a/check_migration_parity.py && \
+python tools/phase_a/generate_convergence_report.py
 ```
 
 ## Suggested CI integration
