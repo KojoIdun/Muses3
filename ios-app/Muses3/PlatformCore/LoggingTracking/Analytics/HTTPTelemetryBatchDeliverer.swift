@@ -6,7 +6,7 @@ public actor HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering {
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    public init(
+    public nonisolated init(
         session: URLSession = .shared,
         baseURL: URL = NetworkEnvironment.currentBaseURL,
         encoder: JSONEncoder = JSONEncoder(),
