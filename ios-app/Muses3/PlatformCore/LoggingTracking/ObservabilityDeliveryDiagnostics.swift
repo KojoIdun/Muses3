@@ -9,8 +9,8 @@ public protocol ObservabilityDeliveryDiagnosing: Sendable {
     func recordCrashUploadFailed(reportCount: Int, reason: String) async
 }
 
-public struct NoOpObservabilityDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
-    public init() {}
+public nonisolated struct NoOpObservabilityDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
+    public nonisolated init() {}
 
     public func recordTelemetryFlushStarted(batchSize _: Int) async {}
     public func recordTelemetryFlushSucceeded(batchSize _: Int, deliveredCount _: Int, failedCount _: Int) async {}

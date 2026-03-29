@@ -1,0 +1,37 @@
+name: phase-a-guardrails
+
+on:
+  pull_request:
+    paths:
+      - 'server/Sources/MusesServer/**'
+      - 'ios-app/Muses3/Domain/Contracts/**'
+      - 'tools/phase_a/**'
+      - 'docs/phase-a-*.md'
+      - '.github/workflows/phase-a-guardrails.yml'
+  push:
+    branches:
+      - main
+      - work
+    paths:
+      - 'server/Sources/MusesServer/**'
+      - 'ios-app/Muses3/Domain/Contracts/**'
+      - 'tools/phase_a/**'
+      - 'docs/phase-a-*.md'
+      - '.github/workflows/phase-a-guardrails.yml'
+
+jobs:
+  phase-a-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # One command runs preflight+dashboard+all guardrails in policy order
+      # and writes a timestamped session artifact for traceability.
+      - name: Run phase A session
+        run: python tools/phase_a/run_phase_a_session.py

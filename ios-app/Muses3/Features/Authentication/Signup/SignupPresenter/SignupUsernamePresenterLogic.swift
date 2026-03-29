@@ -111,11 +111,17 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             guard latestUsernameCheckValue == sanitized else { return } // Ignore stale error responses if the user changed the field while the request was in flight.
             guard usernameInput == sanitized else { return } // Ignore errors that no longer correspond to the current field value.
 
+            if let appError = error as? AppError, isUsernameTakenConflict(appError) { // API pipeline usually throws AppError, so username-taken detection must handle this path first.
+                usernameStatus = .unavailable(message: "That username is already taken") // Keep unavailable state inline so the red indicator and message render exactly on the username field.
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "checking", to: "unavailable", metadata: signupPresenterMetadata(screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"]))
+                return
+            }
+
             if let apiError = error as? APIClientError { // Typed client errors allow more precise mapping into inline username states.
                 switch apiError { // Map each typed error into the most appropriate username field state.
-                case .server(let statusCode, _): // Server-side rejection for username conflicts or business rules should become inline field messages when possible.
-                    if statusCode == 409 { // Conflict should be treated as the standard taken-username case.
-                        usernameStatus = .unavailable(message: "Username is taken") // Publish unavailable field state for server conflicts.
+                case .server(let statusCode, let reason): // Server-side rejection for username conflicts or business rules should become inline field messages when possible.
+                    if statusCode == 409 || looksLikeUsernameTakenReason(reason) { // Conflict and known taken wording should both map to unavailable state.
+                        usernameStatus = .unavailable(message: "That username is already taken") // Publish unavailable field state for server conflicts.
                         telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "checking", to: "unavailable", metadata: signupPresenterMetadata(screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"]))
                     } else { // Other server errors may still contain business-rule messages that should appear inline.
                         usernameStatus = .invalid(message: map(error: error)) // Keep field state actionable instead of surfacing only a generic screen error.
@@ -128,12 +134,25 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                     trackSignupUserVisibleError("signup_username_check_failed", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
                     usernameStatus = .idle // Reset field state because no authoritative availability result exists.
                 }
+            } else if let appError = error as? AppError, appError.category == .validation { // Validation-category app errors should still render inline rather than dropping to neutral.
+                usernameStatus = .invalid(message: appError.message)
             } else { // Unknown errors should fail safely and predictably.
                 errorMessage = map(error: error) // Surface unknown failures at the screen level.
                 trackSignupUserVisibleError("signup_username_check_failed", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
                 usernameStatus = .idle // Reset the field to a neutral state because no safe availability result exists.
             }
         }
+    }
+
+    private func isUsernameTakenConflict(_ appError: AppError) -> Bool { // Normalize AppError conflict detection so username-taken UI behavior is stable across transport wrappers.
+        if appError.metadata["status_code"] == "409" { return true } // Preserve classic HTTP conflict detection when status metadata is present.
+        if appError.category == .validation, looksLikeUsernameTakenReason(appError.message) { return true } // Validation-level taken messages should map to unavailable inline state.
+        return looksLikeUsernameTakenReason(appError.message)
+    }
+
+    private func looksLikeUsernameTakenReason(_ reason: String) -> Bool { // Keep string matching centralized so APIClientError and AppError mapping stay in sync.
+        let normalized = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return normalized.contains("username is taken") || normalized.contains("username already taken") || normalized.contains("already taken") || normalized.contains("unavailable")
     }
 
     func submitUsername() async { // Called by the username screen when the user taps continue after the field reaches an available state.
