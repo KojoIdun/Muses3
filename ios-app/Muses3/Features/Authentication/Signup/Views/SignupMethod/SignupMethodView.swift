@@ -21,7 +21,7 @@ struct SignupMethodView: View { // View responsible for selecting the identifier
     var body: some View { // Main method selection UI.
         ScreenContainer {
             CenteredStack(spacing: 24) {
-                topBar // Consistent signup chrome helps users understand they are progressing through a guided flow.
+                
 
                 VerticalSection(alignment: .center, spacing: 24) {
                     Text("How would you like to sign up?") // Explains the decision required on this step.
