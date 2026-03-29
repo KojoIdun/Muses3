@@ -288,6 +288,21 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             return // Stop after mapping single validation error.
         }
 
+
+        if let appError = error as? AppError { // Networking pipeline commonly normalizes API errors into AppError before the presenter sees them.
+            switch appError.code {
+            case .networkUnavailable:
+                bannerErrorText = "Network error. Check your connection and try again." // Keep network guidance actionable.
+            case .validationFailed, .authVerificationFailed, .authSessionExpired:
+                bannerErrorText = appError.message // Preserve server/auth validation messaging for credential issues.
+            default:
+                bannerErrorText = appError.message.isEmpty ? "Unable to login right now. Please try again." : appError.message
+            }
+            telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "app_error", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue, "error_code": appError.code.rawValue])
+            telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue, "error_code": appError.code.rawValue])
+            return
+        }
+
         if let apiError = error as? APIClientError { // Typed errors from VaporAPIClient.
             switch apiError {
             case .invalidInput(let reason):
