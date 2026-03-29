@@ -24,7 +24,12 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         errorMessage = nil // Clear any stale screen-level error because the user is actively correcting input.
         displayNameBoundaryMessage = nil // Clear any stale boundary message because a fresh input event is being processed.
 
-        let sanitized = sanitizeDisplayName(rawValue) // Normalize the typed display name immediately so the UI state stays deterministic and safe.
+        let normalizedCandidate = normalizeDisplayNameWithoutLengthCap(rawValue) // Normalize first so we can detect over-length attempts before truncation.
+        if normalizedCandidate.count > SignupInputPolicy.maximumDisplayNameLength { // Surface explicit feedback instead of silently truncating with no user explanation.
+            displayNameBoundaryMessage = "Display name is limited to \(SignupInputPolicy.maximumDisplayNameLength) characters." // User-safe boundary copy clarifies why additional characters stop appearing.
+        }
+
+        let sanitized = String(normalizedCandidate.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Hard-cap local field state so oversized input cannot persist client-side.
         displayNameInput = sanitized // Publish the sanitized value so the field never stores oversized or control-character content.
         flow.displayName = sanitized.isEmpty ? nil : sanitized // Mirror the current valid field candidate into shared flow state so later steps can reference the same draft profile value.
 
@@ -39,6 +44,18 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
 
         displayNameStatus = .valid // Locally valid display name should show the accepted indicator immediately because uniqueness is not required.
+    }
+
+    private func normalizeDisplayNameWithoutLengthCap(_ raw: String) -> String { // Shared normalization path keeps boundary detection and final stored state consistent.
+        let trimmed = raw // Begin with raw untrusted input from typing/paste/autofill.
+            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove edge whitespace so accidental leading/trailing spaces do not consume length budget.
+
+        let filteredScalars = trimmed.unicodeScalars.filter { scalar in // Remove non-printable controls to keep display-name transport/storage deterministic.
+            CharacterSet.controlCharacters.contains(scalar) == false
+        }
+
+        let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild cleaned string after control-character filtering.
+        return filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse internal whitespace to single spaces for stable UX and storage shape.
     }
 
     func submitDisplayName() async { // Called by the display-name screen when the user taps continue after the field reaches a valid state.

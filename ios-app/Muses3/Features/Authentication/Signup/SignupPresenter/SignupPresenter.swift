@@ -461,7 +461,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing disallowed control characters so the field contains only safe visible content.
         let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so display names store consistently without weird spacing artifacts.
 
-        return String(collapsed.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 50 characters so the UI cannot exceed the chosen display-name maximum length.
+        return String(collapsed.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 30 characters so the UI cannot exceed the chosen display-name maximum length.
     }
 
     func validateDisplayNameLocally(_ value: String) -> String? { // Local display-name validation prevents obviously invalid values from hitting the network.
