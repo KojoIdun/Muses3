@@ -1,6 +1,6 @@
 import Foundation
 
-public nonisolated struct HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering {
+public actor HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering {
     private let session: URLSession
     private let baseURL: URL
     private let encoder: JSONEncoder
