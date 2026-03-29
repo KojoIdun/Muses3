@@ -74,10 +74,12 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
 
             /// Start authenticated session.
             /// SessionManager will persist the token and publish auth state change.
-            sessionManager.startSession(
-                for: userID,
-                token: token
-            )
+            await MainActor.run {
+                sessionManager.startSession(
+                    for: userID,
+                    token: token
+                )
+            }
         }
          
         
