@@ -18,7 +18,7 @@ public protocol TelemetryBatchDelivering: Sendable {
 }
 
 public nonisolated struct NoOpTelemetryBatchDeliverer: TelemetryBatchDelivering {
-    public init() {}
+    public nonisolated init() {}
 
     public func deliver(_ batch: [PersistedTelemetryEnvelope]) async throws -> TelemetryBatchDeliveryResult {
         TelemetryBatchDeliveryResult(
