@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SignupDisplayNameView: View {
 
@@ -25,13 +26,24 @@ struct SignupDisplayNameView: View {
                         .foregroundStyle(.secondary)
 
                     GlassPanel {
-                        TextField("Display name", text: Binding(
-                            get: { presenter.displayNameInput },
-                            set: { presenter.updateDisplayNameInput($0) }
-                        ))
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled(false)
+                        SignupDisplayNameInputField(
+                            text: Binding(
+                                get: { presenter.displayNameInput },
+                                set: { presenter.updateDisplayNameInput($0) }
+                            ),
+                            placeholder: "Display name",
+                            maximumLength: SignupInputPolicy.maximumDisplayNameLength,
+                            onLimitExceeded: {
+                                presenter.displayNameBoundaryMessage = "Display name is limited to \(SignupInputPolicy.maximumDisplayNameLength) characters."
+                            }
+                        )
+                        .privacySensitive() // Avoid exposing profile-name entry in system snapshots where supported.
                     }
+
+                    Text("\(presenter.displayNameInput.count)/\(SignupInputPolicy.maximumDisplayNameLength)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
 
                     if let message = presenter.displayNameMessage {
                         Text(message)
@@ -62,6 +74,79 @@ struct SignupDisplayNameView: View {
                         await presenter.submitDisplayName()
                     }
                 }
+            }
+        }
+    }
+}
+
+private struct SignupDisplayNameInputField: UIViewRepresentable {
+    @Binding var text: String
+    let placeholder: String
+    let maximumLength: Int
+    let onLimitExceeded: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text, maximumLength: maximumLength, onLimitExceeded: onLimitExceeded)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let textField = UITextField(frame: .zero)
+        textField.delegate = context.coordinator
+        textField.placeholder = placeholder
+        textField.text = text
+        textField.autocorrectionType = .no
+        textField.autocapitalizationType = .words
+        textField.spellCheckingType = .no
+        textField.clearButtonMode = .whileEditing
+        textField.borderStyle = .none
+        textField.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+        return textField
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        if uiView.text != text {
+            context.coordinator.beginProgrammaticSync()
+            uiView.text = text
+            context.coordinator.endProgrammaticSync()
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        @Binding private var text: String
+        private let maximumLength: Int
+        private let onLimitExceeded: () -> Void
+        private var isProgrammaticSyncInFlight = false
+
+        init(text: Binding<String>, maximumLength: Int, onLimitExceeded: @escaping () -> Void) {
+            _text = text
+            self.maximumLength = maximumLength
+            self.onLimitExceeded = onLimitExceeded
+        }
+
+        func beginProgrammaticSync() { isProgrammaticSyncInFlight = true }
+        func endProgrammaticSync() { isProgrammaticSyncInFlight = false }
+
+        func textField(
+            _ textField: UITextField,
+            shouldChangeCharactersIn range: NSRange,
+            replacementString string: String
+        ) -> Bool {
+            let currentText = textField.text ?? ""
+            guard let swiftRange = Range(range, in: currentText) else { return false }
+            let proposed = currentText.replacingCharacters(in: swiftRange, with: string)
+            guard proposed.count <= maximumLength else {
+                onLimitExceeded()
+                return false
+            }
+            return true
+        }
+
+        @objc
+        func editingChanged(_ textField: UITextField) {
+            guard isProgrammaticSyncInFlight == false else { return }
+            let next = textField.text ?? ""
+            if text != next {
+                text = next
             }
         }
     }

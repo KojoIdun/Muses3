@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ObservabilityCatalog {
+public nonisolated enum ObservabilityCatalog {
     public enum Auth {
         public static let loginStarted = "auth.login.started"
         public static let loginSucceeded = "auth.login.succeeded"
