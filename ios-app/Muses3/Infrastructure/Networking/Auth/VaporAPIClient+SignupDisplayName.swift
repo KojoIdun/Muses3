@@ -59,6 +59,6 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing disallowed scalars so the payload stays clean.
         let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so transport stays consistent with local display-name rules.
 
-        return String(collapsed.prefix(50)) // Cap at 50 characters so oversized payloads never leave the client boundary.
+        return String(collapsed.prefix(AuthInputPolicy.DisplayName.maximumLength)) // Cap at policy-defined maximum so oversized payloads never leave the client boundary.
     }
 }

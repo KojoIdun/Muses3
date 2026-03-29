@@ -56,7 +56,7 @@ public nonisolated struct ClientLocalPersistenceStores: Sendable {
 public actor ClientLocalTelemetryOutboxStore: TelemetryOutboxStoring {
     private let engine: LocalDatabaseEngine
     private let retentionPolicy: ClientLocalStoreRetentionPolicy
-    public init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
+    public nonisolated init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
         self.engine = engine
         self.retentionPolicy = retentionPolicy
     }
@@ -112,7 +112,7 @@ public actor ClientLocalTelemetryOutboxStore: TelemetryOutboxStoring {
 public actor ClientLocalBreadcrumbRingBufferStore: BreadcrumbRingBufferStoring {
     private let engine: LocalDatabaseEngine
     private let retentionPolicy: ClientLocalStoreRetentionPolicy
-    public init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
+    public nonisolated init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
         self.engine = engine
         self.retentionPolicy = retentionPolicy
     }
@@ -140,7 +140,7 @@ public actor ClientLocalBreadcrumbRingBufferStore: BreadcrumbRingBufferStoring {
 public actor ClientLocalFeatureStateSnapshotStore: FeatureStateSnapshotStoring {
     private let engine: LocalDatabaseEngine
     private let retentionPolicy: ClientLocalStoreRetentionPolicy
-    public init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
+    public nonisolated init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
         self.engine = engine
         self.retentionPolicy = retentionPolicy
     }
@@ -180,7 +180,7 @@ public actor ClientLocalFeatureStateSnapshotStore: FeatureStateSnapshotStoring {
 public actor ClientLocalRetryOperationQueueStore: RetryOperationQueueStoring {
     private let engine: LocalDatabaseEngine
     private let retentionPolicy: ClientLocalStoreRetentionPolicy
-    public init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
+    public nonisolated init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
         self.engine = engine
         self.retentionPolicy = retentionPolicy
     }
@@ -252,7 +252,7 @@ public actor ClientLocalRetryOperationQueueStore: RetryOperationQueueStoring {
 public actor ClientLocalCrashStagingReportStore: CrashStagingReportStoring {
     private let engine: LocalDatabaseEngine
     private let retentionPolicy: ClientLocalStoreRetentionPolicy
-    public init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
+    public nonisolated init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy) {
         self.engine = engine
         self.retentionPolicy = retentionPolicy
     }
