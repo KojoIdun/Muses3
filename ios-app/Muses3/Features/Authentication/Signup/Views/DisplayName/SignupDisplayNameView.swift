@@ -29,9 +29,15 @@ struct SignupDisplayNameView: View {
                             get: { presenter.displayNameInput },
                             set: { presenter.updateDisplayNameInput($0) }
                         ))
+                        .privacySensitive() // Avoid exposing profile-name entry in system snapshots where supported.
                         .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled(false)
+                        .autocorrectionDisabled(true) // Keep typed value deterministic and reduce accidental unwanted substitutions.
                     }
+
+                    Text("\(presenter.displayNameInput.count)/\(SignupInputPolicy.maximumDisplayNameLength)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
 
                     if let message = presenter.displayNameMessage {
                         Text(message)
