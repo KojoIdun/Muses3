@@ -20,6 +20,14 @@ import Foundation // Needed for Date, Locale, and string normalization used by i
 
 extension SignupPresenter { // Extend the existing concrete presenter so public call sites do not need to change.
 
+    // MARK: - Method-Step Derived UI State
+
+    var canContinueFromMethodSelection: Bool { // Derived UI state keeps method-step enablement deterministic and testable.
+        guard isLoading == false else { return false } // Block continue while any submit flow is already in flight.
+        guard let method = flow.method else { return false } // Method step cannot continue when no method has been selected yet.
+        return method == "email" || method == "phone" // Only backend-supported identifier channels are considered valid here.
+    }
+
     // MARK: - Live Input Sanitization
 
     func updateIdentifierInput(_ rawValue: String) { // Called on every identifier field change so invalid characters are rejected immediately at the UI boundary.

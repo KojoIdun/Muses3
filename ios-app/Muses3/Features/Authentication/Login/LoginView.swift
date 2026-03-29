@@ -35,9 +35,15 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
         ScreenContainer {
             CenteredStack(spacing: 16) {
 
-                Text("Login") // Screen title.
+                Text("Welcome back") // Screen title.
                     .font(.largeTitle) // Make title prominent.
                     .bold() // Add emphasis.
+
+                Text("Log in with your username, email, or phone number.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
 
                 GlassPanel {
                     VerticalSection(alignment: .leading, spacing: 16) {
@@ -123,14 +129,6 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
                 HorizontalGroup(spacing: 12) {
                     GlassButton(
-                        title: "Sign Up",
-                        role: .secondary,
-                        isEnabled: presenter.isLoading == false
-                    ) {
-                        presenter.onTapSignup()
-                    }
-                    
-                    GlassButton(
                         title: presenter.isLoading ? "Logging in..." : "Login",
                         role: .primary,
                         isLoading: presenter.isLoading,
@@ -139,6 +137,19 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         presenter.onTapLogin() // Delegate to presenter; view never calls interactor directly.
                     }
 
+                }
+
+                HStack(spacing: 8) {
+                    Text("Don’t have an account?")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    Button("Sign Up") {
+                        presenter.onTapSignup()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.footnote.weight(.semibold))
+                    .disabled(presenter.isLoading)
                 }
 
                 Button("Forgot password?") { // Temporary route until a real endpoint-backed flow is available.
