@@ -55,7 +55,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
 
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild cleaned string after control-character filtering.
-        return filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse internal whitespace to single spaces for stable UX and storage shape.
+        return filtered.replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression) // Remove all whitespace so typing or pasting spaces is normalized to the supported no-space policy.
     }
 
     func submitDisplayName() async { // Called by the display-name screen when the user taps continue after the field reaches a valid state.
