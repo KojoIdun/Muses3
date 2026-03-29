@@ -24,6 +24,27 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
 
     // MARK: - Verification Input
 
+    private var invalidCodeUserMessage: String { // Centralized invalid-code message keeps wording consistent across verification paths.
+        "Incorrect verification code. Please try again."
+    }
+
+    private func mapVerificationSubmitError(_ error: Error) -> String { // Verification-submit mapping is stricter than generic signup mapping because users expect code-specific feedback.
+        if let apiError = error as? APIClientError { // Typed API errors can be mapped precisely for UX.
+            if case .unauthorized = apiError { // Backend may return 401 for wrong code; show code-specific UX instead of generic unauthorized copy.
+                return invalidCodeUserMessage
+            }
+        }
+
+        if let appError = error as? AppError { // AppError may carry generic unauthorized text after transport normalization.
+            let normalized = appError.message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if normalized == "unauthorized" || normalized == "unauthorized." { // Treat generic unauthorized at verify-submit time as invalid code for user clarity.
+                return invalidCodeUserMessage
+            }
+        }
+
+        return map(error: error) // Fallback to existing centralized mapper for all other cases.
+    }
+
     func updateVerificationCodeInput(_ rawValue: String) { // Called on every verification-code field change so letters and overflow are rejected immediately.
 
         let digitsOnly = rawValue.filter { character in // Verification codes should be numeric-only regardless of keyboard, paste, or hardware input.
@@ -89,7 +110,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
             }
         } catch { // Any thrown validation, network, or decoding error should surface as user-safe text.
-            errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
+            errorMessage = mapVerificationSubmitError(error) // Use verify-submit-specific mapper so wrong-code errors do not appear as generic unauthorized failures.
             trackSignupUserVisibleError("verify_code_failed", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod])
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
         }

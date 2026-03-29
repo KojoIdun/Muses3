@@ -4,7 +4,7 @@ public protocol CrashReportDelivering: Sendable {
     func deliver(_ reports: [CrashStagingReportRecord]) async throws -> [UUID: String]
 }
 
-public nonisolated struct HTTPCrashReportDeliverer: CrashReportDelivering {
+public actor HTTPCrashReportDeliverer: CrashReportDelivering {
     private let session: URLSession
     private let baseURL: URL
     private let encoder: JSONEncoder

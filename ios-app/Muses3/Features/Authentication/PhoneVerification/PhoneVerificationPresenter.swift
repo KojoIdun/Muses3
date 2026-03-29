@@ -93,7 +93,7 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
         countdownTask = Task { [weak self] in
             while let self, Task.isCancelled == false {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                await self.tickCountdowns()
+                self.tickCountdowns()
             }
         }
     }
