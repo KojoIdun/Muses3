@@ -459,15 +459,16 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         }
 
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing disallowed control characters so the field contains only safe visible content.
-        let collapsed = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so display names store consistently without weird spacing artifacts.
+        let withoutWhitespace = filtered.replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression) // Remove all whitespace because display names in this flow are now explicitly space-free.
 
-        return String(collapsed.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 50 characters so the UI cannot exceed the chosen display-name maximum length.
+        return String(withoutWhitespace.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 30 characters so the UI cannot exceed the chosen display-name maximum length.
     }
 
     func validateDisplayNameLocally(_ value: String) -> String? { // Local display-name validation prevents obviously invalid values from hitting the network.
         guard value.isEmpty == false else { return "Display name is required." } // Empty values should produce a direct actionable message.
         guard value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else { return "Display name is required." } // All-whitespace values should fail even if raw characters were entered.
         guard value.count <= SignupInputPolicy.maximumDisplayNameLength else { return "Display name must be \(SignupInputPolicy.maximumDisplayNameLength) characters or fewer." } // Maximum length must be enforced locally so the UI stays aligned with server truth.
+        guard value.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return "Display name cannot contain spaces." } // Space-free policy is enforced locally so invalid values never leave the client.
         return nil // Nil means local validation passed and the value may proceed to server submission.
     }
 

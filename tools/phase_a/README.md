@@ -1,0 +1,181 @@
+# Phase A Tooling
+
+This directory contains executable checks used for Phase A structural hardening.
+
+## Mandatory execution order
+
+Run checks in this order so each session starts from reviewed governance context:
+
+1. `preflight_docs_review.py`
+2. `phase_a_status_dashboard.py`
+3. contract + parity checks
+
+---
+
+## Checks
+
+## Single-command session runner (recommended)
+
+Command:
+
+```bash
+python tools/phase_a/run_phase_a_session.py
+```
+
+Purpose:
+- Executes the full ordered Phase A check sequence.
+- Writes a timestamped artifact to `docs/phase-a-session-artifacts/` with command outputs.
+- Updates `docs/phase-a-session-artifacts/LATEST.md` to point to the newest run.
+- Gives an auditable record of each convergence check session.
+
+---
+
+### 0) Preflight docs review (required first)
+
+Command:
+
+```bash
+python tools/phase_a/preflight_docs_review.py
+```
+
+Purpose:
+- Enforce "review relevant docs before proceeding" as a concrete precondition.
+- Verify core governance docs exist and contain required section anchors.
+
+Failure means:
+- required Phase A governance docs are missing or incomplete,
+- do not proceed with Phase A execution steps.
+
+---
+
+### 1) Phase A status dashboard
+
+Command:
+
+```bash
+python tools/phase_a/phase_a_status_dashboard.py
+```
+
+Purpose:
+- Provide a quick progress snapshot from `docs/phase-a-progress.md`.
+- Keep convergence visible (done/pending goals + next deterministic steps).
+
+---
+
+### 2) Contract authority presence
+
+Command:
+
+```bash
+python tools/phase_a/check_contract_authority.py
+```
+
+Purpose:
+- Ensure the canonical contract artifact (`BackendSchemaSpec.swift`) remains populated.
+- Prevent regressions back to an empty/no-authority state.
+
+Failure means:
+- contract source of truth was removed or degraded,
+- Phase A WS-A1 is not complete.
+
+---
+
+### 3) Auth endpoint parity
+
+Command:
+
+```bash
+python tools/phase_a/check_auth_endpoint_parity.py
+```
+
+Purpose:
+- Ensure auth endpoints declared in `BackendSchemaSpec.requiredAuthEndpoints`
+  match server route registrations in `AuthController`.
+
+Failure means:
+- client/server contract drift exists in auth route surface,
+- Phase A WS-A1 and WS-A3 are not complete.
+
+---
+
+### 4) Route group parity
+
+Command:
+
+```bash
+python tools/phase_a/check_route_group_parity.py
+```
+
+Purpose:
+- Ensure route groups expected by contract (`expectedRouteGroups`) match controllers mounted by server bootstrap.
+
+Failure means:
+- top-level API surface drift exists,
+- Phase A WS-A1 and WS-A3 are not complete.
+
+---
+
+### 5) Migration parity
+
+Command:
+
+```bash
+python tools/phase_a/check_migration_parity.py && \
+python tools/phase_a/generate_convergence_report.py
+```
+
+Purpose:
+- Detect migration files that exist but are not registered in server bootstrap.
+- Detect registered migration names that have no corresponding migration file.
+
+Failure means:
+- migration governance is out of policy,
+- schema rollout behavior may be non-deterministic,
+- Phase A WS-A2 is not complete.
+
+Migration policy note:
+- Unregistered migration files must be explicitly classified in
+  `tools/phase_a/migration_policy_allowlist.txt`.
+- Unknown unregistered migrations fail the check.
+
+---
+
+
+### 6) Convergence report generator
+
+Command:
+
+```bash
+python tools/phase_a/generate_convergence_report.py
+```
+
+Purpose:
+- Build `docs/phase-a-convergence-report.md` from progress + latest session evidence.
+- Provide a stable, human-readable summary of current heading and next deterministic steps.
+
+---
+
+## Recommended usage in local workflow
+
+```bash
+python tools/phase_a/preflight_docs_review.py && \
+python tools/phase_a/phase_a_status_dashboard.py && \
+python tools/phase_a/check_contract_authority.py && \
+python tools/phase_a/check_auth_endpoint_parity.py && \
+python tools/phase_a/check_route_group_parity.py && \
+python tools/phase_a/check_migration_parity.py && \
+python tools/phase_a/generate_convergence_report.py
+```
+
+## Suggested CI integration
+
+Add these checks as required jobs for branches that touch:
+- `server/Sources/MusesServer/**`
+- `ios-app/Muses3/Domain/Contracts/**`
+- `tools/phase_a/**`
+- `docs/phase-a-*.md`
+
+## Phase boundary reminder
+
+Even if all checks pass, Phase A ends with structural closeout only.
+Do not start Profile implementation automatically; run the dedicated Profile design pass first.
