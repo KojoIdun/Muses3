@@ -57,9 +57,10 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - Fetch user
 
-        let userByUsername = try await User.query(on: db) // Query username first so login remains resilient when legacy databases are missing newer optional identifier columns.
-            .filter(\.$username == normalizedIdentifier)
-            .first()
+        let userByUsername = try await bestEffortUsernameLookup( // Use best-effort lookup so legacy schemas missing `users.username` do not hard-fail login.
+            on: db,
+            username: normalizedIdentifier
+        )
 
         let userByEmail: User?
         if userByUsername == nil, normalizedIdentifier.contains("@") { // Only attempt email lookup when the identifier shape looks like an email.
@@ -218,6 +219,19 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         do {
             return try await User.query(on: db)
                 .filter(\.$email == email)
+                .first()
+        } catch {
+            return nil
+        }
+    }
+
+    private static func bestEffortUsernameLookup(
+        on db: any Database,
+        username: String
+    ) async throws -> User? {
+        do {
+            return try await User.query(on: db)
+                .filter(\.$username == username)
                 .first()
         } catch {
             return nil
