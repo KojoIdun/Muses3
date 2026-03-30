@@ -57,9 +57,10 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - Fetch user
 
-        let userByUsername = try await User.query(on: db) // Query username first so login remains resilient when legacy databases are missing newer optional identifier columns.
-            .filter(\.$username == normalizedIdentifier)
-            .first()
+        let userByUsername = try await bestEffortUsernameLookup( // Use best-effort lookup so legacy schemas missing `users.username` do not hard-fail login.
+            on: db,
+            username: normalizedIdentifier
+        )
 
         let userByEmail: User?
         if userByUsername == nil, normalizedIdentifier.contains("@") { // Only attempt email lookup when the identifier shape looks like an email.
@@ -104,78 +105,38 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             throw Abort(.internalServerError, reason: "User record missing id.") // Internal error reflects corrupt or incomplete persisted state.
         }
 
-        // MARK: - Determine available verification channels
+        // MARK: - Verification policy enforcement
 
-        var availableVerificationTypes: [String] = [] // Collect every currently usable unverified verification channel for this user.
-
-        if let email = user.email, email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, user.emailVerified == false {
-            availableVerificationTypes.append("email") // Email is available because the user has a non-empty email and it is not yet verified.
-        }
-
-        if let phone = user.phone, phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, user.phoneVerified == false {
-            availableVerificationTypes.append("phone") // Phone is available because the user has a non-empty phone and it is not yet verified.
-        }
-
-        // MARK: - Multiple channels available → user must choose
-
-        if availableVerificationTypes.count > 1 { // If more than one channel is available, the client must ask the user which one they want to verify with.
-
-            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "verification_required", actorUserID: userId, actorType: "user", after: ["verification_options": availableVerificationTypes.joined(separator: ",")], metadata: ["verification_options": availableVerificationTypes.joined(separator: ",")]), on: req)
-
-            return LoginResponseDTO(
-                userId: userId, // Client needs the user ID so the next step can start verification for the selected channel.
-                token: nil, // No session token is issued until verification completes.
-                expiresAt: nil, // No authenticated session exists yet, so there is no session expiry to return.
-                verificationRequired: true, // Login is blocked on verification.
-                verificationType: nil, // No single channel is chosen yet because the user must choose first.
-                verificationExpiresAt: nil,
-                verificationResendAvailableAt: nil,
-                availableVerificationTypes: availableVerificationTypes // Provide the full set of currently available verification methods.
+        let unverifiedVerificationTypes = pendingVerificationTypes(for: user) // Pending identifier verification (signup completion) always takes priority over periodic step-up verification.
+        if unverifiedVerificationTypes.isEmpty == false {
+            return try await startVerificationFlow(
+                user: user,
+                userID: userId,
+                verificationTypes: unverifiedVerificationTypes,
+                reason: "identifier_not_verified",
+                req: req
             )
         }
 
-        // MARK: - Exactly one channel available → auto-start verification
+        let periodicVerificationTypes = reachableVerificationTypes(for: user) // Fully verified users can still be step-up challenged using any reachable verified channel.
+        if periodicVerificationTypes.isEmpty == false {
+            let verificationRecencyWindow: TimeInterval = 60 * 60 * 24 // Require fresh verification at least once every 24 hours.
+            let hasFreshVerification = try await hasRecentVerificationCompletion(
+                userID: userId,
+                now: Date(),
+                recencyWindow: verificationRecencyWindow,
+                on: db
+            )
 
-        if availableVerificationTypes.count == 1 { // If exactly one channel exists, the user should not be forced to choose.
-
-            let chosenType = availableVerificationTypes[0] // The only available channel becomes the authoritative next verification step.
-            let verificationDestination: String
-
-            if chosenType == "email" { // Auto-start email verification when email is the only valid unverified channel.
-
-                guard let email = user.email?.trimmingCharacters(in: .whitespacesAndNewlines), email.isEmpty == false else {
-                    throw Abort(.internalServerError, reason: "User email missing.") // Defensive integrity check in case persisted state drifted.
-                }
-
-                verificationDestination = email
-            } else {
-                guard let phone = user.phone?.trimmingCharacters(in: .whitespacesAndNewlines), phone.isEmpty == false else {
-                    throw Abort(.internalServerError, reason: "User phone missing.") // Defensive integrity check in case persisted state drifted.
-                }
-
-                verificationDestination = phone
+            if hasFreshVerification == false {
+                return try await startVerificationFlow(
+                    user: user,
+                    userID: userId,
+                    verificationTypes: periodicVerificationTypes,
+                    reason: "periodic_reverification_required",
+                    req: req
+                )
             }
-
-            let verificationState = try await VerificationService.generateVerificationCode(
-                userID: userId, // Bind the verification code to the authenticated user account.
-                destination: verificationDestination, // Deliver the code to the stored destination for the chosen channel.
-                type: chosenType, // Explicit channel keeps multi-channel logic deterministic.
-                allowCooldownReuse: true, // Reuse the existing active challenge window so valid-credential login does not fail during resend cooldown.
-                req: req // Pass request through so verification service can use request-scoped dependencies.
-            )
-
-            try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "verification_required", actorUserID: userId, actorType: "user", after: AuditRedaction.sanitize(["verification_type": chosenType]), metadata: ["verification_type": chosenType]), on: req)
-
-            return LoginResponseDTO(
-                userId: userId, // Client needs the user ID for follow-up verification requests.
-                token: nil, // No session token is issued until verification succeeds.
-                expiresAt: nil, // No authenticated session exists yet, so there is no session expiry to return.
-                verificationRequired: true, // Explicit flag keeps client auth-state handling deterministic.
-                verificationType: chosenType, // Tell the client exactly which verification screen to show next.
-                verificationExpiresAt: verificationState.expiresAt,
-                verificationResendAvailableAt: verificationState.resendAvailableAt,
-                availableVerificationTypes: nil // Nil because there is no choice to present.
-            )
         }
 
         // MARK: - No verification needed → create session
@@ -207,6 +168,141 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
     // MARK: - Compatibility lookup helper
 
+    private static func pendingVerificationTypes(for user: User) -> [String] {
+        var types: [String] = []
+        if let email = user.email, email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, user.emailVerified == false {
+            types.append("email")
+        }
+        if let phone = user.phone, phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, user.phoneVerified == false {
+            types.append("phone")
+        }
+        return types
+    }
+
+    private static func reachableVerificationTypes(for user: User) -> [String] {
+        var types: [String] = []
+        if let email = user.email, email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            types.append("email")
+        }
+        if let phone = user.phone, phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            types.append("phone")
+        }
+        return types
+    }
+
+    private static func startVerificationFlow(
+        user: User,
+        userID: UUID,
+        verificationTypes: [String],
+        reason: String,
+        req: Request
+    ) async throws -> LoginResponseDTO {
+        if verificationTypes.count > 1 {
+            try await req.application.auditService.record(
+                AuditDescriptor(
+                    action: "auth.login",
+                    targetType: "user",
+                    targetID: userID.uuidString,
+                    result: "verification_required",
+                    actorUserID: userID,
+                    actorType: "user",
+                    after: ["verification_options": verificationTypes.joined(separator: ",")],
+                    metadata: ["verification_options": verificationTypes.joined(separator: ","), "reason": reason]
+                ),
+                on: req
+            )
+
+            return LoginResponseDTO(
+                userId: userID,
+                token: nil,
+                expiresAt: nil,
+                verificationRequired: true,
+                verificationType: nil,
+                verificationExpiresAt: nil,
+                verificationResendAvailableAt: nil,
+                availableVerificationTypes: verificationTypes
+            )
+        }
+
+        let chosenType = verificationTypes[0]
+        let verificationDestination: String
+        if chosenType == "email" {
+            guard let email = user.email?.trimmingCharacters(in: .whitespacesAndNewlines), email.isEmpty == false else {
+                throw Abort(.internalServerError, reason: "User email missing.")
+            }
+            verificationDestination = email
+        } else {
+            guard let phone = user.phone?.trimmingCharacters(in: .whitespacesAndNewlines), phone.isEmpty == false else {
+                throw Abort(.internalServerError, reason: "User phone missing.")
+            }
+            verificationDestination = phone
+        }
+
+        let verificationState = try await VerificationService.generateVerificationCode(
+            userID: userID,
+            destination: verificationDestination,
+            type: chosenType,
+            allowCooldownReuse: true,
+            req: req
+        )
+
+        try await req.application.auditService.record(
+            AuditDescriptor(
+                action: "auth.login",
+                targetType: "user",
+                targetID: userID.uuidString,
+                result: "verification_required",
+                actorUserID: userID,
+                actorType: "user",
+                after: AuditRedaction.sanitize(["verification_type": chosenType]),
+                metadata: ["verification_type": chosenType, "reason": reason]
+            ),
+            on: req
+        )
+
+        return LoginResponseDTO(
+            userId: userID,
+            token: nil,
+            expiresAt: nil,
+            verificationRequired: true,
+            verificationType: chosenType,
+            verificationExpiresAt: verificationState.expiresAt,
+            verificationResendAvailableAt: verificationState.resendAvailableAt,
+            availableVerificationTypes: nil
+        )
+    }
+
+    private static func hasRecentVerificationCompletion(
+        userID: UUID,
+        now: Date,
+        recencyWindow: TimeInterval,
+        on db: any Database
+    ) async throws -> Bool {
+        let latestEmailVerification = try await VerificationCode.query(on: db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$type == "email")
+            .filter(\.$verified == true)
+            .sort(\.$createdAt, .descending)
+            .first()
+
+        let latestPhoneVerification = try await VerificationCode.query(on: db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$type == "phone")
+            .filter(\.$verified == true)
+            .sort(\.$createdAt, .descending)
+            .first()
+
+        let latestVerifiedAt = [latestEmailVerification?.createdAt, latestPhoneVerification?.createdAt]
+            .compactMap { $0 }
+            .max()
+
+        guard let latestVerifiedAt else {
+            return false
+        }
+
+        return latestVerifiedAt >= now.addingTimeInterval(-recencyWindow)
+    }
+
     /// Runs an identifier lookup against an optional/legacy column and swallows schema-mismatch failures.
     ///
     /// This keeps login resilient for deployments whose `users` table predates newer optional
@@ -218,6 +314,19 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         do {
             return try await User.query(on: db)
                 .filter(\.$email == email)
+                .first()
+        } catch {
+            return nil
+        }
+    }
+
+    private static func bestEffortUsernameLookup(
+        on db: any Database,
+        username: String
+    ) async throws -> User? {
+        do {
+            return try await User.query(on: db)
+                .filter(\.$username == username)
                 .first()
         } catch {
             return nil
