@@ -57,16 +57,31 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - Fetch user
 
-        let userQuery = User.query(on: db) // Build a single query so identifier matching stays server-authoritative.
-            .group(.or) { group in // Allow login by username, email, or phone within one deterministic lookup.
-                group.filter(\.$username == normalizedIdentifier)
-                group.filter(\.$email == normalizedIdentifier)
-                if digitsOnlyIdentifier.isEmpty == false {
-                    group.filter(\.$phone == digitsOnlyIdentifier)
-                }
-            }
+        let userByUsername = try await User.query(on: db) // Query username first so login remains resilient when legacy databases are missing newer optional identifier columns.
+            .filter(\.$username == normalizedIdentifier)
+            .first()
 
-        guard let user = try await userQuery.first() else { // Missing user should produce a dedicated not-found message for identifier errors.
+        let userByEmail: User?
+        if userByUsername == nil, normalizedIdentifier.contains("@") { // Only attempt email lookup when the identifier shape looks like an email.
+            userByEmail = try await bestEffortEmailLookup( // Use best-effort lookup so legacy schemas missing `users.email` do not hard-fail login.
+                on: db,
+                email: normalizedIdentifier
+            )
+        } else {
+            userByEmail = nil
+        }
+
+        let userByPhone: User?
+        if userByUsername == nil, userByEmail == nil, digitsOnlyIdentifier.isEmpty == false { // Only attempt phone lookup when no prior match exists and a numeric candidate is available.
+            userByPhone = try await bestEffortPhoneLookup( // Use best-effort lookup so legacy schemas missing `users.phone` do not hard-fail login.
+                on: db,
+                phone: digitsOnlyIdentifier
+            )
+        } else {
+            userByPhone = nil
+        }
+
+        guard let user = userByUsername ?? userByEmail ?? userByPhone else { // Missing user should produce a dedicated not-found message for identifier errors.
             try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user_identifier", targetID: AuditRedaction.hash(normalizedIdentifier) ?? "unknown", result: "failure", reasonCode: "account_not_found", metadata: AuditRedaction.sanitize(["identifier": normalizedIdentifier])), on: req)
             throw Abort(.notFound, reason: "No account found for that username, email, or phone.")
         }
@@ -187,5 +202,37 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
             verificationResendAvailableAt: nil,
             availableVerificationTypes: nil // Nil because no verification choice is needed.
         )
+    }
+
+    // MARK: - Compatibility lookup helper
+
+    /// Runs an identifier lookup against an optional/legacy column and swallows schema-mismatch failures.
+    ///
+    /// This keeps login resilient for deployments whose `users` table predates newer optional
+    /// identifiers (for example `email` / `phone`) while still allowing username login to succeed.
+    private static func bestEffortEmailLookup(
+        on db: any Database,
+        email: String
+    ) async throws -> User? {
+        do {
+            return try await User.query(on: db)
+                .filter(\.$email == email)
+                .first()
+        } catch {
+            return nil
+        }
+    }
+
+    private static func bestEffortPhoneLookup(
+        on db: any Database,
+        phone: String
+    ) async throws -> User? {
+        do {
+            return try await User.query(on: db)
+                .filter(\.$phone == phone)
+                .first()
+        } catch {
+            return nil
+        }
     }
 }
