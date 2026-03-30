@@ -30,6 +30,6 @@ enum TokenGenerator { // Namespace style to avoid accidental state
     /// Standard session expiration policy.
     /// You can change this later without changing DB schema.
     static func defaultExpiry(from now: Date = Date()) -> Date { // Deterministic default makes logic consistent across endpoints
-        return now.addingTimeInterval(60 * 60 * 24 * 30) // 30 days; adjust later for security policy
+        return now.addingTimeInterval(60 * 60 * 24) // 24 hours of inactivity requires a fresh login + verification challenge.
     }
 }
