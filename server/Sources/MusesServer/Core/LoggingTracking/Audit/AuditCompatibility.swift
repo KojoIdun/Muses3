@@ -101,16 +101,20 @@ extension AuditTrailService {
             }
         }
 
-        try await record(
-            AuditEvent(
-                id: UUID(),
-                action: descriptor.action,
-                occurredAt: Date(),
-                actorID: descriptor.actorUserID,
-                targetID: UUID(uuidString: descriptor.targetID),
-                metadata: metadata
+        do {
+            try await record(
+                AuditEvent(
+                    id: UUID(),
+                    action: descriptor.action,
+                    occurredAt: Date(),
+                    actorID: descriptor.actorUserID,
+                    targetID: UUID(uuidString: descriptor.targetID),
+                    metadata: metadata
+                )
             )
-        )
+        } catch {
+            req.logger.warning("audit emit failed for \(descriptor.action): \(String(reflecting: error))")
+        }
     }
 
     func record(
@@ -118,20 +122,24 @@ extension AuditTrailService {
         correlation: CorrelationContext,
         metadata: [String: String] = [:]
     ) async throws {
-        try await record(
-            AuditEvent(
-                id: UUID(),
-                action: action,
-                occurredAt: Date(),
-                actorID: correlation.actorID,
-                targetID: nil,
-                metadata: metadata.merging([
-                    "request_id": correlation.requestID,
-                    "trace_id": correlation.traceID,
-                    "source": correlation.source,
-                    "actor_type": correlation.actorType ?? "unknown"
-                ]) { current, _ in current }
+        do {
+            try await record(
+                AuditEvent(
+                    id: UUID(),
+                    action: action,
+                    occurredAt: Date(),
+                    actorID: correlation.actorID,
+                    targetID: nil,
+                    metadata: metadata.merging([
+                        "request_id": correlation.requestID,
+                        "trace_id": correlation.traceID,
+                        "source": correlation.source,
+                        "actor_type": correlation.actorType ?? "unknown"
+                    ]) { current, _ in current }
+                )
             )
-        )
+        } catch {
+            // Preserve non-blocking behavior for callers that treat audit as observability, not a business-logic dependency.
+        }
     }
 }
