@@ -165,6 +165,16 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             return // Stop after handling API client errors.
         }
 
+        if let urlError = error as? URLError {
+            bannerErrorText = "Network error (\(urlError.code.rawValue)). Check your connection and try again."
+            return
+        }
+
+        if error is DecodingError {
+            bannerErrorText = "App/server mismatch. Please update and try again."
+            return
+        }
+
         if let loginError = error as? LoginError { // Interactor mapping errors.
             switch loginError {
             case .invalidServerResponse:
@@ -173,7 +183,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             return // Stop after handling known interactor errors.
         }
 
-        bannerErrorText = "Unable to login right now. Please try again." // Fallback for unknown errors.
+        let fallbackMessage = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        bannerErrorText = fallbackMessage.isEmpty ? "Unable to login right now. Please try again." : fallbackMessage // Preserve a useful message when one exists.
     }
 
     private func apply(validationFailures: LoginEntity.ValidationFailures) { // Map multiple validation errors.

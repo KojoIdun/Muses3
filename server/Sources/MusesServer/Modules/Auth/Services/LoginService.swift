@@ -2,6 +2,44 @@ import Foundation // Needed for string trimming and normalization used during lo
 import Fluent // Needed for database queries and session persistence during login.
 import Vapor // Needed for Request, Abort, and request-scoped service access during login.
 
+
+/// Lightweight projection of the `users` table used by login.
+///
+/// Why this exists:
+/// - the full `User` model includes onboarding columns that may be absent
+///   in environments where the latest migration has not been applied yet,
+/// - login only needs a small subset of columns,
+/// - selecting only required login columns avoids SQL failures caused by
+///   unrelated schema drift.
+private final class LoginUserRecord: Model {
+
+    static let schema = "users"
+
+    @ID(key: .id)
+    var id: UUID?
+
+    @Field(key: "username")
+    var username: String
+
+    @OptionalField(key: "email")
+    var email: String?
+
+    @OptionalField(key: "phone")
+    var phone: String?
+
+    @Field(key: "password_hash")
+    var passwordHash: String
+
+    @Field(key: "phone_verified")
+    var phoneVerified: Bool
+
+    @Field(key: "email_verified")
+    var emailVerified: Bool
+
+    init() {}
+}
+
+extension LoginUserRecord: @unchecked Sendable {}
 /// Service responsible only for credential-based login entry.
 ///
 /// This service owns:
@@ -53,7 +91,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - Fetch user
 
-        guard let user = try await User.query(on: db) // Query the user table using the normalized username.
+        guard let user = try await LoginUserRecord.query(on: db) // Query only login-required columns so missing unrelated onboarding columns cannot break authentication.
             .filter(\.$username == normalizedUsername) // Restrict lookup to the exact normalized username.
             .first() else { // Missing user is intentionally handled the same as wrong password.
             throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic unauthorized prevents account enumeration.
