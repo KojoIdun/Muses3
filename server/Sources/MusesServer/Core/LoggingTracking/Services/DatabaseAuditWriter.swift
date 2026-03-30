@@ -5,7 +5,6 @@ struct DatabaseAuditWriter: AuditWriter {
     let database: any Database
 
     func write(_ event: AuditEvent) async throws {
-        let metadataJSON = try ObservabilityJSONCoder.encode(event.metadata)
         let record = AuditLogRecord(
             id: event.id,
             occurredAt: event.occurredAt,
@@ -23,7 +22,7 @@ struct DatabaseAuditWriter: AuditWriter {
             reasonCode: event.metadata["reason_code"],
             beforeJSON: nil,
             afterJSON: nil,
-            metadataJSON: metadataJSON
+            metadataJSON: event.metadata
         )
 
         try await record.create(on: database)
