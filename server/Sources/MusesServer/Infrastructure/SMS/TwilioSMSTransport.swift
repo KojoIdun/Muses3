@@ -8,16 +8,25 @@ struct TwilioSMSTransport: SMSTransport {
     let authToken: String
     let fromNumber: String
 
+    static var hasRequiredEnvironment: Bool {
+        Environment.get("TWILIO_ACCOUNT_SID")?.isEmpty == false &&
+        Environment.get("TWILIO_AUTH_TOKEN")?.isEmpty == false &&
+        Environment.get("TWILIO_PHONE_NUMBER")?.isEmpty == false
+    }
+
     init(client: any Client) {
 
         self.client = client
 
         guard
             let sid = Environment.get("TWILIO_ACCOUNT_SID"),
+            sid.isEmpty == false,
             let token = Environment.get("TWILIO_AUTH_TOKEN"),
-            let from = Environment.get("TWILIO_PHONE_NUMBER")
+            token.isEmpty == false,
+            let from = Environment.get("TWILIO_PHONE_NUMBER"),
+            from.isEmpty == false
         else {
-            fatalError("Missing Twilio environment variables")
+            preconditionFailure("TwilioSMSTransport requires TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_PHONE_NUMBER.")
         }
 
         self.accountSID = sid
