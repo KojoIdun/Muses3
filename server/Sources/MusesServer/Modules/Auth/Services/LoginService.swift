@@ -40,44 +40,6 @@ private final class LoginUserRecord: Model {
 }
 
 extension LoginUserRecord: @unchecked Sendable {}
-
-/// Legacy projection of `users` for databases that predate verification columns.
-///
-/// This fallback keeps login functional in partially migrated environments.
-private final class LegacyLoginUserRecord: Model {
-
-    static let schema = "users"
-
-    @ID(key: .id)
-    var id: UUID?
-
-    @Field(key: "username")
-    var username: String
-
-    @OptionalField(key: "email")
-    var email: String?
-
-    @OptionalField(key: "phone")
-    var phone: String?
-
-    @Field(key: "password_hash")
-    var passwordHash: String
-
-    init() {}
-}
-
-extension LegacyLoginUserRecord: @unchecked Sendable {}
-
-/// Login-only user snapshot so login logic is independent from ORM model shape.
-private struct LoginUserSnapshot: Sendable {
-    let id: UUID
-    let email: String?
-    let phone: String?
-    let passwordHash: String
-    let emailVerified: Bool
-    let phoneVerified: Bool
-}
-
 /// Service responsible only for credential-based login entry.
 ///
 /// This service owns:
@@ -92,65 +54,6 @@ private struct LoginUserSnapshot: Sendable {
 /// - signup username reservation
 /// - signup password persistence
 struct LoginService { // Stateless namespace-style service is appropriate because all work is request-scoped.
-
-    /// Fetches the user record required for login while tolerating legacy DB schemas.
-    private static func fetchUserSnapshot(
-        normalizedUsername: String,
-        db: any Database
-    ) async throws -> LoginUserSnapshot? {
-
-        do {
-            guard let user = try await LoginUserRecord.query(on: db)
-                .filter(\.$username == normalizedUsername)
-                .first()
-            else {
-                return nil
-            }
-
-            guard let id = user.id else {
-                throw Abort(.internalServerError, reason: "User record missing id.")
-            }
-
-            return LoginUserSnapshot(
-                id: id,
-                email: user.email,
-                phone: user.phone,
-                passwordHash: user.passwordHash,
-                emailVerified: user.emailVerified,
-                phoneVerified: user.phoneVerified
-            )
-        } catch {
-
-            let debugDescription = String(reflecting: error)
-            let isMissingColumnError =
-                debugDescription.localizedCaseInsensitiveContains("column")
-                && debugDescription.localizedCaseInsensitiveContains("does not exist")
-
-            guard isMissingColumnError else {
-                throw error
-            }
-
-            guard let legacyUser = try await LegacyLoginUserRecord.query(on: db)
-                .filter(\.$username == normalizedUsername)
-                .first()
-            else {
-                return nil
-            }
-
-            guard let id = legacyUser.id else {
-                throw Abort(.internalServerError, reason: "User record missing id.")
-            }
-
-            return LoginUserSnapshot(
-                id: id,
-                email: legacyUser.email,
-                phone: legacyUser.phone,
-                passwordHash: legacyUser.passwordHash,
-                emailVerified: true,
-                phoneVerified: true
-            )
-        }
-    }
 
     // MARK: - Login
 
@@ -188,10 +91,9 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - Fetch user
 
-        guard let user = try await fetchUserSnapshot(
-            normalizedUsername: normalizedUsername,
-            db: db
-        ) else { // Missing user is intentionally handled the same as wrong password.
+        guard let user = try await LoginUserRecord.query(on: db) // Query only login-required columns so missing unrelated onboarding columns cannot break authentication.
+            .filter(\.$username == normalizedUsername) // Restrict lookup to the exact normalized username.
+            .first() else { // Missing user is intentionally handled the same as wrong password.
             throw Abort(.unauthorized, reason: "Invalid credentials.") // Generic unauthorized prevents account enumeration.
         }
 
@@ -208,7 +110,9 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - Ensure persisted identity exists
 
-        let userId = user.id // Persisted user identity must exist before any session or verification work can continue.
+        guard let userId = user.id else { // Persisted user identity must exist before any session or verification work can continue.
+            throw Abort(.internalServerError, reason: "User record missing id.") // Internal error reflects corrupt or incomplete persisted state.
+        }
 
         // MARK: - Determine available verification channels
 
