@@ -160,6 +160,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 userID: userId, // Bind the verification code to the authenticated user account.
                 destination: verificationDestination, // Deliver the code to the stored destination for the chosen channel.
                 type: chosenType, // Explicit channel keeps multi-channel logic deterministic.
+                allowCooldownReuse: true, // Reuse the existing active challenge window so valid-credential login does not fail during resend cooldown.
                 req: req // Pass request through so verification service can use request-scoped dependencies.
             )
 

@@ -30,6 +30,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
         userID: UUID, // The user who should own and later verify this code.
         destination: String, // The delivery destination, currently email or phone.
         type: String, // Verification channel type, expected for now to be "email" or "phone".
+        allowCooldownReuse: Bool = false, // When true, an active cooldown returns the existing authoritative timing instead of failing the caller.
         req: Request // Full Vapor request is passed so the service can use req.db and req.client consistently.
     ) async throws -> VerificationResendResponseDTO { // Returns authoritative OTP timing so clients can stay aligned with server cooldown/expiry state.
 
@@ -50,6 +51,26 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             .first() { // Only the most recent matching code is relevant to resend pacing.
 
             if existing.resendAfter > Date() { // If resendAfter is still in the future, this request is too soon.
+                if allowCooldownReuse { // Login should not fail for valid credentials simply because a prior verification challenge is still cooling down.
+                    try await req.application.auditService.record(
+                        AuditDescriptor(
+                            action: "auth.verification.request",
+                            targetType: "user",
+                            targetID: userID.uuidString,
+                            result: "success",
+                            actorUserID: userID,
+                            actorType: "user",
+                            reasonCode: "cooldown_reused",
+                            metadata: ["channel": normalizedType]
+                        ),
+                        on: req
+                    )
+                    return VerificationResendResponseDTO(
+                        channel: normalizedType,
+                        expiresAt: existing.expiresAt,
+                        resendAvailableAt: existing.resendAfter
+                    )
+                }
                 try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.request", targetType: "user", targetID: userID.uuidString, result: "failure", actorUserID: userID, actorType: "user", reasonCode: "cooldown_active", metadata: ["channel": normalizedType]), on: req)
                 throw Abort(.tooManyRequests, reason: "Verification cooldown active.") // Rate-limit response protects providers and reduces spam abuse.
             }
