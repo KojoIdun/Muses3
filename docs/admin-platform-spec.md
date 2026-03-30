@@ -27,7 +27,8 @@ The moderation service already records audit actions via `AuditTrailService`, wh
    - remove content,
    - delete accounts (soft/hard with strict controls).
 5. Enable **global app notification campaigns** with real-time send/delivery visibility.
-6. Enforce strict security: RBAC, MFA, immutable audit logs, dual controls for high-risk actions.
+6. Enable a controlled admin tool to **force push any existing post to the top of the global feed** for all users.
+7. Enforce strict security: RBAC, MFA, immutable audit logs, dual controls for high-risk actions.
 
 ### Non-goals (v1)
 
@@ -58,6 +59,7 @@ The moderation service already records audit actions via `AuditTrailService`, wh
 - `user.delete.hard`
 - `notification.campaign.create`
 - `notification.campaign.send`
+- `feed.global.force_push`
 - `audit.read`
 - `admin.permission.manage`
 
@@ -74,6 +76,7 @@ The moderation service already records audit actions via `AuditTrailService`, wh
 | `user.delete.hard` | ❌ | ❌ | ❌ | ❌ | ✅ |
 | `notification.campaign.create` | ❌ | ❌ | ❌ | ✅ | ✅ |
 | `notification.campaign.send` | ❌ | ❌ | ❌ | ✅ | ✅ |
+| `feed.global.force_push` | ❌ | ❌ | ❌ | ✅ | ✅ |
 | `audit.read` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `admin.permission.manage` | ❌ | ❌ | ❌ | ❌ | ✅ |
 
@@ -89,9 +92,10 @@ Top-level nav domains:
 4. Moderation Queue
 5. Users
 6. Notifications
-7. App View
-8. Audit Trail
-9. Incidents
+7. Feed Control
+8. App View
+9. Audit Trail
+10. Incidents
 
 ### 4.1 Overview Dashboard
 
@@ -256,6 +260,32 @@ Response contract pattern:
 }
 ```
 
+## 5.7 Global Feed Control Endpoints
+
+### `POST /admin/feed/global/force-push`
+
+Force-pushes any post to the top of everyone's global feed regardless of original post time.
+
+Request body:
+```json
+{
+  "post_id": "uuid",
+  "reason_code": "platform_announcement",
+  "notes": "Spring launch post visibility boost",
+  "idempotency_key": "uuid"
+}
+```
+
+Behavior:
+- Force-push reorders the post to position 1 at execution time and records a ranking override event.
+- The action is **not a sticky pin** and does not create a persistent top-of-feed lock.
+- After push, normal feed ranking resumes and newer/stronger-ranked posts can overtake.
+- Post visibility rules still apply (deleted/takedown/private-ineligible content cannot be force-pushed).
+
+### `GET /admin/feed/global/force-push-history`
+
+Returns force-push events with actor, target post, reason, request/trace IDs, and resulting rank snapshot metadata.
+
 ---
 
 ## 6) Data Model Additions
@@ -269,6 +299,7 @@ Add these tables/entities:
 - `admin_notification_campaign`
 - `admin_notification_audience_rule`
 - `admin_notification_send`
+- `admin_global_feed_force_push_event`
 - `admin_realtime_kpi_rollup_1m`
 - `admin_population_rollup_5m`
 - `admin_segment_registry`
@@ -278,6 +309,7 @@ Indexing guidance:
 - all log/event tables on `(created_at DESC)`
 - enforcement history on `(user_id, created_at DESC)`
 - campaign operations on `(campaign_id, status)`
+- feed force-push events on `(created_at DESC, post_id)`
 - rollups on `(dimension, window_start)`
 
 Retention guidance:
@@ -312,6 +344,11 @@ Transport recommendation:
 7. Dual approval required for irreversible/high-blast-radius actions.
 8. Field-level PII redaction in admin read models.
 9. Alerting for anomalous admin behavior (off-hours mass actions, unusual access volume).
+10. Force-push guardrails:
+   - cooldown per post (default: one force-push per 24h),
+   - cooldown per actor/team scope to prevent ranking abuse,
+   - dual-approval above configured daily force-push threshold,
+   - block force-push for policy-takedown/deleted content.
 
 ---
 
@@ -338,6 +375,8 @@ Standard error codes:
 - `INVALID_REASON_CODE`
 - `IDEMPOTENCY_CONFLICT`
 - `CAMPAIGN_STATE_INVALID`
+- `FORCE_PUSH_LIMIT_EXCEEDED`
+- `FORCE_PUSH_TARGET_INELIGIBLE`
 
 ---
 
@@ -355,6 +394,8 @@ Track:
 - destructive action counts
 - notification delivery success/failure rates
 - moderation queue SLA breaches
+- force-push impressions/click-through
+- ranking override saturation (% sessions impacted by force-push events)
 
 ---
 
@@ -378,7 +419,8 @@ Track:
 - campaign CRUD/schedule/send/cancel
 - live delivery status stream
 
-### Sprint 5 — App View
+### Sprint 5 — Feed Control + App View
+- global force-push API and feed-ranker integration
 - feed/profile/thread/group projections + admin overlays
 
 ### Sprint 6 — Hardening
@@ -394,6 +436,7 @@ Track:
 - Real-time analytics stream operational in production.
 - Moderation actions executable directly from content/profile/user context.
 - Global notification campaigns can be created/sent/observed end-to-end.
+- Global feed force-push tool can push any eligible historical post to rank #1 at execution time with full audit trail.
 - App-view surfaces include admin overlays for core entities.
 - On-call runbooks + incident and rollback procedures published.
 
@@ -455,5 +498,14 @@ paths:
           schema: { type: string }
       responses:
         '200': { description: OK }
+  /admin/feed/global/force-push:
+    post:
+      operationId: forcePushGlobalFeedPost
+      responses:
+        '200': { description: OK }
+  /admin/feed/global/force-push-history:
+    get:
+      operationId: listGlobalFeedForcePushHistory
+      responses:
+        '200': { description: OK }
 ```
-
