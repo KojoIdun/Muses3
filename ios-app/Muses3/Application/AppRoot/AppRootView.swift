@@ -60,31 +60,11 @@ public struct AppRootView: View {
             }
         case .home(let userID):
             trackedScreen("home") {
-                HomeHubView(
-                    userID: userID,
-                    router: router,
-                    telemetry: rootState.infrastructureTelemetry
-                )
+                HomeHubView(userID: userID)
             }
         case .profile(let userID):
             trackedScreen("profile") {
                 Text("Profile Placeholder for \(userID.stringValue)")
-            }
-        case .feed(let userID):
-            trackedScreen("feed") {
-                FeedPlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
-            }
-        case .explore(let userID):
-            trackedScreen("explore") {
-                ExplorePlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
-            }
-        case .messages(let userID):
-            trackedScreen("messages") {
-                MessagingPlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
-            }
-        case .creatorStore(let userID):
-            trackedScreen("creator_store") {
-                CreatorStorePlaceholderView(userID: userID, telemetry: rootState.infrastructureTelemetry)
             }
         case .emailVerification(let userID, let challenge):
             trackedScreen("email_verification") {

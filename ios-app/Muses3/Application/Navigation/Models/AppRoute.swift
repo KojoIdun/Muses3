@@ -17,18 +17,6 @@ public enum AppRoute: Hashable, Sendable { // Hashable supports navigation state
     /// Profile route.
     case profile(userID: UserID) // Strongly typed user identity prevents invalid profile navigation.
 
-    /// Feed route.
-    case feed(userID: UserID) // Feed also carries user context for session-aware behavior.
-
-    /// Explore route.
-    case explore(userID: UserID) // Explore uses user context for future personalization and search history.
-
-    /// Messages route.
-    case messages(userID: UserID) // Messaging remains session-aware and should not lose the active user identity.
-
-    /// Creator store route.
-    case creatorStore(userID: UserID) // Commerce placeholder remains user-scoped for future storefront state.
-
     /// Email verification route.
     case emailVerification(userID: UserID, challenge: VerificationChallengeState? = nil) // Existing route used when the backend requires email verification.
 
