@@ -226,7 +226,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
             } else {
                 eventName = "auth.controller.response.failed"
             }
-            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status.code >= 500 ? .error : .warning, correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.rawValue, "status": String(status.code), "duration_ms": String(format: "%.2f", durationMs), "error": String(describing: error)])
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status.code >= 500 ? .error : .warning, correlation: correlation, metadata: ["action": action, "route": req.url.path, "method": req.method.rawValue, "status": String(status.code), "duration_ms": String(format: "%.2f", durationMs), "error": String(reflecting: error)])
             throw error
         }
     }

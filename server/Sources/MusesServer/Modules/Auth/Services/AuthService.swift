@@ -221,7 +221,7 @@ struct AuthService { // Stateless namespace-style service is appropriate because
         } catch {
             let status = (error as? any AbortError)?.status
             let eventName = status == .forbidden ? "auth.service.policy.blocked" : "auth.service.operation.failed"
-            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status == .forbidden ? .warning : .error, correlation: correlation, metadata: metadata.merging(["operation": operation, "error": String(describing: error)]) { _, new in new })
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.auth, eventName: eventName, severity: status == .forbidden ? .warning : .error, correlation: correlation, metadata: metadata.merging(["operation": operation, "error": String(reflecting: error)]) { _, new in new })
             throw error
         }
     }
