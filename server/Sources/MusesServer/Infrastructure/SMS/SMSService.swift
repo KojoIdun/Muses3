@@ -8,7 +8,8 @@ struct SMSService {
 
         /// Choose transport depending on environment
 
-        if Environment.get("SMS_PROVIDER") == "twilio" {
+        if Environment.get("SMS_PROVIDER") == "twilio",
+           TwilioSMSTransport.hasRequiredEnvironment {
 
             transport = TwilioSMSTransport(client: client)
 
