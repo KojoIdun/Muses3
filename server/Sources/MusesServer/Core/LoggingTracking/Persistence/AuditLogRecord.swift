@@ -47,13 +47,13 @@ final class AuditLogRecord: Model {
     var reasonCode: String?
 
     @OptionalField(key: "before_json")
-    var beforeJSON: String?
+    var beforeJSON: [String: String]?
 
     @OptionalField(key: "after_json")
-    var afterJSON: String?
+    var afterJSON: [String: String]?
 
     @Field(key: "metadata_json")
-    var metadataJSON: String
+    var metadataJSON: [String: String]
 
     init() {}
 
@@ -72,9 +72,9 @@ final class AuditLogRecord: Model {
         userAgentHash: String?,
         result: String,
         reasonCode: String?,
-        beforeJSON: String?,
-        afterJSON: String?,
-        metadataJSON: String
+        beforeJSON: [String: String]?,
+        afterJSON: [String: String]?,
+        metadataJSON: [String: String]
     ) {
         self.id = id
         self.occurredAt = occurredAt
