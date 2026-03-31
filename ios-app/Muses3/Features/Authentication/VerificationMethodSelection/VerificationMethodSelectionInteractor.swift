@@ -98,8 +98,29 @@ final class VerificationMethodSelectionInteractor: VerificationMethodSelectionIn
                 reason: "request_failed",
                 userID: userID
             )
-            await presenter?.verificationFailed(message: error.localizedDescription)
+            await presenter?.verificationFailed(message: mapVerificationStartError(error))
         }
+    }
+
+    private func mapVerificationStartError(_ error: Error) -> String {
+        if let appError = error as? AppError {
+            let message = appError.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            return message.isEmpty ? "Unable to start verification right now. Please try again." : message
+        }
+
+        if let apiError = error as? APIClientError {
+            switch apiError {
+            case .invalidInput(let reason), .unauthorized(let reason), .server(_, let reason):
+                let message = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+                return message.isEmpty ? "Unable to start verification right now. Please try again." : message
+            case .transport:
+                return "Network unavailable. Check your connection and try again."
+            case .decoding:
+                return "App and server are out of sync. Please try again."
+            }
+        }
+
+        return "Unable to start verification right now. Please try again."
     }
 }
 

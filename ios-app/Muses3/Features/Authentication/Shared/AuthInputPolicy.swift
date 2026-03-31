@@ -121,6 +121,10 @@ enum VerificationFailureSignalClassifier {
             if looksLikeInvalidVerificationCode(error.message) {
                 return signal(operation: operation, domain: .verification, leaf: .invalidCode, telemetryReason: "invalid_code", userMessage: "Incorrect verification code. Please try again.")
             }
+            let normalizedMessage = error.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            if normalizedMessage.isEmpty == false, normalizedMessage.lowercased() != "unauthorized." && normalizedMessage.lowercased() != "unauthorized" {
+                return signal(operation: operation, domain: .authorization, leaf: .unauthorizedEndpointCall, telemetryReason: "unauthorized_request", userMessage: normalizedMessage)
+            }
             return signal(operation: operation, domain: .authorization, leaf: .unauthorizedEndpointCall, telemetryReason: "unauthorized_request", userMessage: "Unauthorized request. Please sign in and try again.")
         default:
             if looksLikeTooManyAttempts(error.message) {
