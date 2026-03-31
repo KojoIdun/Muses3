@@ -122,7 +122,30 @@ extension VaporAPIClient {
 
     private func decodeServerReason(from data: Data) -> String? {
         guard data.isEmpty == false else { return nil }
-        return try? decoder.decode(ServerErrorDTO.self, from: data).reason
+        if let parsed = try? decoder.decode(ServerErrorDTO.self, from: data),
+           let reason = parsed.reason?.trimmingCharacters(in: .whitespacesAndNewlines),
+           reason.isEmpty == false {
+            return reason
+        }
+
+        guard let rawReason = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              rawReason.isEmpty == false else {
+            return nil
+        }
+
+        return normalizeAbortReason(rawReason)
+    }
+
+    private func normalizeAbortReason(_ reason: String) -> String {
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasPrefix("abort.") else { return trimmed }
+
+        let parts = trimmed.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return trimmed }
+
+        let normalized = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? trimmed : normalized
     }
 
     private func endpointName(from pathComponents: [String]) -> String {
