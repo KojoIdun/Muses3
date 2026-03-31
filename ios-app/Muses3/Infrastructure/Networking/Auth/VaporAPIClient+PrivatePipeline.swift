@@ -4,9 +4,6 @@ extension VaporAPIClient {
     private struct ServerErrorDTO: Decodable {
         let error: Bool?
         let reason: String?
-        let message: String?
-        let detail: String?
-        let details: String?
     }
 
     func sendJSONRequest<RequestBody: Encodable, ResponseBody: Decodable>(
@@ -125,11 +122,10 @@ extension VaporAPIClient {
 
     private func decodeServerReason(from data: Data) -> String? {
         guard data.isEmpty == false else { return nil }
-        if let parsed = try? decoder.decode(ServerErrorDTO.self, from: data) {
-            if let reason = normalizedErrorMessage(parsed.reason) { return reason }
-            if let message = normalizedErrorMessage(parsed.message) { return message }
-            if let detail = normalizedErrorMessage(parsed.detail) { return detail }
-            if let details = normalizedErrorMessage(parsed.details) { return details }
+        if let parsed = try? decoder.decode(ServerErrorDTO.self, from: data),
+           let reason = parsed.reason?.trimmingCharacters(in: .whitespacesAndNewlines),
+           reason.isEmpty == false {
+            return reason
         }
 
         guard let rawReason = String(data: data, encoding: .utf8)?
@@ -139,12 +135,6 @@ extension VaporAPIClient {
         }
 
         return normalizeAbortReason(rawReason)
-    }
-
-    private func normalizedErrorMessage(_ rawValue: String?) -> String? {
-        guard let rawValue else { return nil }
-        let normalized = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
     }
 
     private func normalizeAbortReason(_ reason: String) -> String {
