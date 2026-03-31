@@ -294,7 +294,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             case .networkUnavailable:
                 bannerErrorText = "Network error. Check your connection and try again." // Keep network guidance actionable.
             case .validationFailed, .authVerificationFailed, .authSessionExpired:
-                bannerErrorText = appError.message // Preserve server/auth validation messaging for credential issues.
+                bannerErrorText = normalizedLoginFailureMessage(from: appError.message) // Ensure credential failures never surface raw backend payloads.
             default:
                 bannerErrorText = appError.message.isEmpty ? "Unable to login right now. Please try again." : appError.message
             }
@@ -306,13 +306,13 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if let apiError = error as? APIClientError { // Typed errors from VaporAPIClient.
             switch apiError {
             case .invalidInput(let reason):
-                bannerErrorText = reason // Show immediate input error.
+                bannerErrorText = normalizedLoginFailureMessage(from: reason) // Ensure login failures never leak raw backend payloads.
             case .transport:
                 bannerErrorText = "Network error. Check your connection and try again." // Friendly network messaging.
             case .server(_, let reason):
-                bannerErrorText = reason // This is where "Wrong Password" will show.
+                bannerErrorText = normalizedLoginFailureMessage(from: reason) // Ensure login failures never leak raw backend payloads.
             case .unauthorized(let reason):
-                bannerErrorText = reason // Preserve server-authored credential error so users get the correct message.
+                bannerErrorText = normalizedLoginFailureMessage(from: reason) // Ensure login failures never leak raw backend payloads.
             case .decoding:
                 bannerErrorText = "App/server mismatch. Please update and try again." // Contract mismatch hint.
             }
@@ -330,6 +330,39 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         }
 
         bannerErrorText = "Unable to login right now. Please try again." // Fallback for unknown errors.
+    }
+
+    private func normalizedLoginFailureMessage(from rawReason: String) -> String { // Guard login UX against raw backend payloads while preserving safe server-authored copy.
+        let trimmedReason = rawReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedReason.isEmpty == false else {
+            return "Unable to login right now. Please try again."
+        }
+
+        if looksLikeBackendPayload(trimmedReason) || looksLikeCredentialFailure(trimmedReason) {
+            return "Invalid username or password"
+        }
+
+        return trimmedReason
+    }
+
+    private func looksLikeBackendPayload(_ reason: String) -> Bool { // Detect JSON/object payload leaks that should never be shown directly in the login banner.
+        let normalized = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else { return false }
+        return (normalized.hasPrefix("{") && normalized.hasSuffix("}"))
+            || normalized.contains("\"error\"")
+            || normalized.contains("\"reason\"")
+            || normalized.contains("\"message\"")
+    }
+
+    private func looksLikeCredentialFailure(_ reason: String) -> Bool { // Normalize common backend auth phrasing into one deterministic message for wrong-credential attempts.
+        let normalized = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
+        guard normalized.isEmpty == false else { return false }
+        return normalized.contains("invalid credential")
+            || normalized.contains("invalid username")
+            || normalized.contains("invalid password")
+            || normalized.contains("wrong password")
+            || normalized.contains("incorrect password")
+            || normalized.contains("unauthorized")
     }
 
     private func apply(validationFailures: LoginEntity.ValidationFailures) { // Map multiple validation errors.
