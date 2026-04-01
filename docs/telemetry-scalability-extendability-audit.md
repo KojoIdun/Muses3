@@ -20,7 +20,8 @@ This plan is written to be actionable immediately and includes a full file manif
 - ⏳ Remaining for Phase 1 completion: migrate iOS namespaced constants to generated definitions (currently only set-level parity is generated).
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters.
-- ⏳ Phases 4–5 not started.
+- 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
+- ⏳ Phase 5 not started.
 
 **How we know a phase is done:**
 - A phase is done only when its deliverables are merged **and** all listed validation checks pass.

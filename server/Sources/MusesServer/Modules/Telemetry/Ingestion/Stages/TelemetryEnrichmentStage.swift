@@ -10,7 +10,8 @@ struct TelemetryEnrichmentStage {
             payload: enrichedPayload,
             requestID: event.requestID,
             traceID: event.traceID,
-            actorID: event.actorID
+            actorID: event.actorID,
+            sourceRuntime: event.sourceRuntime
         )
     }
 }
