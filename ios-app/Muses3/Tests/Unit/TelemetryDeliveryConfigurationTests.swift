@@ -107,4 +107,5 @@ private actor RecordingDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
     func recordCrashUploadStarted(reportCount _: Int) async {}
     func recordCrashUploadSucceeded(reportCount _: Int, deliveredCount _: Int, failedCount _: Int) async {}
     func recordCrashUploadFailed(reportCount _: Int, reason _: String) async {}
+
 }
