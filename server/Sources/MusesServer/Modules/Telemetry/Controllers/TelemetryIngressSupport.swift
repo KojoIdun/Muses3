@@ -46,9 +46,15 @@ enum TelemetryIngressSupport {
             return explicitSourceRuntime.rawValue
         }
         if let runtime = payload["runtime"], runtime.isEmpty == false {
+            if let parsedRuntime = TelemetrySourceRuntime.parse(runtime) {
+                return parsedRuntime.rawValue
+            }
             return runtime
         }
         if let source = payload["source"], source.isEmpty == false {
+            if let parsedSource = TelemetrySourceRuntime.parse(source) {
+                return parsedSource.rawValue
+            }
             return source
         }
         return fallback
@@ -81,6 +87,9 @@ enum TelemetryIngressSupport {
             return explicitSourceRuntime.rawValue
         }
         if let runtime = event.payload["runtime"], runtime.isEmpty == false {
+            if let parsedRuntime = TelemetrySourceRuntime.parse(runtime) {
+                return parsedRuntime.rawValue
+            }
             return runtime
         }
         if let parsedSource = TelemetrySourceRuntime.parse(event.payload["source"]) {

@@ -22,6 +22,7 @@ This plan is written to be actionable immediately and includes a full file manif
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
   - ✅ Increment landed: ingress decode now maps legacy `payload.runtime` / `payload.source` hints into typed `source_runtime` when explicit `source_runtime` is absent, preserving rollout compatibility while keeping typed precedence.
   - ✅ Increment landed: runtime parser now normalizes common legacy aliases (for example `mobile_app`, `ios_app`, `backend`, worker/dependency flavored sources) into typed runtime values during compatibility mapping.
+  - ✅ Increment landed: ingress helpers now normalize legacy alias values before persisting/annotating runtime fields, reducing heuristic string drift while preserving fallback behavior for unknown values.
 - 🟡 Phase 5 started: non-dev/test no-op observability fallbacks now fail fast unless explicitly overridden via `ALLOW_NOOP_OBSERVABILITY_SERVICES=1`.
 
 **How we know a phase is done:**

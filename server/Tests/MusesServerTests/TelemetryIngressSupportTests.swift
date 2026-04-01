@@ -34,6 +34,7 @@ final class TelemetryIngressSupportTests: XCTestCase {
 
     func testInferredRuntimePrefersExplicitRuntimeAndKnownSources() {
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["runtime": "dependency"])), "dependency")
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["runtime": "mobile_app"])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "background_worker"])), "worker")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "mobile_app"])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "ios.crash.reported", payload: [:])), "ios")
@@ -57,6 +58,17 @@ final class TelemetryIngressSupportTests: XCTestCase {
         XCTAssertEqual(
             TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "event"),
             "ios"
+        )
+    }
+
+    func testRuntimeValueNormalizesLegacyAliasesWhenTypedRuntimeMissing() {
+        XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: ["runtime": "mobile_app"], explicitSourceRuntime: nil, fallback: "event"),
+            "ios"
+        )
+        XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: ["source": "backend"], explicitSourceRuntime: nil, fallback: "event"),
+            "api"
         )
     }
 
