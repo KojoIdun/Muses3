@@ -68,6 +68,9 @@ public actor AnalyticsEngine {
                     pendingCount: snapshot.pendingCount,
                     oldestAgeSeconds: oldestAgeSeconds
                 )
+                if hasLoggedSnapshotFailure {
+                    await logger?.log(.info, "Telemetry outbox snapshot diagnostics recovered", context: LogContext(category: .analytics))
+                }
                 hasLoggedSnapshotFailure = false
             } catch {
                 if hasLoggedSnapshotFailure == false {
