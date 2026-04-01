@@ -16,8 +16,7 @@ This plan is written to be actionable immediately and includes a full file manif
 
 
 ## Current implementation status (live)
-- ✅ Phase 1 scaffolding started: canonical schema file + generator + parity checker now exist, and CI now runs generation + parity checks in workflow guardrails.
-- ⏳ Remaining for Phase 1 completion: migrate iOS namespaced constants to generated definitions (currently only set-level parity is generated).
+- ✅ Phase 1 completed: canonical schema + generator + parity checker are in place, CI runs generation/parity checks, and iOS namespaced catalog constants now come from generated definitions.
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters; dedicated pipeline unit tests now added.
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.

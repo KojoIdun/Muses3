@@ -120,5 +120,161 @@
     "REALTIME_CONNECTION_FAILED",
     "OFFLINE_QUEUE_REPLAY_FAILED",
     "ROUTE_RESOLUTION_FAILED"
-  ]
+  ],
+  "ios_catalog_members": {
+    "Auth": {
+      "loginStarted": "auth.login.started",
+      "loginSucceeded": "auth.login.succeeded",
+      "signupCompleted": "auth.signup.completed"
+    },
+    "Feed": {
+      "loadCompleted": "feed.load.completed",
+      "renderLatency": "feed.render.latency",
+      "presenterScreenEntered": "feed.presenter.screen_entered",
+      "presenterCTATapped": "feed.presenter.cta_tapped",
+      "presenterValidationFailed": "feed.presenter.validation_failed",
+      "presenterStateTransitionChanged": "feed.presenter.state_transition_changed",
+      "presenterUserVisibleErrorShown": "feed.presenter.user_visible_error_shown",
+      "interactorOperationStarted": "feed.interactor.operation_started",
+      "interactorOperationSucceeded": "feed.interactor.operation_succeeded",
+      "interactorOperationFailed": "feed.interactor.operation_failed",
+      "interactorRetryScheduled": "feed.interactor.retry_scheduled",
+      "interactorOfflineFallbackEntered": "feed.interactor.offline_fallback_entered"
+    },
+    "Search": {
+      "querySubmitted": "search.query.submitted",
+      "responseLatency": "search.response.latency"
+    },
+    "Message": {
+      "sendAttempted": "message.send.attempted",
+      "deliveryLatency": "message.delivery.latency"
+    },
+    "Media": {
+      "uploadCompleted": "media.upload.completed",
+      "uploadDuration": "media.upload.duration"
+    },
+    "Explore": {
+      "presenterScreenEntered": "explore.presenter.screen_entered",
+      "presenterCTATapped": "explore.presenter.cta_tapped",
+      "presenterValidationFailed": "explore.presenter.validation_failed",
+      "presenterStateTransitionChanged": "explore.presenter.state_transition_changed",
+      "presenterUserVisibleErrorShown": "explore.presenter.user_visible_error_shown",
+      "interactorOperationStarted": "explore.interactor.operation_started",
+      "interactorOperationSucceeded": "explore.interactor.operation_succeeded",
+      "interactorOperationFailed": "explore.interactor.operation_failed",
+      "interactorRetryScheduled": "explore.interactor.retry_scheduled",
+      "interactorOfflineFallbackEntered": "explore.interactor.offline_fallback_entered"
+    },
+    "Purchase": {
+      "checkoutStarted": "purchase.checkout.started"
+    },
+    "Commerce": {
+      "presenterScreenEntered": "commerce.presenter.screen_entered",
+      "presenterCTATapped": "commerce.presenter.cta_tapped",
+      "presenterValidationFailed": "commerce.presenter.validation_failed",
+      "presenterStateTransitionChanged": "commerce.presenter.state_transition_changed",
+      "presenterUserVisibleErrorShown": "commerce.presenter.user_visible_error_shown",
+      "interactorOperationStarted": "commerce.interactor.operation_started",
+      "interactorOperationSucceeded": "commerce.interactor.operation_succeeded",
+      "interactorOperationFailed": "commerce.interactor.operation_failed",
+      "interactorRetryScheduled": "commerce.interactor.retry_scheduled",
+      "interactorOfflineFallbackEntered": "commerce.interactor.offline_fallback_entered"
+    },
+    "Messaging": {
+      "presenterScreenEntered": "messaging.presenter.screen_entered",
+      "presenterCTATapped": "messaging.presenter.cta_tapped",
+      "presenterValidationFailed": "messaging.presenter.validation_failed",
+      "presenterStateTransitionChanged": "messaging.presenter.state_transition_changed",
+      "presenterUserVisibleErrorShown": "messaging.presenter.user_visible_error_shown",
+      "interactorOperationStarted": "messaging.interactor.operation_started",
+      "interactorOperationSucceeded": "messaging.interactor.operation_succeeded",
+      "interactorOperationFailed": "messaging.interactor.operation_failed",
+      "interactorRetryScheduled": "messaging.interactor.retry_scheduled",
+      "interactorOfflineFallbackEntered": "messaging.interactor.offline_fallback_entered"
+    },
+    "Notification": {
+      "opened": "notification.opened",
+      "fanoutDuration": "notification.fanout.duration"
+    },
+    "Profile": {
+      "followChanged": "profile.follow.changed"
+    },
+    "Navigation": {
+      "screenShown": "navigation.screen_shown",
+      "routeTransition": "navigation.route_transition",
+      "deepLinkResolution": "navigation.deep_link.resolution"
+    },
+    "Session": {
+      "restored": "session.restored",
+      "refreshStarted": "session.refresh.started",
+      "refreshSucceeded": "session.refresh.succeeded",
+      "refreshFailed": "session.refresh.failed",
+      "logout": "session.logout",
+      "forcedSignout": "session.forced_signout"
+    },
+    "Authentication": {
+      "presenterScreenEntered": "authentication.presenter.screen_entered",
+      "presenterCTATapped": "authentication.presenter.cta_tapped",
+      "presenterValidationFailed": "authentication.presenter.validation_failed",
+      "presenterStateTransitionChanged": "authentication.presenter.state_transition_changed",
+      "presenterUserVisibleErrorShown": "authentication.presenter.user_visible_error_shown",
+      "interactorOperationStarted": "authentication.interactor.operation_started",
+      "interactorOperationSucceeded": "authentication.interactor.operation_succeeded",
+      "interactorOperationFailed": "authentication.interactor.operation_failed",
+      "interactorRetryScheduled": "authentication.interactor.retry_scheduled",
+      "interactorOfflineFallbackEntered": "authentication.interactor.offline_fallback_entered"
+    },
+    "AppLifecycle": {
+      "foregrounded": "app.lifecycle.foregrounded",
+      "backgrounded": "app.lifecycle.backgrounded"
+    },
+    "Observability": {
+      "catalogVerified": "observability.catalog.verified",
+      "catalogMismatchDetected": "observability.catalog.mismatch_detected",
+      "catalogVerificationFailed": "observability.catalog.verification_failed"
+    },
+    "Network": {
+      "requestStarted": "network.request.started",
+      "requestCompleted": "network.request.completed",
+      "reachabilityChanged": "network.reachability.changed"
+    },
+    "Socket": {
+      "connectionChanged": "socket.connection.changed"
+    },
+    "Cache": {
+      "persistenceFailed": "cache.persistence.failed"
+    },
+    "Sanitization": {
+      "ruleApplied": "sanitization.rule.applied"
+    },
+    "Validation": {
+      "ruleRejected": "validation.rule.rejected"
+    },
+    "Policy": {
+      "blockRecorded": "policy.block.recorded"
+    },
+    "Retry": {
+      "queueReplayed": "retry.queue.replayed"
+    },
+    "Errors": {
+      "reportCaptured": "error.report.captured"
+    },
+    "Realtime": {
+      "connectStarted": "realtime.connect.start",
+      "connected": "realtime.connected",
+      "disconnected": "realtime.disconnected",
+      "reconnectScheduled": "realtime.reconnect.scheduled",
+      "reconnectExhausted": "realtime.reconnect.exhausted"
+    },
+    "OfflineQueue": {
+      "operationQueued": "offline_queue.operation.queued",
+      "replayStarted": "offline_queue.replay.started",
+      "replaySucceeded": "offline_queue.replay.succeeded",
+      "replayFailed": "offline_queue.replay.failed",
+      "deadLettered": "offline_queue.dead_lettered"
+    },
+    "BackgroundJobs": {
+      "duration": "background.job.duration"
+    }
+  }
 }
