@@ -54,8 +54,11 @@ struct IncomingTelemetryEvent: Content {
         let traceID = try container.decodeIfPresent(String.self, forKey: .traceID)
         let actorID = try container.decodeIfPresent(UUID.self, forKey: .actorID)
         let sourceRuntime = try container.decodeIfPresent(TelemetrySourceRuntime.self, forKey: .sourceRuntime)
-            ?? TelemetrySourceRuntime.parse(payload["runtime"])
-            ?? TelemetrySourceRuntime.parse(payload["source"])
+            ?? TelemetrySourceRuntime.infer(
+                runtimeHint: payload["runtime"],
+                sourceHint: payload["source"],
+                eventName: name
+            )
 
         self.init(
             id: id,
