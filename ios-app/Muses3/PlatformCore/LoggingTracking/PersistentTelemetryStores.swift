@@ -25,6 +25,16 @@ public nonisolated struct PersistedTelemetryEnvelope: Codable, Sendable {
     }
 }
 
+public nonisolated struct TelemetryOutboxSnapshot: Sendable, Equatable {
+    public let pendingCount: Int
+    public let oldestPendingCreatedAt: Date?
+
+    public init(pendingCount: Int, oldestPendingCreatedAt: Date?) {
+        self.pendingCount = pendingCount
+        self.oldestPendingCreatedAt = oldestPendingCreatedAt
+    }
+}
+
 public nonisolated struct BreadcrumbRecord: Codable, Sendable {
     public let id: UUID
     public let category: String
@@ -71,6 +81,7 @@ public nonisolated struct FeatureStateSnapshotRecord: Codable, Sendable {
 
 public protocol TelemetryOutboxStoring: Sendable {
     func enqueue(_ envelope: PersistedTelemetryEnvelope) async throws
+    func snapshot(asOf date: Date) async throws -> TelemetryOutboxSnapshot
     func nextBatch(limit: Int, asOf date: Date) async throws -> [PersistedTelemetryEnvelope]
     func markDelivered(ids: [UUID]) async throws
     func recordDeliveryFailure(ids: [UUID], reason: String, nextAttemptAt: Date) async throws
