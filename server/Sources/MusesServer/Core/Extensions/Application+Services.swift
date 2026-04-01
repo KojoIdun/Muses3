@@ -47,19 +47,23 @@ private enum AlertNotificationDelivererStorageKey: StorageKey {
 
 private enum ObservabilityFallbackPolicy {
     static let overrideEnvironmentVariable = "ALLOW_NOOP_OBSERVABILITY_SERVICES"
+    static let truthyOverrideValues: Set<String> = ["1", "true", "yes", "on"]
 
     static func allowsNoOpObservabilityFallback(environmentName: String, overrideValue: String?) -> Bool {
         let normalized = environmentName.lowercased()
         if normalized == "testing" || normalized == "development" || normalized == "dev" {
             return true
         }
+        return overrideValueIsTruthy(overrideValue)
+    }
+
+    static func overrideValueIsTruthy(_ overrideValue: String?) -> Bool {
         guard let overrideValue else { return false }
-        switch overrideValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "1", "true", "yes", "on":
-            return true
-        default:
-            return false
-        }
+        return truthyOverrideValues.contains(overrideValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    static var truthyOverrideValuesDescription: String {
+        truthyOverrideValues.sorted().joined(separator: "/")
     }
 }
 
@@ -76,7 +80,7 @@ extension Application {
         fatalError(
             "No-op observability fallback for \(serviceName) is not allowed in \(environment.name). " +
                 "Configure concrete services in registerServices or set \(ObservabilityFallbackPolicy.overrideEnvironmentVariable) " +
-                "to a truthy value (1/true/yes/on) for emergency override."
+                "to a truthy value (\(ObservabilityFallbackPolicy.truthyOverrideValuesDescription)) for emergency override."
         )
     }
 

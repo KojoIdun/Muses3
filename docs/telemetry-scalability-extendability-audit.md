@@ -38,8 +38,7 @@ This plan is written to be actionable immediately and includes a full file manif
 - 🟡 Phase 5 started: non-dev/test no-op observability fallbacks now fail fast unless explicitly overridden via `ALLOW_NOOP_OBSERVABILITY_SERVICES=1`.
   - ✅ Increment landed: override parsing now accepts common truthy values (`1`, `true`, `yes`, `on`) for `ALLOW_NOOP_OBSERVABILITY_SERVICES`, reducing emergency-override misconfiguration risk.
   - ✅ Increment landed: fail-fast error messaging now references truthy override semantics (`1/true/yes/on`) to align operator guidance with runtime parsing behavior.
-  - ✅ Increment landed: fail-fast error messaging now references truthy override semantics (`1/true/yes/on`) to align operator guidance with runtime parsing behavior.
-
+  - ✅ Increment landed: fallback-policy parsing and fail-fast message formatting now share one canonical truthy-override set, preventing drift between runtime behavior and operator guidance.
 
 **How we know a phase is done:**
 - A phase is done only when its deliverables are merged **and** all listed validation checks pass.

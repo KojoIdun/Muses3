@@ -13,4 +13,12 @@ final class ObservabilityServiceFallbackPolicyTests: XCTestCase {
         XCTAssertFalse(ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(environmentName: "staging", overrideValue: "0"))
         XCTAssertTrue(ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(environmentName: "production", overrideValue: "1"))
     }
+
+    func testAcceptsTruthyOverrideAliasesWithWhitespaceAndCaseInsensitivity() {
+        XCTAssertTrue(ObservabilityFallbackPolicy.overrideValueIsTruthy("true"))
+        XCTAssertTrue(ObservabilityFallbackPolicy.overrideValueIsTruthy(" YES "))
+        XCTAssertTrue(ObservabilityFallbackPolicy.overrideValueIsTruthy("On"))
+        XCTAssertTrue(ObservabilityFallbackPolicy.overrideValueIsTruthy(" 1 "))
+        XCTAssertFalse(ObservabilityFallbackPolicy.overrideValueIsTruthy("enabled"))
+    }
 }
