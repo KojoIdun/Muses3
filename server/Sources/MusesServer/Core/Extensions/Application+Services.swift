@@ -84,6 +84,26 @@ extension Application {
         )
     }
 
+    func validateObservabilityBootstrapBindings() {
+        guard allowsNoOpObservabilityFallbacks == false else { return }
+
+        var missingBindings: [String] = []
+        if eventWriter == nil { missingBindings.append("eventWriter") }
+        if auditWriter == nil { missingBindings.append("auditWriter") }
+        if requestTraceWriter == nil { missingBindings.append("requestTraceWriter") }
+        if errorEventWriter == nil { missingBindings.append("errorEventWriter") }
+        if telemetryIngestionAttemptWriter == nil { missingBindings.append("telemetryIngestionAttemptWriter") }
+        if telemetryOperationsReporter == nil { missingBindings.append("telemetryOperationsReporter") }
+
+        guard missingBindings.isEmpty else {
+            fatalError(
+                "Observability bootstrap is missing required bindings in \(environment.name): \(missingBindings.joined(separator: \", \")). " +
+                    "Register concrete services in registerServices or set \(ObservabilityFallbackPolicy.overrideEnvironmentVariable) " +
+                    "to a truthy value (\(ObservabilityFallbackPolicy.truthyOverrideValuesDescription)) for emergency override."
+            )
+        }
+    }
+
     var appLogger: AppLogger {
         get {
             if let existing = storage[LoggerServiceKey.self] {
