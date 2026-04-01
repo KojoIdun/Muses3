@@ -197,6 +197,20 @@ final class TelemetryIngressSupportTests: XCTestCase {
         )
     }
 
+    func testClientSourceChecksNormalizeCaseWhitespaceAndHyphenAliases() {
+        let crash = makeIncomingEvent(name: "ios.crash.reported", payload: [
+            "runtime": "ios",
+            "source": " Crash-Reporter "
+        ])
+        XCTAssertTrue(TelemetryIngressSupport.isClientCrashReport(crash))
+
+        let diagnostics = makeIncomingEvent(name: "diagnostics.snapshot", payload: [
+            "runtime": "ios",
+            "source": "Observability-Center"
+        ])
+        XCTAssertTrue(TelemetryIngressSupport.isClientDiagnosticSnapshot(diagnostics))
+    }
+
     private func makeIncomingEvent(name: String, payload: [String: String]) -> IncomingTelemetryEvent {
         IncomingTelemetryEvent(
             id: UUID(),

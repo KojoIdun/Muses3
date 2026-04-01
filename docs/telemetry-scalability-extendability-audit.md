@@ -38,6 +38,7 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: controller persistence paths now use ingress runtime helpers for runtime/platform fields (instead of ad-hoc payload string fallback), improving consistency of stored runtime classification.
   - ✅ Increment landed: ingress support now provides an event-level runtime resolver helper used by controller pipeline call-sites, reducing repeated payload/source-runtime wiring logic.
   - ✅ Increment landed: ingress runtime helpers now share a single internal resolver for runtime-value and event-inference paths, preserving existing fallback differences while removing duplicated resolution branches.
+  - ✅ Increment landed: client-source classifiers (crash/diagnostic snapshot detection) now normalize source hints (case/whitespace + underscore/hyphen aliases) before matching, reducing brittle literal comparisons while preserving runtime-gated behavior.
 - 🟡 Phase 5 started: non-dev/test no-op observability fallbacks now fail fast unless explicitly overridden via `ALLOW_NOOP_OBSERVABILITY_SERVICES=1`.
   - ✅ Increment landed: override parsing now accepts common truthy values (`1`, `true`, `yes`, `on`) for `ALLOW_NOOP_OBSERVABILITY_SERVICES`, reducing emergency-override misconfiguration risk.
   - ✅ Increment landed: fail-fast error messaging now references truthy override semantics (`1/true/yes/on`) to align operator guidance with runtime parsing behavior.

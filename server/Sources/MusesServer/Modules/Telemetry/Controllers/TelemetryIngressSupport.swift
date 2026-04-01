@@ -50,6 +50,21 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
 }
 
 enum TelemetryIngressSupport {
+    private static func normalizedSource(_ payload: [String: String]) -> String? {
+        guard let source = payload["source"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              source.isEmpty == false else {
+            return nil
+        }
+        return source.lowercased()
+    }
+
+    private static func sourceMatchesAny(_ payload: [String: String], aliases: Set<String>) -> Bool {
+        guard let normalizedSource = normalizedSource(payload) else {
+            return false
+        }
+        return aliases.contains(normalizedSource)
+    }
+
     private static func resolvedRuntime(
         payload: [String: String],
         explicitSourceRuntime: TelemetrySourceRuntime?,
@@ -192,7 +207,7 @@ enum TelemetryIngressSupport {
             return false
         }
 
-        if event.payload["source"] == "crash_reporter" {
+        if sourceMatchesAny(event.payload, aliases: ["crash_reporter", "crash-reporter"]) {
             return true
         }
 
@@ -222,7 +237,7 @@ enum TelemetryIngressSupport {
             return false
         }
 
-        if event.payload["source"] == "diagnostics_center" || event.payload["source"] == "observability_center" {
+        if sourceMatchesAny(event.payload, aliases: ["diagnostics_center", "observability_center", "diagnostics-center", "observability-center"]) {
             return true
         }
 
