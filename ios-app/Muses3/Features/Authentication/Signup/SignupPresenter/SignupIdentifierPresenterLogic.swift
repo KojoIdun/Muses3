@@ -174,9 +174,56 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             moveToStep(named: response.nextStep) // Advance flow according to backend next-step metadata rather than guessing client-side.
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "identifier", draftID: response.draftId, extra: ["operation": "signup_start", "method": method, "verification_method": backendVerificationMethod, "next_step": response.nextStep]))
         } catch {
-            errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
+            if let conflictMessage = conflictMessageForSignupIdentifierSubmit(error: error, method: method) { // Prefer identifier-specific conflict copy so known account collisions do not fall back to vague transport messages.
+                errorMessage = conflictMessage // Surface the conflict inline on this screen so users can recover without guesswork.
+            } else {
+                errorMessage = map(error: error) // Convert typed client or interactor errors into UI-safe messaging.
+            }
             trackSignupUserVisibleError("start_signup_failed", screen: "identifier", extra: ["operation": "signup_start", "method": method])
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "identifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "identifier", extra: ["operation": "signup_start", "method": method]))
         }
+    }
+
+    private func conflictMessageForSignupIdentifierSubmit(error: Error, method: String) -> String? { // Maps signup-start conflicts to channel-specific user messaging.
+        let normalizedMethod = sanitizeMethod(method)
+        guard normalizedMethod == "email" || normalizedMethod == "phone" else { return nil }
+
+        if let appError = error as? AppError {
+            let normalizedReason = appError.message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
+            if looksLikeIdentifierAlreadyInUseReason(normalizedReason) || looksLikeGenericSignupConflictReason(normalizedReason) {
+                return normalizedMethod == "email" ? "That email already belongs to an account." : "That phone number already belongs to an account."
+            }
+        }
+
+        if let apiError = error as? APIClientError {
+            switch apiError {
+            case .invalidInput(let reason), .server(_, let reason), .unauthorized(let reason):
+                let normalizedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
+                if looksLikeIdentifierAlreadyInUseReason(normalizedReason) || looksLikeGenericSignupConflictReason(normalizedReason) {
+                    return normalizedMethod == "email" ? "That email already belongs to an account." : "That phone number already belongs to an account."
+                }
+            default:
+                break
+            }
+        }
+
+        return nil
+    }
+
+    private func looksLikeIdentifierAlreadyInUseReason(_ normalizedReason: String) -> Bool { // Captures backend-authored duplicate-identifier variants across endpoints and payload shapers.
+        if normalizedReason.contains("already belongs to an account") { return true }
+        if normalizedReason.contains("already exists") { return true }
+        if normalizedReason.contains("already in use") { return true }
+        if normalizedReason.contains("email is taken") || normalizedReason.contains("email already") { return true }
+        if normalizedReason.contains("phone is taken") || normalizedReason.contains("phone already") { return true }
+        if normalizedReason.contains("identifier already") { return true }
+        return false
+    }
+
+    private func looksLikeGenericSignupConflictReason(_ normalizedReason: String) -> Bool { // Handles known transport-generic conflict fallbacks returned by the private networking pipeline.
+        return normalizedReason == "request could not be completed."
+            || normalizedReason == "request could not be completed"
+            || normalizedReason == "request has not been completed."
+            || normalizedReason == "request has not been completed"
     }
 }

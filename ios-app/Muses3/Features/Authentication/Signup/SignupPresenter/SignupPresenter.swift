@@ -564,6 +564,9 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             }
 
             let sanitizedAppErrorMessage = sanitizedUserFacingErrorMessage(appError.message, fallback: "Unable to continue signup right now. Please try again.")
+            if let contextualMessage = contextualSignupMessageOverride(for: sanitizedAppErrorMessage) { // Replace transport-generic fallback copy with step-aware UX messaging where possible.
+                return contextualMessage
+            }
 
             if flow.step == .guidelines, looksLikeGenericServerFailureMessage(sanitizedAppErrorMessage) { // Guidelines acceptance should avoid a vague "Server error" experience.
                 return "Unable to accept terms right now. Please try again." // User-safe fallback keeps the legal step actionable.
@@ -574,9 +577,13 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
         if let apiError = error as? APIClientError { // Typed API client errors can be mapped more precisely than unknown errors.
             switch apiError { // Keep messaging specific enough to help recovery without leaking technical details.
-            case .invalidInput(let reason): return sanitizedUserFacingErrorMessage(reason, fallback: "Please check your input and try again.")
+            case .invalidInput(let reason):
+                let sanitizedReason = sanitizedUserFacingErrorMessage(reason, fallback: "Please check your input and try again.")
+                return contextualSignupMessageOverride(for: sanitizedReason) ?? sanitizedReason
             case .transport: return "Network error. Check your connection and try again." // Transport failures should suggest a retry without leaking stack details.
-            case .server(_, let reason): return sanitizedUserFacingErrorMessage(reason, fallback: "Unable to continue signup right now. Please try again.")
+            case .server(_, let reason):
+                let sanitizedReason = sanitizedUserFacingErrorMessage(reason, fallback: "Unable to continue signup right now. Please try again.")
+                return contextualSignupMessageOverride(for: sanitizedReason) ?? sanitizedReason
             case .unauthorized:
                 return VerificationFailureSignalClassifier.classify(error, operation: .confirmCode).userMessage // Route through the verification error tree so invalid-code and unauthorized-request states are separated.
             case .decoding: return "App and server are out of sync. Please try again." // Decoding mismatch should surface as a safe contract-drift message.
@@ -598,5 +605,46 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
             return fallback
         }
         return trimmed
+    }
+
+    private func contextualSignupMessageOverride(for message: String) -> String? { // Replaces non-actionable generic server copy with per-step user guidance discovered during signup-screen audit.
+        guard looksLikeGenericSignupFailureMessage(message) else { return nil }
+
+        switch flow.step {
+        case .identifier:
+            if flow.method == "email" { return "That email already belongs to an account." }
+            if flow.method == "phone" { return "That phone number already belongs to an account." }
+            return "Unable to continue with this identifier. Please check it and try again."
+        case .username:
+            return "That username is already taken."
+        case .displayName:
+            return "Display name is unavailable. Please choose a different display name."
+        case .password:
+            return "Unable to set this password. Please review the password requirements and try again."
+        case .verifyIdentifier:
+            return "That code is invalid or expired. Request a new code and try again."
+        case .location:
+            return "Unable to save location right now. Please try again."
+        case .role:
+            return "Unable to save role right now. Please try again."
+        case .interests:
+            return "Unable to save interests right now. Please try again."
+        case .profilePhoto:
+            return "Unable to save your profile photo right now. Please try again."
+        case .guidelines:
+            return "Unable to accept terms right now. Please try again."
+        case .birthday, .method:
+            return "Please review your information and try again."
+        }
+    }
+
+    private func looksLikeGenericSignupFailureMessage(_ message: String) -> Bool { // Detects repeated fallback strings currently emitted when backend reason extraction fails.
+        let normalized = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
+        return normalized == "request could not be completed."
+            || normalized == "request could not be completed"
+            || normalized == "request has not been completed."
+            || normalized == "request has not been completed"
+            || normalized == "unable to continue signup right now. please try again."
+            || normalized == "please check your input and try again."
     }
 }

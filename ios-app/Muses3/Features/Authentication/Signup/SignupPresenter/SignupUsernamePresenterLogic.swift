@@ -117,6 +117,12 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 return
             }
 
+            if isGenericUsernameTakenFallback(error) { // Conflict fallbacks such as "Request could not be completed." should still resolve to unavailable username UX on this step.
+                usernameStatus = .unavailable(message: "That username is already taken")
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "username", from: "checking", to: "unavailable", metadata: signupPresenterMetadata(screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"]))
+                return
+            }
+
             if let apiError = error as? APIClientError { // Typed client errors allow more precise mapping into inline username states.
                 switch apiError { // Map each typed error into the most appropriate username field state.
                 case .server(let statusCode, let reason): // Server-side rejection for username conflicts or business rules should become inline field messages when possible.
@@ -153,6 +159,32 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     private func looksLikeUsernameTakenReason(_ reason: String) -> Bool { // Keep string matching centralized so APIClientError and AppError mapping stay in sync.
         let normalized = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return normalized.contains("username is taken") || normalized.contains("username already taken") || normalized.contains("already taken") || normalized.contains("unavailable")
+    }
+
+    private func isGenericUsernameTakenFallback(_ error: Error) -> Bool { // Converts transport-generic conflict copy into explicit username-taken UX on username-check screens.
+        let genericConflicts = [
+            "request could not be completed.",
+            "request could not be completed",
+            "request has not been completed.",
+            "request has not been completed"
+        ]
+
+        if let appError = error as? AppError {
+            let normalized = appError.message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
+            if genericConflicts.contains(normalized) { return true }
+        }
+
+        if let apiError = error as? APIClientError {
+            switch apiError {
+            case .invalidInput(let reason), .server(_, let reason):
+                let normalized = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
+                if genericConflicts.contains(normalized) { return true }
+            default:
+                break
+            }
+        }
+
+        return false
     }
 
     func submitUsername() async { // Called by the username screen when the user taps continue after the field reaches an available state.
