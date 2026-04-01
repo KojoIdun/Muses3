@@ -108,6 +108,9 @@ enum TelemetryIngressSupport {
             return inferredRuntime.rawValue
         }
         if let runtime = event.payload["runtime"], runtime.isEmpty == false {
+            if let parsedRuntime = TelemetrySourceRuntime.parse(runtime) {
+                return parsedRuntime.rawValue
+            }
             return runtime
         }
         return TelemetrySourceRuntime.api.rawValue
