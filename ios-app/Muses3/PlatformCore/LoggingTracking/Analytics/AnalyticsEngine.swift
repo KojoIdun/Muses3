@@ -7,7 +7,7 @@ public actor AnalyticsEngine {
     private let deliverer: TelemetryBatchDelivering
     private let deliveryDiagnostics: any ObservabilityDeliveryDiagnosing
     private let logger: AppLogger?
-    private let flushInterval: TimeInterval
+    private let deliveryConfiguration: TelemetryDeliveryConfiguration
     private var flushScheduler: TelemetryFlushScheduler?
 
     public init(
@@ -17,7 +17,7 @@ public actor AnalyticsEngine {
         deliverer: TelemetryBatchDelivering = NoOpTelemetryBatchDeliverer(),
         deliveryDiagnostics: any ObservabilityDeliveryDiagnosing = NoOpObservabilityDeliveryDiagnostics(),
         logger: AppLogger? = nil,
-        flushInterval: TimeInterval = 30
+        deliveryConfiguration: TelemetryDeliveryConfiguration = .default
     ) {
         self.filter = filter
         self.samplingPolicy = samplingPolicy
@@ -25,12 +25,12 @@ public actor AnalyticsEngine {
         self.deliverer = deliverer
         self.deliveryDiagnostics = deliveryDiagnostics
         self.logger = logger
-        self.flushInterval = flushInterval
+        self.deliveryConfiguration = deliveryConfiguration
     }
 
     public func start() async {
         if flushScheduler == nil {
-            flushScheduler = TelemetryFlushScheduler(interval: flushInterval) { [weak self] in
+            flushScheduler = TelemetryFlushScheduler(interval: deliveryConfiguration.flushInterval) { [weak self] in
                 await self?.flush()
             }
         }
@@ -54,19 +54,29 @@ public actor AnalyticsEngine {
         try? await outbox.enqueue(PersistedTelemetryEnvelope(telemetry: sanitized.envelope.telemetry))
     }
 
-    public func flush(maxBatches: Int = 5, batchSize: Int = 50) async {
-        guard maxBatches > 0, batchSize > 0 else { return }
+    public func flush(maxBatches: Int? = nil, batchSize: Int? = nil) async {
+        let resolvedMaxBatches = max(1, maxBatches ?? deliveryConfiguration.maxBatchesPerFlush)
+        let resolvedBatchSize = max(1, batchSize ?? deliveryConfiguration.batchSize)
 
-        for _ in 0..<maxBatches {
+        for _ in 0..<resolvedMaxBatches {
             let batch: [PersistedTelemetryEnvelope]
             do {
-                batch = try await outbox.nextBatch(limit: batchSize, asOf: Date())
+                batch = try await outbox.nextBatch(limit: resolvedBatchSize, asOf: Date())
             } catch {
                 await logger?.log(.error, "Telemetry outbox read failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)]))
                 return
             }
 
             guard batch.isEmpty == false else { return }
+
+            let oldestAgeSeconds = batch
+                .map(\.createdAt)
+                .min()
+                .map { Date().timeIntervalSince($0) }
+            await deliveryDiagnostics.recordTelemetryQueueSnapshot(
+                pendingCount: batch.count,
+                oldestAgeSeconds: oldestAgeSeconds
+            )
 
             do {
                 await deliveryDiagnostics.recordTelemetryFlushStarted(batchSize: batch.count)
@@ -114,7 +124,7 @@ public actor AnalyticsEngine {
 
     private func nextRetryDate(for batch: [PersistedTelemetryEnvelope]) -> Date {
         let attemptCount = batch.map(\.attemptCount).max() ?? 0
-        let backoffSeconds = min(pow(2.0, Double(attemptCount + 1)), 300)
+        let backoffSeconds = min(pow(2.0, Double(attemptCount + 1)), deliveryConfiguration.maxBackoffSeconds)
         return Date().addingTimeInterval(backoffSeconds)
     }
 }
