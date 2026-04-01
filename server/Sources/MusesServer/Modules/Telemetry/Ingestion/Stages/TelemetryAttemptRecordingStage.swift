@@ -1,6 +1,10 @@
 import Foundation
 import Vapor
 
+private enum AttemptWriterUnavailableLoggedStorageKey: StorageKey {
+    typealias Value = Bool
+}
+
 struct TelemetryAttemptRecordingStage {
     func record(
         on app: Application,
@@ -16,13 +20,16 @@ struct TelemetryAttemptRecordingStage {
         payloadSizeBytes: Int
     ) async {
         guard let writer = app.telemetryIngestionAttemptWriter else {
-            app.logger.debug(
-                "Telemetry attempt writer unavailable; skipping attempt record",
-                metadata: [
-                    "source_runtime": .string(sourceRuntime),
-                    "validation_result": .string(validationResult)
-                ]
-            )
+            if app.storage[AttemptWriterUnavailableLoggedStorageKey.self] != true {
+                app.logger.debug(
+                    "Telemetry attempt writer unavailable; skipping attempt record",
+                    metadata: [
+                        "source_runtime": .string(sourceRuntime),
+                        "validation_result": .string(validationResult)
+                    ]
+                )
+                app.storage[AttemptWriterUnavailableLoggedStorageKey.self] = true
+            }
             return
         }
         do {
