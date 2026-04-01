@@ -19,6 +19,10 @@ This plan is written to be actionable immediately and includes a full file manif
 - ✅ Phase 1 completed: canonical schema + generator + parity checker are in place, CI runs generation/parity checks, and iOS namespaced catalog constants now come from generated definitions.
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
   - ✅ Increment landed: unit coverage added for delivery configuration bounds/default-preservation behavior (clamp invalid values to safe minimums while preserving explicit valid knobs).
+<<<<<<< codex/audit-telemetry-framework-for-scalability-4ahw31
+  - ✅ Increment landed: analytics flush path now emits queue snapshot diagnostics (`pending_count`, `oldest_age_seconds`) before delivery attempts, and unit coverage added for this behavior.
+=======
+>>>>>>> ArchitectureRestructuring
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters; dedicated pipeline unit tests now added.
   - ✅ Increment landed: ingestion pipeline tests now explicitly cover performance metric catalog validation path (`validatePerformanceMetricName`) for accept/reject behavior.
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
