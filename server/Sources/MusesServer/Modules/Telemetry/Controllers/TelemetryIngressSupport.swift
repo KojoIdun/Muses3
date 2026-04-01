@@ -34,6 +34,19 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
         if normalized.contains("ios") || normalized.contains("mobile") { return .ios }
         return nil
     }
+
+    static func infer(runtimeHint: String?, sourceHint: String?, eventName: String?) -> TelemetrySourceRuntime? {
+        if let parsedRuntime = parse(runtimeHint) {
+            return parsedRuntime
+        }
+        if let parsedSource = parse(sourceHint) {
+            return parsedSource
+        }
+        if let normalizedName = eventName?.lowercased(), normalizedName.contains("crash") {
+            return .ios
+        }
+        return nil
+    }
 }
 
 enum TelemetryIngressSupport {
@@ -45,16 +58,17 @@ enum TelemetryIngressSupport {
         if let explicitSourceRuntime {
             return explicitSourceRuntime.rawValue
         }
+        if let inferredRuntime = TelemetrySourceRuntime.infer(
+            runtimeHint: payload["runtime"],
+            sourceHint: payload["source"],
+            eventName: nil
+        ) {
+            return inferredRuntime.rawValue
+        }
         if let runtime = payload["runtime"], runtime.isEmpty == false {
-            if let parsedRuntime = TelemetrySourceRuntime.parse(runtime) {
-                return parsedRuntime.rawValue
-            }
             return runtime
         }
         if let source = payload["source"], source.isEmpty == false {
-            if let parsedSource = TelemetrySourceRuntime.parse(source) {
-                return parsedSource.rawValue
-            }
             return source
         }
         return fallback
@@ -86,21 +100,19 @@ enum TelemetryIngressSupport {
         if let explicitSourceRuntime = event.sourceRuntime {
             return explicitSourceRuntime.rawValue
         }
+        if let inferredRuntime = TelemetrySourceRuntime.infer(
+            runtimeHint: event.payload["runtime"],
+            sourceHint: event.payload["source"],
+            eventName: event.name
+        ) {
+            return inferredRuntime.rawValue
+        }
         if let runtime = event.payload["runtime"], runtime.isEmpty == false {
             if let parsedRuntime = TelemetrySourceRuntime.parse(runtime) {
                 return parsedRuntime.rawValue
             }
             return runtime
         }
-        if let parsedSource = TelemetrySourceRuntime.parse(event.payload["source"]) {
-            return parsedSource.rawValue
-        }
-        if let source = event.payload["source"]?.lowercased() {
-            if source.contains("worker") { return TelemetrySourceRuntime.worker.rawValue }
-            if source.contains("dependency") { return TelemetrySourceRuntime.dependency.rawValue }
-            if source.contains("ios") || source.contains("mobile") { return TelemetrySourceRuntime.ios.rawValue }
-        }
-        if event.name.lowercased().contains("crash") { return TelemetrySourceRuntime.ios.rawValue }
         return TelemetrySourceRuntime.api.rawValue
     }
 
