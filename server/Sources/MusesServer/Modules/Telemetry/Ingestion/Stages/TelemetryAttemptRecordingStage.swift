@@ -15,7 +15,16 @@ struct TelemetryAttemptRecordingStage {
         retryable: Bool,
         payloadSizeBytes: Int
     ) async {
-        guard let writer = app.telemetryIngestionAttemptWriter else { return }
+        guard let writer = app.telemetryIngestionAttemptWriter else {
+            app.logger.debug(
+                "Telemetry attempt writer unavailable; skipping attempt record",
+                metadata: [
+                    "source_runtime": .string(sourceRuntime),
+                    "validation_result": .string(validationResult)
+                ]
+            )
+            return
+        }
         do {
             try await writer.write(
                 TelemetryIngestionAttempt(
