@@ -1,6 +1,7 @@
 import Foundation
 
 public protocol ObservabilityDeliveryDiagnosing: Sendable {
+    func recordTelemetryQueueSnapshot(pendingCount: Int, oldestAgeSeconds: TimeInterval?) async
     func recordTelemetryFlushStarted(batchSize: Int) async
     func recordTelemetryFlushSucceeded(batchSize: Int, deliveredCount: Int, failedCount: Int) async
     func recordTelemetryFlushFailed(batchSize: Int, reason: String) async
@@ -12,6 +13,7 @@ public protocol ObservabilityDeliveryDiagnosing: Sendable {
 public nonisolated struct NoOpObservabilityDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
     public nonisolated init() {}
 
+    public func recordTelemetryQueueSnapshot(pendingCount _: Int, oldestAgeSeconds _: TimeInterval?) async {}
     public func recordTelemetryFlushStarted(batchSize _: Int) async {}
     public func recordTelemetryFlushSucceeded(batchSize _: Int, deliveredCount _: Int, failedCount _: Int) async {}
     public func recordTelemetryFlushFailed(batchSize _: Int, reason _: String) async {}
@@ -27,6 +29,21 @@ public actor ObservabilityDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
     public init(diagnostics: DiagnosticsCenter, logger: AppLogger? = nil) {
         self.diagnostics = diagnostics
         self.logger = logger
+    }
+
+    public func recordTelemetryQueueSnapshot(pendingCount: Int, oldestAgeSeconds: TimeInterval?) async {
+        var metadata: [String: String] = [
+            "pending_count": String(pendingCount)
+        ]
+        if let oldestAgeSeconds {
+            metadata["oldest_age_seconds"] = String(Int(oldestAgeSeconds.rounded()))
+        }
+        await record(
+            category: "telemetry_delivery",
+            message: "telemetry_queue_snapshot",
+            severity: .info,
+            metadata: metadata
+        )
     }
 
     public func recordTelemetryFlushStarted(batchSize: Int) async {
