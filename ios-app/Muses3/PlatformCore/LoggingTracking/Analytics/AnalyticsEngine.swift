@@ -60,7 +60,6 @@ public actor AnalyticsEngine {
 
         for _ in 0..<resolvedMaxBatches {
             let asOf = Date()
-            let batch: [PersistedTelemetryEnvelope]
             do {
                 let snapshot = try await outbox.snapshot()
                 let oldestAgeSeconds = snapshot.oldestPendingCreatedAt.map { asOf.timeIntervalSince($0) }
@@ -68,6 +67,16 @@ public actor AnalyticsEngine {
                     pendingCount: snapshot.pendingCount,
                     oldestAgeSeconds: oldestAgeSeconds
                 )
+            } catch {
+                await logger?.log(
+                    .warning,
+                    "Telemetry outbox snapshot failed; continuing flush without snapshot diagnostics",
+                    context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)])
+                )
+            }
+
+            let batch: [PersistedTelemetryEnvelope]
+            do {
                 batch = try await outbox.nextBatch(limit: resolvedBatchSize, asOf: asOf)
             } catch {
                 await logger?.log(.error, "Telemetry outbox read failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)]))
