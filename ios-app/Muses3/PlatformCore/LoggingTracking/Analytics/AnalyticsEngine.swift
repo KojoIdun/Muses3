@@ -61,27 +61,7 @@ public actor AnalyticsEngine {
 
         for _ in 0..<resolvedMaxBatches {
             let asOf = Date()
-            do {
-                let snapshot = try await outbox.snapshot()
-                let oldestAgeSeconds = snapshot.oldestPendingCreatedAt.map { asOf.timeIntervalSince($0) }
-                await deliveryDiagnostics.recordTelemetryQueueSnapshot(
-                    pendingCount: snapshot.pendingCount,
-                    oldestAgeSeconds: oldestAgeSeconds
-                )
-                if hasLoggedSnapshotFailure {
-                    await logger?.log(.info, "Telemetry outbox snapshot diagnostics recovered", context: LogContext(category: .analytics))
-                }
-                hasLoggedSnapshotFailure = false
-            } catch {
-                if hasLoggedSnapshotFailure == false {
-                    await logger?.log(
-                        .warning,
-                        "Telemetry outbox snapshot failed; continuing flush without snapshot diagnostics",
-                        context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)])
-                    )
-                    hasLoggedSnapshotFailure = true
-                }
-            }
+            await recordQueueSnapshot(asOf: asOf)
 
             let batch: [PersistedTelemetryEnvelope]
             do {
@@ -150,5 +130,29 @@ public actor AnalyticsEngine {
         let attemptCount = batch.map(\.attemptCount).max() ?? 0
         let backoffSeconds = min(pow(2.0, Double(attemptCount + 1)), deliveryConfiguration.maxBackoffSeconds)
         return Date().addingTimeInterval(backoffSeconds)
+    }
+
+    private func recordQueueSnapshot(asOf: Date) async {
+        do {
+            let snapshot = try await outbox.snapshot()
+            let oldestAgeSeconds = snapshot.oldestPendingCreatedAt.map { asOf.timeIntervalSince($0) }
+            await deliveryDiagnostics.recordTelemetryQueueSnapshot(
+                pendingCount: snapshot.pendingCount,
+                oldestAgeSeconds: oldestAgeSeconds
+            )
+            if hasLoggedSnapshotFailure {
+                await logger?.log(.info, "Telemetry outbox snapshot diagnostics recovered", context: LogContext(category: .analytics))
+            }
+            hasLoggedSnapshotFailure = false
+        } catch {
+            if hasLoggedSnapshotFailure == false {
+                await logger?.log(
+                    .warning,
+                    "Telemetry outbox snapshot failed; continuing flush without snapshot diagnostics",
+                    context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)])
+                )
+                hasLoggedSnapshotFailure = true
+            }
+        }
     }
 }
