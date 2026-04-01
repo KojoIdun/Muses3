@@ -116,6 +116,14 @@ struct AbuseSignalActionRequest: Content {
 }
 
 struct TelemetryController: RouteCollection {
+    private struct AttemptContext {
+        let eventID: UUID?
+        let sourceRuntime: String
+        let clientCatalogVersion: String?
+        let payloadSizeBytes: Int
+        let errorCode: String?
+    }
+
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
         telemetry.get("catalog", use: catalog)
@@ -490,19 +498,20 @@ struct TelemetryController: RouteCollection {
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
+        let rejectedAttemptContext = metricAttemptContext(for: metric, payload: metric.payload)
         if let failure = ingestionPipeline.validatePerformanceMetricName(metric.name) {
             await recordAttempt(
                 on: req.application,
-                eventID: nil,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: metric.payload, explicitSourceRuntime: nil, fallback: "performance"),
-                clientCatalogVersion: metric.payload["catalog_version"],
+                eventID: rejectedAttemptContext.eventID,
+                sourceRuntime: rejectedAttemptContext.sourceRuntime,
+                clientCatalogVersion: rejectedAttemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: metric.payload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: rejectedAttemptContext.clientCatalogVersion),
                 httpStatus: Int(failure.status.code),
                 validationResult: "rejected_uncataloged_metric_name",
-                errorCode: nil,
+                errorCode: rejectedAttemptContext.errorCode,
                 retryable: failure.retryable,
-                payloadSizeBytes: payloadSizeBytes(for: metric)
+                payloadSizeBytes: rejectedAttemptContext.payloadSizeBytes
             )
             throw Abort(failure.status, reason: "Uncataloged telemetry metric: \(metric.name)")
         }
@@ -521,18 +530,19 @@ struct TelemetryController: RouteCollection {
         } catch {
             req.application.logger.warning("performance metric supplemental persistence failed for \(event.id): \(error)")
         }
+        let acceptedAttemptContext = metricAttemptContext(for: metric, payload: payload, eventID: event.id)
         await recordAttempt(
             on: req.application,
-            eventID: event.id,
-            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: payload, explicitSourceRuntime: nil, fallback: "performance"),
-            clientCatalogVersion: payload["catalog_version"],
+            eventID: acceptedAttemptContext.eventID,
+            sourceRuntime: acceptedAttemptContext.sourceRuntime,
+            clientCatalogVersion: acceptedAttemptContext.clientCatalogVersion,
             serverCatalogVersion: TelemetryCatalog.catalogVersion,
-            catalogVersionStatus: catalogVersionStatus(for: payload["catalog_version"]),
+            catalogVersionStatus: catalogVersionStatus(for: acceptedAttemptContext.clientCatalogVersion),
             httpStatus: Int(HTTPResponseStatus.accepted.code),
             validationResult: "accepted",
-            errorCode: nil,
+            errorCode: acceptedAttemptContext.errorCode,
             retryable: false,
-            payloadSizeBytes: payloadSizeBytes(for: metric)
+            payloadSizeBytes: acceptedAttemptContext.payloadSizeBytes
         )
         return .accepted
     }
@@ -564,19 +574,20 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
+        let attemptContext = eventAttemptContext(for: event, fallback: "event")
         if let failure = ingestionPipeline.validateEvent(event) {
             await recordAttempt(
                 on: app,
-                eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
-                clientCatalogVersion: event.payload["catalog_version"],
+                eventID: attemptContext.eventID,
+                sourceRuntime: attemptContext.sourceRuntime,
+                clientCatalogVersion: attemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: attemptContext.clientCatalogVersion),
                 httpStatus: Int(failure.status.code),
                 validationResult: failure.validationResult,
-                errorCode: nil,
+                errorCode: attemptContext.errorCode,
                 retryable: failure.retryable,
-                payloadSizeBytes: payloadSizeBytes(for: event)
+                payloadSizeBytes: attemptContext.payloadSizeBytes
             )
             return (failure.reason, failure.status)
         }
@@ -594,56 +605,61 @@ struct TelemetryController: RouteCollection {
             }
             await recordAttempt(
                 on: app,
-                eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
-                clientCatalogVersion: event.payload["catalog_version"],
+                eventID: attemptContext.eventID,
+                sourceRuntime: attemptContext.sourceRuntime,
+                clientCatalogVersion: attemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: attemptContext.clientCatalogVersion),
                 httpStatus: Int(HTTPResponseStatus.accepted.code),
                 validationResult: "accepted",
-                errorCode: nil,
+                errorCode: attemptContext.errorCode,
                 retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: event)
+                payloadSizeBytes: attemptContext.payloadSizeBytes
             )
             return (nil, .accepted)
         } catch {
             await recordAttempt(
                 on: app,
-                eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
-                clientCatalogVersion: event.payload["catalog_version"],
+                eventID: attemptContext.eventID,
+                sourceRuntime: attemptContext.sourceRuntime,
+                clientCatalogVersion: attemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: attemptContext.clientCatalogVersion),
                 httpStatus: Int(HTTPResponseStatus.internalServerError.code),
                 validationResult: "failed_ingestion_write",
-                errorCode: nil,
+                errorCode: attemptContext.errorCode,
                 retryable: true,
-                payloadSizeBytes: payloadSizeBytes(for: event)
+                payloadSizeBytes: attemptContext.payloadSizeBytes
             )
             return (String(describing: error), .internalServerError)
         }
     }
 
     private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
+        let initialAttemptContext = eventAttemptContext(for: event, fallback: "error")
         if let failure = ingestionPipeline.validateError(event) {
             await recordAttempt(
                 on: app,
-                eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "error"),
-                clientCatalogVersion: event.payload["catalog_version"],
+                eventID: initialAttemptContext.eventID,
+                sourceRuntime: initialAttemptContext.sourceRuntime,
+                clientCatalogVersion: initialAttemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: initialAttemptContext.clientCatalogVersion),
                 httpStatus: Int(failure.status.code),
                 validationResult: failure.validationResult,
                 errorCode: failure.errorCode,
                 retryable: failure.retryable,
-                payloadSizeBytes: payloadSizeBytes(for: event)
+                payloadSizeBytes: initialAttemptContext.payloadSizeBytes
             )
             return (failure.reason, failure.status)
         }
 
         let enrichedEvent = ingestionPipeline.enrichError(event)
-        let enrichedPayload = enrichedEvent.payload
+        let enrichedAttemptContext = eventAttemptContext(
+            for: enrichedEvent,
+            fallback: "error",
+            errorCode: enrichedEvent.payload["error_code"]
+        )
 
         do {
             try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"), on: app)
@@ -667,34 +683,62 @@ struct TelemetryController: RouteCollection {
             }
             await recordAttempt(
                 on: app,
-                eventID: enrichedEvent.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: enrichedPayload, explicitSourceRuntime: enrichedEvent.sourceRuntime, fallback: "error"),
-                clientCatalogVersion: enrichedPayload["catalog_version"],
+                eventID: enrichedAttemptContext.eventID,
+                sourceRuntime: enrichedAttemptContext.sourceRuntime,
+                clientCatalogVersion: enrichedAttemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: enrichedAttemptContext.clientCatalogVersion),
                 httpStatus: Int(HTTPResponseStatus.accepted.code),
                 validationResult: "accepted",
-                errorCode: enrichedPayload["error_code"],
+                errorCode: enrichedAttemptContext.errorCode,
                 retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+                payloadSizeBytes: enrichedAttemptContext.payloadSizeBytes
             )
             return (nil, .accepted)
         } catch {
             await recordAttempt(
                 on: app,
-                eventID: enrichedEvent.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: enrichedPayload, explicitSourceRuntime: enrichedEvent.sourceRuntime, fallback: "error"),
-                clientCatalogVersion: enrichedPayload["catalog_version"],
+                eventID: enrichedAttemptContext.eventID,
+                sourceRuntime: enrichedAttemptContext.sourceRuntime,
+                clientCatalogVersion: enrichedAttemptContext.clientCatalogVersion,
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
+                catalogVersionStatus: catalogVersionStatus(for: enrichedAttemptContext.clientCatalogVersion),
                 httpStatus: Int(HTTPResponseStatus.internalServerError.code),
                 validationResult: "failed_ingestion_write",
-                errorCode: enrichedPayload["error_code"],
+                errorCode: enrichedAttemptContext.errorCode,
                 retryable: true,
-                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
+                payloadSizeBytes: enrichedAttemptContext.payloadSizeBytes
             )
             return (String(describing: error), .internalServerError)
         }
+    }
+
+    private func eventAttemptContext(
+        for event: IncomingTelemetryEvent,
+        fallback: String,
+        errorCode: String? = nil
+    ) -> AttemptContext {
+        AttemptContext(
+            eventID: event.id,
+            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: fallback),
+            clientCatalogVersion: event.payload["catalog_version"],
+            payloadSizeBytes: payloadSizeBytes(for: event),
+            errorCode: errorCode
+        )
+    }
+
+    private func metricAttemptContext(
+        for metric: PerformanceMetric,
+        payload: [String: String],
+        eventID: UUID? = nil
+    ) -> AttemptContext {
+        AttemptContext(
+            eventID: eventID,
+            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: payload, explicitSourceRuntime: nil, fallback: "performance"),
+            clientCatalogVersion: payload["catalog_version"],
+            payloadSizeBytes: payloadSizeBytes(for: metric),
+            errorCode: nil
+        )
     }
 
     private func recordAttempt(
