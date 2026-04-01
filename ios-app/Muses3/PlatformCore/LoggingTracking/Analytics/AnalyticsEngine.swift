@@ -76,6 +76,15 @@ public actor AnalyticsEngine {
 
             guard batch.isEmpty == false else { return }
 
+            let oldestAgeSeconds = batch
+                .map(\.createdAt)
+                .min()
+                .map { Date().timeIntervalSince($0) }
+            await deliveryDiagnostics.recordTelemetryQueueSnapshot(
+                pendingCount: batch.count,
+                oldestAgeSeconds: oldestAgeSeconds
+            )
+
             do {
                 await deliveryDiagnostics.recordTelemetryFlushStarted(batchSize: batch.count)
                 let result = try await deliverer.deliver(batch)
