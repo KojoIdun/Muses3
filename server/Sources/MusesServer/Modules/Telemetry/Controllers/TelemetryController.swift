@@ -504,10 +504,10 @@ struct TelemetryController: RouteCollection {
                 on: req.application,
                 context: rejectedAttemptContext,
                 httpStatus: Int(failure.status.code),
-                validationResult: "rejected_uncataloged_metric_name",
+                validationResult: failure.validationResult,
                 retryable: failure.retryable
             )
-            throw Abort(failure.status, reason: "Uncataloged telemetry metric: \(metric.name)")
+            throw Abort(failure.status, reason: failure.reason)
         }
         let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
         let event = AnalyticsEvent(

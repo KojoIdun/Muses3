@@ -49,7 +49,10 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
     }
 
     func testValidatePerformanceMetricNameUsesCatalogValidation() {
-        XCTAssertNotNil(pipeline.validatePerformanceMetricName("metric.not_in_catalog"))
+        let failure = pipeline.validatePerformanceMetricName("metric.not_in_catalog")
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_metric_name")
+        XCTAssertEqual(failure?.reason, "Uncataloged telemetry metric: metric.not_in_catalog")
         XCTAssertNil(pipeline.validatePerformanceMetricName("feed.render.latency"))
     }
 

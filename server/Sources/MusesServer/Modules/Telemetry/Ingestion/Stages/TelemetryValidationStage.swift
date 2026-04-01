@@ -18,10 +18,20 @@ struct TelemetryValidationStage {
 
     func validateEventName(_ eventName: String, kind: Kind) -> Failure? {
         guard TelemetryCatalog.contains(eventName: eventName) else {
+            let reason: String
+            let validationResult: String
+            switch kind {
+            case .performance:
+                reason = "Uncataloged telemetry metric: \(eventName)"
+                validationResult = "rejected_uncataloged_metric_name"
+            case .event, .error:
+                reason = "Uncataloged telemetry event: \(eventName)"
+                validationResult = "rejected_uncataloged_event_name"
+            }
             return Failure(
-                reason: "Uncataloged telemetry event: \(eventName)",
+                reason: reason,
                 status: .unprocessableEntity,
-                validationResult: "rejected_uncataloged_event_name",
+                validationResult: validationResult,
                 errorCode: nil,
                 retryable: false
             )
