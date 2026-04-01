@@ -16,7 +16,8 @@ final class TelemetryIngressSupportTests: XCTestCase {
             ],
             requestID: "req-1",
             traceID: "trace-1",
-            actorID: actorID
+            actorID: actorID,
+            sourceRuntime: nil
         )
 
         let event = TelemetryIngressSupport.makeAnalyticsEvent(from: incoming, kind: "event")
@@ -33,10 +34,100 @@ final class TelemetryIngressSupportTests: XCTestCase {
 
     func testInferredRuntimePrefersExplicitRuntimeAndKnownSources() {
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["runtime": "dependency"])), "dependency")
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["runtime": "mobile_app"])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "background_worker"])), "worker")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "mobile_app"])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "ios.crash.reported", payload: [:])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: [:])), "api")
+    }
+
+
+    func testTypedSourceRuntimeTakesPrecedenceOverPayloadRuntimeHints() {
+        let event = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "error.report.captured",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_200),
+            payload: ["runtime": "dependency", "source": "worker"],
+            requestID: nil,
+            traceID: nil,
+            actorID: nil,
+            sourceRuntime: .ios
+        )
+
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: event), "ios")
+        XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "event"),
+            "ios"
+        )
+    }
+
+    func testRuntimeValueNormalizesLegacyAliasesWhenTypedRuntimeMissing() {
+        XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: ["runtime": "mobile_app"], explicitSourceRuntime: nil, fallback: "event"),
+            "ios"
+        )
+        XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: ["source": "backend"], explicitSourceRuntime: nil, fallback: "event"),
+            "api"
+        )
+    }
+
+    func testIncomingEventDecodingMapsLegacyPayloadRuntimeToTypedSourceRuntime() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let json = """
+        {
+          "id": "89D604A8-233D-4B92-A1B8-0209FB5182A4",
+          "name": "error.report.captured",
+          "occurredAt": "2026-03-31T21:15:00Z",
+          "payload": {
+            "runtime": "ios",
+            "source": "legacy_mobile"
+          }
+        }
+        """.data(using: .utf8)!
+
+        let event = try decoder.decode(IncomingTelemetryEvent.self, from: json)
+
+        XCTAssertEqual(event.sourceRuntime, .ios)
+    }
+
+    func testIncomingEventDecodingMapsLegacyPayloadSourceToTypedSourceRuntimeWhenRuntimeMissing() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let json = """
+        {
+          "id": "9DDF9A7E-B677-4A4F-B388-E066FBF36A3F",
+          "name": "error.report.captured",
+          "occurredAt": "2026-03-31T21:30:00Z",
+          "payload": {
+            "source": "worker"
+          }
+        }
+        """.data(using: .utf8)!
+
+        let event = try decoder.decode(IncomingTelemetryEvent.self, from: json)
+
+        XCTAssertEqual(event.sourceRuntime, .worker)
+    }
+
+    func testIncomingEventDecodingMapsLegacyRuntimeAliasToTypedSourceRuntime() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let json = """
+        {
+          "id": "E2BEAB08-3A91-43B4-84D5-95A71FCC2EA1",
+          "name": "error.report.captured",
+          "occurredAt": "2026-03-31T21:45:00Z",
+          "payload": {
+            "runtime": "mobile_app"
+          }
+        }
+        """.data(using: .utf8)!
+
+        let event = try decoder.decode(IncomingTelemetryEvent.self, from: json)
+
+        XCTAssertEqual(event.sourceRuntime, .ios)
     }
 
     func testFingerprintRoutesToRuntimeSpecificStrategies() {
@@ -114,7 +205,8 @@ final class TelemetryIngressSupportTests: XCTestCase {
             payload: payload,
             requestID: "req-test",
             traceID: "trace-test",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
     }
 }

@@ -77,6 +77,15 @@ public actor ClientLocalTelemetryOutboxStore: TelemetryOutboxStoring {
             .map { $0 }
     }
 
+    public func snapshot(asOf _: Date) async throws -> TelemetryOutboxSnapshot {
+        let pending = try await loadRecords()
+            .sorted { $0.createdAt < $1.createdAt }
+        return TelemetryOutboxSnapshot(
+            pendingCount: pending.count,
+            oldestPendingCreatedAt: pending.first?.createdAt
+        )
+    }
+
     public func markDelivered(ids: [UUID]) async throws {
         var records = try await loadRecords()
         records.removeAll { ids.contains($0.id) }
