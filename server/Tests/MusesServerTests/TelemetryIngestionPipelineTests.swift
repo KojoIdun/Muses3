@@ -1,0 +1,67 @@
+import Foundation
+import XCTest
+@testable import MusesServer
+
+final class TelemetryIngestionPipelineTests: XCTestCase {
+    private let pipeline = TelemetryIngestionPipeline()
+
+    func testValidateEventRejectsUncatalogedEventName() {
+        let event = makeEvent(name: "event.not_in_catalog")
+
+        let failure = pipeline.validateEvent(event)
+
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(failure?.status, .unprocessableEntity)
+        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_event_name")
+    }
+
+    func testValidateEventAcceptsCatalogedEventName() {
+        let event = makeEvent(name: "navigation.route_transition")
+
+        XCTAssertNil(pipeline.validateEvent(event))
+    }
+
+    func testValidateErrorRejectsUncatalogedErrorCode() {
+        let event = makeEvent(
+            name: "error.report.captured",
+            payload: ["error_code": "NOT_IN_CATALOG"]
+        )
+
+        let failure = pipeline.validateError(event)
+
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_error_code")
+        XCTAssertEqual(failure?.errorCode, "NOT_IN_CATALOG")
+    }
+
+    func testEnrichErrorPreservesTypedSourceRuntime() {
+        let event = makeEvent(
+            name: "error.report.captured",
+            payload: ["error_code": "AUTH_VERIFICATION_FAILED"],
+            sourceRuntime: .ios
+        )
+
+        let enriched = pipeline.enrichError(event)
+
+        XCTAssertEqual(enriched.sourceRuntime, .ios)
+        XCTAssertEqual(enriched.payload["runtime"], "ios")
+        XCTAssertNotNil(enriched.payload["error_fingerprint"])
+    }
+
+    private func makeEvent(
+        name: String,
+        payload: [String: String] = [:],
+        sourceRuntime: TelemetrySourceRuntime? = nil
+    ) -> IncomingTelemetryEvent {
+        IncomingTelemetryEvent(
+            id: UUID(),
+            name: name,
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_000),
+            payload: payload,
+            requestID: "req-test",
+            traceID: "trace-test",
+            actorID: nil,
+            sourceRuntime: sourceRuntime
+        )
+    }
+}
