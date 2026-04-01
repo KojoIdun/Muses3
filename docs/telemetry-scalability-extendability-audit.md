@@ -14,6 +14,17 @@ This plan is written to be actionable immediately and includes a full file manif
 
 ---
 
+
+## Current implementation status (live)
+- ✅ Phase 1 scaffolding started: canonical schema file + generator + parity checker now exist.
+- ⏳ Remaining for Phase 1 completion: migrate iOS namespaced constants to generated definitions (currently only set-level parity is generated).
+- ⏳ Phases 2–5 not started.
+
+**How we know a phase is done:**
+- A phase is done only when its deliverables are merged **and** all listed validation checks pass.
+
+---
+
 ## Success criteria (definition of done)
 - Single-source catalog generation is active for iOS + server.
 - Client flush/retry knobs are runtime configurable and no longer hardcoded in constructors.
