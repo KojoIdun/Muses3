@@ -21,7 +21,7 @@ This plan is written to be actionable immediately and includes a full file manif
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters.
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
-- ⏳ Phase 5 not started.
+- 🟡 Phase 5 started: non-dev/test no-op observability fallbacks now fail fast unless explicitly overridden via `ALLOW_NOOP_OBSERVABILITY_SERVICES=1`.
 
 **How we know a phase is done:**
 - A phase is done only when its deliverables are merged **and** all listed validation checks pass.
