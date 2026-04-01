@@ -29,6 +29,7 @@ final class TelemetryDeliveryConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.batchSize, 125)
         XCTAssertEqual(configuration.maxBackoffSeconds, 60)
     }
+<<<<<<< codex/audit-telemetry-framework-for-scalability-4ahw31
 
     func testAnalyticsEngineFlushRecordsQueueSnapshotDiagnostics() async {
         let telemetry = TelemetryEventEnvelope(
@@ -100,4 +101,6 @@ private actor RecordingDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
     func recordCrashUploadStarted(reportCount _: Int) async {}
     func recordCrashUploadSucceeded(reportCount _: Int, deliveredCount _: Int, failedCount _: Int) async {}
     func recordCrashUploadFailed(reportCount _: Int, reason _: String) async {}
+=======
+>>>>>>> ArchitectureRestructuring
 }
