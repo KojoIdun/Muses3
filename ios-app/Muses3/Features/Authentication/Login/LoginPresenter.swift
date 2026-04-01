@@ -296,7 +296,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             case .validationFailed, .authVerificationFailed, .authSessionExpired:
                 bannerErrorText = normalizedLoginFailureMessage(from: appError.message) // Ensure credential failures never surface raw backend payloads.
             default:
-                bannerErrorText = appError.message.isEmpty ? "Unable to login right now. Please try again." : appError.message
+                bannerErrorText = normalizedFallbackMessage(from: appError.message)
             }
             telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "app_error", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue, "error_code": appError.code.rawValue])
             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue, "error_code": appError.code.rawValue])
@@ -363,6 +363,14 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
             || normalized.contains("wrong password")
             || normalized.contains("incorrect password")
             || normalized.contains("unauthorized")
+    }
+
+    private func normalizedFallbackMessage(from rawReason: String) -> String { // Prevent accidental JSON/object payload leaks on non-credential error paths.
+        let trimmedReason = rawReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedReason.isEmpty == false, looksLikeBackendPayload(trimmedReason) == false else {
+            return "Unable to login right now. Please try again."
+        }
+        return trimmedReason
     }
 
     private func apply(validationFailures: LoginEntity.ValidationFailures) { // Map multiple validation errors.

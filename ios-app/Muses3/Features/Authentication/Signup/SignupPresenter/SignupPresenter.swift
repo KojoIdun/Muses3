@@ -563,18 +563,20 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
                 }
             }
 
-            if flow.step == .guidelines, looksLikeGenericServerFailureMessage(appError.message) { // Guidelines acceptance should avoid a vague "Server error" experience.
+            let sanitizedAppErrorMessage = sanitizedUserFacingErrorMessage(appError.message, fallback: "Unable to continue signup right now. Please try again.")
+
+            if flow.step == .guidelines, looksLikeGenericServerFailureMessage(sanitizedAppErrorMessage) { // Guidelines acceptance should avoid a vague "Server error" experience.
                 return "Unable to accept terms right now. Please try again." // User-safe fallback keeps the legal step actionable.
             }
 
-            return appError.message
+            return sanitizedAppErrorMessage
         }
 
         if let apiError = error as? APIClientError { // Typed API client errors can be mapped more precisely than unknown errors.
             switch apiError { // Keep messaging specific enough to help recovery without leaking technical details.
-            case .invalidInput(let reason): return reason // Input errors are already safe and actionable for the user.
+            case .invalidInput(let reason): return sanitizedUserFacingErrorMessage(reason, fallback: "Please check your input and try again.")
             case .transport: return "Network error. Check your connection and try again." // Transport failures should suggest a retry without leaking stack details.
-            case .server(_, let reason): return reason // Server reasons are already being treated as user-safe in the current client architecture.
+            case .server(_, let reason): return sanitizedUserFacingErrorMessage(reason, fallback: "Unable to continue signup right now. Please try again.")
             case .unauthorized:
                 return VerificationFailureSignalClassifier.classify(error, operation: .confirmCode).userMessage // Route through the verification error tree so invalid-code and unauthorized-request states are separated.
             case .decoding: return "App and server are out of sync. Please try again." // Decoding mismatch should surface as a safe contract-drift message.
@@ -587,5 +589,14 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     private func looksLikeGenericServerFailureMessage(_ message: String) -> Bool { // Detects transport-generic copy that is not actionable for users.
         let normalized = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return normalized == "server error." || normalized == "server error" || normalized == "unauthorized." || normalized == "unauthorized"
+    }
+
+    private func sanitizedUserFacingErrorMessage(_ message: String, fallback: String) -> String { // Guards all signup screens against raw JSON payload leaks.
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return fallback }
+        if (trimmed.hasPrefix("{") && trimmed.hasSuffix("}")) || (trimmed.hasPrefix("[") && trimmed.hasSuffix("]")) {
+            return fallback
+        }
+        return trimmed
     }
 }

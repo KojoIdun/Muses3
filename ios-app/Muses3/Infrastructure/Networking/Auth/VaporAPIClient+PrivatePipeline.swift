@@ -128,13 +128,75 @@ extension VaporAPIClient {
             return reason
         }
 
+        if let reasonFromPayload = extractReasonFromStructuredPayload(data) {
+            return reasonFromPayload
+        }
+
         guard let rawReason = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
               rawReason.isEmpty == false else {
             return nil
         }
 
+        if looksLikeJSONPayload(rawReason) {
+            return nil
+        }
+
         return normalizeAbortReason(rawReason)
+    }
+
+    private func extractReasonFromStructuredPayload(_ data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        guard let dictionary = object as? [String: Any] else { return nil }
+
+        if let direct = firstNonEmptyString(in: dictionary, keys: ["reason", "message", "error_description", "detail", "title"]) {
+            return normalizeAbortReason(direct)
+        }
+
+        if let errorString = dictionary["error"] as? String, errorString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            return normalizeAbortReason(errorString)
+        }
+
+        if let errors = dictionary["errors"] as? [String], let first = errors.first, first.isEmpty == false {
+            return normalizeAbortReason(first)
+        }
+
+        if let errors = dictionary["errors"] as? [String: Any], let inferred = inferValidationMessage(from: errors) {
+            return inferred
+        }
+
+        return nil
+    }
+
+    private func firstNonEmptyString(in payload: [String: Any], keys: [String]) -> String? {
+        for key in keys {
+            if let value = payload[key] as? String {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty == false {
+                    return trimmed
+                }
+            }
+        }
+        return nil
+    }
+
+    private func inferValidationMessage(from errors: [String: Any]) -> String? {
+        let normalizedKeys = Set(errors.keys.map { $0.lowercased() })
+        if normalizedKeys.contains("email") { return "Enter a valid email address." }
+        if normalizedKeys.contains("phone") || normalizedKeys.contains("phone_number") { return "Enter a valid 10-digit phone number." }
+        if normalizedKeys.contains("password") { return "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one symbol." }
+        if normalizedKeys.contains("username") { return "Username must be 3–30 characters and use only letters, numbers, underscores, or periods." }
+        if normalizedKeys.contains("display_name") || normalizedKeys.contains("displayname") { return "Display name is invalid. Please enter a different display name." }
+        if normalizedKeys.contains("verification_code") || normalizedKeys.contains("code") { return "Enter the 6-digit verification code." }
+        if normalizedKeys.contains("role") { return "Please select a role." }
+        if normalizedKeys.contains("location") || normalizedKeys.contains("country_code") { return "Location is invalid. Please choose a valid location." }
+        return nil
+    }
+
+    private func looksLikeJSONPayload(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return false }
+        return (trimmed.hasPrefix("{") && trimmed.hasSuffix("}")) || (trimmed.hasPrefix("[") && trimmed.hasSuffix("]"))
     }
 
     private func normalizeAbortReason(_ reason: String) -> String {
