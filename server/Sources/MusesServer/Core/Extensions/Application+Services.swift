@@ -44,13 +44,23 @@ private enum AlertNotificationDelivererStorageKey: StorageKey {
     typealias Value = any AlertNotificationDelivering
 }
 
-extension Application {
-    private var allowsNoOpObservabilityFallbacks: Bool {
-        let envName = environment.name.lowercased()
-        if envName == "testing" || envName == "development" || envName == "dev" {
+
+private enum ObservabilityFallbackPolicy {
+    static func allowsNoOpObservabilityFallback(environmentName: String, overrideValue: String?) -> Bool {
+        let normalized = environmentName.lowercased()
+        if normalized == "testing" || normalized == "development" || normalized == "dev" {
             return true
         }
-        return Environment.get("ALLOW_NOOP_OBSERVABILITY_SERVICES") == "1"
+        return overrideValue == "1"
+    }
+}
+
+extension Application {
+    private var allowsNoOpObservabilityFallbacks: Bool {
+        ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(
+            environmentName: environment.name,
+            overrideValue: Environment.get("ALLOW_NOOP_OBSERVABILITY_SERVICES")
+        )
     }
 
     private func disallowNoOpFallback(_ serviceName: String) {
