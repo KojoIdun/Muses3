@@ -68,6 +68,22 @@ private enum ObservabilityFallbackPolicy {
 }
 
 extension Application {
+    private static let requiredOptionalObservabilityBindings: [(name: String, keyPath: KeyPath<Application, Any?>)] = [
+        ("eventWriter", \Application.eventWriterAnyValue),
+        ("auditWriter", \Application.auditWriterAnyValue),
+        ("requestTraceWriter", \Application.requestTraceWriterAnyValue),
+        ("errorEventWriter", \Application.errorEventWriterAnyValue),
+        ("telemetryIngestionAttemptWriter", \Application.telemetryIngestionAttemptWriterAnyValue),
+        ("telemetryOperationsReporter", \Application.telemetryOperationsReporterAnyValue)
+    ]
+
+    private var eventWriterAnyValue: Any? { eventWriter }
+    private var auditWriterAnyValue: Any? { auditWriter }
+    private var requestTraceWriterAnyValue: Any? { requestTraceWriter }
+    private var errorEventWriterAnyValue: Any? { errorEventWriter }
+    private var telemetryIngestionAttemptWriterAnyValue: Any? { telemetryIngestionAttemptWriter }
+    private var telemetryOperationsReporterAnyValue: Any? { telemetryOperationsReporter }
+
     private var allowsNoOpObservabilityFallbacks: Bool {
         ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(
             environmentName: environment.name,
@@ -87,13 +103,9 @@ extension Application {
     func validateObservabilityBootstrapBindings() {
         guard allowsNoOpObservabilityFallbacks == false else { return }
 
-        var missingBindings: [String] = []
-        if eventWriter == nil { missingBindings.append("eventWriter") }
-        if auditWriter == nil { missingBindings.append("auditWriter") }
-        if requestTraceWriter == nil { missingBindings.append("requestTraceWriter") }
-        if errorEventWriter == nil { missingBindings.append("errorEventWriter") }
-        if telemetryIngestionAttemptWriter == nil { missingBindings.append("telemetryIngestionAttemptWriter") }
-        if telemetryOperationsReporter == nil { missingBindings.append("telemetryOperationsReporter") }
+        let missingBindings = Self.requiredOptionalObservabilityBindings.compactMap { binding in
+            self[keyPath: binding.keyPath] == nil ? binding.name : nil
+        }
 
         guard missingBindings.isEmpty else {
             fatalError(
@@ -102,6 +114,12 @@ extension Application {
                     "to a truthy value (\(ObservabilityFallbackPolicy.truthyOverrideValuesDescription)) for emergency override."
             )
         }
+
+        // Force eager evaluation of fallback-guarded services at bootstrap so misconfigured no-op
+        // fallbacks are detected during startup instead of on first runtime use.
+        _ = telemetryService
+        _ = auditService
+        _ = alertNotificationDeliverer
     }
 
     var appLogger: AppLogger {
