@@ -29,6 +29,7 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: controller attempt-recording call-sites now build a shared attempt context (event/metric ID, runtime, catalog version, payload size, optional error code), reducing duplicated wiring while preserving status/result behavior.
   - ✅ Increment landed: controller ingest paths now emit attempts through a context-based `recordAttempt` helper that centralizes server catalog/version-status derivation, preserving result semantics while reducing repeated branch arguments.
   - ✅ Increment landed: controller best-effort supplemental persistence blocks now use a shared helper that preserves existing warning messages while reducing repeated try/catch logging scaffolding.
+  - ✅ Increment landed: controller now routes accepted/validation-failure/ingestion-write-failure attempt outcomes through dedicated helper methods, reducing repeated status/result constants while preserving ingest behavior.
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
   - ✅ Increment landed: ingress decode now maps legacy `payload.runtime` / `payload.source` hints into typed `source_runtime` when explicit `source_runtime` is absent, preserving rollout compatibility while keeping typed precedence.
   - ✅ Increment landed: ingress decode now reuses centralized `TelemetrySourceRuntime.infer(...)` logic, keeping decode-time compatibility mapping aligned with ingress helper runtime inference paths.

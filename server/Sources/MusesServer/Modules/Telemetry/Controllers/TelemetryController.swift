@@ -500,7 +500,7 @@ struct TelemetryController: RouteCollection {
         let metric = try req.content.decode(PerformanceMetric.self)
         let rejectedAttemptContext = metricAttemptContext(for: metric, payload: metric.payload)
         if let failure = ingestionPipeline.validatePerformanceMetricName(metric.name) {
-            await recordAttempt(
+            await recordValidationFailureAttempt(
                 on: req.application,
                 context: rejectedAttemptContext,
                 httpStatus: Int(failure.status.code),
@@ -526,13 +526,7 @@ struct TelemetryController: RouteCollection {
             try await persistRequestSpanIfPresent(for: payload, occurredAt: event.occurredAt, on: req.application)
         }
         let acceptedAttemptContext = metricAttemptContext(for: metric, payload: payload, eventID: event.id)
-        await recordAttempt(
-            on: req.application,
-            context: acceptedAttemptContext,
-            httpStatus: Int(HTTPResponseStatus.accepted.code),
-            validationResult: "accepted",
-            retryable: false
-        )
+        await recordAcceptedAttempt(on: req.application, context: acceptedAttemptContext)
         return .accepted
     }
 
@@ -565,7 +559,7 @@ struct TelemetryController: RouteCollection {
     private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
         let attemptContext = eventAttemptContext(for: event, fallback: "event")
         if let failure = ingestionPipeline.validateEvent(event) {
-            await recordAttempt(
+            await recordValidationFailureAttempt(
                 on: app,
                 context: attemptContext,
                 httpStatus: Int(failure.status.code),
@@ -587,22 +581,10 @@ struct TelemetryController: RouteCollection {
                 try await persistAnalyticsFunnelStepIfPresent(for: event, on: app)
                 try await persistRequestSpanIfPresent(for: event.payload, occurredAt: event.occurredAt, on: app)
             }
-            await recordAttempt(
-                on: app,
-                context: attemptContext,
-                httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: "accepted",
-                retryable: false
-            )
+            await recordAcceptedAttempt(on: app, context: attemptContext)
             return (nil, .accepted)
         } catch {
-            await recordAttempt(
-                on: app,
-                context: attemptContext,
-                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: "failed_ingestion_write",
-                retryable: true
-            )
+            await recordIngestionWriteFailureAttempt(on: app, context: attemptContext)
             return (String(describing: error), .internalServerError)
         }
     }
@@ -610,7 +592,7 @@ struct TelemetryController: RouteCollection {
     private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
         let initialAttemptContext = eventAttemptContext(for: event, fallback: "error")
         if let failure = ingestionPipeline.validateError(event) {
-            await recordAttempt(
+            await recordValidationFailureAttempt(
                 on: app,
                 context: initialAttemptContext,
                 httpStatus: Int(failure.status.code),
@@ -650,22 +632,10 @@ struct TelemetryController: RouteCollection {
                 try await upsertUserErrorCaseIfNeeded(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
                 try await upsertSecurityIncidentIfNeeded(for: enrichedEvent, on: app)
             }
-            await recordAttempt(
-                on: app,
-                context: enrichedAttemptContext,
-                httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: "accepted",
-                retryable: false
-            )
+            await recordAcceptedAttempt(on: app, context: enrichedAttemptContext)
             return (nil, .accepted)
         } catch {
-            await recordAttempt(
-                on: app,
-                context: enrichedAttemptContext,
-                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: "failed_ingestion_write",
-                retryable: true
-            )
+            await recordIngestionWriteFailureAttempt(on: app, context: enrichedAttemptContext)
             return (String(describing: error), .internalServerError)
         }
     }
@@ -708,6 +678,44 @@ struct TelemetryController: RouteCollection {
         } catch {
             app.logger.warning("\(warningPrefix): \(error)")
         }
+    }
+
+    private func recordAcceptedAttempt(on app: Application, context: AttemptContext) async {
+        await recordAttempt(
+            on: app,
+            context: context,
+            httpStatus: Int(HTTPResponseStatus.accepted.code),
+            validationResult: "accepted",
+            retryable: false
+        )
+    }
+
+    private func recordValidationFailureAttempt(
+        on app: Application,
+        context: AttemptContext,
+        httpStatus: Int,
+        validationResult: String,
+        retryable: Bool,
+        errorCode: String? = nil
+    ) async {
+        await recordAttempt(
+            on: app,
+            context: context,
+            httpStatus: httpStatus,
+            validationResult: validationResult,
+            retryable: retryable,
+            errorCode: errorCode
+        )
+    }
+
+    private func recordIngestionWriteFailureAttempt(on app: Application, context: AttemptContext) async {
+        await recordAttempt(
+            on: app,
+            context: context,
+            httpStatus: Int(HTTPResponseStatus.internalServerError.code),
+            validationResult: "failed_ingestion_write",
+            retryable: true
+        )
     }
 
     private func recordAttempt(
