@@ -9,8 +9,30 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
     case unknown
 
     static func parse(_ value: String?) -> TelemetrySourceRuntime? {
-        guard let value else { return nil }
-        return TelemetrySourceRuntime(rawValue: value.lowercased())
+        guard let rawValue = value?.trimmingCharacters(in: .whitespacesAndNewlines), rawValue.isEmpty == false else {
+            return nil
+        }
+
+        let normalized = rawValue.lowercased()
+        if let exactMatch = TelemetrySourceRuntime(rawValue: normalized) {
+            return exactMatch
+        }
+
+        switch normalized {
+        case "server", "backend":
+            return .api
+        case "mobile", "mobile_app", "ios_app", "iphone", "ipad":
+            return .ios
+        case "perf":
+            return .performance
+        default:
+            break
+        }
+
+        if normalized.contains("worker") { return .worker }
+        if normalized.contains("dependency") { return .dependency }
+        if normalized.contains("ios") || normalized.contains("mobile") { return .ios }
+        return nil
     }
 }
 
