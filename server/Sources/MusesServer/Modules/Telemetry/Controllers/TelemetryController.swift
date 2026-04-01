@@ -11,6 +11,66 @@ struct IncomingTelemetryEvent: Content {
     let requestID: String?
     let traceID: String?
     let actorID: UUID?
+    let sourceRuntime: TelemetrySourceRuntime?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case occurredAt
+        case payload
+        case requestID
+        case traceID
+        case actorID
+        case sourceRuntime = "source_runtime"
+    }
+
+    init(
+        id: UUID,
+        name: String,
+        occurredAt: Date,
+        payload: [String: String],
+        requestID: String?,
+        traceID: String?,
+        actorID: UUID?,
+        sourceRuntime: TelemetrySourceRuntime?
+    ) {
+        self.id = id
+        self.name = name
+        self.occurredAt = occurredAt
+        self.payload = payload
+        self.requestID = requestID
+        self.traceID = traceID
+        self.actorID = actorID
+        self.sourceRuntime = sourceRuntime
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(UUID.self, forKey: .id)
+        let name = try container.decode(String.self, forKey: .name)
+        let occurredAt = try container.decode(Date.self, forKey: .occurredAt)
+        let payload = try container.decode([String: String].self, forKey: .payload)
+        let requestID = try container.decodeIfPresent(String.self, forKey: .requestID)
+        let traceID = try container.decodeIfPresent(String.self, forKey: .traceID)
+        let actorID = try container.decodeIfPresent(UUID.self, forKey: .actorID)
+        let sourceRuntime = try container.decodeIfPresent(TelemetrySourceRuntime.self, forKey: .sourceRuntime)
+            ?? TelemetrySourceRuntime.infer(
+                runtimeHint: payload["runtime"],
+                sourceHint: payload["source"],
+                eventName: name
+            )
+
+        self.init(
+            id: id,
+            name: name,
+            occurredAt: occurredAt,
+            payload: payload,
+            requestID: requestID,
+            traceID: traceID,
+            actorID: actorID,
+            sourceRuntime: sourceRuntime
+        )
+    }
 }
 
 struct IncomingTelemetryEventBatch: Content {
@@ -430,21 +490,21 @@ struct TelemetryController: RouteCollection {
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
-        guard TelemetryCatalog.contains(eventName: metric.name) else {
+        if let failure = ingestionPipeline.validatePerformanceMetricName(metric.name) {
             await recordAttempt(
                 on: req.application,
                 eventID: nil,
-                sourceRuntime: metric.payload["runtime"] ?? metric.payload["source"] ?? "performance",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: metric.payload, explicitSourceRuntime: nil, fallback: "performance"),
                 clientCatalogVersion: metric.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: metric.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
+                httpStatus: Int(failure.status.code),
                 validationResult: "rejected_uncataloged_metric_name",
                 errorCode: nil,
-                retryable: false,
+                retryable: failure.retryable,
                 payloadSizeBytes: payloadSizeBytes(for: metric)
             )
-            throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry metric: \(metric.name)")
+            throw Abort(failure.status, reason: "Uncataloged telemetry metric: \(metric.name)")
         }
         let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
         let event = AnalyticsEvent(
@@ -454,7 +514,7 @@ struct TelemetryController: RouteCollection {
             context: LogContext(category: .telemetry, source: "performance"),
             payload: payload
         )
-        try await req.application.telemetryService.ingest(event)
+        try await ingestionPipeline.ingest(event, on: req.application)
         do {
             try await persistPerformanceMetric(metric, eventID: event.id, on: req.application)
             try await persistRequestSpanIfPresent(for: payload, occurredAt: event.occurredAt, on: req.application)
@@ -464,7 +524,7 @@ struct TelemetryController: RouteCollection {
         await recordAttempt(
             on: req.application,
             eventID: event.id,
-            sourceRuntime: payload["runtime"] ?? payload["source"] ?? "performance",
+            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: payload, explicitSourceRuntime: nil, fallback: "performance"),
             clientCatalogVersion: payload["catalog_version"],
             serverCatalogVersion: TelemetryCatalog.catalogVersion,
             catalogVersionStatus: catalogVersionStatus(for: payload["catalog_version"]),
@@ -478,6 +538,7 @@ struct TelemetryController: RouteCollection {
     }
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
+    private let ingestionPipeline = TelemetryIngestionPipeline()
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
@@ -503,25 +564,25 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        guard TelemetryCatalog.contains(eventName: event.name) else {
+        if let failure = ingestionPipeline.validateEvent(event) {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_event_name",
+                httpStatus: Int(failure.status.code),
+                validationResult: failure.validationResult,
                 errorCode: nil,
-                retryable: false,
+                retryable: failure.retryable,
                 payloadSizeBytes: payloadSizeBytes(for: event)
             )
-            return ("Uncataloged telemetry event: \(event.name)", .unprocessableEntity)
+            return (failure.reason, failure.status)
         }
 
         do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
+            try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"), on: app)
             do {
                 try await persistAnalyticsEventFact(for: event, on: app)
                 try await persistAnalyticsSessionFact(for: event, on: app, isErrorEvent: false)
@@ -534,7 +595,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
@@ -549,7 +610,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
@@ -564,52 +625,28 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        guard TelemetryCatalog.contains(eventName: event.name) else {
+        if let failure = ingestionPipeline.validateError(event) {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "error"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_event_name",
-                errorCode: event.payload["error_code"],
-                retryable: false,
+                httpStatus: Int(failure.status.code),
+                validationResult: failure.validationResult,
+                errorCode: failure.errorCode,
+                retryable: failure.retryable,
                 payloadSizeBytes: payloadSizeBytes(for: event)
             )
-            return ("Uncataloged telemetry event: \(event.name)", .unprocessableEntity)
-        }
-        if let errorCode = event.payload["error_code"], TelemetryCatalog.contains(errorCode: errorCode) == false {
-            await recordAttempt(
-                on: app,
-                eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
-                clientCatalogVersion: event.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_error_code",
-                errorCode: errorCode,
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: event)
-            )
-            return ("Uncataloged telemetry error code: \(errorCode)", .unprocessableEntity)
+            return (failure.reason, failure.status)
         }
 
-        let enrichedPayload = TelemetryIngressSupport.enrichedErrorPayload(for: event)
-        let enrichedEvent = IncomingTelemetryEvent(
-            id: event.id,
-            name: event.name,
-            occurredAt: event.occurredAt,
-            payload: enrichedPayload,
-            requestID: event.requestID,
-            traceID: event.traceID,
-            actorID: event.actorID
-        )
+        let enrichedEvent = ingestionPipeline.enrichError(event)
+        let enrichedPayload = enrichedEvent.payload
 
         do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+            try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"), on: app)
             do {
                 try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
             } catch {
@@ -631,7 +668,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: enrichedEvent.id,
-                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: enrichedPayload, explicitSourceRuntime: enrichedEvent.sourceRuntime, fallback: "error"),
                 clientCatalogVersion: enrichedPayload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
@@ -646,7 +683,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: enrichedEvent.id,
-                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: enrichedPayload, explicitSourceRuntime: enrichedEvent.sourceRuntime, fallback: "error"),
                 clientCatalogVersion: enrichedPayload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
@@ -673,21 +710,18 @@ struct TelemetryController: RouteCollection {
         retryable: Bool,
         payloadSizeBytes: Int
     ) async {
-        guard let writer = app.telemetryIngestionAttemptWriter else { return }
-        try? await writer.write(
-            TelemetryIngestionAttempt(
-                eventID: eventID,
-                sourceRuntime: sourceRuntime,
-                clientCatalogVersion: clientCatalogVersion,
-                serverCatalogVersion: serverCatalogVersion,
-                catalogVersionStatus: catalogVersionStatus,
-                receivedAt: Date(),
-                httpStatus: httpStatus,
-                validationResult: validationResult,
-                errorCode: errorCode,
-                retryable: retryable,
-                payloadSizeBytes: payloadSizeBytes
-            )
+        await ingestionPipeline.recordAttempt(
+            on: app,
+            eventID: eventID,
+            sourceRuntime: sourceRuntime,
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: serverCatalogVersion,
+            catalogVersionStatus: catalogVersionStatus,
+            httpStatus: httpStatus,
+            validationResult: validationResult,
+            errorCode: errorCode,
+            retryable: retryable,
+            payloadSizeBytes: payloadSizeBytes
         )
     }
 
@@ -785,6 +819,11 @@ struct TelemetryController: RouteCollection {
         }
 
         let dimensionsJSON = compactPayloadJSON(metric.payload)
+        let sourceRuntime = TelemetryIngressSupport.runtimeValue(
+            for: metric.payload,
+            explicitSourceRuntime: nil,
+            fallback: "performance"
+        )
         let insert = """
         INSERT INTO performance_metric_stream
             (id, metric_name, source_runtime, occurred_at, user_id, session_id, request_id, trace_id, metric_value, metric_unit, feature_area, dimensions_json)
@@ -792,7 +831,7 @@ struct TelemetryController: RouteCollection {
             (
                 \(sqlLiteral(eventID.uuidString))::uuid,
                 \(sqlLiteral(metric.name)),
-                \(sqlLiteral(metric.payload["runtime"] ?? metric.payload["source"] ?? "performance")),
+                \(sqlLiteral(sourceRuntime)),
                 \(sqlLiteral(Date())),
                 \(nullableUUIDLiteral(metric.payload["user_id"])),
                 \(nullableLiteral(metric.payload["session_id"])),
@@ -825,7 +864,7 @@ struct TelemetryController: RouteCollection {
         let screenViewIncrement = event.name.contains("screen") || event.name == "navigation.screen_shown" ? 1 : 0
         let errorIncrement = isErrorEvent ? 1 : 0
         let criticalErrorIncrement = isErrorEvent && event.payload["severity"] == "critical" ? 1 : 0
-        let platform = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let platform = TelemetryIngressSupport.inferredRuntime(for: event)
         let insert = """
         INSERT INTO analytics_session_fact
             (id, session_id, user_id, anonymous_id, started_at, ended_at, duration_ms, app_version, platform, network_profile, crashed, foreground_count, screen_view_count, error_count, critical_error_count)
@@ -992,7 +1031,7 @@ struct TelemetryController: RouteCollection {
             return
         }
 
-        let runtime = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let runtime = TelemetryIngressSupport.inferredRuntime(for: event)
         let releaseVersion = event.payload["app_version"] ?? event.payload["server_release"] ?? "unknown"
         let dayBucket = isoDateString(from: event.occurredAt)
         let criticalIncrement = event.payload["severity"] == "critical" ? 1 : 0
@@ -1208,7 +1247,7 @@ struct TelemetryController: RouteCollection {
                 \(sqlLiteral(incidentID.uuidString))::uuid,
                 \(sqlLiteral(event.occurredAt)),
                 'error_observed',
-                \(sqlLiteral(event.payload["runtime"] ?? event.payload["source"] ?? "telemetry")),
+                \(sqlLiteral(TelemetryIngressSupport.inferredRuntime(for: event))),
                 \(jsonColumnLiteral(compactPayloadJSON([
                     "event_id": event.id.uuidString,
                     "error_code": event.payload["error_code"] ?? event.name,
