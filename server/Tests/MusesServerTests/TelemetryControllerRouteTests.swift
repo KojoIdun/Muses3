@@ -1002,7 +1002,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             ],
             requestID: "req-1",
             traceID: "trace-1",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
 
         try app.test(.POST, "telemetry/events", beforeRequest: { req in
@@ -1047,7 +1048,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             ],
             requestID: "req-2",
             traceID: "trace-2",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
 
         try app.test(.POST, "telemetry/errors", beforeRequest: { req in
@@ -1089,7 +1091,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             ],
             requestID: "req-missing-catalog-version-1",
             traceID: "trace-missing-catalog-version-1",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
 
         try app.test(.POST, "telemetry/events", beforeRequest: { req in
@@ -1126,7 +1129,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 payload: ["runtime": "ios", "catalog_version": TelemetryCatalog.catalogVersion, "route": "/feed"],
                 requestID: "req-batch-1",
                 traceID: "trace-batch-1",
-                actorID: UUID()
+                actorID: UUID(),
+                sourceRuntime: nil
             ),
             IncomingTelemetryEvent(
                 id: rejectedID,
@@ -1135,7 +1139,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 payload: ["runtime": "ios", "catalog_version": "catalog_client_v4"],
                 requestID: "req-batch-2",
                 traceID: "trace-batch-2",
-                actorID: UUID()
+                actorID: UUID(),
+                sourceRuntime: nil
             )
         ])
 
@@ -1191,7 +1196,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 ],
                 requestID: "req-error-batch-1",
                 traceID: "trace-error-batch-1",
-                actorID: UUID()
+                actorID: UUID(),
+                sourceRuntime: nil
             ),
             IncomingTelemetryEvent(
                 id: rejectedID,
@@ -1204,7 +1210,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
                 ],
                 requestID: "req-error-batch-2",
                 traceID: "trace-error-batch-2",
-                actorID: UUID()
+                actorID: UUID(),
+                sourceRuntime: nil
             )
         ])
 
@@ -1257,7 +1264,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             ],
             requestID: "req-3",
             traceID: "trace-3",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
 
         try app.test(.POST, "telemetry/errors", beforeRequest: { req in
@@ -1318,7 +1326,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             ],
             requestID: "req-missing-catalog-version-2",
             traceID: "trace-missing-catalog-version-2",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
 
         try app.test(.POST, "telemetry/errors", beforeRequest: { req in
