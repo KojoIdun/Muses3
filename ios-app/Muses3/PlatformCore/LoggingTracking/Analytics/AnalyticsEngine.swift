@@ -59,9 +59,16 @@ public actor AnalyticsEngine {
         let resolvedBatchSize = max(1, batchSize ?? deliveryConfiguration.batchSize)
 
         for _ in 0..<resolvedMaxBatches {
+            let asOf = Date()
             let batch: [PersistedTelemetryEnvelope]
             do {
-                batch = try await outbox.nextBatch(limit: resolvedBatchSize, asOf: Date())
+                let snapshot = try await outbox.snapshot(asOf: asOf)
+                let oldestAgeSeconds = snapshot.oldestPendingCreatedAt.map { asOf.timeIntervalSince($0) }
+                await deliveryDiagnostics.recordTelemetryQueueSnapshot(
+                    pendingCount: snapshot.pendingCount,
+                    oldestAgeSeconds: oldestAgeSeconds
+                )
+                batch = try await outbox.nextBatch(limit: resolvedBatchSize, asOf: asOf)
             } catch {
                 await logger?.log(.error, "Telemetry outbox read failed", context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)]))
                 return
