@@ -80,6 +80,25 @@ final class TelemetryIngressSupportTests: XCTestCase {
         XCTAssertEqual(event.sourceRuntime, .ios)
     }
 
+    func testIncomingEventDecodingMapsLegacyPayloadSourceToTypedSourceRuntimeWhenRuntimeMissing() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let json = """
+        {
+          "id": "9DDF9A7E-B677-4A4F-B388-E066FBF36A3F",
+          "name": "error.report.captured",
+          "occurredAt": "2026-03-31T21:30:00Z",
+          "payload": {
+            "source": "worker"
+          }
+        }
+        """.data(using: .utf8)!
+
+        let event = try decoder.decode(IncomingTelemetryEvent.self, from: json)
+
+        XCTAssertEqual(event.sourceRuntime, .worker)
+    }
+
     func testFingerprintRoutesToRuntimeSpecificStrategies() {
         let worker = makeIncomingEvent(name: "error.report.captured", payload: [
             "worker_name": "analytics_flush",
