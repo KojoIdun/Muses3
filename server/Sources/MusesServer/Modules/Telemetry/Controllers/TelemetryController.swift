@@ -819,6 +819,11 @@ struct TelemetryController: RouteCollection {
         }
 
         let dimensionsJSON = compactPayloadJSON(metric.payload)
+        let sourceRuntime = TelemetryIngressSupport.runtimeValue(
+            for: metric.payload,
+            explicitSourceRuntime: nil,
+            fallback: "performance"
+        )
         let insert = """
         INSERT INTO performance_metric_stream
             (id, metric_name, source_runtime, occurred_at, user_id, session_id, request_id, trace_id, metric_value, metric_unit, feature_area, dimensions_json)
@@ -826,7 +831,7 @@ struct TelemetryController: RouteCollection {
             (
                 \(sqlLiteral(eventID.uuidString))::uuid,
                 \(sqlLiteral(metric.name)),
-                \(sqlLiteral(metric.payload["runtime"] ?? metric.payload["source"] ?? "performance")),
+                \(sqlLiteral(sourceRuntime)),
                 \(sqlLiteral(Date())),
                 \(nullableUUIDLiteral(metric.payload["user_id"])),
                 \(nullableLiteral(metric.payload["session_id"])),
@@ -859,7 +864,7 @@ struct TelemetryController: RouteCollection {
         let screenViewIncrement = event.name.contains("screen") || event.name == "navigation.screen_shown" ? 1 : 0
         let errorIncrement = isErrorEvent ? 1 : 0
         let criticalErrorIncrement = isErrorEvent && event.payload["severity"] == "critical" ? 1 : 0
-        let platform = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let platform = TelemetryIngressSupport.inferredRuntime(for: event)
         let insert = """
         INSERT INTO analytics_session_fact
             (id, session_id, user_id, anonymous_id, started_at, ended_at, duration_ms, app_version, platform, network_profile, crashed, foreground_count, screen_view_count, error_count, critical_error_count)
@@ -1026,7 +1031,7 @@ struct TelemetryController: RouteCollection {
             return
         }
 
-        let runtime = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let runtime = TelemetryIngressSupport.inferredRuntime(for: event)
         let releaseVersion = event.payload["app_version"] ?? event.payload["server_release"] ?? "unknown"
         let dayBucket = isoDateString(from: event.occurredAt)
         let criticalIncrement = event.payload["severity"] == "critical" ? 1 : 0
@@ -1242,7 +1247,7 @@ struct TelemetryController: RouteCollection {
                 \(sqlLiteral(incidentID.uuidString))::uuid,
                 \(sqlLiteral(event.occurredAt)),
                 'error_observed',
-                \(sqlLiteral(event.payload["runtime"] ?? event.payload["source"] ?? "telemetry")),
+                \(sqlLiteral(TelemetryIngressSupport.inferredRuntime(for: event))),
                 \(jsonColumnLiteral(compactPayloadJSON([
                     "event_id": event.id.uuidString,
                     "error_code": event.payload["error_code"] ?? event.name,
