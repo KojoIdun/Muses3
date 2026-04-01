@@ -454,7 +454,7 @@ struct TelemetryController: RouteCollection {
             context: LogContext(category: .telemetry, source: "performance"),
             payload: payload
         )
-        try await req.application.telemetryService.ingest(event)
+        try await ingestionPipeline.ingest(event, on: req.application)
         do {
             try await persistPerformanceMetric(metric, eventID: event.id, on: req.application)
             try await persistRequestSpanIfPresent(for: payload, occurredAt: event.occurredAt, on: req.application)
@@ -522,7 +522,7 @@ struct TelemetryController: RouteCollection {
         }
 
         do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
+            try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"), on: app)
             do {
                 try await persistAnalyticsEventFact(for: event, on: app)
                 try await persistAnalyticsSessionFact(for: event, on: app, isErrorEvent: false)
@@ -586,7 +586,7 @@ struct TelemetryController: RouteCollection {
         let enrichedPayload = enrichedEvent.payload
 
         do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
+            try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"), on: app)
             do {
                 try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
             } catch {
@@ -650,21 +650,18 @@ struct TelemetryController: RouteCollection {
         retryable: Bool,
         payloadSizeBytes: Int
     ) async {
-        guard let writer = app.telemetryIngestionAttemptWriter else { return }
-        try? await writer.write(
-            TelemetryIngestionAttempt(
-                eventID: eventID,
-                sourceRuntime: sourceRuntime,
-                clientCatalogVersion: clientCatalogVersion,
-                serverCatalogVersion: serverCatalogVersion,
-                catalogVersionStatus: catalogVersionStatus,
-                receivedAt: Date(),
-                httpStatus: httpStatus,
-                validationResult: validationResult,
-                errorCode: errorCode,
-                retryable: retryable,
-                payloadSizeBytes: payloadSizeBytes
-            )
+        await ingestionPipeline.recordAttempt(
+            on: app,
+            eventID: eventID,
+            sourceRuntime: sourceRuntime,
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: serverCatalogVersion,
+            catalogVersionStatus: catalogVersionStatus,
+            httpStatus: httpStatus,
+            validationResult: validationResult,
+            errorCode: errorCode,
+            retryable: retryable,
+            payloadSizeBytes: payloadSizeBytes
         )
     }
 

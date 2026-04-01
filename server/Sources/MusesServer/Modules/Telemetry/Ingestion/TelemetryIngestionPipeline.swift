@@ -1,15 +1,22 @@
 import Foundation
+import Vapor
 
 struct TelemetryIngestionPipeline {
     private let validationStage: TelemetryValidationStage
     private let enrichmentStage: TelemetryEnrichmentStage
+    private let persistenceStage: TelemetryPersistenceStage
+    private let attemptRecordingStage: TelemetryAttemptRecordingStage
 
     init(
         validationStage: TelemetryValidationStage = TelemetryValidationStage(),
-        enrichmentStage: TelemetryEnrichmentStage = TelemetryEnrichmentStage()
+        enrichmentStage: TelemetryEnrichmentStage = TelemetryEnrichmentStage(),
+        persistenceStage: TelemetryPersistenceStage = TelemetryPersistenceStage(),
+        attemptRecordingStage: TelemetryAttemptRecordingStage = TelemetryAttemptRecordingStage()
     ) {
         self.validationStage = validationStage
         self.enrichmentStage = enrichmentStage
+        self.persistenceStage = persistenceStage
+        self.attemptRecordingStage = attemptRecordingStage
     }
 
     func validateEvent(_ event: IncomingTelemetryEvent) -> TelemetryValidationStage.Failure? {
@@ -29,5 +36,37 @@ struct TelemetryIngestionPipeline {
 
     func enrichError(_ event: IncomingTelemetryEvent) -> IncomingTelemetryEvent {
         enrichmentStage.enrichErrorEvent(event)
+    }
+
+    func ingest(_ event: AnalyticsEvent, on app: Application) async throws {
+        try await persistenceStage.ingest(event, on: app)
+    }
+
+    func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        clientCatalogVersion: String?,
+        serverCatalogVersion: String,
+        catalogVersionStatus: TelemetryCatalogVersionStatus,
+        httpStatus: Int?,
+        validationResult: String,
+        errorCode: String?,
+        retryable: Bool,
+        payloadSizeBytes: Int
+    ) async {
+        await attemptRecordingStage.record(
+            on: app,
+            eventID: eventID,
+            sourceRuntime: sourceRuntime,
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: serverCatalogVersion,
+            catalogVersionStatus: catalogVersionStatus,
+            httpStatus: httpStatus,
+            validationResult: validationResult,
+            errorCode: errorCode,
+            retryable: retryable,
+            payloadSizeBytes: payloadSizeBytes
+        )
     }
 }

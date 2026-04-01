@@ -19,7 +19,7 @@ This plan is written to be actionable immediately and includes a full file manif
 - ✅ Phase 1 scaffolding started: canonical schema file + generator + parity checker now exist.
 - ⏳ Remaining for Phase 1 completion: migrate iOS namespaced constants to generated definitions (currently only set-level parity is generated).
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
-- 🟡 Phase 3 started: ingestion validation/enrichment stages and pipeline scaffolding added; controller now delegates validation + error enrichment through pipeline.
+- 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters.
 - ⏳ Phases 4–5 not started.
 
 **How we know a phase is done:**
