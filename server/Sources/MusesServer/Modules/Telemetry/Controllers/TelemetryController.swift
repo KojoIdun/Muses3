@@ -518,11 +518,12 @@ struct TelemetryController: RouteCollection {
             payload: payload
         )
         try await ingestionPipeline.ingest(event, on: req.application)
-        do {
+        await runBestEffort(
+            "performance metric supplemental persistence failed for \(event.id)",
+            on: req.application
+        ) {
             try await persistPerformanceMetric(metric, eventID: event.id, on: req.application)
             try await persistRequestSpanIfPresent(for: payload, occurredAt: event.occurredAt, on: req.application)
-        } catch {
-            req.application.logger.warning("performance metric supplemental persistence failed for \(event.id): \(error)")
         }
         let acceptedAttemptContext = metricAttemptContext(for: metric, payload: payload, eventID: event.id)
         await recordAttempt(
@@ -576,14 +577,15 @@ struct TelemetryController: RouteCollection {
 
         do {
             try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"), on: app)
-            do {
+            await runBestEffort(
+                "analytics event fact persistence failed for \(event.id)",
+                on: app
+            ) {
                 try await persistAnalyticsEventFact(for: event, on: app)
                 try await persistAnalyticsSessionFact(for: event, on: app, isErrorEvent: false)
                 try await persistExperimentAssignmentIfPresent(for: event, on: app)
                 try await persistAnalyticsFunnelStepIfPresent(for: event, on: app)
                 try await persistRequestSpanIfPresent(for: event.payload, occurredAt: event.occurredAt, on: app)
-            } catch {
-                app.logger.warning("analytics event fact persistence failed for \(event.id): \(error)")
             }
             await recordAttempt(
                 on: app,
@@ -628,12 +630,16 @@ struct TelemetryController: RouteCollection {
 
         do {
             try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"), on: app)
-            do {
+            await runBestEffort(
+                "client crash report persistence failed for \(enrichedEvent.id)",
+                on: app
+            ) {
                 try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
-            } catch {
-                app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
             }
-            do {
+            await runBestEffort(
+                "error supplemental persistence failed for \(enrichedEvent.id)",
+                on: app
+            ) {
                 try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
                 try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
                 try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
@@ -643,8 +649,6 @@ struct TelemetryController: RouteCollection {
                 try await updateErrorFingerprintImpactDaily(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
                 try await upsertUserErrorCaseIfNeeded(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
                 try await upsertSecurityIncidentIfNeeded(for: enrichedEvent, on: app)
-            } catch {
-                app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
             }
             await recordAttempt(
                 on: app,
@@ -692,6 +696,18 @@ struct TelemetryController: RouteCollection {
             payloadSizeBytes: payloadSizeBytes(for: metric),
             errorCode: nil
         )
+    }
+
+    private func runBestEffort(
+        _ warningPrefix: String,
+        on app: Application,
+        operation: () async throws -> Void
+    ) async {
+        do {
+            try await operation()
+        } catch {
+            app.logger.warning("\(warningPrefix): \(error)")
+        }
     }
 
     private func recordAttempt(
