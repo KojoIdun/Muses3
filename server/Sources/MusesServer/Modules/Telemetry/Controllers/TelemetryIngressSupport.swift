@@ -50,6 +50,32 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
 }
 
 enum TelemetryIngressSupport {
+    private static func resolvedRuntime(
+        payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        eventName: String?,
+        fallback: String,
+        allowRawSourceFallback: Bool
+    ) -> String {
+        if let explicitSourceRuntime {
+            return explicitSourceRuntime.rawValue
+        }
+        if let inferredRuntime = TelemetrySourceRuntime.infer(
+            runtimeHint: payload["runtime"],
+            sourceHint: payload["source"],
+            eventName: eventName
+        ) {
+            return inferredRuntime.rawValue
+        }
+        if let runtime = payload["runtime"], runtime.isEmpty == false {
+            return runtime
+        }
+        if allowRawSourceFallback, let source = payload["source"], source.isEmpty == false {
+            return source
+        }
+        return fallback
+    }
+
     static func runtimeValue(for event: IncomingTelemetryEvent, fallback: String) -> String {
         runtimeValue(
             for: event.payload,
@@ -63,23 +89,13 @@ enum TelemetryIngressSupport {
         explicitSourceRuntime: TelemetrySourceRuntime?,
         fallback: String
     ) -> String {
-        if let explicitSourceRuntime {
-            return explicitSourceRuntime.rawValue
-        }
-        if let inferredRuntime = TelemetrySourceRuntime.infer(
-            runtimeHint: payload["runtime"],
-            sourceHint: payload["source"],
-            eventName: nil
-        ) {
-            return inferredRuntime.rawValue
-        }
-        if let runtime = payload["runtime"], runtime.isEmpty == false {
-            return runtime
-        }
-        if let source = payload["source"], source.isEmpty == false {
-            return source
-        }
-        return fallback
+        resolvedRuntime(
+            payload: payload,
+            explicitSourceRuntime: explicitSourceRuntime,
+            eventName: nil,
+            fallback: fallback,
+            allowRawSourceFallback: true
+        )
     }
 
     static func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
@@ -105,23 +121,13 @@ enum TelemetryIngressSupport {
     }
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        if let explicitSourceRuntime = event.sourceRuntime {
-            return explicitSourceRuntime.rawValue
-        }
-        if let inferredRuntime = TelemetrySourceRuntime.infer(
-            runtimeHint: event.payload["runtime"],
-            sourceHint: event.payload["source"],
-            eventName: event.name
-        ) {
-            return inferredRuntime.rawValue
-        }
-        if let runtime = event.payload["runtime"], runtime.isEmpty == false {
-            if let parsedRuntime = TelemetrySourceRuntime.parse(runtime) {
-                return parsedRuntime.rawValue
-            }
-            return runtime
-        }
-        return TelemetrySourceRuntime.api.rawValue
+        resolvedRuntime(
+            payload: event.payload,
+            explicitSourceRuntime: event.sourceRuntime,
+            eventName: event.name,
+            fallback: TelemetrySourceRuntime.api.rawValue,
+            allowRawSourceFallback: false
+        )
     }
 
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
