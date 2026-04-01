@@ -9,6 +9,7 @@ public actor AnalyticsEngine {
     private let logger: AppLogger?
     private let deliveryConfiguration: TelemetryDeliveryConfiguration
     private var flushScheduler: TelemetryFlushScheduler?
+    private var hasLoggedSnapshotFailure = false
 
     public init(
         filter: PrivacyAwareEventFilter = PrivacyAwareEventFilter(),
@@ -67,12 +68,16 @@ public actor AnalyticsEngine {
                     pendingCount: snapshot.pendingCount,
                     oldestAgeSeconds: oldestAgeSeconds
                 )
+                hasLoggedSnapshotFailure = false
             } catch {
-                await logger?.log(
-                    .warning,
-                    "Telemetry outbox snapshot failed; continuing flush without snapshot diagnostics",
-                    context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)])
-                )
+                if hasLoggedSnapshotFailure == false {
+                    await logger?.log(
+                        .warning,
+                        "Telemetry outbox snapshot failed; continuing flush without snapshot diagnostics",
+                        context: LogContext(category: .analytics, metadata: ["reason": String(describing: error)])
+                    )
+                    hasLoggedSnapshotFailure = true
+                }
             }
 
             let batch: [PersistedTelemetryEnvelope]
