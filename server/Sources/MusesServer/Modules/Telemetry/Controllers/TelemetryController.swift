@@ -23,6 +23,51 @@ struct IncomingTelemetryEvent: Content {
         case actorID
         case sourceRuntime = "source_runtime"
     }
+
+    init(
+        id: UUID,
+        name: String,
+        occurredAt: Date,
+        payload: [String: String],
+        requestID: String?,
+        traceID: String?,
+        actorID: UUID?,
+        sourceRuntime: TelemetrySourceRuntime?
+    ) {
+        self.id = id
+        self.name = name
+        self.occurredAt = occurredAt
+        self.payload = payload
+        self.requestID = requestID
+        self.traceID = traceID
+        self.actorID = actorID
+        self.sourceRuntime = sourceRuntime
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(UUID.self, forKey: .id)
+        let name = try container.decode(String.self, forKey: .name)
+        let occurredAt = try container.decode(Date.self, forKey: .occurredAt)
+        let payload = try container.decode([String: String].self, forKey: .payload)
+        let requestID = try container.decodeIfPresent(String.self, forKey: .requestID)
+        let traceID = try container.decodeIfPresent(String.self, forKey: .traceID)
+        let actorID = try container.decodeIfPresent(UUID.self, forKey: .actorID)
+        let sourceRuntime = try container.decodeIfPresent(TelemetrySourceRuntime.self, forKey: .sourceRuntime)
+            ?? TelemetrySourceRuntime.parse(payload["runtime"])
+            ?? TelemetrySourceRuntime.parse(payload["source"])
+
+        self.init(
+            id: id,
+            name: name,
+            occurredAt: occurredAt,
+            payload: payload,
+            requestID: requestID,
+            traceID: traceID,
+            actorID: actorID,
+            sourceRuntime: sourceRuntime
+        )
+    }
 }
 
 struct IncomingTelemetryEventBatch: Content {
