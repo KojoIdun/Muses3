@@ -18,7 +18,9 @@ This plan is written to be actionable immediately and includes a full file manif
 ## Current implementation status (live)
 - ✅ Phase 1 completed: canonical schema + generator + parity checker are in place, CI runs generation/parity checks, and iOS namespaced catalog constants now come from generated definitions.
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
+  - ✅ Increment landed: unit coverage added for delivery configuration bounds/default-preservation behavior (clamp invalid values to safe minimums while preserving explicit valid knobs).
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters; dedicated pipeline unit tests now added.
+  - ✅ Increment landed: ingestion pipeline tests now explicitly cover performance metric catalog validation path (`validatePerformanceMetricName`) for accept/reject behavior.
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
   - ✅ Increment landed: ingress decode now maps legacy `payload.runtime` / `payload.source` hints into typed `source_runtime` when explicit `source_runtime` is absent, preserving rollout compatibility while keeping typed precedence.
   - ✅ Increment landed: runtime parser now normalizes common legacy aliases (for example `mobile_app`, `ios_app`, `backend`, worker/dependency flavored sources) into typed runtime values during compatibility mapping.

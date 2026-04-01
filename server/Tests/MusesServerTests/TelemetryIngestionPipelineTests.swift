@@ -48,6 +48,11 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
         XCTAssertNotNil(enriched.payload["error_fingerprint"])
     }
 
+    func testValidatePerformanceMetricNameUsesCatalogValidation() {
+        XCTAssertNotNil(pipeline.validatePerformanceMetricName("metric.not_in_catalog"))
+        XCTAssertNil(pipeline.validatePerformanceMetricName("feed.render.latency"))
+    }
+
     private func makeEvent(
         name: String,
         payload: [String: String] = [:],
