@@ -46,6 +46,8 @@ private enum AlertNotificationDelivererStorageKey: StorageKey {
 
 
 private enum ObservabilityFallbackPolicy {
+    static let overrideEnvironmentVariable = "ALLOW_NOOP_OBSERVABILITY_SERVICES"
+
     static func allowsNoOpObservabilityFallback(environmentName: String, overrideValue: String?) -> Bool {
         let normalized = environmentName.lowercased()
         if normalized == "testing" || normalized == "development" || normalized == "dev" {
@@ -65,13 +67,17 @@ extension Application {
     private var allowsNoOpObservabilityFallbacks: Bool {
         ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(
             environmentName: environment.name,
-            overrideValue: Environment.get("ALLOW_NOOP_OBSERVABILITY_SERVICES")
+            overrideValue: Environment.get(ObservabilityFallbackPolicy.overrideEnvironmentVariable)
         )
     }
 
     private func disallowNoOpFallback(_ serviceName: String) {
         guard allowsNoOpObservabilityFallbacks == false else { return }
-        fatalError("No-op observability fallback for \(serviceName) is not allowed in \(environment.name). Configure concrete services in registerServices or set ALLOW_NOOP_OBSERVABILITY_SERVICES=1 for emergency override.")
+        fatalError(
+            "No-op observability fallback for \(serviceName) is not allowed in \(environment.name). " +
+                "Configure concrete services in registerServices or set \(ObservabilityFallbackPolicy.overrideEnvironmentVariable) " +
+                "to a truthy value (1/true/yes/on) for emergency override."
+        )
     }
 
     var appLogger: AppLogger {

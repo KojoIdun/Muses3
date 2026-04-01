@@ -36,6 +36,10 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: ingress support now provides an event-level runtime resolver helper used by controller pipeline call-sites, reducing repeated payload/source-runtime wiring logic.
 - 🟡 Phase 5 started: non-dev/test no-op observability fallbacks now fail fast unless explicitly overridden via `ALLOW_NOOP_OBSERVABILITY_SERVICES=1`.
   - ✅ Increment landed: override parsing now accepts common truthy values (`1`, `true`, `yes`, `on`) for `ALLOW_NOOP_OBSERVABILITY_SERVICES`, reducing emergency-override misconfiguration risk.
+<<<<<<< codex/audit-telemetry-framework-for-scalability-zr12xx
+  - ✅ Increment landed: fail-fast error messaging now references truthy override semantics (`1/true/yes/on`) to align operator guidance with runtime parsing behavior.
+=======
+>>>>>>> ArchitectureRestructuring
 
 **How we know a phase is done:**
 - A phase is done only when its deliverables are merged **and** all listed validation checks pass.
