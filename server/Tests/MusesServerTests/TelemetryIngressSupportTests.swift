@@ -16,7 +16,8 @@ final class TelemetryIngressSupportTests: XCTestCase {
             ],
             requestID: "req-1",
             traceID: "trace-1",
-            actorID: actorID
+            actorID: actorID,
+            sourceRuntime: nil
         )
 
         let event = TelemetryIngressSupport.makeAnalyticsEvent(from: incoming, kind: "event")
@@ -37,6 +38,26 @@ final class TelemetryIngressSupportTests: XCTestCase {
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: ["source": "mobile_app"])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "ios.crash.reported", payload: [:])), "ios")
         XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: makeIncomingEvent(name: "error.report.captured", payload: [:])), "api")
+    }
+
+
+    func testTypedSourceRuntimeTakesPrecedenceOverPayloadRuntimeHints() {
+        let event = IncomingTelemetryEvent(
+            id: UUID(),
+            name: "error.report.captured",
+            occurredAt: Date(timeIntervalSince1970: 1_710_000_200),
+            payload: ["runtime": "dependency", "source": "worker"],
+            requestID: nil,
+            traceID: nil,
+            actorID: nil,
+            sourceRuntime: .ios
+        )
+
+        XCTAssertEqual(TelemetryIngressSupport.inferredRuntime(for: event), "ios")
+        XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "event"),
+            "ios"
+        )
     }
 
     func testFingerprintRoutesToRuntimeSpecificStrategies() {
@@ -114,7 +135,8 @@ final class TelemetryIngressSupportTests: XCTestCase {
             payload: payload,
             requestID: "req-test",
             traceID: "trace-test",
-            actorID: UUID()
+            actorID: UUID(),
+            sourceRuntime: nil
         )
     }
 }
