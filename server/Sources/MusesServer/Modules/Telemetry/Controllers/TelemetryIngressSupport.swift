@@ -1,6 +1,118 @@
 import Foundation
 
+enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
+    case api
+    case ios
+    case worker
+    case dependency
+    case performance
+    case unknown
+
+    static func parse(_ value: String?) -> TelemetrySourceRuntime? {
+        guard let rawValue = value?.trimmingCharacters(in: .whitespacesAndNewlines), rawValue.isEmpty == false else {
+            return nil
+        }
+
+        let normalized = rawValue.lowercased()
+        if let exactMatch = TelemetrySourceRuntime(rawValue: normalized) {
+            return exactMatch
+        }
+
+        switch normalized {
+        case "server", "backend":
+            return .api
+        case "mobile", "mobile_app", "ios_app", "iphone", "ipad":
+            return .ios
+        case "perf":
+            return .performance
+        default:
+            break
+        }
+
+        if normalized.contains("worker") { return .worker }
+        if normalized.contains("dependency") { return .dependency }
+        if normalized.contains("ios") || normalized.contains("mobile") { return .ios }
+        return nil
+    }
+
+    static func infer(runtimeHint: String?, sourceHint: String?, eventName: String?) -> TelemetrySourceRuntime? {
+        if let parsedRuntime = parse(runtimeHint) {
+            return parsedRuntime
+        }
+        if let parsedSource = parse(sourceHint) {
+            return parsedSource
+        }
+        if let normalizedName = eventName?.lowercased(), normalizedName.contains("crash") {
+            return .ios
+        }
+        return nil
+    }
+}
+
 enum TelemetryIngressSupport {
+    private static func normalizedSource(_ payload: [String: String]) -> String? {
+        guard let source = payload["source"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              source.isEmpty == false else {
+            return nil
+        }
+        return source.lowercased()
+    }
+
+    private static func sourceMatchesAny(_ payload: [String: String], aliases: Set<String>) -> Bool {
+        guard let normalizedSource = normalizedSource(payload) else {
+            return false
+        }
+        return aliases.contains(normalizedSource)
+    }
+
+    private static func resolvedRuntime(
+        payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        eventName: String?,
+        fallback: String,
+        allowRawSourceFallback: Bool
+    ) -> String {
+        if let explicitSourceRuntime {
+            return explicitSourceRuntime.rawValue
+        }
+        if let inferredRuntime = TelemetrySourceRuntime.infer(
+            runtimeHint: payload["runtime"],
+            sourceHint: payload["source"],
+            eventName: eventName
+        ) {
+            return inferredRuntime.rawValue
+        }
+        if let runtime = payload["runtime"], runtime.isEmpty == false {
+            return runtime
+        }
+        if allowRawSourceFallback, let source = payload["source"], source.isEmpty == false {
+            return source
+        }
+        return fallback
+    }
+
+    static func runtimeValue(for event: IncomingTelemetryEvent, fallback: String) -> String {
+        runtimeValue(
+            for: event.payload,
+            explicitSourceRuntime: event.sourceRuntime,
+            fallback: fallback
+        )
+    }
+
+    static func runtimeValue(
+        for payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        fallback: String
+    ) -> String {
+        resolvedRuntime(
+            payload: payload,
+            explicitSourceRuntime: explicitSourceRuntime,
+            eventName: nil,
+            fallback: fallback,
+            allowRawSourceFallback: true
+        )
+    }
+
     static func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
         var payload = event.payload
         payload["kind"] = kind
@@ -16,7 +128,7 @@ enum TelemetryIngressSupport {
                 route: payload["route"] ?? payload["screen_or_route"],
                 workerName: payload["worker_name"] ?? payload["job_name"],
                 category: .telemetry,
-                source: payload["runtime"] ?? payload["source"] ?? kind,
+                source: runtimeValue(for: payload, explicitSourceRuntime: event.sourceRuntime, fallback: kind),
                 metadata: payload
             ),
             payload: payload
@@ -24,16 +136,13 @@ enum TelemetryIngressSupport {
     }
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        if let runtime = event.payload["runtime"], runtime.isEmpty == false {
-            return runtime
-        }
-        if let source = event.payload["source"]?.lowercased() {
-            if source.contains("worker") { return "worker" }
-            if source.contains("dependency") { return "dependency" }
-            if source.contains("ios") || source.contains("mobile") { return "ios" }
-        }
-        if event.name.lowercased().contains("crash") { return "ios" }
-        return "api"
+        resolvedRuntime(
+            payload: event.payload,
+            explicitSourceRuntime: event.sourceRuntime,
+            eventName: event.name,
+            fallback: TelemetrySourceRuntime.api.rawValue,
+            allowRawSourceFallback: false
+        )
     }
 
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
@@ -98,7 +207,7 @@ enum TelemetryIngressSupport {
             return false
         }
 
-        if event.payload["source"] == "crash_reporter" {
+        if sourceMatchesAny(event.payload, aliases: ["crash_reporter", "crash-reporter"]) {
             return true
         }
 
@@ -128,7 +237,7 @@ enum TelemetryIngressSupport {
             return false
         }
 
-        if event.payload["source"] == "diagnostics_center" || event.payload["source"] == "observability_center" {
+        if sourceMatchesAny(event.payload, aliases: ["diagnostics_center", "observability_center", "diagnostics-center", "observability-center"]) {
             return true
         }
 
