@@ -37,13 +37,22 @@ struct TelemetryAttemptRecordingStage {
                 "source_runtime": .string(sourceRuntime),
                 "validation_result": .string(validationResult),
                 "catalog_version_status": .string(catalogVersionStatus.rawValue),
+                "server_catalog_version": .string(serverCatalogVersion),
+                "retryable": .stringConvertible(retryable),
+                "payload_size_bytes": .stringConvertible(payloadSizeBytes),
                 "error": .string(String(describing: error))
             ]
+            if let clientCatalogVersion {
+                metadata["client_catalog_version"] = .string(clientCatalogVersion)
+            }
             if let eventID {
                 metadata["event_id"] = .string(eventID.uuidString)
             }
             if let httpStatus {
                 metadata["http_status"] = .stringConvertible(httpStatus)
+            }
+            if let errorCode {
+                metadata["error_code"] = .string(errorCode)
             }
             app.logger.warning(
                 "Telemetry attempt recording failed",
