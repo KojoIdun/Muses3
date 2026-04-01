@@ -81,7 +81,7 @@ public nonisolated struct FeatureStateSnapshotRecord: Codable, Sendable {
 
 public protocol TelemetryOutboxStoring: Sendable {
     func enqueue(_ envelope: PersistedTelemetryEnvelope) async throws
-    func snapshot(asOf date: Date) async throws -> TelemetryOutboxSnapshot
+    func snapshot() async throws -> TelemetryOutboxSnapshot
     func nextBatch(limit: Int, asOf date: Date) async throws -> [PersistedTelemetryEnvelope]
     func markDelivered(ids: [UUID]) async throws
     func recordDeliveryFailure(ids: [UUID], reason: String, nextAttemptAt: Date) async throws

@@ -77,7 +77,7 @@ public actor ClientLocalTelemetryOutboxStore: TelemetryOutboxStoring {
             .map { $0 }
     }
 
-    public func snapshot(asOf _: Date) async throws -> TelemetryOutboxSnapshot {
+    public func snapshot() async throws -> TelemetryOutboxSnapshot {
         let pending = try await loadRecords()
             .sorted { $0.createdAt < $1.createdAt }
         return TelemetryOutboxSnapshot(

@@ -62,7 +62,7 @@ public actor AnalyticsEngine {
             let asOf = Date()
             let batch: [PersistedTelemetryEnvelope]
             do {
-                let snapshot = try await outbox.snapshot(asOf: asOf)
+                let snapshot = try await outbox.snapshot()
                 let oldestAgeSeconds = snapshot.oldestPendingCreatedAt.map { asOf.timeIntervalSince($0) }
                 await deliveryDiagnostics.recordTelemetryQueueSnapshot(
                     pendingCount: snapshot.pendingCount,

@@ -20,6 +20,7 @@ This plan is written to be actionable immediately and includes a full file manif
 - 🟡 Phase 2 started: `TelemetryDeliveryConfiguration` introduced and wired with default-equivalent behavior.
   - ✅ Increment landed: unit coverage added for delivery configuration bounds/default-preservation behavior (clamp invalid values to safe minimums while preserving explicit valid knobs).
   - ✅ Increment landed: analytics flush path now emits queue snapshot diagnostics (`pending_count`, `oldest_age_seconds`) from full outbox snapshot state (including retry-scheduled entries) before delivery attempts, and unit coverage added for this behavior.
+  - ✅ Increment landed: outbox snapshot contract simplified to `snapshot()` (removed unused `asOf` parameter) to align API semantics with implementation.
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters; dedicated pipeline unit tests now added.
   - ✅ Increment landed: ingestion pipeline tests now explicitly cover performance metric catalog validation path (`validatePerformanceMetricName`) for accept/reject behavior.
   - ✅ Increment landed: attempt-recording stage now logs explicit skip/debug context once when writer is unavailable (to avoid noisy repeated logs) and warns on write failures (with runtime/validation/catalog-version/retryability context), improving operational visibility without changing ingest outcomes.

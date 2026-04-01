@@ -74,7 +74,7 @@ private actor StubTelemetryOutbox: TelemetryOutboxStoring {
         Array(batch.prefix(limit))
     }
 
-    func snapshot(asOf _: Date) async throws -> TelemetryOutboxSnapshot {
+    func snapshot() async throws -> TelemetryOutboxSnapshot {
         TelemetryOutboxSnapshot(
             pendingCount: batch.count,
             oldestPendingCreatedAt: batch.map(\.createdAt).min()
