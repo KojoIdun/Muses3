@@ -36,7 +36,8 @@ public struct ObservabilityCenter: Sendable {
 
     public static func live(
         stores: ClientLocalPersistenceStores = ClientLocalPersistenceStores(),
-        capabilities: ClientCapabilities = ClientCapabilities()
+        capabilities: ClientCapabilities = ClientCapabilities(),
+        telemetryDeliveryConfiguration: TelemetryDeliveryConfiguration = .default
     ) -> ObservabilityCenter {
         let formatter = RedactedLogFormatter()
         let logger = AppLogger(destinations: [
@@ -57,7 +58,8 @@ public struct ObservabilityCenter: Sendable {
             outbox: stores.telemetryOutbox,
             deliverer: HTTPTelemetryBatchDeliverer(),
             deliveryDiagnostics: deliveryDiagnostics,
-            logger: logger
+            logger: logger,
+            deliveryConfiguration: telemetryDeliveryConfiguration
         )
         let errorReporter = ErrorReporter(
             crashStore: stores.crashStagingReport,
