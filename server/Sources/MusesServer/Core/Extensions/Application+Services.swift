@@ -51,7 +51,13 @@ private enum ObservabilityFallbackPolicy {
         if normalized == "testing" || normalized == "development" || normalized == "dev" {
             return true
         }
-        return overrideValue == "1"
+        guard let overrideValue else { return false }
+        switch overrideValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        default:
+            return false
+        }
     }
 }
 
