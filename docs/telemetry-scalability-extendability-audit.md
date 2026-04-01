@@ -32,6 +32,7 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: ingress helpers now normalize legacy alias values before persisting/annotating runtime fields, reducing heuristic string drift while preserving fallback behavior for unknown values.
   - ✅ Increment landed: runtime inference logic is now centralized in `TelemetrySourceRuntime.infer(...)` and reused by helper paths, reducing duplicated heuristic branches while preserving typed-precedence behavior.
   - ✅ Increment landed: controller persistence paths now use ingress runtime helpers for runtime/platform fields (instead of ad-hoc payload string fallback), improving consistency of stored runtime classification.
+  - ✅ Increment landed: ingress support now provides an event-level runtime resolver helper used by controller pipeline call-sites, reducing repeated payload/source-runtime wiring logic.
 - 🟡 Phase 5 started: non-dev/test no-op observability fallbacks now fail fast unless explicitly overridden via `ALLOW_NOOP_OBSERVABILITY_SERVICES=1`.
 
 **How we know a phase is done:**

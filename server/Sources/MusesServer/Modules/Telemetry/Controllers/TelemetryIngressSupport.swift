@@ -50,6 +50,14 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
 }
 
 enum TelemetryIngressSupport {
+    static func runtimeValue(for event: IncomingTelemetryEvent, fallback: String) -> String {
+        runtimeValue(
+            for: event.payload,
+            explicitSourceRuntime: event.sourceRuntime,
+            fallback: fallback
+        )
+    }
+
     static func runtimeValue(
         for payload: [String: String],
         explicitSourceRuntime: TelemetrySourceRuntime?,

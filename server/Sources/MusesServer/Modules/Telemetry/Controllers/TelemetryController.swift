@@ -568,7 +568,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "event"),
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
@@ -595,7 +595,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "event"),
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
@@ -610,7 +610,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "event"),
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "event"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
@@ -629,7 +629,7 @@ struct TelemetryController: RouteCollection {
             await recordAttempt(
                 on: app,
                 eventID: event.id,
-                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event.payload, explicitSourceRuntime: event.sourceRuntime, fallback: "error"),
+                sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: "error"),
                 clientCatalogVersion: event.payload["catalog_version"],
                 serverCatalogVersion: TelemetryCatalog.catalogVersion,
                 catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
