@@ -44,7 +44,36 @@ private enum AlertNotificationDelivererStorageKey: StorageKey {
     typealias Value = any AlertNotificationDelivering
 }
 
+
+private enum ObservabilityFallbackPolicy {
+    static func allowsNoOpObservabilityFallback(environmentName: String, overrideValue: String?) -> Bool {
+        let normalized = environmentName.lowercased()
+        if normalized == "testing" || normalized == "development" || normalized == "dev" {
+            return true
+        }
+        guard let overrideValue else { return false }
+        switch overrideValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 extension Application {
+    private var allowsNoOpObservabilityFallbacks: Bool {
+        ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(
+            environmentName: environment.name,
+            overrideValue: Environment.get("ALLOW_NOOP_OBSERVABILITY_SERVICES")
+        )
+    }
+
+    private func disallowNoOpFallback(_ serviceName: String) {
+        guard allowsNoOpObservabilityFallbacks == false else { return }
+        fatalError("No-op observability fallback for \(serviceName) is not allowed in \(environment.name). Configure concrete services in registerServices or set ALLOW_NOOP_OBSERVABILITY_SERVICES=1 for emergency override.")
+    }
+
     var appLogger: AppLogger {
         get {
             if let existing = storage[LoggerServiceKey.self] {
@@ -66,6 +95,7 @@ extension Application {
                 return existing
             }
 
+            disallowNoOpFallback("telemetryService")
             let created = TelemetryIngestionService(writer: NoOpEventWriter())
             storage[TelemetryServiceKey.self] = created
             return created
@@ -81,6 +111,7 @@ extension Application {
                 return existing
             }
 
+            disallowNoOpFallback("auditService")
             let created = AuditTrailService(writer: NoOpAuditWriter())
             storage[AuditServiceKey.self] = created
             return created
@@ -165,6 +196,7 @@ extension Application {
                 return existing
             }
 
+            disallowNoOpFallback("alertNotificationDeliverer")
             let created = NoOpAlertNotificationDeliverer()
             storage[AlertNotificationDelivererStorageKey.self] = created
             return created
