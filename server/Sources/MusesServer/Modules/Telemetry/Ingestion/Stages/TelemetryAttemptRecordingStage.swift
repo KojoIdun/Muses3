@@ -33,13 +33,21 @@ struct TelemetryAttemptRecordingStage {
                 )
             )
         } catch {
+            var metadata: Logger.Metadata = [
+                "source_runtime": .string(sourceRuntime),
+                "validation_result": .string(validationResult),
+                "catalog_version_status": .string(catalogVersionStatus.rawValue),
+                "error": .string(String(describing: error))
+            ]
+            if let eventID {
+                metadata["event_id"] = .string(eventID.uuidString)
+            }
+            if let httpStatus {
+                metadata["http_status"] = .stringConvertible(httpStatus)
+            }
             app.logger.warning(
                 "Telemetry attempt recording failed",
-                metadata: [
-                    "source_runtime": .string(sourceRuntime),
-                    "validation_result": .string(validationResult),
-                    "error": .string(String(describing: error))
-                ]
+                metadata: metadata
             )
         }
     }

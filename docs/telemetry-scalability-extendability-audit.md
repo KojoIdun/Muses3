@@ -22,7 +22,7 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: analytics flush path now emits queue snapshot diagnostics (`pending_count`, `oldest_age_seconds`) from outbox snapshot state before delivery attempts, and unit coverage added for this behavior.
 - 🟡 Phase 3 started: ingestion validation/enrichment/persistence/attempt stages are now scaffolded; controller delegates validation, enrichment, ingest write, and attempt recording through pipeline adapters; dedicated pipeline unit tests now added.
   - ✅ Increment landed: ingestion pipeline tests now explicitly cover performance metric catalog validation path (`validatePerformanceMetricName`) for accept/reject behavior.
-  - ✅ Increment landed: attempt-recording stage now warns on write failures instead of silently swallowing errors, improving operational visibility without changing ingest outcomes.
+  - ✅ Increment landed: attempt-recording stage now warns on write failures (with runtime/validation/catalog-status context) instead of silently swallowing errors, improving operational visibility without changing ingest outcomes.
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
   - ✅ Increment landed: ingress decode now maps legacy `payload.runtime` / `payload.source` hints into typed `source_runtime` when explicit `source_runtime` is absent, preserving rollout compatibility while keeping typed precedence.
   - ✅ Increment landed: runtime parser now normalizes common legacy aliases (for example `mobile_app`, `ios_app`, `backend`, worker/dependency flavored sources) into typed runtime values during compatibility mapping.
