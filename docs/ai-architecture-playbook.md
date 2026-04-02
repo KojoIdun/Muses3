@@ -22,6 +22,21 @@ This playbook defines implementation discipline for AI-assisted architecture cha
 - Run unit/integration tests when environment permits.
 - If tests cannot run due environment limits, document exact reason and impacted test scope.
 
+## Execution cadence guidance (for faster delivery)
+- Prefer **larger coherent increments** over many micro-increments when risk is manageable.
+- A “coherent increment” should typically:
+  1. touch one architectural seam end-to-end (for example validation stage + pipeline + controller call-site + focused tests/docs),
+  2. remove duplication and centralize behavior in one authoritative layer,
+  3. include a lightweight proof run (parity + one focused test target when available).
+- Avoid splitting a single architectural cleanup into many tiny commits unless there is a rollback/safety reason.
+
+## Non-breaking proof template (required in PR/commit summaries)
+For each increment, explicitly state:
+1. **What behavior is unchanged** (status codes, defaults, runtime precedence rules, persistence contracts).
+2. **What changed structurally** (delegation, extraction, centralization, helper consolidation).
+3. **What check proves compatibility** (exact command + outcome).
+4. **What could not be run** (environment constraint + impacted test scope).
+
 ## Definition of done (per phase)
 A phase is done only when:
 1. listed deliverables are implemented,

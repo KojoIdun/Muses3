@@ -255,8 +255,34 @@ This plan is written to be actionable immediately and includes a full file manif
 ---
 
 ## Immediate next 5 tasks (start now)
-1. Create `observability/catalog/telemetry-catalog.schema.json` with current canonical events/codes.
-2. Implement `tools/observability/generate_telemetry_catalogs.py` and generate iOS/server catalog outputs.
-3. Add `tools/observability/check_catalog_parity.py` to CI.
-4. Add `TelemetryDeliveryConfiguration` and wire it into `ObservabilityCenter` + `AnalyticsEngine`.
-5. Scaffold server ingestion pipeline classes and delegate from `TelemetryController`.
+1. Close **Phase 2** as done by proving all delivery knobs are used consistently at runtime and that boundary/default behavior remains covered by passing checks.
+2. Close **Phase 3** as done by proving controller thinness + pipeline-stage ownership with compatibility checks and route-level validation coverage.
+3. Close **Phase 4** as done by removing remaining heuristic runtime/source branches that are superseded by typed contracts while preserving legacy compatibility mapping.
+4. Close **Phase 5** as done by proving bootstrap guardrails fail fast for misconfiguration in non-dev/test and remain overrideable only through documented truthy semantics.
+5. Perform manifest reconciliation pass (items 1–74) and mark any intentionally deferred files explicitly so no scope drift remains at phase close.
+
+---
+
+## Phase closure checklist (remaining work to declare completion)
+
+Use this section as the “are we done yet?” gate. A phase should only flip from 🟡 to ✅ when all items below are true.
+
+### Phase 2 closure gate
+- Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.
+- Queue snapshot diagnostics and flush outcome diagnostics are still emitted in expected paths.
+- Relevant compatibility/parity checks pass.
+
+### Phase 3 closure gate
+- `TelemetryController` remains orchestration-thin; validation/enrichment/persistence/attempt logic lives in pipeline stages.
+- Performance/event/error validation metadata comes from stage/pipeline APIs (not duplicated literals in controller paths).
+- Relevant compatibility/parity checks pass.
+
+### Phase 4 closure gate
+- Typed `source_runtime` remains preferred when present.
+- Legacy payload/runtime/source compatibility mapping remains functional and covered.
+- Remaining classification heuristics are either centralized or intentionally documented.
+
+### Phase 5 closure gate
+- Non-dev/test bootstrap fails fast on missing/misconfigured observability bindings.
+- Emergency override remains explicit and constrained to documented truthy semantics.
+- Bootstrap validation behavior is deterministic and documented.
