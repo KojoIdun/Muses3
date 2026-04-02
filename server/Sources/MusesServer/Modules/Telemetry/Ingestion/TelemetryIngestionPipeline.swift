@@ -2,6 +2,13 @@ import Foundation
 import Vapor
 
 struct TelemetryIngestionPipeline {
+    struct AttemptMetadata: Sendable {
+        let httpStatus: Int?
+        let validationResult: String
+        let errorCode: String?
+        let retryable: Bool
+    }
+
     private let validationStage: TelemetryValidationStage
     private let enrichmentStage: TelemetryEnrichmentStage
     private let persistenceStage: TelemetryPersistenceStage
@@ -56,6 +63,33 @@ struct TelemetryIngestionPipeline {
         retryable: Bool,
         payloadSizeBytes: Int
     ) async {
+        await recordAttempt(
+            on: app,
+            eventID: eventID,
+            sourceRuntime: sourceRuntime,
+            clientCatalogVersion: clientCatalogVersion,
+            serverCatalogVersion: serverCatalogVersion,
+            catalogVersionStatus: catalogVersionStatus,
+            metadata: AttemptMetadata(
+                httpStatus: httpStatus,
+                validationResult: validationResult,
+                errorCode: errorCode,
+                retryable: retryable
+            ),
+            payloadSizeBytes: payloadSizeBytes
+        )
+    }
+
+    func recordAttempt(
+        on app: Application,
+        eventID: UUID?,
+        sourceRuntime: String,
+        clientCatalogVersion: String?,
+        serverCatalogVersion: String,
+        catalogVersionStatus: TelemetryCatalogVersionStatus,
+        metadata: AttemptMetadata,
+        payloadSizeBytes: Int
+    ) async {
         await attemptRecordingStage.record(
             on: app,
             eventID: eventID,
@@ -63,10 +97,10 @@ struct TelemetryIngestionPipeline {
             clientCatalogVersion: clientCatalogVersion,
             serverCatalogVersion: serverCatalogVersion,
             catalogVersionStatus: catalogVersionStatus,
-            httpStatus: httpStatus,
-            validationResult: validationResult,
-            errorCode: errorCode,
-            retryable: retryable,
+            httpStatus: metadata.httpStatus,
+            validationResult: metadata.validationResult,
+            errorCode: metadata.errorCode,
+            retryable: metadata.retryable,
             payloadSizeBytes: payloadSizeBytes
         )
     }
