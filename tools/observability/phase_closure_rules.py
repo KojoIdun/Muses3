@@ -54,6 +54,11 @@ EVIDENCE_COMMANDS: tuple[EvidenceCommand, ...] = (
         note="Evidence assessment engine behavior must remain stable.",
     ),
     EvidenceCommand(
+        id="phase_invariant_checks",
+        command="python3 tools/observability/check_phase_closure_invariants.py",
+        note="Source-level invariants for Phases 2-5 must hold.",
+    ),
+    EvidenceCommand(
         id="phase_expectation_checks",
         command="python3 tools/observability/check_phase_evidence_expectations.py",
         note=(
@@ -77,62 +82,63 @@ EVIDENCE_COMMANDS: tuple[EvidenceCommand, ...] = (
 EVIDENCE_RULES: tuple[EvidenceRule, ...] = (
     EvidenceRule(
         item_id="phase2.default_equivalent_delivery_behavior",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Delivery default-equivalence behavior is covered by expectation checks.",
     ),
     EvidenceRule(
         item_id="phase2.snapshot_and_flush_outcome_diagnostics",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Queue snapshot and flush outcome diagnostics are asserted by expectations.",
     ),
     EvidenceRule(
         item_id="phase2.compatibility_parity_checks",
-        command_ids=("catalog_parity", "phase_expectation_checks"),
+        command_ids=("catalog_parity", "phase_invariant_checks", "phase_expectation_checks"),
         note="Phase 2 compatibility requires parity + focused expectation checks.",
     ),
     EvidenceRule(
         item_id="phase3.controller_orchestration_thinness",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Thin-controller + stage ownership expectations must remain true.",
     ),
     EvidenceRule(
         item_id="phase3.validation_metadata_from_stages",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Validation metadata provenance must remain stage-owned.",
     ),
     EvidenceRule(
         item_id="phase3.compatibility_parity_checks",
-        command_ids=("manifest_reconciliation", "phase_expectation_checks"),
+        command_ids=("manifest_reconciliation", "phase_invariant_checks", "phase_expectation_checks"),
         note="Phase 3 compatibility requires strict manifest + expectation checks.",
     ),
     EvidenceRule(
         item_id="phase4.typed_source_runtime_preferred",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Typed source/runtime precedence is asserted by expectations.",
     ),
     EvidenceRule(
         item_id="phase4.legacy_mapping_covered",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Legacy compatibility mapping coverage is asserted by expectations.",
     ),
     EvidenceRule(
         item_id="phase4.classification_heuristics_centralized_or_documented",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Heuristic centralization/documentation expectations must remain true.",
     ),
     EvidenceRule(
         item_id="phase5.fail_fast_non_dev_test",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Fail-fast bootstrap behavior is validated by expectations.",
     ),
     EvidenceRule(
         item_id="phase5.explicit_truthy_override_only",
-        command_ids=("phase_expectation_checks",),
+        command_ids=("phase_invariant_checks", "phase_expectation_checks"),
         note="Truthy override semantics are validated by expectations.",
     ),
     EvidenceRule(
         item_id="phase5.bootstrap_validation_deterministic_documented",
         command_ids=(
+            "phase_invariant_checks",
             "phase_closure_contract",
             "phase_contract_tests",
             "phase_tools_tests",

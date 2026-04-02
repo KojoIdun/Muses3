@@ -298,6 +298,8 @@ Use this section as the “are we done yet?” gate. A phase should only flip fr
   `python3 tools/observability/check_phase_evidence_expectations.py`
 - Rule coverage command (status items ↔ evidence rules):
   `python3 tools/observability/check_phase_closure_rule_coverage.py`
+- Source invariant command (structural code-order/ownership checks):
+  `python3 tools/observability/check_phase_closure_invariants.py`
 - Evidence assessment command (dry run):
   `python3 tools/observability/assess_phase_closure_evidence.py`
 
@@ -311,6 +313,7 @@ Contract rules:
 4. Each status item may include `checklist_key` to lock mapping semantics when punctuation/markdown formatting changes.
 5. Each status item must have at least one executable evidence rule, and each rule must reference only declared evidence commands.
 6. Evidence expectations must remain anchored to concrete files/tests (validated by `check_phase_evidence_expectations.py`).
+7. Source invariants for delegation/runtime precedence/bootstrap guardrails must pass (validated by `check_phase_closure_invariants.py`).
 
 ### Phase 2 closure gate
 - Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.
