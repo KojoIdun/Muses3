@@ -1,6 +1,79 @@
 import Foundation
 
+enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
+    case api
+    case ios
+    case worker
+    case dependency
+    case performance
+    case unknown
+
+    private static let apiAliases: Set<String> = ["api", "server", "backend"]
+    private static let iosAliases: Set<String> = ["ios", "mobile", "mobile_app", "ios_app", "iphone", "ipad"]
+    private static let performanceAliases: Set<String> = ["performance", "perf"]
+    private static let workerAliases: Set<String> = ["worker"]
+    private static let dependencyAliases: Set<String> = ["dependency"]
+
+    static func normalizedToken(_ value: String?) -> String? {
+        guard let rawValue = value?.trimmingCharacters(in: .whitespacesAndNewlines), rawValue.isEmpty == false else {
+            return nil
+        }
+
+        return rawValue
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
+    }
+
+    static func parse(_ value: String?) -> TelemetrySourceRuntime? {
+        guard let normalized = normalizedToken(value) else { return nil }
+        if let exactMatch = TelemetrySourceRuntime(rawValue: normalized) {
+            return exactMatch
+        }
+
+        if apiAliases.contains(normalized) { return .api }
+        if iosAliases.contains(normalized) { return .ios }
+        if performanceAliases.contains(normalized) { return .performance }
+        if workerAliases.contains(normalized) { return .worker }
+        if dependencyAliases.contains(normalized) { return .dependency }
+
+        if normalized.contains("worker") { return .worker }
+        if normalized.contains("dependency") { return .dependency }
+        if normalized.contains("ios") || normalized.contains("mobile") { return .ios }
+        return nil
+    }
+
+    static func infer(runtimeHint: String?, sourceHint: String?, eventName: String?) -> TelemetrySourceRuntime? {
+        if let parsedRuntime = parse(runtimeHint) {
+            return parsedRuntime
+        }
+        if let parsedSource = parse(sourceHint) {
+            return parsedSource
+        }
+        if let normalizedName = eventName?.lowercased(), normalizedName.contains("crash") {
+            return .ios
+        }
+        return nil
+    }
+}
+
 enum TelemetryIngressSupport {
+    static func runtimeValue(for event: IncomingTelemetryEvent, fallback: String) -> String {
+        TelemetryIngressRuntimeClassifier.runtimeValue(for: event, fallback: fallback)
+    }
+
+    static func runtimeValue(
+        for payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        fallback: String
+    ) -> String {
+        TelemetryIngressRuntimeClassifier.runtimeValue(
+            for: payload,
+            explicitSourceRuntime: explicitSourceRuntime,
+            fallback: fallback
+        )
+    }
+
     static func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
         var payload = event.payload
         payload["kind"] = kind
@@ -16,7 +89,7 @@ enum TelemetryIngressSupport {
                 route: payload["route"] ?? payload["screen_or_route"],
                 workerName: payload["worker_name"] ?? payload["job_name"],
                 category: .telemetry,
-                source: payload["runtime"] ?? payload["source"] ?? kind,
+                source: runtimeValue(for: payload, explicitSourceRuntime: event.sourceRuntime, fallback: kind),
                 metadata: payload
             ),
             payload: payload
@@ -24,54 +97,11 @@ enum TelemetryIngressSupport {
     }
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        if let runtime = event.payload["runtime"], runtime.isEmpty == false {
-            return runtime
-        }
-        if let source = event.payload["source"]?.lowercased() {
-            if source.contains("worker") { return "worker" }
-            if source.contains("dependency") { return "dependency" }
-            if source.contains("ios") || source.contains("mobile") { return "ios" }
-        }
-        if event.name.lowercased().contains("crash") { return "ios" }
-        return "api"
+        TelemetryIngressRuntimeClassifier.inferredRuntime(for: event)
     }
 
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
-        switch runtime {
-        case "worker":
-            return TriageFingerprinting.workerFailureFingerprint(
-                name: event.payload["worker_name"] ?? event.payload["job_name"],
-                errorCode: event.payload["error_code"],
-                operation: event.payload["operation"] ?? event.name,
-                message: event.payload["message"]
-            )
-        case "dependency":
-            return TriageFingerprinting.dependencyFailureFingerprint(
-                dependency: event.payload["dependency"] ?? event.payload["dependency_name"],
-                operation: event.payload["operation"] ?? event.name,
-                errorCode: event.payload["error_code"],
-                status: event.payload["status"] ?? event.payload["http_status"],
-                message: event.payload["message"]
-            )
-        case "ios":
-            return TriageFingerprinting.crashReportFingerprint(
-                exceptionType: event.payload["exception_type"] ?? event.payload["crash_type"],
-                signalName: event.payload["signal_name"],
-                appVersion: event.payload["app_version"],
-                topFrame: event.payload["top_frame"] ?? event.payload["stack_top"]
-            )
-        default:
-            return TriageFingerprinting.fingerprint(
-                runtime: runtime,
-                family: "api_error",
-                components: [
-                    event.payload["error_category"],
-                    event.payload["error_code"] ?? event.name,
-                    event.payload["route"] ?? event.payload["screen_or_route"],
-                    TriageFingerprinting.normalizeMessage(event.payload["message"])
-                ]
-            )
-        }
+        TelemetryIngressRuntimeClassifier.fingerprint(for: event, runtime: runtime)
     }
 
     static func enrichedErrorPayload(for event: IncomingTelemetryEvent) -> [String: String] {
@@ -93,18 +123,7 @@ enum TelemetryIngressSupport {
     }
 
     static func isClientCrashReport(_ event: IncomingTelemetryEvent) -> Bool {
-        let runtime = inferredRuntime(for: event)
-        guard runtime == "ios" else {
-            return false
-        }
-
-        if event.payload["source"] == "crash_reporter" {
-            return true
-        }
-
-        return event.payload["crash_type"] != nil
-            || event.payload["exception_type"] != nil
-            || event.payload["signal_name"] != nil
+        TelemetryIngressRuntimeClassifier.isClientCrashReport(event)
     }
 
     static func compactJSONObjectString(for rawValue: String?) -> String? {
@@ -123,21 +142,6 @@ enum TelemetryIngressSupport {
     }
 
     static func isClientDiagnosticSnapshot(_ event: IncomingTelemetryEvent) -> Bool {
-        let runtime = inferredRuntime(for: event)
-        guard runtime == "ios" else {
-            return false
-        }
-
-        if event.payload["source"] == "diagnostics_center" || event.payload["source"] == "observability_center" {
-            return true
-        }
-
-        return event.payload["device_id"] != nil
-            && (
-                event.payload["snapshot_json"] != nil
-                    || event.payload["feature_flags_json"] != nil
-                    || event.payload["memory_warning_count"] != nil
-                    || event.payload["offline_queue_depth"] != nil
-            )
+        TelemetryIngressRuntimeClassifier.isClientDiagnosticSnapshot(event)
     }
 }
