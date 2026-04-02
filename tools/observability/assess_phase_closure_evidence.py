@@ -23,7 +23,7 @@ try:
         recalculate_phase_statuses,
         write_status_payload,
     )
-    from phase_closure_rules import EVIDENCE_RULES
+    from phase_closure_rules import EVIDENCE_RULES, commands_by_id
 except ModuleNotFoundError:
     from tools.observability.phase_closure_contract import (
         DEFAULT_STATUS_PATH,
@@ -32,15 +32,23 @@ except ModuleNotFoundError:
         recalculate_phase_statuses,
         write_status_payload,
     )
-    from tools.observability.phase_closure_rules import EVIDENCE_RULES
+    from tools.observability.phase_closure_rules import EVIDENCE_RULES, commands_by_id
+
+
+@dataclass(frozen=True)
+class CommandRunResult:
+    command_id: str
+    command: str
+    passed: bool
+    output: str
 
 
 @dataclass(frozen=True)
 class RuleRunResult:
     item_id: str
-    command: str
+    command_ids: tuple[str, ...]
     passed: bool
-    output: str
+    command_results: tuple[CommandRunResult, ...]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -52,7 +60,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def run_rule(command: str, timeout_seconds: int) -> tuple[bool, str]:
+def run_command(command: str, timeout_seconds: int) -> tuple[bool, str]:
     completed = subprocess.run(
         command,
         shell=True,
@@ -65,22 +73,49 @@ def run_rule(command: str, timeout_seconds: int) -> tuple[bool, str]:
 
 
 def run_all_rules(timeout_seconds: int, verbose: bool) -> list[RuleRunResult]:
-    results: list[RuleRunResult] = []
+    command_catalog = commands_by_id()
+    command_results: dict[str, CommandRunResult] = {}
+
+    referenced_command_ids: list[str] = []
     for rule in EVIDENCE_RULES:
-        passed, output = run_rule(rule.command, timeout_seconds=timeout_seconds)
-        result = RuleRunResult(
-            item_id=rule.item_id,
-            command=rule.command,
+        referenced_command_ids.extend(rule.command_ids)
+
+    for command_id in sorted(set(referenced_command_ids)):
+        command_entry = command_catalog.get(command_id)
+        if command_entry is None:
+            command_results[command_id] = CommandRunResult(
+                command_id=command_id,
+                command=f"<missing command: {command_id}>",
+                passed=False,
+                output=f"Missing command id referenced by rule: {command_id}",
+            )
+            continue
+
+        passed, output = run_command(command_entry.command, timeout_seconds=timeout_seconds)
+        command_results[command_id] = CommandRunResult(
+            command_id=command_id,
+            command=command_entry.command,
             passed=passed,
             output=output,
         )
-        results.append(result)
 
         if verbose:
-            print(f"\n[{ 'PASS' if passed else 'FAIL' }] {rule.item_id}")
-            print(f"command: {rule.command}")
+            print(f"\n[{ 'PASS' if passed else 'FAIL' }] command:{command_id}")
+            print(f"command: {command_entry.command}")
             if output:
                 print(output)
+
+    results: list[RuleRunResult] = []
+    for rule in EVIDENCE_RULES:
+        resolved_results = tuple(command_results[command_id] for command_id in rule.command_ids)
+        results.append(
+            RuleRunResult(
+                item_id=rule.item_id,
+                command_ids=rule.command_ids,
+                passed=all(result.passed for result in resolved_results),
+                command_results=resolved_results,
+            )
+        )
 
     return results
 
@@ -102,9 +137,10 @@ def apply_results_to_status(payload: dict, results: list[RuleRunResult]) -> list
         if not isinstance(evidence, list):
             evidence = []
 
-        evidence_line = f"{now} :: {result.command} (PASS)"
-        if evidence_line not in evidence:
-            evidence.append(evidence_line)
+        for command_result in result.command_results:
+            evidence_line = f"{now} :: {command_result.command} (PASS)"
+            if evidence_line not in evidence:
+                evidence.append(evidence_line)
 
         item["evidence"] = evidence
         item["status"] = "done"
@@ -140,13 +176,13 @@ def print_summary(results: list[RuleRunResult]) -> None:
         print("\nPassing rules")
         print("-------------")
         for result in passed:
-            print(f"- {result.item_id} :: {result.command}")
+            print(f"- {result.item_id} :: {', '.join(result.command_ids)}")
 
     if failed:
         print("\nFailing rules")
         print("-------------")
         for result in failed:
-            print(f"- {result.item_id} :: {result.command}")
+            print(f"- {result.item_id} :: {', '.join(result.command_ids)}")
 
 
 def main(argv: list[str] | None = None) -> int:

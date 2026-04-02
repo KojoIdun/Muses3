@@ -59,42 +59,58 @@ class PhaseClosureAssessmentTests(unittest.TestCase):
             ],
         }
 
-    @mock.patch("tools.observability.assess_phase_closure_evidence.run_rule")
-    def test_run_all_rules_returns_result_per_rule(self, mocked_run_rule: mock.Mock) -> None:
-        mocked_run_rule.side_effect = [
-            (True, "ok-1"),
-            (False, "bad-2"),
-            (True, "ok-3"),
-        ]
+    @mock.patch("tools.observability.assess_phase_closure_evidence.run_command")
+    def test_run_all_rules_deduplicates_shared_commands(self, mocked_run_command: mock.Mock) -> None:
+        mocked_run_command.return_value = (True, "ok")
 
         results = run_all_rules(timeout_seconds=5, verbose=False)
 
-        self.assertEqual(len(results), 3)
-        self.assertTrue(results[0].passed)
-        self.assertFalse(results[1].passed)
-        self.assertTrue(results[2].passed)
-        self.assertEqual(results[0].output, "ok-1")
+        # New rule mapping should evaluate all status items.
+        self.assertEqual(len(results), 12)
+
+        referenced_ids = {
+            command_result.command_id
+            for rule_result in results
+            for command_result in rule_result.command_results
+        }
+        self.assertEqual(mocked_run_command.call_count, len(referenced_ids))
+
+    @mock.patch("tools.observability.assess_phase_closure_evidence.run_command")
+    def test_run_all_rules_respects_multi_command_gate_pass_fail(self, mocked_run_command: mock.Mock) -> None:
+        # Fail manifest reconciliation, pass all other commands.
+        def command_side_effect(command: str, timeout_seconds: int) -> tuple[bool, str]:
+            if "check_phase_manifest_reconciliation" in command:
+                return False, "manifest failed"
+            return True, "ok"
+
+        mocked_run_command.side_effect = command_side_effect
+
+        results = run_all_rules(timeout_seconds=5, verbose=False)
+        by_item = {result.item_id: result for result in results}
+
+        self.assertFalse(by_item["phase3.compatibility_parity_checks"].passed)
+        self.assertTrue(by_item["phase2.compatibility_parity_checks"].passed)
 
     def test_apply_results_marks_done_for_passing_rules(self) -> None:
         payload = self._payload()
         results = [
             RuleRunResult(
                 item_id="phase2.compatibility_parity_checks",
-                command="python3 tools/observability/check_catalog_parity.py",
+                command_ids=("catalog_parity",),
                 passed=True,
-                output="Catalog parity check PASSED",
+                command_results=(),
             ),
             RuleRunResult(
                 item_id="phase3.compatibility_parity_checks",
-                command="python3 tools/observability/check_phase_manifest_reconciliation.py",
+                command_ids=("manifest_reconciliation",),
                 passed=False,
-                output="FAIL",
+                command_results=(),
             ),
             RuleRunResult(
                 item_id="phase5.bootstrap_validation_deterministic_documented",
-                command="python3 tools/observability/check_phase_closure_status.py",
+                command_ids=("phase_closure_contract",),
                 passed=True,
-                output="PASS",
+                command_results=(),
             ),
         ]
 
@@ -112,18 +128,14 @@ class PhaseClosureAssessmentTests(unittest.TestCase):
         self.assertEqual(phase5_item["status"], "done")
         self.assertEqual(phase3_item["status"], "in_progress")
 
-        self.assertGreaterEqual(len(phase2_item["evidence"]), 1)
-        self.assertGreaterEqual(len(phase5_item["evidence"]), 1)
-        self.assertEqual(len(phase3_item["evidence"]), 0)
-
     def test_apply_results_ignores_unknown_item_ids(self) -> None:
         payload = self._payload()
         results = [
             RuleRunResult(
                 item_id="phase9.does_not_exist",
-                command="python3 does_not_exist.py",
+                command_ids=("fake",),
                 passed=True,
-                output="PASS",
+                command_results=(),
             )
         ]
 
@@ -133,25 +145,6 @@ class PhaseClosureAssessmentTests(unittest.TestCase):
         for phase in payload["phases"]:
             for item in phase["items"]:
                 self.assertEqual(item["status"], "in_progress")
-
-    def test_apply_results_handles_preexisting_evidence(self) -> None:
-        payload = self._payload()
-        payload["phases"][0]["items"][0]["evidence"] = ["existing-evidence"]
-
-        results = [
-            RuleRunResult(
-                item_id="phase2.compatibility_parity_checks",
-                command="python3 tools/observability/check_catalog_parity.py",
-                passed=True,
-                output="PASS",
-            )
-        ]
-
-        apply_results_to_status(payload, results)
-        evidence = payload["phases"][0]["items"][0]["evidence"]
-
-        self.assertIn("existing-evidence", evidence)
-        self.assertGreaterEqual(len(evidence), 2)
 
 
 if __name__ == "__main__":

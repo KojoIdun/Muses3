@@ -294,6 +294,10 @@ Use this section as the “are we done yet?” gate. A phase should only flip fr
   `python3 tools/observability/check_phase_closure_status.py --require-closed`
 - Rendered report command:
   `python3 tools/observability/render_phase_closure_report.py --output docs/telemetry-phase-closure-report.md`
+- Evidence expectation command (file/test guardrails):
+  `python3 tools/observability/check_phase_evidence_expectations.py`
+- Rule coverage command (status items ↔ evidence rules):
+  `python3 tools/observability/check_phase_closure_rule_coverage.py`
 - Evidence assessment command (dry run):
   `python3 tools/observability/assess_phase_closure_evidence.py`
 
@@ -305,6 +309,8 @@ Contract rules:
 2. Status values are constrained (`open`, `in_progress`, `done`) for items and (`not_started`, `in_progress`, `done`) for phase-level status.
 3. Keep evidence links current when item status changes to `done`.
 4. Each status item may include `checklist_key` to lock mapping semantics when punctuation/markdown formatting changes.
+5. Each status item must have at least one executable evidence rule, and each rule must reference only declared evidence commands.
+6. Evidence expectations must remain anchored to concrete files/tests (validated by `check_phase_evidence_expectations.py`).
 
 ### Phase 2 closure gate
 - Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.
