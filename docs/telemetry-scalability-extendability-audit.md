@@ -294,6 +294,8 @@ Use this section as the “are we done yet?” gate. A phase should only flip fr
   `python3 tools/observability/check_phase_closure_status.py --require-closed`
 - Rendered report command:
   `python3 tools/observability/render_phase_closure_report.py --output docs/telemetry-phase-closure-report.md`
+- Evidence assessment command (dry run):
+  `python3 tools/observability/assess_phase_closure_evidence.py`
 
 Status update command example:
 `python3 tools/observability/update_phase_closure_status.py --item-id phase2.compatibility_parity_checks --status done --evidence "python3 tools/observability/check_catalog_parity.py (PASS)"`
