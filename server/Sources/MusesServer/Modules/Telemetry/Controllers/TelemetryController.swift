@@ -353,6 +353,7 @@ struct TelemetryController: RouteCollection {
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
     private let ingestionPipeline = TelemetryIngestionPipeline()
+    private let eventSupplementalPersistenceStage = TelemetryEventSupplementalPersistenceStage()
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
@@ -399,11 +400,7 @@ struct TelemetryController: RouteCollection {
                 "analytics event fact persistence failed for \(event.id)",
                 on: app
             ) {
-                try await persistAnalyticsEventFact(for: event, on: app)
-                try await persistAnalyticsSessionFact(for: event, on: app, isErrorEvent: false)
-                try await persistExperimentAssignmentIfPresent(for: event, on: app)
-                try await persistAnalyticsFunnelStepIfPresent(for: event, on: app)
-                try await persistRequestSpanIfPresent(for: event.payload, occurredAt: event.occurredAt, on: app)
+                try await eventSupplementalPersistenceStage.persistEventSupplements(event, on: app)
             }
         }
     }
