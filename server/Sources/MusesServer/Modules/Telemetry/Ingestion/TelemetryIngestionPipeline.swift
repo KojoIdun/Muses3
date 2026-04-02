@@ -9,6 +9,16 @@ struct TelemetryIngestionPipeline {
         let retryable: Bool
     }
 
+    struct AttemptRecordRequest: Sendable {
+        let eventID: UUID?
+        let sourceRuntime: String
+        let clientCatalogVersion: String?
+        let serverCatalogVersion: String
+        let catalogVersionStatus: TelemetryCatalogVersionStatus
+        let metadata: AttemptMetadata
+        let payloadSizeBytes: Int
+    }
+
     private let validationStage: TelemetryValidationStage
     private let enrichmentStage: TelemetryEnrichmentStage
     private let persistenceStage: TelemetryPersistenceStage
@@ -50,58 +60,19 @@ struct TelemetryIngestionPipeline {
         try await persistenceStage.ingest(event, on: app)
     }
 
-    func recordAttempt(
-        on app: Application,
-        eventID: UUID?,
-        sourceRuntime: String,
-        clientCatalogVersion: String?,
-        serverCatalogVersion: String,
-        catalogVersionStatus: TelemetryCatalogVersionStatus,
-        httpStatus: Int?,
-        validationResult: String,
-        errorCode: String?,
-        retryable: Bool,
-        payloadSizeBytes: Int
-    ) async {
-        await recordAttempt(
-            on: app,
-            eventID: eventID,
-            sourceRuntime: sourceRuntime,
-            clientCatalogVersion: clientCatalogVersion,
-            serverCatalogVersion: serverCatalogVersion,
-            catalogVersionStatus: catalogVersionStatus,
-            metadata: AttemptMetadata(
-                httpStatus: httpStatus,
-                validationResult: validationResult,
-                errorCode: errorCode,
-                retryable: retryable
-            ),
-            payloadSizeBytes: payloadSizeBytes
-        )
-    }
-
-    func recordAttempt(
-        on app: Application,
-        eventID: UUID?,
-        sourceRuntime: String,
-        clientCatalogVersion: String?,
-        serverCatalogVersion: String,
-        catalogVersionStatus: TelemetryCatalogVersionStatus,
-        metadata: AttemptMetadata,
-        payloadSizeBytes: Int
-    ) async {
+    func recordAttempt(on app: Application, request: AttemptRecordRequest) async {
         await attemptRecordingStage.record(
             on: app,
-            eventID: eventID,
-            sourceRuntime: sourceRuntime,
-            clientCatalogVersion: clientCatalogVersion,
-            serverCatalogVersion: serverCatalogVersion,
-            catalogVersionStatus: catalogVersionStatus,
-            httpStatus: metadata.httpStatus,
-            validationResult: metadata.validationResult,
-            errorCode: metadata.errorCode,
-            retryable: metadata.retryable,
-            payloadSizeBytes: payloadSizeBytes
+            eventID: request.eventID,
+            sourceRuntime: request.sourceRuntime,
+            clientCatalogVersion: request.clientCatalogVersion,
+            serverCatalogVersion: request.serverCatalogVersion,
+            catalogVersionStatus: request.catalogVersionStatus,
+            httpStatus: request.metadata.httpStatus,
+            validationResult: request.metadata.validationResult,
+            errorCode: request.metadata.errorCode,
+            retryable: request.metadata.retryable,
+            payloadSizeBytes: request.payloadSizeBytes
         )
     }
 }

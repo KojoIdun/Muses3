@@ -664,37 +664,17 @@ struct TelemetryController: RouteCollection {
         context: AttemptContext,
         metadata: TelemetryIngestionPipeline.AttemptMetadata
     ) async {
-        await recordAttempt(
-            on: app,
-            eventID: context.eventID,
-            sourceRuntime: context.sourceRuntime,
-            clientCatalogVersion: context.clientCatalogVersion,
-            serverCatalogVersion: TelemetryCatalog.catalogVersion,
-            catalogVersionStatus: catalogVersionStatus(for: context.clientCatalogVersion),
-            metadata: metadata,
-            payloadSizeBytes: context.payloadSizeBytes
-        )
-    }
-
-    private func recordAttempt(
-        on app: Application,
-        eventID: UUID?,
-        sourceRuntime: String,
-        clientCatalogVersion: String?,
-        serverCatalogVersion: String,
-        catalogVersionStatus: TelemetryCatalogVersionStatus,
-        metadata: TelemetryIngestionPipeline.AttemptMetadata,
-        payloadSizeBytes: Int
-    ) async {
         await ingestionPipeline.recordAttempt(
             on: app,
-            eventID: eventID,
-            sourceRuntime: sourceRuntime,
-            clientCatalogVersion: clientCatalogVersion,
-            serverCatalogVersion: serverCatalogVersion,
-            catalogVersionStatus: catalogVersionStatus,
-            metadata: metadata,
-            payloadSizeBytes: payloadSizeBytes
+            request: TelemetryIngestionPipeline.AttemptRecordRequest(
+                eventID: context.eventID,
+                sourceRuntime: context.sourceRuntime,
+                clientCatalogVersion: context.clientCatalogVersion,
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: context.clientCatalogVersion),
+                metadata: metadata,
+                payloadSizeBytes: context.payloadSizeBytes
+            )
         )
     }
 
