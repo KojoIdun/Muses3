@@ -26,8 +26,46 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
 }
 
 enum TelemetryIngressSupport {
+    static func makeRuntimeResolutionRequest(
+        payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        eventName: String?,
+        fallback: String,
+        allowRawSourceFallback: Bool
+    ) -> TelemetryRuntimeResolutionRequest {
+        TelemetryRuntimeResolutionRequest(
+            payload: payload,
+            explicitSourceRuntime: explicitSourceRuntime,
+            eventName: eventName,
+            fallback: fallback,
+            allowRawSourceFallback: allowRawSourceFallback
+        )
+    }
+
+    static func makeRuntimeResolutionRequest(
+        for event: IncomingTelemetryEvent,
+        fallback: String,
+        allowRawSourceFallback: Bool,
+        includeEventNameForInference: Bool = true
+    ) -> TelemetryRuntimeResolutionRequest {
+        makeRuntimeResolutionRequest(
+            payload: event.payload,
+            explicitSourceRuntime: event.sourceRuntime,
+            eventName: includeEventNameForInference ? event.name : nil,
+            fallback: fallback,
+            allowRawSourceFallback: allowRawSourceFallback
+        )
+    }
+
     static func runtimeValue(for event: IncomingTelemetryEvent, fallback: String) -> String {
-        TelemetryIngressRuntimeClassifier.runtimeValue(for: event, fallback: fallback)
+        TelemetryIngressRuntimeClassifier.resolve(
+            makeRuntimeResolutionRequest(
+                for: event,
+                fallback: fallback,
+                allowRawSourceFallback: true,
+                includeEventNameForInference: false
+            )
+        ).value
     }
 
     static func runtimeValue(
@@ -35,11 +73,15 @@ enum TelemetryIngressSupport {
         explicitSourceRuntime: TelemetrySourceRuntime?,
         fallback: String
     ) -> String {
-        TelemetryIngressRuntimeClassifier.runtimeValue(
-            for: payload,
-            explicitSourceRuntime: explicitSourceRuntime,
-            fallback: fallback
-        )
+        TelemetryIngressRuntimeClassifier.resolve(
+            makeRuntimeResolutionRequest(
+                payload: payload,
+                explicitSourceRuntime: explicitSourceRuntime,
+                eventName: nil,
+                fallback: fallback,
+                allowRawSourceFallback: true
+            )
+        ).value
     }
 
     static func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
@@ -47,13 +89,19 @@ enum TelemetryIngressSupport {
     }
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        TelemetryIngressRuntimeClassifier.inferredRuntime(for: event)
+        TelemetryIngressRuntimeClassifier.resolve(
+            makeRuntimeResolutionRequest(
+                for: event,
+                fallback: TelemetrySourceRuntime.api.rawValue,
+                allowRawSourceFallback: false,
+                includeEventNameForInference: true
+            )
+        ).value
     }
 
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
         TelemetryIngressRuntimeClassifier.fingerprint(for: event, runtime: runtime)
     }
-}
 
     static func enrichedErrorPayload(for event: IncomingTelemetryEvent) -> [String: String] {
         TelemetryIngressPayloadContext.makeErrorPayloadContext(event).payloadForErrorStorage()
