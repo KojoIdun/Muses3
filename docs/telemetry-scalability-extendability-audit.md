@@ -39,7 +39,10 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: attempt-recording calls now use a single typed request object (`AttemptRecordRequest`) across controller and pipeline boundaries, enforcing one canonical parameter shape for shared attempt fields while preserving stored attempt semantics.
   - ✅ Increment landed: operations mutation/timeline routes now use shared controller helpers for required UUID parameter decoding and optional-result not-found resolution, reducing repeated guard blocks while preserving existing 400/404 route semantics and reason strings.
   - ✅ Increment landed: validation-result identifiers are now centralized as canonical constants (`TelemetryValidationResultCode`) and reused by validation stage, controller attempt recording, and operations reporting summaries to prevent literal drift while preserving stored values/analytics semantics.
+<<<<<<< codex/audit-telemetry-framework-for-scalability
   - ✅ Increment landed: operations endpoints now delegate request decoding/default-limit/parameter validation/not-found mapping through a typed route-context helper (`TelemetryOperationsRouteContext` + route specs), reducing repeated controller plumbing while preserving route behaviors and reason semantics.
+=======
+>>>>>>> ArchitectureRestructuring
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
   - ✅ Increment landed: ingress decode now maps legacy `payload.runtime` / `payload.source` hints into typed `source_runtime` when explicit `source_runtime` is absent, preserving rollout compatibility while keeping typed precedence.
   - ✅ Increment landed: ingress decode now reuses centralized `TelemetrySourceRuntime.infer(...)` logic, keeping decode-time compatibility mapping aligned with ingress helper runtime inference paths.
