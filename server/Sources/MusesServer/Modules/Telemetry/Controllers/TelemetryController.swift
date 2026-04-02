@@ -172,44 +172,32 @@ struct TelemetryController: RouteCollection {
     }
 
     func operationsSummary(req: Request) async throws -> TelemetryOperationsSummary {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
         return try await reporter.summarize(since: windowStartDate(for: query.windowHours))
     }
 
     func releaseHealth(req: Request) async throws -> TelemetryReleaseHealthSummary {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
         return try await reporter.releaseHealth(since: windowStartDate(for: query.windowHours))
     }
 
     func dashboardSnapshot(req: Request) async throws -> TelemetryOperationsDashboardSnapshot {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         return try await reporter.dashboardSnapshot()
     }
 
     func recentAlertTriggers(req: Request) async throws -> [TelemetryAlertTriggerSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAlertTriggers(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAlertTriggers(limit: queryLimit(from: req, default: 20))
     }
 
     func acknowledgeAlertTrigger(req: Request) async throws -> TelemetryAlertTriggerAcknowledgement {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let triggerID = req.parameters.get("triggerID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid trigger identifier")
@@ -223,18 +211,12 @@ struct TelemetryController: RouteCollection {
     }
 
     func topErrorFingerprints(req: Request) async throws -> [TelemetryErrorFingerprintSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.topErrorFingerprints(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.topErrorFingerprints(limit: queryLimit(from: req, default: 20))
     }
 
     func updateErrorFingerprintStatus(req: Request) async throws -> TelemetryErrorFingerprintStatusUpdate {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let fingerprintID = req.parameters.get("fingerprintID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid fingerprint identifier")
@@ -252,18 +234,12 @@ struct TelemetryController: RouteCollection {
     }
 
     func securityIncidents(req: Request) async throws -> [TelemetrySecurityIncidentSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.securityIncidents(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.securityIncidents(limit: queryLimit(from: req, default: 20))
     }
 
     func resolveSecurityIncident(req: Request) async throws -> TelemetrySecurityIncidentResolution {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid incident identifier")
@@ -277,18 +253,12 @@ struct TelemetryController: RouteCollection {
     }
 
     func userErrorCases(req: Request) async throws -> [TelemetryUserErrorCaseSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.userErrorCases(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.userErrorCases(limit: queryLimit(from: req, default: 20))
     }
 
     func resolveUserErrorCase(req: Request) async throws -> TelemetryUserErrorCaseResolution {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let caseID = req.parameters.get("caseID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid user error case identifier")
@@ -302,36 +272,22 @@ struct TelemetryController: RouteCollection {
     }
 
     func eventCatalogEntries(req: Request) async throws -> [TelemetryEventCatalogEntrySummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.eventCatalogEntries(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.eventCatalogEntries(limit: queryLimit(from: req, default: 100))
     }
 
     func errorCodeCatalogEntries(req: Request) async throws -> [TelemetryErrorCodeCatalogEntrySummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.errorCodeCatalogEntries(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.errorCodeCatalogEntries(limit: queryLimit(from: req, default: 100))
     }
 
     func abuseSignals(req: Request) async throws -> [TelemetryAbuseSignalSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.abuseSignals(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.abuseSignals(limit: queryLimit(from: req, default: 100))
     }
 
     func recordAbuseSignalAction(req: Request) async throws -> TelemetryAbuseSignalActionUpdate {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let signalID = req.parameters.get("signalID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid abuse signal identifier")
@@ -345,121 +301,72 @@ struct TelemetryController: RouteCollection {
     }
 
     func recentAuditLogs(req: Request) async throws -> [TelemetryAuditLogSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAuditLogs(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAuditLogs(limit: queryLimit(from: req, default: 100))
     }
 
     func recentRequestTraces(req: Request) async throws -> [TelemetryRequestTraceSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentRequestTraces(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentRequestTraces(limit: queryLimit(from: req, default: 100))
     }
 
     func recentClientCrashReports(req: Request) async throws -> [TelemetryClientCrashReportSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentClientCrashReports(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentClientCrashReports(limit: queryLimit(from: req, default: 100))
     }
 
     func securityIncidentTimeline(req: Request) async throws -> [TelemetryIncidentTimelineEventSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid incident identifier")
         }
 
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.incidentTimeline(incidentID: incidentID, limit: max(1, query ?? 100))
+        return try await reporter.incidentTimeline(incidentID: incidentID, limit: queryLimit(from: req, default: 100))
     }
 
     func recentClientDiagnosticSnapshots(req: Request) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentClientDiagnosticSnapshots(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentClientDiagnosticSnapshots(limit: queryLimit(from: req, default: 100))
     }
 
     func recentPerformanceMetrics(req: Request) async throws -> [TelemetryPerformanceMetricSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentPerformanceMetrics(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentPerformanceMetrics(limit: queryLimit(from: req, default: 100))
     }
 
     func recentAnalyticsEventFacts(req: Request) async throws -> [TelemetryAnalyticsEventFactSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAnalyticsEventFacts(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAnalyticsEventFacts(limit: queryLimit(from: req, default: 100))
     }
 
     func recentAnalyticsSessionFacts(req: Request) async throws -> [TelemetryAnalyticsSessionFactSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAnalyticsSessionFacts(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAnalyticsSessionFacts(limit: queryLimit(from: req, default: 100))
     }
 
     func recentAnalyticsFunnelSteps(req: Request) async throws -> [TelemetryAnalyticsFunnelStepSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAnalyticsFunnelSteps(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAnalyticsFunnelSteps(limit: queryLimit(from: req, default: 100))
     }
 
     func recentExperimentAssignments(req: Request) async throws -> [TelemetryExperimentAssignmentSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentExperimentAssignments(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentExperimentAssignments(limit: queryLimit(from: req, default: 100))
     }
 
     func recentRequestSpans(req: Request) async throws -> [TelemetryRequestSpanSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentRequestSpans(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentRequestSpans(limit: queryLimit(from: req, default: 100))
     }
 
     func releaseErrorBudgets(req: Request) async throws -> [TelemetryReleaseErrorBudgetSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.releaseErrorBudgets(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.releaseErrorBudgets(limit: queryLimit(from: req, default: 100))
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         return try await reporter.evaluateAlertRules()
     }
@@ -532,6 +439,19 @@ struct TelemetryController: RouteCollection {
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
     private let ingestionPipeline = TelemetryIngestionPipeline()
+    private let operationsReporterUnavailableReason = "Telemetry operations reporter is unavailable"
+
+    private func operationsReporter(for req: Request) throws -> any TelemetryOperationsReporting {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: operationsReporterUnavailableReason)
+        }
+        return reporter
+    }
+
+    private func queryLimit(from req: Request, default defaultValue: Int) -> Int {
+        let requestedLimit = (try? req.query.get(Int.self, at: "limit")) ?? defaultValue
+        return max(1, requestedLimit)
+    }
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
