@@ -11,6 +11,66 @@ struct IncomingTelemetryEvent: Content {
     let requestID: String?
     let traceID: String?
     let actorID: UUID?
+    let sourceRuntime: TelemetrySourceRuntime?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case occurredAt
+        case payload
+        case requestID
+        case traceID
+        case actorID
+        case sourceRuntime = "source_runtime"
+    }
+
+    init(
+        id: UUID,
+        name: String,
+        occurredAt: Date,
+        payload: [String: String],
+        requestID: String?,
+        traceID: String?,
+        actorID: UUID?,
+        sourceRuntime: TelemetrySourceRuntime?
+    ) {
+        self.id = id
+        self.name = name
+        self.occurredAt = occurredAt
+        self.payload = payload
+        self.requestID = requestID
+        self.traceID = traceID
+        self.actorID = actorID
+        self.sourceRuntime = sourceRuntime
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(UUID.self, forKey: .id)
+        let name = try container.decode(String.self, forKey: .name)
+        let occurredAt = try container.decode(Date.self, forKey: .occurredAt)
+        let payload = try container.decode([String: String].self, forKey: .payload)
+        let requestID = try container.decodeIfPresent(String.self, forKey: .requestID)
+        let traceID = try container.decodeIfPresent(String.self, forKey: .traceID)
+        let actorID = try container.decodeIfPresent(UUID.self, forKey: .actorID)
+        let sourceRuntime = try container.decodeIfPresent(TelemetrySourceRuntime.self, forKey: .sourceRuntime)
+            ?? TelemetrySourceRuntime.infer(
+                runtimeHint: payload["runtime"],
+                sourceHint: payload["source"],
+                eventName: name
+            )
+
+        self.init(
+            id: id,
+            name: name,
+            occurredAt: occurredAt,
+            payload: payload,
+            requestID: requestID,
+            traceID: traceID,
+            actorID: actorID,
+            sourceRuntime: sourceRuntime
+        )
+    }
 }
 
 struct IncomingTelemetryEventBatch: Content {
@@ -56,6 +116,14 @@ struct AbuseSignalActionRequest: Content {
 }
 
 struct TelemetryController: RouteCollection {
+    private struct AttemptContext {
+        let eventID: UUID?
+        let sourceRuntime: String
+        let clientCatalogVersion: String?
+        let payloadSizeBytes: Int
+        let errorCode: String?
+    }
+
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
         telemetry.get("catalog", use: catalog)
@@ -104,44 +172,32 @@ struct TelemetryController: RouteCollection {
     }
 
     func operationsSummary(req: Request) async throws -> TelemetryOperationsSummary {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
         return try await reporter.summarize(since: windowStartDate(for: query.windowHours))
     }
 
     func releaseHealth(req: Request) async throws -> TelemetryReleaseHealthSummary {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
         return try await reporter.releaseHealth(since: windowStartDate(for: query.windowHours))
     }
 
     func dashboardSnapshot(req: Request) async throws -> TelemetryOperationsDashboardSnapshot {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         return try await reporter.dashboardSnapshot()
     }
 
     func recentAlertTriggers(req: Request) async throws -> [TelemetryAlertTriggerSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAlertTriggers(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAlertTriggers(limit: queryLimit(from: req, default: 20))
     }
 
     func acknowledgeAlertTrigger(req: Request) async throws -> TelemetryAlertTriggerAcknowledgement {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let triggerID = req.parameters.get("triggerID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid trigger identifier")
@@ -155,18 +211,12 @@ struct TelemetryController: RouteCollection {
     }
 
     func topErrorFingerprints(req: Request) async throws -> [TelemetryErrorFingerprintSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.topErrorFingerprints(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.topErrorFingerprints(limit: queryLimit(from: req, default: 20))
     }
 
     func updateErrorFingerprintStatus(req: Request) async throws -> TelemetryErrorFingerprintStatusUpdate {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let fingerprintID = req.parameters.get("fingerprintID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid fingerprint identifier")
@@ -184,18 +234,12 @@ struct TelemetryController: RouteCollection {
     }
 
     func securityIncidents(req: Request) async throws -> [TelemetrySecurityIncidentSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.securityIncidents(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.securityIncidents(limit: queryLimit(from: req, default: 20))
     }
 
     func resolveSecurityIncident(req: Request) async throws -> TelemetrySecurityIncidentResolution {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid incident identifier")
@@ -209,18 +253,12 @@ struct TelemetryController: RouteCollection {
     }
 
     func userErrorCases(req: Request) async throws -> [TelemetryUserErrorCaseSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.userErrorCases(limit: max(1, query ?? 20))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.userErrorCases(limit: queryLimit(from: req, default: 20))
     }
 
     func resolveUserErrorCase(req: Request) async throws -> TelemetryUserErrorCaseResolution {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let caseID = req.parameters.get("caseID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid user error case identifier")
@@ -234,36 +272,22 @@ struct TelemetryController: RouteCollection {
     }
 
     func eventCatalogEntries(req: Request) async throws -> [TelemetryEventCatalogEntrySummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.eventCatalogEntries(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.eventCatalogEntries(limit: queryLimit(from: req, default: 100))
     }
 
     func errorCodeCatalogEntries(req: Request) async throws -> [TelemetryErrorCodeCatalogEntrySummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.errorCodeCatalogEntries(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.errorCodeCatalogEntries(limit: queryLimit(from: req, default: 100))
     }
 
     func abuseSignals(req: Request) async throws -> [TelemetryAbuseSignalSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.abuseSignals(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.abuseSignals(limit: queryLimit(from: req, default: 100))
     }
 
     func recordAbuseSignalAction(req: Request) async throws -> TelemetryAbuseSignalActionUpdate {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let signalID = req.parameters.get("signalID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid abuse signal identifier")
@@ -277,121 +301,72 @@ struct TelemetryController: RouteCollection {
     }
 
     func recentAuditLogs(req: Request) async throws -> [TelemetryAuditLogSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAuditLogs(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAuditLogs(limit: queryLimit(from: req, default: 100))
     }
 
     func recentRequestTraces(req: Request) async throws -> [TelemetryRequestTraceSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentRequestTraces(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentRequestTraces(limit: queryLimit(from: req, default: 100))
     }
 
     func recentClientCrashReports(req: Request) async throws -> [TelemetryClientCrashReportSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentClientCrashReports(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentClientCrashReports(limit: queryLimit(from: req, default: 100))
     }
 
     func securityIncidentTimeline(req: Request) async throws -> [TelemetryIncidentTimelineEventSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "Invalid incident identifier")
         }
 
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.incidentTimeline(incidentID: incidentID, limit: max(1, query ?? 100))
+        return try await reporter.incidentTimeline(incidentID: incidentID, limit: queryLimit(from: req, default: 100))
     }
 
     func recentClientDiagnosticSnapshots(req: Request) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentClientDiagnosticSnapshots(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentClientDiagnosticSnapshots(limit: queryLimit(from: req, default: 100))
     }
 
     func recentPerformanceMetrics(req: Request) async throws -> [TelemetryPerformanceMetricSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentPerformanceMetrics(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentPerformanceMetrics(limit: queryLimit(from: req, default: 100))
     }
 
     func recentAnalyticsEventFacts(req: Request) async throws -> [TelemetryAnalyticsEventFactSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAnalyticsEventFacts(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAnalyticsEventFacts(limit: queryLimit(from: req, default: 100))
     }
 
     func recentAnalyticsSessionFacts(req: Request) async throws -> [TelemetryAnalyticsSessionFactSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAnalyticsSessionFacts(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAnalyticsSessionFacts(limit: queryLimit(from: req, default: 100))
     }
 
     func recentAnalyticsFunnelSteps(req: Request) async throws -> [TelemetryAnalyticsFunnelStepSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentAnalyticsFunnelSteps(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentAnalyticsFunnelSteps(limit: queryLimit(from: req, default: 100))
     }
 
     func recentExperimentAssignments(req: Request) async throws -> [TelemetryExperimentAssignmentSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentExperimentAssignments(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentExperimentAssignments(limit: queryLimit(from: req, default: 100))
     }
 
     func recentRequestSpans(req: Request) async throws -> [TelemetryRequestSpanSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.recentRequestSpans(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.recentRequestSpans(limit: queryLimit(from: req, default: 100))
     }
 
     func releaseErrorBudgets(req: Request) async throws -> [TelemetryReleaseErrorBudgetSummary] {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
-
-        let query = try? req.query.get(Int.self, at: "limit")
-        return try await reporter.releaseErrorBudgets(limit: max(1, query ?? 100))
+        let reporter = try operationsReporter(for: req)
+        return try await reporter.releaseErrorBudgets(limit: queryLimit(from: req, default: 100))
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: "Telemetry operations reporter is unavailable")
-        }
+        let reporter = try operationsReporter(for: req)
 
         return try await reporter.evaluateAlertRules()
     }
@@ -430,21 +405,16 @@ struct TelemetryController: RouteCollection {
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
-        guard TelemetryCatalog.contains(eventName: metric.name) else {
-            await recordAttempt(
+        let rejectedAttemptContext = metricAttemptContext(for: metric, payload: metric.payload)
+        if let failure = ingestionPipeline.validatePerformanceMetric(metric) {
+            await recordValidationFailureAttempt(
                 on: req.application,
-                eventID: nil,
-                sourceRuntime: metric.payload["runtime"] ?? metric.payload["source"] ?? "performance",
-                clientCatalogVersion: metric.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: metric.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_metric_name",
-                errorCode: nil,
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: metric)
+                context: rejectedAttemptContext,
+                httpStatus: Int(failure.status.code),
+                validationResult: failure.validationResult,
+                retryable: failure.retryable
             )
-            throw Abort(.unprocessableEntity, reason: "Uncataloged telemetry metric: \(metric.name)")
+            throw Abort(failure.status, reason: failure.reason)
         }
         let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
         let event = AnalyticsEvent(
@@ -454,30 +424,34 @@ struct TelemetryController: RouteCollection {
             context: LogContext(category: .telemetry, source: "performance"),
             payload: payload
         )
-        try await req.application.telemetryService.ingest(event)
-        do {
+        try await ingestionPipeline.ingest(event, on: req.application)
+        await runBestEffort(
+            "performance metric supplemental persistence failed for \(event.id)",
+            on: req.application
+        ) {
             try await persistPerformanceMetric(metric, eventID: event.id, on: req.application)
             try await persistRequestSpanIfPresent(for: payload, occurredAt: event.occurredAt, on: req.application)
-        } catch {
-            req.application.logger.warning("performance metric supplemental persistence failed for \(event.id): \(error)")
         }
-        await recordAttempt(
-            on: req.application,
-            eventID: event.id,
-            sourceRuntime: payload["runtime"] ?? payload["source"] ?? "performance",
-            clientCatalogVersion: payload["catalog_version"],
-            serverCatalogVersion: TelemetryCatalog.catalogVersion,
-            catalogVersionStatus: catalogVersionStatus(for: payload["catalog_version"]),
-            httpStatus: Int(HTTPResponseStatus.accepted.code),
-            validationResult: "accepted",
-            errorCode: nil,
-            retryable: false,
-            payloadSizeBytes: payloadSizeBytes(for: metric)
-        )
+        let acceptedAttemptContext = metricAttemptContext(for: metric, payload: payload, eventID: event.id)
+        await recordAcceptedAttempt(on: req.application, context: acceptedAttemptContext)
         return .accepted
     }
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
+    private let ingestionPipeline = TelemetryIngestionPipeline()
+    private let operationsReporterUnavailableReason = "Telemetry operations reporter is unavailable"
+
+    private func operationsReporter(for req: Request) throws -> any TelemetryOperationsReporting {
+        guard let reporter = req.application.telemetryOperationsReporter else {
+            throw Abort(.serviceUnavailable, reason: operationsReporterUnavailableReason)
+        }
+        return reporter
+    }
+
+    private func queryLimit(from req: Request, default defaultValue: Int) -> Int {
+        let requestedLimit = (try? req.query.get(Int.self, at: "limit")) ?? defaultValue
+        return max(1, requestedLimit)
+    }
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
@@ -503,119 +477,72 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        guard TelemetryCatalog.contains(eventName: event.name) else {
-            await recordAttempt(
+        let attemptContext = eventAttemptContext(for: event, fallback: "event")
+        if let failure = ingestionPipeline.validateEvent(event) {
+            await recordValidationFailureAttempt(
                 on: app,
-                eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
-                clientCatalogVersion: event.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_event_name",
-                errorCode: nil,
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: event)
+                context: attemptContext,
+                httpStatus: Int(failure.status.code),
+                validationResult: failure.validationResult,
+                retryable: failure.retryable
             )
-            return ("Uncataloged telemetry event: \(event.name)", .unprocessableEntity)
+            return (failure.reason, failure.status)
         }
 
-        do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"))
-            do {
+        return await processIngestionAttempt(
+            on: app,
+            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"),
+            attemptContext: attemptContext
+        ) {
+            await runBestEffort(
+                "analytics event fact persistence failed for \(event.id)",
+                on: app
+            ) {
                 try await persistAnalyticsEventFact(for: event, on: app)
                 try await persistAnalyticsSessionFact(for: event, on: app, isErrorEvent: false)
                 try await persistExperimentAssignmentIfPresent(for: event, on: app)
                 try await persistAnalyticsFunnelStepIfPresent(for: event, on: app)
                 try await persistRequestSpanIfPresent(for: event.payload, occurredAt: event.occurredAt, on: app)
-            } catch {
-                app.logger.warning("analytics event fact persistence failed for \(event.id): \(error)")
             }
-            await recordAttempt(
-                on: app,
-                eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
-                clientCatalogVersion: event.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: "accepted",
-                errorCode: nil,
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: event)
-            )
-            return (nil, .accepted)
-        } catch {
-            await recordAttempt(
-                on: app,
-                eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "event",
-                clientCatalogVersion: event.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: "failed_ingestion_write",
-                errorCode: nil,
-                retryable: true,
-                payloadSizeBytes: payloadSizeBytes(for: event)
-            )
-            return (String(describing: error), .internalServerError)
         }
     }
 
     private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        guard TelemetryCatalog.contains(eventName: event.name) else {
-            await recordAttempt(
+        let initialAttemptContext = eventAttemptContext(for: event, fallback: "error")
+        if let failure = ingestionPipeline.validateError(event) {
+            await recordValidationFailureAttempt(
                 on: app,
-                eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
-                clientCatalogVersion: event.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_event_name",
-                errorCode: event.payload["error_code"],
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: event)
+                context: initialAttemptContext,
+                httpStatus: Int(failure.status.code),
+                validationResult: failure.validationResult,
+                retryable: failure.retryable,
+                errorCode: failure.errorCode
             )
-            return ("Uncataloged telemetry event: \(event.name)", .unprocessableEntity)
-        }
-        if let errorCode = event.payload["error_code"], TelemetryCatalog.contains(errorCode: errorCode) == false {
-            await recordAttempt(
-                on: app,
-                eventID: event.id,
-                sourceRuntime: event.payload["runtime"] ?? event.payload["source"] ?? "error",
-                clientCatalogVersion: event.payload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: event.payload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.unprocessableEntity.code),
-                validationResult: "rejected_uncataloged_error_code",
-                errorCode: errorCode,
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: event)
-            )
-            return ("Uncataloged telemetry error code: \(errorCode)", .unprocessableEntity)
+            return (failure.reason, failure.status)
         }
 
-        let enrichedPayload = TelemetryIngressSupport.enrichedErrorPayload(for: event)
-        let enrichedEvent = IncomingTelemetryEvent(
-            id: event.id,
-            name: event.name,
-            occurredAt: event.occurredAt,
-            payload: enrichedPayload,
-            requestID: event.requestID,
-            traceID: event.traceID,
-            actorID: event.actorID
+        let enrichedEvent = ingestionPipeline.enrichError(event)
+        let enrichedAttemptContext = eventAttemptContext(
+            for: enrichedEvent,
+            fallback: "error",
+            errorCode: enrichedEvent.payload["error_code"]
         )
 
-        do {
-            try await app.telemetryService.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"))
-            do {
+        return await processIngestionAttempt(
+            on: app,
+            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"),
+            attemptContext: enrichedAttemptContext
+        ) {
+            await runBestEffort(
+                "client crash report persistence failed for \(enrichedEvent.id)",
+                on: app
+            ) {
                 try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
-            } catch {
-                app.logger.warning("client crash report persistence failed for \(enrichedEvent.id): \(error)")
             }
-            do {
+            await runBestEffort(
+                "error supplemental persistence failed for \(enrichedEvent.id)",
+                on: app
+            ) {
                 try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
                 try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
                 try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
@@ -625,68 +552,128 @@ struct TelemetryController: RouteCollection {
                 try await updateErrorFingerprintImpactDaily(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
                 try await upsertUserErrorCaseIfNeeded(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
                 try await upsertSecurityIncidentIfNeeded(for: enrichedEvent, on: app)
-            } catch {
-                app.logger.warning("error supplemental persistence failed for \(enrichedEvent.id): \(error)")
             }
-            await recordAttempt(
-                on: app,
-                eventID: enrichedEvent.id,
-                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
-                clientCatalogVersion: enrichedPayload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: "accepted",
-                errorCode: enrichedPayload["error_code"],
-                retryable: false,
-                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
-            )
+        }
+    }
+
+    private func processIngestionAttempt(
+        on app: Application,
+        analyticsEvent: AnalyticsEvent,
+        attemptContext: AttemptContext,
+        supplementalPersistence: () async -> Void
+    ) async -> (errorReason: String?, status: HTTPStatus) {
+        do {
+            try await ingestionPipeline.ingest(analyticsEvent, on: app)
+            await supplementalPersistence()
+            await recordAcceptedAttempt(on: app, context: attemptContext)
             return (nil, .accepted)
         } catch {
-            await recordAttempt(
-                on: app,
-                eventID: enrichedEvent.id,
-                sourceRuntime: enrichedPayload["runtime"] ?? enrichedPayload["source"] ?? "error",
-                clientCatalogVersion: enrichedPayload["catalog_version"],
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: enrichedPayload["catalog_version"]),
-                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: "failed_ingestion_write",
-                errorCode: enrichedPayload["error_code"],
-                retryable: true,
-                payloadSizeBytes: payloadSizeBytes(for: enrichedEvent)
-            )
+            await recordIngestionWriteFailureAttempt(on: app, context: attemptContext)
             return (String(describing: error), .internalServerError)
         }
     }
 
-    private func recordAttempt(
+    private func eventAttemptContext(
+        for event: IncomingTelemetryEvent,
+        fallback: String,
+        errorCode: String? = nil
+    ) -> AttemptContext {
+        AttemptContext(
+            eventID: event.id,
+            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: fallback),
+            clientCatalogVersion: event.payload["catalog_version"],
+            payloadSizeBytes: payloadSizeBytes(for: event),
+            errorCode: errorCode
+        )
+    }
+
+    private func metricAttemptContext(
+        for metric: PerformanceMetric,
+        payload: [String: String],
+        eventID: UUID? = nil
+    ) -> AttemptContext {
+        AttemptContext(
+            eventID: eventID,
+            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: payload, explicitSourceRuntime: nil, fallback: "performance"),
+            clientCatalogVersion: payload["catalog_version"],
+            payloadSizeBytes: payloadSizeBytes(for: metric),
+            errorCode: nil
+        )
+    }
+
+    private func runBestEffort(
+        _ warningPrefix: String,
         on app: Application,
-        eventID: UUID?,
-        sourceRuntime: String,
-        clientCatalogVersion: String?,
-        serverCatalogVersion: String,
-        catalogVersionStatus: TelemetryCatalogVersionStatus,
-        httpStatus: Int?,
-        validationResult: String,
-        errorCode: String?,
-        retryable: Bool,
-        payloadSizeBytes: Int
+        operation: () async throws -> Void
     ) async {
-        guard let writer = app.telemetryIngestionAttemptWriter else { return }
-        try? await writer.write(
-            TelemetryIngestionAttempt(
-                eventID: eventID,
-                sourceRuntime: sourceRuntime,
-                clientCatalogVersion: clientCatalogVersion,
-                serverCatalogVersion: serverCatalogVersion,
-                catalogVersionStatus: catalogVersionStatus,
-                receivedAt: Date(),
+        do {
+            try await operation()
+        } catch {
+            app.logger.warning("\(warningPrefix): \(error)")
+        }
+    }
+
+    private func recordAcceptedAttempt(on app: Application, context: AttemptContext) async {
+        await recordAttempt(
+            on: app,
+            context: context,
+            metadata: TelemetryIngestionPipeline.AttemptMetadata(
+                httpStatus: Int(HTTPResponseStatus.accepted.code),
+                validationResult: "accepted",
+                errorCode: context.errorCode,
+                retryable: false
+            )
+        )
+    }
+
+    private func recordValidationFailureAttempt(
+        on app: Application,
+        context: AttemptContext,
+        httpStatus: Int,
+        validationResult: String,
+        retryable: Bool,
+        errorCode: String? = nil
+    ) async {
+        await recordAttempt(
+            on: app,
+            context: context,
+            metadata: TelemetryIngestionPipeline.AttemptMetadata(
                 httpStatus: httpStatus,
                 validationResult: validationResult,
-                errorCode: errorCode,
-                retryable: retryable,
-                payloadSizeBytes: payloadSizeBytes
+                errorCode: errorCode ?? context.errorCode,
+                retryable: retryable
+            )
+        )
+    }
+
+    private func recordIngestionWriteFailureAttempt(on app: Application, context: AttemptContext) async {
+        await recordAttempt(
+            on: app,
+            context: context,
+            metadata: TelemetryIngestionPipeline.AttemptMetadata(
+                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
+                validationResult: "failed_ingestion_write",
+                errorCode: context.errorCode,
+                retryable: true
+            )
+        )
+    }
+
+    private func recordAttempt(
+        on app: Application,
+        context: AttemptContext,
+        metadata: TelemetryIngestionPipeline.AttemptMetadata
+    ) async {
+        await ingestionPipeline.recordAttempt(
+            on: app,
+            request: TelemetryIngestionPipeline.AttemptRecordRequest(
+                eventID: context.eventID,
+                sourceRuntime: context.sourceRuntime,
+                clientCatalogVersion: context.clientCatalogVersion,
+                serverCatalogVersion: TelemetryCatalog.catalogVersion,
+                catalogVersionStatus: catalogVersionStatus(for: context.clientCatalogVersion),
+                metadata: metadata,
+                payloadSizeBytes: context.payloadSizeBytes
             )
         )
     }
@@ -785,6 +772,11 @@ struct TelemetryController: RouteCollection {
         }
 
         let dimensionsJSON = compactPayloadJSON(metric.payload)
+        let sourceRuntime = TelemetryIngressSupport.runtimeValue(
+            for: metric.payload,
+            explicitSourceRuntime: nil,
+            fallback: "performance"
+        )
         let insert = """
         INSERT INTO performance_metric_stream
             (id, metric_name, source_runtime, occurred_at, user_id, session_id, request_id, trace_id, metric_value, metric_unit, feature_area, dimensions_json)
@@ -792,7 +784,7 @@ struct TelemetryController: RouteCollection {
             (
                 \(sqlLiteral(eventID.uuidString))::uuid,
                 \(sqlLiteral(metric.name)),
-                \(sqlLiteral(metric.payload["runtime"] ?? metric.payload["source"] ?? "performance")),
+                \(sqlLiteral(sourceRuntime)),
                 \(sqlLiteral(Date())),
                 \(nullableUUIDLiteral(metric.payload["user_id"])),
                 \(nullableLiteral(metric.payload["session_id"])),
@@ -825,7 +817,7 @@ struct TelemetryController: RouteCollection {
         let screenViewIncrement = event.name.contains("screen") || event.name == "navigation.screen_shown" ? 1 : 0
         let errorIncrement = isErrorEvent ? 1 : 0
         let criticalErrorIncrement = isErrorEvent && event.payload["severity"] == "critical" ? 1 : 0
-        let platform = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let platform = TelemetryIngressSupport.inferredRuntime(for: event)
         let insert = """
         INSERT INTO analytics_session_fact
             (id, session_id, user_id, anonymous_id, started_at, ended_at, duration_ms, app_version, platform, network_profile, crashed, foreground_count, screen_view_count, error_count, critical_error_count)
@@ -992,7 +984,7 @@ struct TelemetryController: RouteCollection {
             return
         }
 
-        let runtime = event.payload["runtime"] ?? event.payload["source"] ?? "unknown"
+        let runtime = TelemetryIngressSupport.inferredRuntime(for: event)
         let releaseVersion = event.payload["app_version"] ?? event.payload["server_release"] ?? "unknown"
         let dayBucket = isoDateString(from: event.occurredAt)
         let criticalIncrement = event.payload["severity"] == "critical" ? 1 : 0
@@ -1208,7 +1200,7 @@ struct TelemetryController: RouteCollection {
                 \(sqlLiteral(incidentID.uuidString))::uuid,
                 \(sqlLiteral(event.occurredAt)),
                 'error_observed',
-                \(sqlLiteral(event.payload["runtime"] ?? event.payload["source"] ?? "telemetry")),
+                \(sqlLiteral(TelemetryIngressSupport.inferredRuntime(for: event))),
                 \(jsonColumnLiteral(compactPayloadJSON([
                     "event_id": event.id.uuidString,
                     "error_code": event.payload["error_code"] ?? event.name,
