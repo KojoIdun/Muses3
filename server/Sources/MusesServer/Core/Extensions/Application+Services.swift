@@ -44,7 +44,84 @@ private enum AlertNotificationDelivererStorageKey: StorageKey {
     typealias Value = any AlertNotificationDelivering
 }
 
+
+private enum ObservabilityFallbackPolicy {
+    static let overrideEnvironmentVariable = "ALLOW_NOOP_OBSERVABILITY_SERVICES"
+    static let truthyOverrideValues: Set<String> = ["1", "true", "yes", "on"]
+
+    static func allowsNoOpObservabilityFallback(environmentName: String, overrideValue: String?) -> Bool {
+        let normalized = environmentName.lowercased()
+        if normalized == "testing" || normalized == "development" || normalized == "dev" {
+            return true
+        }
+        return overrideValueIsTruthy(overrideValue)
+    }
+
+    static func overrideValueIsTruthy(_ overrideValue: String?) -> Bool {
+        guard let overrideValue else { return false }
+        return truthyOverrideValues.contains(overrideValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    static var truthyOverrideValuesDescription: String {
+        truthyOverrideValues.sorted().joined(separator: "/")
+    }
+}
+
 extension Application {
+    private static let requiredOptionalObservabilityBindings: [(name: String, keyPath: KeyPath<Application, Any?>)] = [
+        ("eventWriter", \Application.eventWriterAnyValue),
+        ("auditWriter", \Application.auditWriterAnyValue),
+        ("requestTraceWriter", \Application.requestTraceWriterAnyValue),
+        ("errorEventWriter", \Application.errorEventWriterAnyValue),
+        ("telemetryIngestionAttemptWriter", \Application.telemetryIngestionAttemptWriterAnyValue),
+        ("telemetryOperationsReporter", \Application.telemetryOperationsReporterAnyValue)
+    ]
+
+    private var eventWriterAnyValue: Any? { eventWriter }
+    private var auditWriterAnyValue: Any? { auditWriter }
+    private var requestTraceWriterAnyValue: Any? { requestTraceWriter }
+    private var errorEventWriterAnyValue: Any? { errorEventWriter }
+    private var telemetryIngestionAttemptWriterAnyValue: Any? { telemetryIngestionAttemptWriter }
+    private var telemetryOperationsReporterAnyValue: Any? { telemetryOperationsReporter }
+
+    private var allowsNoOpObservabilityFallbacks: Bool {
+        ObservabilityFallbackPolicy.allowsNoOpObservabilityFallback(
+            environmentName: environment.name,
+            overrideValue: Environment.get(ObservabilityFallbackPolicy.overrideEnvironmentVariable)
+        )
+    }
+
+    private func disallowNoOpFallback(_ serviceName: String) {
+        guard allowsNoOpObservabilityFallbacks == false else { return }
+        fatalError(
+            "No-op observability fallback for \(serviceName) is not allowed in \(environment.name). " +
+                "Configure concrete services in registerServices or set \(ObservabilityFallbackPolicy.overrideEnvironmentVariable) " +
+                "to a truthy value (\(ObservabilityFallbackPolicy.truthyOverrideValuesDescription)) for emergency override."
+        )
+    }
+
+    func validateObservabilityBootstrapBindings() {
+        guard allowsNoOpObservabilityFallbacks == false else { return }
+
+        let missingBindings = Self.requiredOptionalObservabilityBindings.compactMap { binding in
+            self[keyPath: binding.keyPath] == nil ? binding.name : nil
+        }
+
+        guard missingBindings.isEmpty else {
+            fatalError(
+                "Observability bootstrap is missing required bindings in \(environment.name): \(missingBindings.joined(separator: \", \")). " +
+                    "Register concrete services in registerServices or set \(ObservabilityFallbackPolicy.overrideEnvironmentVariable) " +
+                    "to a truthy value (\(ObservabilityFallbackPolicy.truthyOverrideValuesDescription)) for emergency override."
+            )
+        }
+
+        // Force eager evaluation of fallback-guarded services at bootstrap so misconfigured no-op
+        // fallbacks are detected during startup instead of on first runtime use.
+        _ = telemetryService
+        _ = auditService
+        _ = alertNotificationDeliverer
+    }
+
     var appLogger: AppLogger {
         get {
             if let existing = storage[LoggerServiceKey.self] {
@@ -66,6 +143,7 @@ extension Application {
                 return existing
             }
 
+            disallowNoOpFallback("telemetryService")
             let created = TelemetryIngestionService(writer: NoOpEventWriter())
             storage[TelemetryServiceKey.self] = created
             return created
@@ -81,6 +159,7 @@ extension Application {
                 return existing
             }
 
+            disallowNoOpFallback("auditService")
             let created = AuditTrailService(writer: NoOpAuditWriter())
             storage[AuditServiceKey.self] = created
             return created
@@ -165,6 +244,7 @@ extension Application {
                 return existing
             }
 
+            disallowNoOpFallback("alertNotificationDeliverer")
             let created = NoOpAlertNotificationDeliverer()
             storage[AlertNotificationDelivererStorageKey.self] = created
             return created
