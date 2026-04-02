@@ -172,185 +172,117 @@ struct TelemetryController: RouteCollection {
     }
 
     func operationsSummary(req: Request) async throws -> TelemetryOperationsSummary {
-        let reporter = try operationsReporter(for: req)
-
-        let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
-        return try await reporter.summarize(since: windowStartDate(for: query.windowHours))
+        try await TelemetryOperationsRouteContext(req).fetchOperationsSummary()
     }
 
     func releaseHealth(req: Request) async throws -> TelemetryReleaseHealthSummary {
-        let reporter = try operationsReporter(for: req)
-
-        let query = try req.query.decode(TelemetryOperationsSummaryQuery.self)
-        return try await reporter.releaseHealth(since: windowStartDate(for: query.windowHours))
+        try await TelemetryOperationsRouteContext(req).fetchReleaseHealth()
     }
 
     func dashboardSnapshot(req: Request) async throws -> TelemetryOperationsDashboardSnapshot {
-        let reporter = try operationsReporter(for: req)
-
-        return try await reporter.dashboardSnapshot()
+        try await TelemetryOperationsRouteContext(req).fetchDashboardSnapshot()
     }
 
     func recentAlertTriggers(req: Request) async throws -> [TelemetryAlertTriggerSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentAlertTriggers(limit: queryLimit(from: req, default: 20))
+        try await TelemetryOperationsRouteContext(req).fetchRecentAlertTriggers()
     }
 
     func acknowledgeAlertTrigger(req: Request) async throws -> TelemetryAlertTriggerAcknowledgement {
-        let reporter = try operationsReporter(for: req)
-        let triggerID = try requiredUUIDParameter(req, key: "triggerID", failureReason: "Invalid trigger identifier")
-
-        let body = try req.content.decode(AlertTriggerAcknowledgementRequest.self)
-        return try requireFound(
-            try await reporter.acknowledgeAlertTrigger(id: triggerID, acknowledgedBy: body.acknowledgedBy),
-            notFoundReason: "Alert trigger not found"
-        )
+        try await TelemetryOperationsRouteContext(req).acknowledgeAlertTrigger()
     }
 
     func topErrorFingerprints(req: Request) async throws -> [TelemetryErrorFingerprintSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.topErrorFingerprints(limit: queryLimit(from: req, default: 20))
+        try await TelemetryOperationsRouteContext(req).fetchTopErrorFingerprints()
     }
 
     func updateErrorFingerprintStatus(req: Request) async throws -> TelemetryErrorFingerprintStatusUpdate {
-        let reporter = try operationsReporter(for: req)
-        let fingerprintID = try requiredUUIDParameter(req, key: "fingerprintID", failureReason: "Invalid fingerprint identifier")
-
-        let body = try req.content.decode(ErrorFingerprintStatusUpdateRequest.self)
-        guard allowedErrorFingerprintStatuses.contains(body.status) else {
-            throw Abort(.badRequest, reason: "Invalid fingerprint status")
-        }
-
-        return try requireFound(
-            try await reporter.updateErrorFingerprintStatus(id: fingerprintID, status: body.status, changedBy: body.changedBy),
-            notFoundReason: "Error fingerprint not found"
+        try await TelemetryOperationsRouteContext(req).updateErrorFingerprintStatus(
+            allowedStatuses: allowedErrorFingerprintStatuses
         )
     }
 
     func securityIncidents(req: Request) async throws -> [TelemetrySecurityIncidentSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.securityIncidents(limit: queryLimit(from: req, default: 20))
+        try await TelemetryOperationsRouteContext(req).fetchSecurityIncidents()
     }
 
     func resolveSecurityIncident(req: Request) async throws -> TelemetrySecurityIncidentResolution {
-        let reporter = try operationsReporter(for: req)
-        let incidentID = try requiredUUIDParameter(req, key: "incidentID", failureReason: "Invalid incident identifier")
-
-        let body = try req.content.decode(SecurityIncidentResolutionRequest.self)
-        return try requireFound(
-            try await reporter.resolveSecurityIncident(id: incidentID, resolvedBy: body.resolvedBy, resolutionNote: body.resolutionNote),
-            notFoundReason: "Security incident not found"
-        )
+        try await TelemetryOperationsRouteContext(req).resolveSecurityIncident()
     }
 
     func userErrorCases(req: Request) async throws -> [TelemetryUserErrorCaseSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.userErrorCases(limit: queryLimit(from: req, default: 20))
+        try await TelemetryOperationsRouteContext(req).fetchUserErrorCases()
     }
 
     func resolveUserErrorCase(req: Request) async throws -> TelemetryUserErrorCaseResolution {
-        let reporter = try operationsReporter(for: req)
-        let caseID = try requiredUUIDParameter(req, key: "caseID", failureReason: "Invalid user error case identifier")
-
-        let body = try req.content.decode(UserErrorCaseResolutionRequest.self)
-        return try requireFound(
-            try await reporter.resolveUserErrorCase(id: caseID, supportTicketID: body.supportTicketID, resolutionNotes: body.resolutionNotes),
-            notFoundReason: "User error case not found"
-        )
+        try await TelemetryOperationsRouteContext(req).resolveUserErrorCase()
     }
 
     func eventCatalogEntries(req: Request) async throws -> [TelemetryEventCatalogEntrySummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.eventCatalogEntries(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchEventCatalogEntries()
     }
 
     func errorCodeCatalogEntries(req: Request) async throws -> [TelemetryErrorCodeCatalogEntrySummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.errorCodeCatalogEntries(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchErrorCodeCatalogEntries()
     }
 
     func abuseSignals(req: Request) async throws -> [TelemetryAbuseSignalSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.abuseSignals(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchAbuseSignals()
     }
 
     func recordAbuseSignalAction(req: Request) async throws -> TelemetryAbuseSignalActionUpdate {
-        let reporter = try operationsReporter(for: req)
-        let signalID = try requiredUUIDParameter(req, key: "signalID", failureReason: "Invalid abuse signal identifier")
-
-        let body = try req.content.decode(AbuseSignalActionRequest.self)
-        return try requireFound(
-            try await reporter.recordAbuseSignalAction(id: signalID, actionTaken: body.actionTaken),
-            notFoundReason: "Abuse signal not found"
-        )
+        try await TelemetryOperationsRouteContext(req).recordAbuseSignalAction()
     }
 
     func recentAuditLogs(req: Request) async throws -> [TelemetryAuditLogSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentAuditLogs(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentAuditLogs()
     }
 
     func recentRequestTraces(req: Request) async throws -> [TelemetryRequestTraceSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentRequestTraces(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentRequestTraces()
     }
 
     func recentClientCrashReports(req: Request) async throws -> [TelemetryClientCrashReportSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentClientCrashReports(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentClientCrashReports()
     }
 
     func securityIncidentTimeline(req: Request) async throws -> [TelemetryIncidentTimelineEventSummary] {
-        let reporter = try operationsReporter(for: req)
-        let incidentID = try requiredUUIDParameter(req, key: "incidentID", failureReason: "Invalid incident identifier")
-
-        return try await reporter.incidentTimeline(incidentID: incidentID, limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchSecurityIncidentTimeline()
     }
 
     func recentClientDiagnosticSnapshots(req: Request) async throws -> [TelemetryClientDiagnosticSnapshotSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentClientDiagnosticSnapshots(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentClientDiagnosticSnapshots()
     }
 
     func recentPerformanceMetrics(req: Request) async throws -> [TelemetryPerformanceMetricSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentPerformanceMetrics(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentPerformanceMetrics()
     }
 
     func recentAnalyticsEventFacts(req: Request) async throws -> [TelemetryAnalyticsEventFactSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentAnalyticsEventFacts(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentAnalyticsEventFacts()
     }
 
     func recentAnalyticsSessionFacts(req: Request) async throws -> [TelemetryAnalyticsSessionFactSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentAnalyticsSessionFacts(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentAnalyticsSessionFacts()
     }
 
     func recentAnalyticsFunnelSteps(req: Request) async throws -> [TelemetryAnalyticsFunnelStepSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentAnalyticsFunnelSteps(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentAnalyticsFunnelSteps()
     }
 
     func recentExperimentAssignments(req: Request) async throws -> [TelemetryExperimentAssignmentSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentExperimentAssignments(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentExperimentAssignments()
     }
 
     func recentRequestSpans(req: Request) async throws -> [TelemetryRequestSpanSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.recentRequestSpans(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchRecentRequestSpans()
     }
 
     func releaseErrorBudgets(req: Request) async throws -> [TelemetryReleaseErrorBudgetSummary] {
-        let reporter = try operationsReporter(for: req)
-        return try await reporter.releaseErrorBudgets(limit: queryLimit(from: req, default: 100))
+        try await TelemetryOperationsRouteContext(req).fetchReleaseErrorBudgets()
     }
 
     func evaluateAlerts(req: Request) async throws -> TelemetryAlertExecutionSummary {
-        let reporter = try operationsReporter(for: req)
-
-        return try await reporter.evaluateAlertRules()
+        try await TelemetryOperationsRouteContext(req).evaluateAlerts()
     }
 
     func ingestEvent(req: Request) async throws -> HTTPStatus {
@@ -421,40 +353,6 @@ struct TelemetryController: RouteCollection {
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
     private let ingestionPipeline = TelemetryIngestionPipeline()
-    private let operationsReporterUnavailableReason = "Telemetry operations reporter is unavailable"
-
-    private func operationsReporter(for req: Request) throws -> any TelemetryOperationsReporting {
-        guard let reporter = req.application.telemetryOperationsReporter else {
-            throw Abort(.serviceUnavailable, reason: operationsReporterUnavailableReason)
-        }
-        return reporter
-    }
-
-    private func queryLimit(from req: Request, default defaultValue: Int) -> Int {
-        let requestedLimit = (try? req.query.get(Int.self, at: "limit")) ?? defaultValue
-        return max(1, requestedLimit)
-    }
-
-    private func requiredUUIDParameter(
-        _ req: Request,
-        key: String,
-        failureReason: String
-    ) throws -> UUID {
-        guard let value = req.parameters.get(key, as: UUID.self) else {
-            throw Abort(.badRequest, reason: failureReason)
-        }
-        return value
-    }
-
-    private func requireFound<T>(
-        _ value: T?,
-        notFoundReason: String
-    ) throws -> T {
-        guard let value else {
-            throw Abort(.notFound, reason: notFoundReason)
-        }
-        return value
-    }
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
@@ -1304,14 +1202,6 @@ struct TelemetryController: RouteCollection {
             clientCatalogVersion: clientCatalogVersion,
             serverCatalogVersion: TelemetryCatalog.catalogVersion
         )
-    }
-
-    private func windowStartDate(for windowHours: Int?) throws -> Date? {
-        guard let windowHours else { return nil }
-        guard windowHours > 0 else {
-            throw Abort(.badRequest, reason: "windowHours must be greater than zero")
-        }
-        return Date().addingTimeInterval(-Double(windowHours) * 3600)
     }
 
     private func parseDate(_ value: String?) -> Date? {
