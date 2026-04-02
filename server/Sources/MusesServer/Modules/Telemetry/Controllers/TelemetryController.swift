@@ -309,46 +309,22 @@ struct TelemetryController: RouteCollection {
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
-        let request = TelemetryIngestionRequestFactory.makeMetricIngestionRequest(metric: metric)
-        if let failure = ingestionPipeline.validatePerformanceMetric(metric) {
-            await attemptRecorder.recordValidationFailure(
-                on: req.application,
-                context: request.rejectedAttemptContext,
-                httpStatus: Int(failure.status.code),
-                validationResult: failure.validationResult,
-                retryable: failure.retryable
-            )
-            throw Abort(failure.status, reason: failure.reason)
-        }
-        try await ingestionPipeline.ingest(request.analyticsEvent, on: req.application)
-        await runBestEffort(
-            "performance metric supplemental persistence failed for \(request.analyticsEvent.id)",
-            on: req.application
-        ) {
-            try await performanceSupplementalPersistenceStage.persistPerformanceSupplements(
-                TelemetryPerformanceSupplementalPersistenceStage.PersistRequest(
-                    metric: metric,
-                    eventID: request.analyticsEvent.id,
-                    occurredAt: request.analyticsEvent.occurredAt
-                ),
-                on: req.application
-            )
-        }
-        await attemptRecorder.recordAccepted(
-            on: req.application,
-            context: request.acceptedAttemptContext(eventID: request.analyticsEvent.id)
-        )
-        return .accepted
+        return try await ingestionOrchestrator.ingestPerformance(metric, on: req.application)
     }
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
     private let ingestionPipeline = TelemetryIngestionPipeline()
-    private var attemptRecorder: TelemetryAttemptRecorder {
-        TelemetryAttemptRecorder(pipeline: ingestionPipeline)
-    }
     private let eventSupplementalPersistenceStage = TelemetryEventSupplementalPersistenceStage()
     private let errorSupplementalPersistenceStage = TelemetryErrorSupplementalPersistenceStage()
     private let performanceSupplementalPersistenceStage = TelemetryPerformanceSupplementalPersistenceStage()
+    private var ingestionOrchestrator: TelemetryIngestionOrchestrator {
+        TelemetryIngestionOrchestrator(
+            ingestionPipeline: ingestionPipeline,
+            eventSupplementalPersistenceStage: eventSupplementalPersistenceStage,
+            errorSupplementalPersistenceStage: errorSupplementalPersistenceStage,
+            performanceSupplementalPersistenceStage: performanceSupplementalPersistenceStage
+        )
+    }
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
@@ -374,104 +350,13 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        let request = TelemetryIngestionRequestFactory.makeEventIngestionRequest(event: event)
-        if let failure = ingestionPipeline.validateEvent(event) {
-            await attemptRecorder.recordValidationFailure(
-                on: app,
-                context: request.attemptContext,
-                httpStatus: Int(failure.status.code),
-                validationResult: failure.validationResult,
-                retryable: failure.retryable
-            )
-            return (failure.reason, failure.status)
-        }
-
-        return await processIngestionAttempt(
-            on: app,
-            request: request
-        ) {
-            await runBestEffort(
-                "analytics event fact persistence failed for \(event.id)",
-                on: app
-            ) {
-                try await eventSupplementalPersistenceStage.persistEventSupplements(event, on: app)
-            }
-        }
+        let outcome = await ingestionOrchestrator.ingestEvent(event, on: app)
+        return (outcome.errorReason, outcome.status)
     }
 
     private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        let initialAttemptContext = TelemetryAttemptContextFactory.makeEventContext(
-            event: event,
-            fallback: "error"
-        )
-        if let failure = ingestionPipeline.validateError(event) {
-            await attemptRecorder.recordValidationFailure(
-                on: app,
-                context: initialAttemptContext,
-                httpStatus: Int(failure.status.code),
-                validationResult: failure.validationResult,
-                retryable: failure.retryable,
-                errorCode: failure.errorCode
-            )
-            return (failure.reason, failure.status)
-        }
-
-        let request = makeErrorIngestionRequest(from: event)
-
-        return await processIngestionAttempt(
-            on: app,
-            request: request
-        ) {
-            await runBestEffort(
-                "error supplemental persistence failed for \(request.event.id)",
-                on: app
-            ) {
-                try await errorSupplementalPersistenceStage.persistErrorSupplements(request.event, on: app)
-            }
-        }
-    }
-
-    private func processIngestionAttempt(
-        on app: Application,
-        request: TelemetryEventIngestionRequest,
-        supplementalPersistence: () async -> Void
-    ) async -> (errorReason: String?, status: HTTPStatus) {
-        do {
-            try await ingestionPipeline.ingest(request.analyticsEvent, on: app)
-            await supplementalPersistence()
-            await attemptRecorder.recordAccepted(on: app, context: request.attemptContext)
-            return (nil, .accepted)
-        } catch {
-            await attemptRecorder.recordIngestionWriteFailure(on: app, context: request.attemptContext)
-            return (String(describing: error), .internalServerError)
-        }
-    }
-
-    private func makeErrorIngestionRequest(from event: IncomingTelemetryEvent) -> TelemetryEventIngestionRequest {
-        let enrichedEvent = ingestionPipeline.enrichError(event)
-        let enrichedAttemptContext = TelemetryAttemptContextFactory.makeEventContext(
-            event: enrichedEvent,
-            fallback: "error",
-            errorCode: enrichedEvent.payload["error_code"]
-        )
-
-        return TelemetryEventIngestionRequest(
-            event: enrichedEvent,
-            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"),
-            attemptContext: enrichedAttemptContext
-        )
-    }
-
-    private func runBestEffort(
-        _ warningPrefix: String,
-        on app: Application,
-        operation: () async throws -> Void
-    ) async {
-        do {
-            try await operation()
-        } catch {
-            app.logger.warning("\(warningPrefix): \(error)")
-        }
+        let outcome = await ingestionOrchestrator.ingestError(event, on: app)
+        return (outcome.errorReason, outcome.status)
     }
 
 }
