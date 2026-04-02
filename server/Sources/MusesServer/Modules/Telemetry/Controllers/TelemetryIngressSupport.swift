@@ -8,52 +8,20 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
     case performance
     case unknown
 
-    private static let apiAliases: Set<String> = ["api", "server", "backend"]
-    private static let iosAliases: Set<String> = ["ios", "mobile", "mobile_app", "ios_app", "iphone", "ipad"]
-    private static let performanceAliases: Set<String> = ["performance", "perf"]
-    private static let workerAliases: Set<String> = ["worker"]
-    private static let dependencyAliases: Set<String> = ["dependency"]
-
     static func normalizedToken(_ value: String?) -> String? {
-        guard let rawValue = value?.trimmingCharacters(in: .whitespacesAndNewlines), rawValue.isEmpty == false else {
-            return nil
-        }
-
-        return rawValue
-            .lowercased()
-            .replacingOccurrences(of: "-", with: "_")
-            .replacingOccurrences(of: " ", with: "_")
+        TelemetrySourceRuntimeAliasRegistry.normalize(value)
     }
 
     static func parse(_ value: String?) -> TelemetrySourceRuntime? {
-        guard let normalized = normalizedToken(value) else { return nil }
-        if let exactMatch = TelemetrySourceRuntime(rawValue: normalized) {
-            return exactMatch
-        }
-
-        if apiAliases.contains(normalized) { return .api }
-        if iosAliases.contains(normalized) { return .ios }
-        if performanceAliases.contains(normalized) { return .performance }
-        if workerAliases.contains(normalized) { return .worker }
-        if dependencyAliases.contains(normalized) { return .dependency }
-
-        if normalized.contains("worker") { return .worker }
-        if normalized.contains("dependency") { return .dependency }
-        if normalized.contains("ios") || normalized.contains("mobile") { return .ios }
-        return nil
+        TelemetrySourceRuntimeAliasRegistry.classifyRuntime(value)
     }
 
     static func infer(runtimeHint: String?, sourceHint: String?, eventName: String?) -> TelemetrySourceRuntime? {
-        if let parsedRuntime = parse(runtimeHint) {
-            return parsedRuntime
-        }
-        if let parsedSource = parse(sourceHint) {
-            return parsedSource
-        }
-        if let normalizedName = eventName?.lowercased(), normalizedName.contains("crash") {
-            return .ios
-        }
-        return nil
+        TelemetrySourceRuntimeAliasRegistry.bestEffortRuntimeValue(
+            runtimeHint: runtimeHint,
+            sourceHint: sourceHint,
+            eventName: eventName
+        )
     }
 }
 
@@ -85,6 +53,7 @@ enum TelemetryIngressSupport {
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
         TelemetryIngressRuntimeClassifier.fingerprint(for: event, runtime: runtime)
     }
+}
 
     static func enrichedErrorPayload(for event: IncomingTelemetryEvent) -> [String: String] {
         TelemetryIngressPayloadContext.makeErrorPayloadContext(event).payloadForErrorStorage()
