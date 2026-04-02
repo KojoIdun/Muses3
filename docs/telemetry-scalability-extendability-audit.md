@@ -297,6 +297,7 @@ Contract rules:
 1. Each checklist bullet below must map 1:1 to exactly one status item in the JSON file (matched by phase + description text).
 2. Status values are constrained (`open`, `in_progress`, `done`) for items and (`not_started`, `in_progress`, `done`) for phase-level status.
 3. Keep evidence links current when item status changes to `done`.
+4. Each status item may include `checklist_key` to lock mapping semantics when punctuation/markdown formatting changes.
 
 ### Phase 2 closure gate
 - Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.

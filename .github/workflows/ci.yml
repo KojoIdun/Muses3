@@ -34,6 +34,10 @@ jobs:
         run: |
           python3 tools/observability/check_phase_closure_status.py
 
+      - name: Run phase closure contract unit tests
+        run: |
+          python3 -m unittest tools.observability.tests.test_phase_closure_contract
+
   server-tests:
     name: Server Tests
     runs-on: ubuntu-latest

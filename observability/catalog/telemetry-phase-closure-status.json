@@ -15,19 +15,22 @@
           "id": "phase2.default_equivalent_delivery_behavior",
           "description": "Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase2:delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden."
         },
         {
           "id": "phase2.snapshot_and_flush_outcome_diagnostics",
           "description": "Queue snapshot diagnostics and flush outcome diagnostics are still emitted in expected paths.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase2:queue snapshot diagnostics and flush outcome diagnostics are still emitted in expected paths."
         },
         {
           "id": "phase2.compatibility_parity_checks",
           "description": "Relevant compatibility/parity checks pass.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase2:relevant compatibility/parity checks pass."
         }
       ]
     },
@@ -40,19 +43,22 @@
           "id": "phase3.controller_orchestration_thinness",
           "description": "`TelemetryController` remains orchestration-thin; validation/enrichment/persistence/attempt logic lives in pipeline stages.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase3:telemetrycontroller remains orchestration-thin; validation/enrichment/persistence/attempt logic lives in pipeline stages."
         },
         {
           "id": "phase3.validation_metadata_from_stages",
           "description": "Performance/event/error validation metadata comes from stage/pipeline APIs (not duplicated literals in controller paths).",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase3:performance/event/error validation metadata comes from stage/pipeline apis (not duplicated literals in controller paths)."
         },
         {
           "id": "phase3.compatibility_parity_checks",
           "description": "Relevant compatibility/parity checks pass.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase3:relevant compatibility/parity checks pass."
         }
       ]
     },
@@ -65,19 +71,22 @@
           "id": "phase4.typed_source_runtime_preferred",
           "description": "Typed `source_runtime` remains preferred when present.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase4:typed source_runtime remains preferred when present."
         },
         {
           "id": "phase4.legacy_mapping_covered",
           "description": "Legacy payload/runtime/source compatibility mapping remains functional and covered.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase4:legacy payload/runtime/source compatibility mapping remains functional and covered."
         },
         {
           "id": "phase4.classification_heuristics_centralized_or_documented",
           "description": "Remaining classification heuristics are either centralized or intentionally documented.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase4:remaining classification heuristics are either centralized or intentionally documented."
         }
       ]
     },
@@ -90,19 +99,22 @@
           "id": "phase5.fail_fast_non_dev_test",
           "description": "Non-dev/test bootstrap fails fast on missing/misconfigured observability bindings.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase5:non-dev/test bootstrap fails fast on missing/misconfigured observability bindings."
         },
         {
           "id": "phase5.explicit_truthy_override_only",
           "description": "Emergency override remains explicit and constrained to documented truthy semantics.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase5:emergency override remains explicit and constrained to documented truthy semantics."
         },
         {
           "id": "phase5.bootstrap_validation_deterministic_documented",
           "description": "Bootstrap validation behavior is deterministic and documented.",
           "status": "in_progress",
-          "evidence": []
+          "evidence": [],
+          "checklist_key": "phase5:bootstrap validation behavior is deterministic and documented."
         }
       ]
     }
