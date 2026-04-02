@@ -743,46 +743,6 @@ struct TelemetryController: RouteCollection {
         )
     }
 
-    private func eventAttemptContext(
-        for event: IncomingTelemetryEvent,
-        fallback: String,
-        errorCode: String? = nil
-    ) -> AttemptContext {
-        AttemptContext(
-            eventID: event.id,
-            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: fallback),
-            clientCatalogVersion: event.payload["catalog_version"],
-            payloadSizeBytes: payloadSizeBytes(for: event),
-            errorCode: errorCode
-        )
-    }
-
-    private func metricAttemptContext(
-        for metric: PerformanceMetric,
-        payload: [String: String],
-        eventID: UUID? = nil
-    ) -> AttemptContext {
-        AttemptContext(
-            eventID: eventID,
-            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: payload, explicitSourceRuntime: nil, fallback: "performance"),
-            clientCatalogVersion: payload["catalog_version"],
-            payloadSizeBytes: payloadSizeBytes(for: metric),
-            errorCode: nil
-        )
-    }
-
-    private func runBestEffort(
-        _ warningPrefix: String,
-        on app: Application,
-        operation: () async throws -> Void
-    ) async {
-        do {
-            try await operation()
-        } catch {
-            app.logger.warning("\(warningPrefix): \(error)")
-        }
-    }
-
     private func recordAcceptedAttempt(on app: Application, context: AttemptContext) async {
         await recordAttempt(
             on: app,

@@ -25,4 +25,5 @@ func registerServices(_ app: Application) {
     app.telemetryService = TelemetryIngestionService(writer: eventWriter)
     app.auditService = AuditTrailService(writer: auditWriter)
     app.validateObservabilityBootstrapBindings()
+    app.logger.info("Observability services registered and bootstrap bindings validated")
 }

@@ -50,6 +50,7 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: fallback-policy parsing and fail-fast message formatting now share one canonical truthy-override set, preventing drift between runtime behavior and operator guidance.
   - ✅ Increment landed: bootstrap now validates required observability writer/reporter bindings in non-dev/test environments immediately after service registration, failing fast with explicit missing-binding names when configuration is incomplete.
   - ✅ Increment landed: bootstrap validation now centralizes required-binding checks through a canonical binding list and eagerly resolves fallback-guarded services (`telemetryService`, `auditService`, `alertNotificationDeliverer`) so no-op misconfiguration fails during startup instead of first runtime access.
+  - ✅ Increment landed: fallback policy now has an explicit local/test environment classifier helper, bootstrap missing-binding discovery is reusable/sorted for deterministic diagnostics, and service registration emits a success log once bootstrap binding validation passes.
 - ✅ Docs alignment increment landed: framework map/catalog/error-framework/implementation-plan docs now explicitly distinguish canonical schema sources from generated artifacts and document the current implementation baseline, reducing future plan-vs-reality drift.
 
 **How we know a phase is done:**

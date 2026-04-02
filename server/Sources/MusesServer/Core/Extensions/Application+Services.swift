@@ -49,9 +49,17 @@ private enum ObservabilityFallbackPolicy {
     static let overrideEnvironmentVariable = "ALLOW_NOOP_OBSERVABILITY_SERVICES"
     static let truthyOverrideValues: Set<String> = ["1", "true", "yes", "on"]
 
+    static func isLocalOrTestEnvironment(_ environmentName: String) -> Bool {
+        switch environmentName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "testing", "development", "dev":
+            return true
+        default:
+            return false
+        }
+    }
+
     static func allowsNoOpObservabilityFallback(environmentName: String, overrideValue: String?) -> Bool {
-        let normalized = environmentName.lowercased()
-        if normalized == "testing" || normalized == "development" || normalized == "dev" {
+        if isLocalOrTestEnvironment(environmentName) {
             return true
         }
         return overrideValueIsTruthy(overrideValue)
@@ -103,9 +111,7 @@ extension Application {
     func validateObservabilityBootstrapBindings() {
         guard allowsNoOpObservabilityFallbacks == false else { return }
 
-        let missingBindings = Self.requiredOptionalObservabilityBindings.compactMap { binding in
-            self[keyPath: binding.keyPath] == nil ? binding.name : nil
-        }
+        let missingBindings = missingObservabilityBootstrapBindings()
 
         guard missingBindings.isEmpty else {
             fatalError(
@@ -120,6 +126,12 @@ extension Application {
         _ = telemetryService
         _ = auditService
         _ = alertNotificationDeliverer
+    }
+
+    func missingObservabilityBootstrapBindings() -> [String] {
+        Self.requiredOptionalObservabilityBindings.compactMap { binding in
+            self[keyPath: binding.keyPath] == nil ? binding.name : nil
+        }.sorted()
     }
 
     var appLogger: AppLogger {
