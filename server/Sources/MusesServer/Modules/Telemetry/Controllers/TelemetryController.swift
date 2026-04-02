@@ -114,14 +114,6 @@ struct AbuseSignalActionRequest: Content {
 }
 
 struct TelemetryController: RouteCollection {
-    private struct AttemptContext {
-        let eventID: UUID?
-        let sourceRuntime: String
-        let clientCatalogVersion: String?
-        let payloadSizeBytes: Int
-        let errorCode: String?
-    }
-
     func boot(routes: any RoutesBuilder) throws {
         let telemetry = routes.grouped("telemetry")
         telemetry.get("catalog", use: catalog)
@@ -317,46 +309,43 @@ struct TelemetryController: RouteCollection {
 
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
-        let rejectedAttemptContext = metricAttemptContext(for: metric, payload: metric.payload)
+        let request = TelemetryIngestionRequestFactory.makeMetricIngestionRequest(metric: metric)
         if let failure = ingestionPipeline.validatePerformanceMetric(metric) {
-            await recordValidationFailureAttempt(
+            await attemptRecorder.recordValidationFailure(
                 on: req.application,
-                context: rejectedAttemptContext,
+                context: request.rejectedAttemptContext,
                 httpStatus: Int(failure.status.code),
                 validationResult: failure.validationResult,
                 retryable: failure.retryable
             )
             throw Abort(failure.status, reason: failure.reason)
         }
-        let payload = metric.payload.merging(["duration_ms": String(metric.durationMs)]) { _, new in new }
-        let event = AnalyticsEvent(
-            id: UUID(),
-            name: metric.name,
-            occurredAt: Date(),
-            context: LogContext(category: .telemetry, source: "performance"),
-            payload: payload
-        )
-        try await ingestionPipeline.ingest(event, on: req.application)
+        try await ingestionPipeline.ingest(request.analyticsEvent, on: req.application)
         await runBestEffort(
-            "performance metric supplemental persistence failed for \(event.id)",
+            "performance metric supplemental persistence failed for \(request.analyticsEvent.id)",
             on: req.application
         ) {
             try await performanceSupplementalPersistenceStage.persistPerformanceSupplements(
                 TelemetryPerformanceSupplementalPersistenceStage.PersistRequest(
                     metric: metric,
-                    eventID: event.id,
-                    occurredAt: event.occurredAt
+                    eventID: request.analyticsEvent.id,
+                    occurredAt: request.analyticsEvent.occurredAt
                 ),
                 on: req.application
             )
         }
-        let acceptedAttemptContext = metricAttemptContext(for: metric, payload: payload, eventID: event.id)
-        await recordAcceptedAttempt(on: req.application, context: acceptedAttemptContext)
+        await attemptRecorder.recordAccepted(
+            on: req.application,
+            context: request.acceptedAttemptContext(eventID: request.analyticsEvent.id)
+        )
         return .accepted
     }
 
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
     private let ingestionPipeline = TelemetryIngestionPipeline()
+    private var attemptRecorder: TelemetryAttemptRecorder {
+        TelemetryAttemptRecorder(pipeline: ingestionPipeline)
+    }
     private let eventSupplementalPersistenceStage = TelemetryEventSupplementalPersistenceStage()
     private let errorSupplementalPersistenceStage = TelemetryErrorSupplementalPersistenceStage()
     private let performanceSupplementalPersistenceStage = TelemetryPerformanceSupplementalPersistenceStage()
@@ -385,11 +374,11 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestEventPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        let attemptContext = eventAttemptContext(for: event, fallback: "event")
+        let request = TelemetryIngestionRequestFactory.makeEventIngestionRequest(event: event)
         if let failure = ingestionPipeline.validateEvent(event) {
-            await recordValidationFailureAttempt(
+            await attemptRecorder.recordValidationFailure(
                 on: app,
-                context: attemptContext,
+                context: request.attemptContext,
                 httpStatus: Int(failure.status.code),
                 validationResult: failure.validationResult,
                 retryable: failure.retryable
@@ -399,8 +388,7 @@ struct TelemetryController: RouteCollection {
 
         return await processIngestionAttempt(
             on: app,
-            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"),
-            attemptContext: attemptContext
+            request: request
         ) {
             await runBestEffort(
                 "analytics event fact persistence failed for \(event.id)",
@@ -412,9 +400,12 @@ struct TelemetryController: RouteCollection {
     }
 
     private func ingestErrorPayload(_ event: IncomingTelemetryEvent, on app: Application) async -> (errorReason: String?, status: HTTPStatus) {
-        let initialAttemptContext = eventAttemptContext(for: event, fallback: "error")
+        let initialAttemptContext = TelemetryAttemptContextFactory.makeEventContext(
+            event: event,
+            fallback: "error"
+        )
         if let failure = ingestionPipeline.validateError(event) {
-            await recordValidationFailureAttempt(
+            await attemptRecorder.recordValidationFailure(
                 on: app,
                 context: initialAttemptContext,
                 httpStatus: Int(failure.status.code),
@@ -425,69 +416,49 @@ struct TelemetryController: RouteCollection {
             return (failure.reason, failure.status)
         }
 
-        let enrichedEvent = ingestionPipeline.enrichError(event)
-        let enrichedAttemptContext = eventAttemptContext(
-            for: enrichedEvent,
-            fallback: "error",
-            errorCode: enrichedEvent.payload["error_code"]
-        )
+        let request = makeErrorIngestionRequest(from: event)
 
         return await processIngestionAttempt(
             on: app,
-            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"),
-            attemptContext: enrichedAttemptContext
+            request: request
         ) {
             await runBestEffort(
-                "error supplemental persistence failed for \(enrichedEvent.id)",
+                "error supplemental persistence failed for \(request.event.id)",
                 on: app
             ) {
-                try await errorSupplementalPersistenceStage.persistErrorSupplements(enrichedEvent, on: app)
+                try await errorSupplementalPersistenceStage.persistErrorSupplements(request.event, on: app)
             }
         }
     }
 
     private func processIngestionAttempt(
         on app: Application,
-        analyticsEvent: AnalyticsEvent,
-        attemptContext: AttemptContext,
+        request: TelemetryEventIngestionRequest,
         supplementalPersistence: () async -> Void
     ) async -> (errorReason: String?, status: HTTPStatus) {
         do {
-            try await ingestionPipeline.ingest(analyticsEvent, on: app)
+            try await ingestionPipeline.ingest(request.analyticsEvent, on: app)
             await supplementalPersistence()
-            await recordAcceptedAttempt(on: app, context: attemptContext)
+            await attemptRecorder.recordAccepted(on: app, context: request.attemptContext)
             return (nil, .accepted)
         } catch {
-            await recordIngestionWriteFailureAttempt(on: app, context: attemptContext)
+            await attemptRecorder.recordIngestionWriteFailure(on: app, context: request.attemptContext)
             return (String(describing: error), .internalServerError)
         }
     }
 
-    private func eventAttemptContext(
-        for event: IncomingTelemetryEvent,
-        fallback: String,
-        errorCode: String? = nil
-    ) -> AttemptContext {
-        AttemptContext(
-            eventID: event.id,
-            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: event, fallback: fallback),
-            clientCatalogVersion: event.payload["catalog_version"],
-            payloadSizeBytes: payloadSizeBytes(for: event),
-            errorCode: errorCode
+    private func makeErrorIngestionRequest(from event: IncomingTelemetryEvent) -> TelemetryEventIngestionRequest {
+        let enrichedEvent = ingestionPipeline.enrichError(event)
+        let enrichedAttemptContext = TelemetryAttemptContextFactory.makeEventContext(
+            event: enrichedEvent,
+            fallback: "error",
+            errorCode: enrichedEvent.payload["error_code"]
         )
-    }
 
-    private func metricAttemptContext(
-        for metric: PerformanceMetric,
-        payload: [String: String],
-        eventID: UUID? = nil
-    ) -> AttemptContext {
-        AttemptContext(
-            eventID: eventID,
-            sourceRuntime: TelemetryIngressSupport.runtimeValue(for: payload, explicitSourceRuntime: nil, fallback: "performance"),
-            clientCatalogVersion: payload["catalog_version"],
-            payloadSizeBytes: payloadSizeBytes(for: metric),
-            errorCode: nil
+        return TelemetryEventIngestionRequest(
+            event: enrichedEvent,
+            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"),
+            attemptContext: enrichedAttemptContext
         )
     }
 
@@ -501,86 +472,6 @@ struct TelemetryController: RouteCollection {
         } catch {
             app.logger.warning("\(warningPrefix): \(error)")
         }
-    }
-
-    private func recordAcceptedAttempt(on app: Application, context: AttemptContext) async {
-        await recordAttempt(
-            on: app,
-            context: context,
-            metadata: TelemetryIngestionPipeline.AttemptMetadata(
-                httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: TelemetryValidationResultCode.accepted,
-                errorCode: context.errorCode,
-                retryable: false
-            )
-        )
-    }
-
-    private func recordValidationFailureAttempt(
-        on app: Application,
-        context: AttemptContext,
-        httpStatus: Int,
-        validationResult: String,
-        retryable: Bool,
-        errorCode: String? = nil
-    ) async {
-        await recordAttempt(
-            on: app,
-            context: context,
-            metadata: TelemetryIngestionPipeline.AttemptMetadata(
-                httpStatus: httpStatus,
-                validationResult: validationResult,
-                errorCode: errorCode ?? context.errorCode,
-                retryable: retryable
-            )
-        )
-    }
-
-    private func recordIngestionWriteFailureAttempt(on app: Application, context: AttemptContext) async {
-        await recordAttempt(
-            on: app,
-            context: context,
-            metadata: TelemetryIngestionPipeline.AttemptMetadata(
-                httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: TelemetryValidationResultCode.failedIngestionWrite,
-                errorCode: context.errorCode,
-                retryable: true
-            )
-        )
-    }
-
-    private func recordAttempt(
-        on app: Application,
-        context: AttemptContext,
-        metadata: TelemetryIngestionPipeline.AttemptMetadata
-    ) async {
-        await ingestionPipeline.recordAttempt(
-            on: app,
-            request: TelemetryIngestionPipeline.AttemptRecordRequest(
-                eventID: context.eventID,
-                sourceRuntime: context.sourceRuntime,
-                clientCatalogVersion: context.clientCatalogVersion,
-                serverCatalogVersion: TelemetryCatalog.catalogVersion,
-                catalogVersionStatus: catalogVersionStatus(for: context.clientCatalogVersion),
-                metadata: metadata,
-                payloadSizeBytes: context.payloadSizeBytes
-            )
-        )
-    }
-
-    private func payloadSizeBytes(for event: IncomingTelemetryEvent) -> Int {
-        (try? JSONEncoder().encode(event).count) ?? 0
-    }
-
-    private func payloadSizeBytes(for metric: PerformanceMetric) -> Int {
-        (try? JSONEncoder().encode(metric).count) ?? 0
-    }
-
-    private func catalogVersionStatus(for clientCatalogVersion: String?) -> TelemetryCatalogVersionStatus {
-        TelemetryCatalogVersionStatus.classify(
-            clientCatalogVersion: clientCatalogVersion,
-            serverCatalogVersion: TelemetryCatalog.catalogVersion
-        )
     }
 
 }
