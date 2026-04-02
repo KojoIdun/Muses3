@@ -35,9 +35,13 @@
 
 ### Validation/catalog + delivery
 - `ios-app/Muses3/PlatformCore/LoggingTracking/Contracts/ObservabilityCatalog.swift`
-  - **Does:** Canonical iOS event-name catalog + computed catalog version/fingerprint.
-  - **Depends on:** Foundation only.
+  - **Does:** Typealias bridge to generated iOS catalog definitions.
+  - **Depends on:** `GeneratedObservabilityCatalog.swift` (generated from schema tooling).
   - **Depended on by:** Telemetry emitters, lifecycle verification, HTTP delivery metadata.
+- `ios-app/Muses3/PlatformCore/LoggingTracking/Contracts/GeneratedObservabilityCatalog.swift`
+  - **Does:** Generated iOS event/error contract constants and catalog metadata.
+  - **Depends on:** Foundation only.
+  - **Depended on by:** `ObservabilityCatalog` alias and all iOS telemetry call sites.
 - `ios-app/Muses3/PlatformCore/LoggingTracking/TelemetryCatalogVerifying.swift`
   - **Does:** GET `/telemetry/catalog` and compares remote catalog version to local version.
   - **Depends on:** `URLSession`, `NetworkEnvironment`.
@@ -84,15 +88,19 @@
 ### HTTP ingress + validation + enrichment
 - `server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryController.swift`
   - **Does:** Exposes telemetry ingress routes (`/telemetry/events`, `/telemetry/events/batch`, `/telemetry/errors`, `/telemetry/performance`) and operations/reporting routes.
-  - **Depends on:** `TelemetryCatalog`, `TelemetryIngestionService`, telemetry operations reporter, ingestion-attempt writer, enrichment helpers.
+  - **Depends on:** `TelemetryCatalog`, `TelemetryIngestionPipeline` + stage adapters, telemetry operations reporter, ingestion-attempt writer, enrichment helpers.
   - **Depended on by:** Client batch deliverers and operational dashboards.
 - `server/Sources/MusesServer/Modules/Telemetry/Controllers/TelemetryIngressSupport.swift`
   - **Does:** Converts incoming payload to internal `AnalyticsEvent`; infers runtime, fingerprints errors, enriches ownership/runbook metadata, detects crash/snapshot payloads.
   - **Depends on:** `TriageFingerprinting` + event payload conventions.
   - **Depended on by:** `TelemetryController` ingestion paths.
+- `server/Sources/MusesServer/Modules/Telemetry/Ingestion/TelemetryIngestionPipeline.swift`
+  - **Does:** Composes validation/enrichment/persistence/attempt-recording ingestion stages and provides thin pipeline APIs to controllers.
+  - **Depends on:** stage structs in `Modules/Telemetry/Ingestion/Stages`.
+  - **Depended on by:** `TelemetryController`.
 - `server/Sources/MusesServer/Core/LoggingTracking/Contracts/TelemetryCatalog.swift`
-  - **Does:** Server-side allowlist for event names and error codes; computes server catalog version and maps event family/feature area defaults.
-  - **Depends on:** Foundation.
+  - **Does:** Wrapper around generated server catalog definitions, plus server-specific helpers.
+  - **Depends on:** `GeneratedTelemetryCatalog.swift`.
   - **Depended on by:** Ingestion validators and `/telemetry/catalog` response.
 
 ### Service layer + writers + app wiring
