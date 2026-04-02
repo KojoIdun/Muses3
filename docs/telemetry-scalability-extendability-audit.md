@@ -300,6 +300,8 @@ Use this section as the “are we done yet?” gate. A phase should only flip fr
   `python3 tools/observability/check_phase_closure_rule_coverage.py`
 - Source invariant command (structural code-order/ownership checks):
   `python3 tools/observability/check_phase_closure_invariants.py`
+- Telemetry schema/frontend integrity command (DB parity + user-visible error rendering guardrails):
+  `python3 tools/observability/check_telemetry_schema_and_frontend_error_integrity.py`
 - Evidence assessment command (dry run):
   `python3 tools/observability/assess_phase_closure_evidence.py`
 

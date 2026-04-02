@@ -40,7 +40,7 @@ jobs:
 
       - name: Run phase closure tooling unit tests
         run: |
-          python3 -m unittest tools.observability.tests.test_phase_closure_tools
+          python3 -m unittest tools.observability.tests.test_phase_closure_tools tools.observability.tests.test_check_telemetry_audit_completion tools.observability.tests.test_telemetry_schema_and_frontend_error_integrity
 
       - name: Run phase closure assessment unit tests
         run: |
@@ -58,9 +58,17 @@ jobs:
       - name: Validate phase closure source invariants
         run: |
           python3 tools/observability/check_phase_closure_invariants.py
+
+      - name: Validate telemetry schema/frontend integrity
+        run: |
+          python3 tools/observability/check_telemetry_schema_and_frontend_error_integrity.py
       - name: Run phase closure evidence assessment (dry run)
         run: |
           python3 tools/observability/assess_phase_closure_evidence.py
+
+      - name: Validate aggregate telemetry audit completion
+        run: |
+          python3 tools/observability/check_telemetry_audit_completion.py
 
       - name: Verify phase closure report is up to date
         run: |
