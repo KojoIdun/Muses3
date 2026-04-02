@@ -2,11 +2,6 @@ import Foundation
 import Vapor
 
 struct TelemetryValidationStage {
-    enum Kind: String {
-        case event
-        case error
-    }
-
     struct Failure: Sendable {
         let reason: String
         let status: HTTPStatus
@@ -15,7 +10,22 @@ struct TelemetryValidationStage {
         let retryable: Bool
     }
 
-    func validateEventName(_ eventName: String, kind: Kind) -> Failure? {
+    func validateEvent(_ event: IncomingTelemetryEvent) -> Failure? {
+        validateCatalogedEventName(event.name)
+    }
+
+    func validateError(_ event: IncomingTelemetryEvent) -> Failure? {
+        if let eventFailure = validateCatalogedEventName(event.name) {
+            return eventFailure
+        }
+        return validateErrorCode(event.payload["error_code"])
+    }
+
+    func validatePerformanceMetric(_ metric: PerformanceMetric) -> Failure? {
+        validatePerformanceMetricName(metric.name)
+    }
+
+    func validateCatalogedEventName(_ eventName: String) -> Failure? {
         guard TelemetryCatalog.contains(eventName: eventName) else {
             return Failure(
                 reason: "Uncataloged telemetry event: \(eventName)",

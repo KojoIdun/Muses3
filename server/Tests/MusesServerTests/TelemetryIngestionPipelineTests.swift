@@ -34,6 +34,19 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
         XCTAssertEqual(failure?.errorCode, "NOT_IN_CATALOG")
     }
 
+    func testValidateErrorRejectsUncatalogedErrorEventNameBeforeErrorCode() {
+        let event = makeEvent(
+            name: "error.not_in_catalog",
+            payload: ["error_code": "AUTH_VERIFICATION_FAILED"]
+        )
+
+        let failure = pipeline.validateError(event)
+
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_event_name")
+        XCTAssertEqual(failure?.reason, "Uncataloged telemetry event: error.not_in_catalog")
+    }
+
     func testEnrichErrorPreservesTypedSourceRuntime() {
         let event = makeEvent(
             name: "error.report.captured",

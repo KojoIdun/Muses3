@@ -20,14 +20,11 @@ struct TelemetryIngestionPipeline {
     }
 
     func validateEvent(_ event: IncomingTelemetryEvent) -> TelemetryValidationStage.Failure? {
-        validationStage.validateEventName(event.name, kind: .event)
+        validationStage.validateEvent(event)
     }
 
     func validateError(_ event: IncomingTelemetryEvent) -> TelemetryValidationStage.Failure? {
-        if let eventFailure = validationStage.validateEventName(event.name, kind: .error) {
-            return eventFailure
-        }
-        return validationStage.validateErrorCode(event.payload["error_code"])
+        validationStage.validateError(event)
     }
 
     func validatePerformanceMetricName(_ metricName: String) -> TelemetryValidationStage.Failure? {
@@ -35,7 +32,7 @@ struct TelemetryIngestionPipeline {
     }
 
     func validatePerformanceMetric(_ metric: PerformanceMetric) -> TelemetryValidationStage.Failure? {
-        validationStage.validatePerformanceMetricName(metric.name)
+        validationStage.validatePerformanceMetric(metric)
     }
 
     func enrichError(_ event: IncomingTelemetryEvent) -> IncomingTelemetryEvent {
