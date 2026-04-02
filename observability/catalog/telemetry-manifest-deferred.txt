@@ -1,0 +1,9 @@
+# Explicitly deferred manifest entries for telemetry reshaping plan closure checks.
+# Keep this file small and intentional; each deferred path should have a clear
+# follow-up owner/timeline in implementation planning.
+
+ios-app/Muses3Tests/PlatformCore/LoggingTracking/AnalyticsEngineTests.swift
+ios-app/Muses3Tests/PlatformCore/LoggingTracking/TelemetryCatalogParityTests.swift
+server/Tests/MusesServerTests/Telemetry/TelemetryControllerTests.swift
+server/Tests/MusesServerTests/Telemetry/TelemetryIngestionPipelineTests.swift
+.github/workflows/ci.yml
