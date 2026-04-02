@@ -1,5 +1,15 @@
 # Robust logging/tracking and error framework blueprint
 
+## Current implementation note (2026-04)
+
+This blueprint contains aspirational guidance plus production-target architecture. The repository now also has live implementation pieces:
+- generated telemetry catalog contracts (schema + codegen + parity checks),
+- configurable client telemetry delivery knobs + queue snapshot diagnostics,
+- server ingestion pipeline stages for validation/enrichment/persistence/attempt recording,
+- bootstrap fail-fast observability guardrails for non-dev/test environments.
+
+Use this document for architecture direction, and treat `docs/telemetry-scalability-extendability-audit.md` as the execution-status tracker.
+
 ## Why this exists
 
 The repository already reserves client and server namespaces for logging/tracking and errors, but those files are still mostly scaffolding. This document answers the next architectural question directly:
