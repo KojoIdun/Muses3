@@ -63,16 +63,18 @@ struct TelemetryIngestionPipeline {
     func recordAttempt(on app: Application, request: AttemptRecordRequest) async {
         await attemptRecordingStage.record(
             on: app,
-            eventID: request.eventID,
-            sourceRuntime: request.sourceRuntime,
-            clientCatalogVersion: request.clientCatalogVersion,
-            serverCatalogVersion: request.serverCatalogVersion,
-            catalogVersionStatus: request.catalogVersionStatus,
-            httpStatus: request.metadata.httpStatus,
-            validationResult: request.metadata.validationResult,
-            errorCode: request.metadata.errorCode,
-            retryable: request.metadata.retryable,
-            payloadSizeBytes: request.payloadSizeBytes
+            request: TelemetryAttemptRecordingStage.RecordRequest(
+                eventID: request.eventID,
+                sourceRuntime: request.sourceRuntime,
+                clientCatalogVersion: request.clientCatalogVersion,
+                serverCatalogVersion: request.serverCatalogVersion,
+                catalogVersionStatus: request.catalogVersionStatus,
+                httpStatus: request.metadata.httpStatus,
+                validationResult: request.metadata.validationResult,
+                errorCode: request.metadata.errorCode,
+                retryable: request.metadata.retryable,
+                payloadSizeBytes: request.payloadSizeBytes
+            )
         )
     }
 }
