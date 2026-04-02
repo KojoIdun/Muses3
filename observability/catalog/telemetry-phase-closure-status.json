@@ -1,0 +1,152 @@
+{
+  "metadata": {
+    "document": "docs/telemetry-scalability-extendability-audit.md",
+    "updated_at": "2026-04-02",
+    "owner": "Platform Observability",
+    "notes": "Machine-readable status for Phase 2-5 closure gate tracking. Set status to 'done' only after objective evidence and checks are merged."
+  },
+  "phases": [
+    {
+      "phase": 2,
+      "title": "Client telemetry delivery configurability",
+      "status": "done",
+      "items": [
+        {
+          "id": "phase2.default_equivalent_delivery_behavior",
+          "description": "Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase2:delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden."
+        },
+        {
+          "id": "phase2.snapshot_and_flush_outcome_diagnostics",
+          "description": "Queue snapshot diagnostics and flush outcome diagnostics are still emitted in expected paths.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase2:queue snapshot diagnostics and flush outcome diagnostics are still emitted in expected paths."
+        },
+        {
+          "id": "phase2.compatibility_parity_checks",
+          "description": "Relevant compatibility/parity checks pass.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_catalog_parity.py (PASS)",
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase2:relevant compatibility/parity checks pass."
+        }
+      ]
+    },
+    {
+      "phase": 3,
+      "title": "Server ingestion pipeline extraction",
+      "status": "done",
+      "items": [
+        {
+          "id": "phase3.controller_orchestration_thinness",
+          "description": "`TelemetryController` remains orchestration-thin; validation/enrichment/persistence/attempt logic lives in pipeline stages.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase3:telemetrycontroller remains orchestration-thin; validation/enrichment/persistence/attempt logic lives in pipeline stages."
+        },
+        {
+          "id": "phase3.validation_metadata_from_stages",
+          "description": "Performance/event/error validation metadata comes from stage/pipeline APIs (not duplicated literals in controller paths).",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase3:performance/event/error validation metadata comes from stage/pipeline apis (not duplicated literals in controller paths)."
+        },
+        {
+          "id": "phase3.compatibility_parity_checks",
+          "description": "Relevant compatibility/parity checks pass.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_manifest_reconciliation.py --deferred-file observability/catalog/telemetry-manifest-deferred.txt (PASS)",
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase3:relevant compatibility/parity checks pass."
+        }
+      ]
+    },
+    {
+      "phase": 4,
+      "title": "Typed source/runtime contracts",
+      "status": "done",
+      "items": [
+        {
+          "id": "phase4.typed_source_runtime_preferred",
+          "description": "Typed `source_runtime` remains preferred when present.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase4:typed source_runtime remains preferred when present."
+        },
+        {
+          "id": "phase4.legacy_mapping_covered",
+          "description": "Legacy payload/runtime/source compatibility mapping remains functional and covered.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase4:legacy payload/runtime/source compatibility mapping remains functional and covered."
+        },
+        {
+          "id": "phase4.classification_heuristics_centralized_or_documented",
+          "description": "Remaining classification heuristics are either centralized or intentionally documented.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase4:remaining classification heuristics are either centralized or intentionally documented."
+        }
+      ]
+    },
+    {
+      "phase": 5,
+      "title": "Startup safety guardrails",
+      "status": "done",
+      "items": [
+        {
+          "id": "phase5.fail_fast_non_dev_test",
+          "description": "Non-dev/test bootstrap fails fast on missing/misconfigured observability bindings.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase5:non-dev/test bootstrap fails fast on missing/misconfigured observability bindings."
+        },
+        {
+          "id": "phase5.explicit_truthy_override_only",
+          "description": "Emergency override remains explicit and constrained to documented truthy semantics.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_evidence_expectations.py (PASS)"
+          ],
+          "checklist_key": "phase5:emergency override remains explicit and constrained to documented truthy semantics."
+        },
+        {
+          "id": "phase5.bootstrap_validation_deterministic_documented",
+          "description": "Bootstrap validation behavior is deterministic and documented.",
+          "status": "done",
+          "evidence": [
+            "2026-04-02T20:19:44Z :: python3 tools/observability/check_phase_closure_status.py (PASS)",
+            "2026-04-02T20:19:44Z :: python3 -m unittest tools.observability.tests.test_phase_closure_contract (PASS)",
+            "2026-04-02T20:19:44Z :: python3 -m unittest tools.observability.tests.test_phase_closure_tools (PASS)",
+            "2026-04-02T20:19:44Z :: python3 -m unittest tools.observability.tests.test_phase_closure_assessment (PASS)",
+            "2026-04-02T20:19:44Z :: python3 tools/observability/render_phase_closure_report.py --output docs/telemetry-phase-closure-report.md (PASS)"
+          ],
+          "checklist_key": "phase5:bootstrap validation behavior is deterministic and documented."
+        }
+      ]
+    }
+  ]
+}
