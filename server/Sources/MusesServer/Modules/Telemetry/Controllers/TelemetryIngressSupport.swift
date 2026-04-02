@@ -75,25 +75,7 @@ enum TelemetryIngressSupport {
     }
 
     static func makeAnalyticsEvent(from event: IncomingTelemetryEvent, kind: String) -> AnalyticsEvent {
-        var payload = event.payload
-        payload["kind"] = kind
-
-        return AnalyticsEvent(
-            id: event.id,
-            name: event.name,
-            occurredAt: event.occurredAt,
-            context: LogContext(
-                requestID: event.requestID,
-                traceID: event.traceID,
-                actorID: event.actorID,
-                route: payload["route"] ?? payload["screen_or_route"],
-                workerName: payload["worker_name"] ?? payload["job_name"],
-                category: .telemetry,
-                source: runtimeValue(for: payload, explicitSourceRuntime: event.sourceRuntime, fallback: kind),
-                metadata: payload
-            ),
-            payload: payload
-        )
+        TelemetryIngressPayloadContext(event: event, kind: kind).analyticsEvent()
     }
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
@@ -105,21 +87,7 @@ enum TelemetryIngressSupport {
     }
 
     static func enrichedErrorPayload(for event: IncomingTelemetryEvent) -> [String: String] {
-        let runtime = inferredRuntime(for: event)
-        let fingerprint = fingerprint(for: event, runtime: runtime)
-        let ownership = TriageFingerprinting.ownership(
-            for: event.payload["error_code"] ?? event.name,
-            runtime: runtime,
-            featureArea: event.payload["feature_area"]
-        )
-
-        return event.payload.merging([
-            "runtime": runtime,
-            "error_fingerprint": fingerprint,
-            "runbook_owner": ownership.runbookOwner,
-            "owning_team": ownership.owningTeam,
-            "runbook_url": ownership.runbookURL
-        ]) { _, new in new }
+        TelemetryIngressPayloadContext.makeErrorPayloadContext(event).payloadForErrorStorage()
     }
 
     static func isClientCrashReport(_ event: IncomingTelemetryEvent) -> Bool {
