@@ -743,67 +743,6 @@ struct TelemetryController: RouteCollection {
         )
     }
 
-    private func recordAcceptedAttempt(on app: Application, context: AttemptContext) async {
-        await recordAttempt(
-            on: app,
-            context: context,
-            httpStatus: Int(HTTPResponseStatus.accepted.code),
-            validationResult: "accepted",
-            retryable: false
-        )
-    }
-
-    private func recordValidationFailureAttempt(
-        on app: Application,
-        context: AttemptContext,
-        httpStatus: Int,
-        validationResult: String,
-        retryable: Bool,
-        errorCode: String? = nil
-    ) async {
-        await recordAttempt(
-            on: app,
-            context: context,
-            httpStatus: httpStatus,
-            validationResult: validationResult,
-            retryable: retryable,
-            errorCode: errorCode
-        )
-    }
-
-    private func recordIngestionWriteFailureAttempt(on app: Application, context: AttemptContext) async {
-        await recordAttempt(
-            on: app,
-            context: context,
-            httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-            validationResult: "failed_ingestion_write",
-            retryable: true
-        )
-    }
-
-    private func recordAttempt(
-        on app: Application,
-        context: AttemptContext,
-        httpStatus: Int?,
-        validationResult: String,
-        retryable: Bool,
-        errorCode: String? = nil
-    ) async {
-        await recordAttempt(
-            on: app,
-            eventID: context.eventID,
-            sourceRuntime: context.sourceRuntime,
-            clientCatalogVersion: context.clientCatalogVersion,
-            serverCatalogVersion: TelemetryCatalog.catalogVersion,
-            catalogVersionStatus: catalogVersionStatus(for: context.clientCatalogVersion),
-            httpStatus: httpStatus,
-            validationResult: validationResult,
-            errorCode: errorCode ?? context.errorCode,
-            retryable: retryable,
-            payloadSizeBytes: context.payloadSizeBytes
-        )
-    }
-
     private func recordAttempt(
         on app: Application,
         eventID: UUID?,

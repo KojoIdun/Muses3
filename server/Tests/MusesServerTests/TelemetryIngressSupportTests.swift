@@ -67,6 +67,10 @@ final class TelemetryIngressSupportTests: XCTestCase {
             "ios"
         )
         XCTAssertEqual(
+            TelemetryIngressSupport.runtimeValue(for: ["runtime": "mobile-app"], explicitSourceRuntime: nil, fallback: "event"),
+            "ios"
+        )
+        XCTAssertEqual(
             TelemetryIngressSupport.runtimeValue(for: ["source": "backend"], explicitSourceRuntime: nil, fallback: "event"),
             "api"
         )
@@ -209,6 +213,18 @@ final class TelemetryIngressSupportTests: XCTestCase {
             "source": "Observability-Center"
         ])
         XCTAssertTrue(TelemetryIngressSupport.isClientDiagnosticSnapshot(diagnostics))
+    }
+
+    func testFingerprintRoutingSupportsRuntimeAliasNormalization() {
+        let worker = makeIncomingEvent(name: "error.report.captured", payload: [
+            "worker_name": "retry_worker",
+            "operation": "retry"
+        ])
+
+        XCTAssertEqual(
+            TelemetryIngressSupport.fingerprint(for: worker, runtime: "background-worker"),
+            TriageFingerprinting.workerFailureFingerprint(name: "retry_worker", errorCode: nil, operation: "retry", message: nil)
+        )
     }
 
     private func makeIncomingEvent(name: String, payload: [String: String]) -> IncomingTelemetryEvent {

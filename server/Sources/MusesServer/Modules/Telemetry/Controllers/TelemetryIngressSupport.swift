@@ -8,26 +8,34 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
     case performance
     case unknown
 
-    static func parse(_ value: String?) -> TelemetrySourceRuntime? {
+    private static let apiAliases: Set<String> = ["api", "server", "backend"]
+    private static let iosAliases: Set<String> = ["ios", "mobile", "mobile_app", "ios_app", "iphone", "ipad"]
+    private static let performanceAliases: Set<String> = ["performance", "perf"]
+    private static let workerAliases: Set<String> = ["worker"]
+    private static let dependencyAliases: Set<String> = ["dependency"]
+
+    static func normalizedToken(_ value: String?) -> String? {
         guard let rawValue = value?.trimmingCharacters(in: .whitespacesAndNewlines), rawValue.isEmpty == false else {
             return nil
         }
 
-        let normalized = rawValue.lowercased()
+        return rawValue
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
+    }
+
+    static func parse(_ value: String?) -> TelemetrySourceRuntime? {
+        guard let normalized = normalizedToken(value) else { return nil }
         if let exactMatch = TelemetrySourceRuntime(rawValue: normalized) {
             return exactMatch
         }
 
-        switch normalized {
-        case "server", "backend":
-            return .api
-        case "mobile", "mobile_app", "ios_app", "iphone", "ipad":
-            return .ios
-        case "perf":
-            return .performance
-        default:
-            break
-        }
+        if apiAliases.contains(normalized) { return .api }
+        if iosAliases.contains(normalized) { return .ios }
+        if performanceAliases.contains(normalized) { return .performance }
+        if workerAliases.contains(normalized) { return .worker }
+        if dependencyAliases.contains(normalized) { return .dependency }
 
         if normalized.contains("worker") { return .worker }
         if normalized.contains("dependency") { return .dependency }
@@ -50,12 +58,11 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
 }
 
 enum TelemetryIngressSupport {
+    private static let clientCrashSourceAliases: Set<String> = ["crash_reporter"]
+    private static let clientDiagnosticsSourceAliases: Set<String> = ["diagnostics_center", "observability_center"]
+
     private static func normalizedSource(_ payload: [String: String]) -> String? {
-        guard let source = payload["source"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              source.isEmpty == false else {
-            return nil
-        }
-        return source.lowercased()
+        TelemetrySourceRuntime.normalizedToken(payload["source"])
     }
 
     private static func sourceMatchesAny(_ payload: [String: String], aliases: Set<String>) -> Bool {
@@ -146,15 +153,15 @@ enum TelemetryIngressSupport {
     }
 
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
-        switch runtime {
-        case "worker":
+        switch TelemetrySourceRuntime.parse(runtime) {
+        case .worker:
             return TriageFingerprinting.workerFailureFingerprint(
                 name: event.payload["worker_name"] ?? event.payload["job_name"],
                 errorCode: event.payload["error_code"],
                 operation: event.payload["operation"] ?? event.name,
                 message: event.payload["message"]
             )
-        case "dependency":
+        case .dependency:
             return TriageFingerprinting.dependencyFailureFingerprint(
                 dependency: event.payload["dependency"] ?? event.payload["dependency_name"],
                 operation: event.payload["operation"] ?? event.name,
@@ -162,7 +169,7 @@ enum TelemetryIngressSupport {
                 status: event.payload["status"] ?? event.payload["http_status"],
                 message: event.payload["message"]
             )
-        case "ios":
+        case .ios:
             return TriageFingerprinting.crashReportFingerprint(
                 exceptionType: event.payload["exception_type"] ?? event.payload["crash_type"],
                 signalName: event.payload["signal_name"],
@@ -207,7 +214,7 @@ enum TelemetryIngressSupport {
             return false
         }
 
-        if sourceMatchesAny(event.payload, aliases: ["crash_reporter", "crash-reporter"]) {
+        if sourceMatchesAny(event.payload, aliases: clientCrashSourceAliases) {
             return true
         }
 
@@ -237,7 +244,7 @@ enum TelemetryIngressSupport {
             return false
         }
 
-        if sourceMatchesAny(event.payload, aliases: ["diagnostics_center", "observability_center", "diagnostics-center", "observability-center"]) {
+        if sourceMatchesAny(event.payload, aliases: clientDiagnosticsSourceAliases) {
             return true
         }
 
