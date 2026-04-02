@@ -5,6 +5,9 @@ on:
     paths:
       - 'server/Sources/MusesServer/**'
       - 'ios-app/Muses3/Domain/Contracts/**'
+      - 'ios-app/Muses3/PlatformCore/LoggingTracking/Contracts/**'
+      - 'observability/catalog/**'
+      - 'tools/observability/**'
       - 'tools/phase_a/**'
       - 'docs/phase-a-*.md'
       - '.github/workflows/phase-a-guardrails.yml'
@@ -15,6 +18,9 @@ on:
     paths:
       - 'server/Sources/MusesServer/**'
       - 'ios-app/Muses3/Domain/Contracts/**'
+      - 'ios-app/Muses3/PlatformCore/LoggingTracking/Contracts/**'
+      - 'observability/catalog/**'
+      - 'tools/observability/**'
       - 'tools/phase_a/**'
       - 'docs/phase-a-*.md'
       - '.github/workflows/phase-a-guardrails.yml'
@@ -30,6 +36,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Regenerate telemetry catalogs
+        run: python tools/observability/generate_telemetry_catalogs.py
+
+      - name: Verify telemetry catalog parity
+        run: python tools/observability/check_catalog_parity.py
+
+      - name: Verify telemetry manifest reconciliation
+        run: >
+          python tools/observability/check_phase_manifest_reconciliation.py
+          --deferred-file observability/catalog/telemetry-manifest-deferred.txt
 
       # One command runs preflight+dashboard+all guardrails in policy order
       # and writes a timestamped session artifact for traceability.
