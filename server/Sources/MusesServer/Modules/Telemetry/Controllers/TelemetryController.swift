@@ -499,7 +499,7 @@ struct TelemetryController: RouteCollection {
     func ingestPerformance(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(PerformanceMetric.self)
         let rejectedAttemptContext = metricAttemptContext(for: metric, payload: metric.payload)
-        if let failure = ingestionPipeline.validatePerformanceMetricName(metric.name) {
+        if let failure = ingestionPipeline.validatePerformanceMetric(metric) {
             await recordValidationFailureAttempt(
                 on: req.application,
                 context: rejectedAttemptContext,

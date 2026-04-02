@@ -5,7 +5,6 @@ struct TelemetryValidationStage {
     enum Kind: String {
         case event
         case error
-        case performance
     }
 
     struct Failure: Sendable {
@@ -18,20 +17,23 @@ struct TelemetryValidationStage {
 
     func validateEventName(_ eventName: String, kind: Kind) -> Failure? {
         guard TelemetryCatalog.contains(eventName: eventName) else {
-            let reason: String
-            let validationResult: String
-            switch kind {
-            case .performance:
-                reason = "Uncataloged telemetry metric: \(eventName)"
-                validationResult = "rejected_uncataloged_metric_name"
-            case .event, .error:
-                reason = "Uncataloged telemetry event: \(eventName)"
-                validationResult = "rejected_uncataloged_event_name"
-            }
             return Failure(
-                reason: reason,
+                reason: "Uncataloged telemetry event: \(eventName)",
                 status: .unprocessableEntity,
-                validationResult: validationResult,
+                validationResult: "rejected_uncataloged_event_name",
+                errorCode: nil,
+                retryable: false
+            )
+        }
+        return nil
+    }
+
+    func validatePerformanceMetricName(_ metricName: String) -> Failure? {
+        guard TelemetryCatalog.contains(eventName: metricName) else {
+            return Failure(
+                reason: "Uncataloged telemetry metric: \(metricName)",
+                status: .unprocessableEntity,
+                validationResult: "rejected_uncataloged_metric_name",
                 errorCode: nil,
                 retryable: false
             )

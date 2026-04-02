@@ -56,6 +56,14 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
         XCTAssertNil(pipeline.validatePerformanceMetricName("feed.render.latency"))
     }
 
+    func testValidatePerformanceMetricUsesMetricObjectName() {
+        let rejected = PerformanceMetric(name: "metric.not_in_catalog", durationMs: 120, payload: [:])
+        let accepted = PerformanceMetric(name: "feed.render.latency", durationMs: 120, payload: [:])
+
+        XCTAssertNotNil(pipeline.validatePerformanceMetric(rejected))
+        XCTAssertNil(pipeline.validatePerformanceMetric(accepted))
+    }
+
     private func makeEvent(
         name: String,
         payload: [String: String] = [:],
