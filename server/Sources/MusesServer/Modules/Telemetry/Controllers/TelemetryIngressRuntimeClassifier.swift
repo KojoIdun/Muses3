@@ -1,13 +1,36 @@
 import Foundation
 
+enum TelemetryRuntimeResolutionSource: String, Sendable {
+    case explicitRuntime
+    case inferredRuntime
+    case payloadRuntime
+    case payloadSource
+    case fallback
+}
+
 struct TelemetryRuntimeResolution: Sendable {
     let value: String
     let typedRuntime: TelemetrySourceRuntime?
-    let usedExplicitRuntime: Bool
-    let usedInferredRuntime: Bool
-    let usedRawRuntime: Bool
-    let usedRawSource: Bool
-    let usedFallback: Bool
+    let source: TelemetryRuntimeResolutionSource
+
+    var usedExplicitRuntime: Bool { source == .explicitRuntime }
+    var usedInferredRuntime: Bool { source == .inferredRuntime }
+    var usedRawRuntime: Bool { source == .payloadRuntime }
+    var usedRawSource: Bool { source == .payloadSource }
+    var usedFallback: Bool { source == .fallback }
+
+    var debugMetadata: [String: String] {
+        [
+            "resolved_runtime_value": value,
+            "resolved_runtime_typed": typedRuntime?.rawValue ?? "none",
+            "runtime_resolution_source": source.rawValue,
+            "runtime_from_explicit": String(usedExplicitRuntime),
+            "runtime_from_inferred": String(usedInferredRuntime),
+            "runtime_from_payload_runtime": String(usedRawRuntime),
+            "runtime_from_payload_source": String(usedRawSource),
+            "runtime_from_fallback": String(usedFallback),
+        ]
+    }
 }
 
 struct TelemetryRuntimeResolutionRequest: Sendable {
@@ -27,11 +50,7 @@ enum TelemetryIngressRuntimeClassifier {
             return TelemetryRuntimeResolution(
                 value: explicitSourceRuntime.rawValue,
                 typedRuntime: explicitSourceRuntime,
-                usedExplicitRuntime: true,
-                usedInferredRuntime: false,
-                usedRawRuntime: false,
-                usedRawSource: false,
-                usedFallback: false
+                source: .explicitRuntime
             )
         }
 
@@ -43,48 +62,31 @@ enum TelemetryIngressRuntimeClassifier {
             return TelemetryRuntimeResolution(
                 value: inferredRuntime.rawValue,
                 typedRuntime: inferredRuntime,
-                usedExplicitRuntime: false,
-                usedInferredRuntime: true,
-                usedRawRuntime: false,
-                usedRawSource: false,
-                usedFallback: false
+                source: .inferredRuntime
             )
         }
 
-        if let runtime = request.payload["runtime"], runtime.isEmpty == false {
+        if let runtime = nonEmptyPayloadValue(request.payload, key: "runtime") {
             return TelemetryRuntimeResolution(
                 value: runtime,
                 typedRuntime: TelemetrySourceRuntime.parse(runtime),
-                usedExplicitRuntime: false,
-                usedInferredRuntime: false,
-                usedRawRuntime: true,
-                usedRawSource: false,
-                usedFallback: false
+                source: .payloadRuntime
             )
         }
 
         if request.allowRawSourceFallback,
-           let source = request.payload["source"],
-           source.isEmpty == false {
+           let source = nonEmptyPayloadValue(request.payload, key: "source") {
             return TelemetryRuntimeResolution(
                 value: source,
                 typedRuntime: TelemetrySourceRuntime.parse(source),
-                usedExplicitRuntime: false,
-                usedInferredRuntime: false,
-                usedRawRuntime: false,
-                usedRawSource: true,
-                usedFallback: false
+                source: .payloadSource
             )
         }
 
         return TelemetryRuntimeResolution(
             value: request.fallback,
             typedRuntime: TelemetrySourceRuntime.parse(request.fallback),
-            usedExplicitRuntime: false,
-            usedInferredRuntime: false,
-            usedRawRuntime: false,
-            usedRawSource: false,
-            usedFallback: true
+            source: .fallback
         )
     }
 
@@ -93,12 +95,11 @@ enum TelemetryIngressRuntimeClassifier {
         fallback: String
     ) -> String {
         resolve(
-            TelemetryRuntimeResolutionRequest(
-                payload: event.payload,
-                explicitSourceRuntime: event.sourceRuntime,
-                eventName: nil,
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
+                for: event,
                 fallback: fallback,
-                allowRawSourceFallback: true
+                allowRawSourceFallback: true,
+                includeEventNameForInference: false
             )
         ).value
     }
@@ -109,7 +110,7 @@ enum TelemetryIngressRuntimeClassifier {
         fallback: String
     ) -> String {
         resolve(
-            TelemetryRuntimeResolutionRequest(
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
                 payload: payload,
                 explicitSourceRuntime: explicitSourceRuntime,
                 eventName: nil,
@@ -121,12 +122,11 @@ enum TelemetryIngressRuntimeClassifier {
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
         resolve(
-            TelemetryRuntimeResolutionRequest(
-                payload: event.payload,
-                explicitSourceRuntime: event.sourceRuntime,
-                eventName: event.name,
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
+                for: event,
                 fallback: TelemetrySourceRuntime.api.rawValue,
-                allowRawSourceFallback: false
+                allowRawSourceFallback: false,
+                includeEventNameForInference: true
             )
         ).value
     }
@@ -226,25 +226,14 @@ enum TelemetryIngressRuntimeClassifier {
         fallback: String,
         allowRawSourceFallback: Bool
     ) -> [String: String] {
-        let result = resolve(
-            TelemetryRuntimeResolutionRequest(
-                payload: event.payload,
-                explicitSourceRuntime: event.sourceRuntime,
-                eventName: event.name,
+        resolve(
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
+                for: event,
                 fallback: fallback,
-                allowRawSourceFallback: allowRawSourceFallback
+                allowRawSourceFallback: allowRawSourceFallback,
+                includeEventNameForInference: true
             )
-        )
-
-        return [
-            "resolved_runtime_value": result.value,
-            "resolved_runtime_typed": result.typedRuntime?.rawValue ?? "none",
-            "runtime_from_explicit": String(result.usedExplicitRuntime),
-            "runtime_from_inferred": String(result.usedInferredRuntime),
-            "runtime_from_payload_runtime": String(result.usedRawRuntime),
-            "runtime_from_payload_source": String(result.usedRawSource),
-            "runtime_from_fallback": String(result.usedFallback),
-        ]
+        ).debugMetadata
     }
 
     static func runtimeResolutionDebugMetadata(
@@ -254,8 +243,26 @@ enum TelemetryIngressRuntimeClassifier {
         fallback: String,
         allowRawSourceFallback: Bool
     ) -> [String: String] {
-        let result = resolve(
-            TelemetryRuntimeResolutionRequest(
+        resolve(
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
+                payload: payload,
+                explicitSourceRuntime: explicitSourceRuntime,
+                eventName: eventName,
+                fallback: fallback,
+                allowRawSourceFallback: allowRawSourceFallback
+            )
+        ).debugMetadata
+    }
+
+    static func resolveFromPayload(
+        payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        fallback: String,
+        eventName: String? = nil,
+        allowRawSourceFallback: Bool = true
+    ) -> TelemetryRuntimeResolution {
+        resolve(
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
                 payload: payload,
                 explicitSourceRuntime: explicitSourceRuntime,
                 eventName: eventName,
@@ -263,15 +270,39 @@ enum TelemetryIngressRuntimeClassifier {
                 allowRawSourceFallback: allowRawSourceFallback
             )
         )
+    }
 
-        return [
-            "resolved_runtime_value": result.value,
-            "resolved_runtime_typed": result.typedRuntime?.rawValue ?? "none",
-            "runtime_from_explicit": String(result.usedExplicitRuntime),
-            "runtime_from_inferred": String(result.usedInferredRuntime),
-            "runtime_from_payload_runtime": String(result.usedRawRuntime),
-            "runtime_from_payload_source": String(result.usedRawSource),
-            "runtime_from_fallback": String(result.usedFallback),
-        ]
+    static func resolutionSource(
+        for event: IncomingTelemetryEvent,
+        fallback: String,
+        allowRawSourceFallback: Bool
+    ) -> TelemetryRuntimeResolutionSource {
+        resolve(
+            TelemetryIngressSupport.makeRuntimeResolutionRequest(
+                for: event,
+                fallback: fallback,
+                allowRawSourceFallback: allowRawSourceFallback,
+                includeEventNameForInference: true
+            )
+        ).source
+    }
+
+    static func resolvedTypedRuntime(
+        payload: [String: String],
+        explicitSourceRuntime: TelemetrySourceRuntime?,
+        fallback: String
+    ) -> TelemetrySourceRuntime? {
+        resolveFromPayload(
+            payload: payload,
+            explicitSourceRuntime: explicitSourceRuntime,
+            fallback: fallback
+        ).typedRuntime
+    }
+
+    private static func nonEmptyPayloadValue(_ payload: [String: String], key: String) -> String? {
+        guard let value = payload[key], value.isEmpty == false else {
+            return nil
+        }
+        return value
     }
 }

@@ -227,6 +227,60 @@ final class TelemetryIngressSupportTests: XCTestCase {
         )
     }
 
+
+    func testRuntimeResolutionDebugMetadataIncludesCanonicalResolutionSource() {
+        let event = makeIncomingEvent(name: "error.report.captured", payload: [
+            "runtime": "mobile_app"
+        ])
+
+        let metadata = TelemetryIngressRuntimeClassifier.runtimeResolutionDebugMetadata(
+            for: event,
+            fallback: "event",
+            allowRawSourceFallback: true
+        )
+
+        XCTAssertEqual(metadata["resolved_runtime_value"], "ios")
+        XCTAssertEqual(metadata["resolved_runtime_typed"], "ios")
+        XCTAssertEqual(metadata["runtime_resolution_source"], "inferredRuntime")
+        XCTAssertEqual(metadata["runtime_from_inferred"], "true")
+    }
+
+    func testResolveFromPayloadUsesCanonicalRequestShapeAcrossCallSites() {
+        let resolution = TelemetryIngressRuntimeClassifier.resolveFromPayload(
+            payload: ["source": "background_worker"],
+            explicitSourceRuntime: nil,
+            fallback: "event",
+            eventName: "queue.flush.failed",
+            allowRawSourceFallback: true
+        )
+
+        XCTAssertEqual(resolution.value, "worker")
+        XCTAssertEqual(resolution.typedRuntime, .worker)
+        XCTAssertEqual(resolution.source, .inferredRuntime)
+        XCTAssertFalse(resolution.usedFallback)
+    }
+
+    func testResolutionSourceAndTypedRuntimeHelpersStayAligned() {
+        let event = makeIncomingEvent(name: "ios.crash.reported", payload: [:])
+
+        XCTAssertEqual(
+            TelemetryIngressRuntimeClassifier.resolutionSource(
+                for: event,
+                fallback: "event",
+                allowRawSourceFallback: false
+            ),
+            .inferredRuntime
+        )
+        XCTAssertEqual(
+            TelemetryIngressRuntimeClassifier.resolvedTypedRuntime(
+                payload: ["source": "backend_api"],
+                explicitSourceRuntime: nil,
+                fallback: "event"
+            ),
+            .api
+        )
+    }
+
     private func makeIncomingEvent(name: String, payload: [String: String]) -> IncomingTelemetryEvent {
         IncomingTelemetryEvent(
             id: UUID(),
