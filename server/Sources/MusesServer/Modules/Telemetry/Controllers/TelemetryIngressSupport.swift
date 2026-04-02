@@ -53,6 +53,7 @@ enum TelemetryIngressSupport {
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
         TelemetryIngressRuntimeClassifier.fingerprint(for: event, runtime: runtime)
     }
+}
 
     static func enrichedErrorPayload(for event: IncomingTelemetryEvent) -> [String: String] {
         TelemetryIngressPayloadContext.makeErrorPayloadContext(event).payloadForErrorStorage()
