@@ -3,51 +3,19 @@ Below is a pragmatic implementation plan based on the current gap between the fr
 
 My recommendation is to do this in 6 phases, in order, because your framework explicitly says to prioritize contracts/storage/infrastructure first, then move outward into feature pipelines. 
 
-Phase 0 — Fix the source-of-truth mismatch first
-Why this should be first
-Right now the docs still say the repo is “documentation only,” but the code clearly contains real observability implementation on both client and server. That mismatch will create bad assumptions for every future PR. 
+Phase 0 — Lock current reality baseline (completed)
+Status update
+The repository is no longer “docs-only” for observability. Core foundations are now implemented:
 
-Build next
-Update docs/implementation-framework.md
+- catalog schema + generated iOS/server artifacts + parity checks,
+- client delivery configurability + queue diagnostics,
+- server ingestion pipeline stages + typed runtime/source handling,
+- bootstrap fail-fast guardrails for observability bindings.
 
-Change the “current repository reality” section to reflect what is already implemented.
-
-Split it into:
-
-implemented foundations,
-
-partially implemented areas,
-
-missing runtime capabilities. 
-
-Add an explicit “current rollout status” section
-
-client contracts ✅
-
-client local persistence ✅
-
-server ingestion routes ✅
-
-request tracing ✅
-
-outbox upload ❌
-
-catalog enforcement ❌
-
-advanced schema activation ❌
-
-release health/alerting ❌
-
-Declare which migration set is the intended path
-
-Either:
-
-the smaller current migrations are temporary, or
-
-CreateObservabilityErrorPlatformSchema is the new canonical schema. 
+Current “what to build next” should therefore focus on phase completion, consistency cleanup, and rollout hardening rather than initial scaffolding.
 
 Deliverable
-A doc update that removes ambiguity about what is already live versus planned.
+Keep execution status synced in `docs/telemetry-scalability-extendability-audit.md` and keep architecture policy synced in `docs/ai-architecture-playbook.md`.
 
 Phase 1 — Lock down the canonical telemetry contract
 Why this is next
