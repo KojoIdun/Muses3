@@ -1,6 +1,19 @@
 # Observability and error catalog
 
-This file is the source of truth for canonical event names and stable error codes shared by the iOS and server contracts. It follows the `LoggingTracking` and `Errors` taxonomy in `docs/observability-error-framework.md`.
+> **Important:** this document is now a human-readable reference, not the canonical source.
+>
+> Canonical source of truth:
+> - `observability/catalog/telemetry-catalog.schema.json`
+>
+> Generated artifacts:
+> - `ios-app/Muses3/PlatformCore/LoggingTracking/Contracts/GeneratedObservabilityCatalog.swift`
+> - `server/Sources/MusesServer/Core/LoggingTracking/Contracts/GeneratedTelemetryCatalog.swift`
+>
+> Regenerate and verify parity with:
+> - `python3 tools/observability/generate_telemetry_catalogs.py`
+> - `python3 tools/observability/check_catalog_parity.py`
+
+This file mirrors the intended canonical event/error namespaces for readability and planning context. It follows the `LoggingTracking` and `Errors` taxonomy in `docs/observability-error-framework.md`.
 
 ## Allowed event names
 
