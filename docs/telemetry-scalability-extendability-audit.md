@@ -46,6 +46,10 @@ This plan is written to be actionable immediately and includes a full file manif
   - ✅ Increment landed: runtime alias parsing now delegates to a dedicated alias registry (`TelemetrySourceRuntimeAliasRegistry`) with normalized alias/token/contains matching and shared best-effort runtime selection, reducing parser drift while preserving existing runtime inference precedence.
   - ✅ Increment landed: event-side supplemental persistence (analytics fact/session, experiment assignment, funnel step, request span) now delegates through a dedicated ingestion stage (`TelemetryEventSupplementalPersistenceStage`) from controller ingest flow, reducing controller policy/SQL coupling while preserving persistence write semantics.
   - ✅ Increment landed: error-side supplemental persistence (crash report, context snapshot, session/request span, release budget, fingerprint impact, user-case/security incident) now delegates through a dedicated ingestion stage (`TelemetryErrorSupplementalPersistenceStage`) from controller ingest flow, reducing controller policy/SQL coupling while preserving persistence write semantics.
+<<<<<<< codex/audit-telemetry-framework-for-scalability
+  - ✅ Increment landed: performance-side supplemental persistence (metric stream row + optional request span) now delegates through a dedicated ingestion stage (`TelemetryPerformanceSupplementalPersistenceStage`) with a typed request shape, further reducing controller coupling while preserving metric ingestion and attempt semantics.
+=======
+>>>>>>> ArchitectureRestructuring
 - 🟡 Phase 4 started: typed `source_runtime` contract added to ingress event model with backward-compatible payload fallback support.
   - ✅ Increment landed: ingress decode now maps legacy `payload.runtime` / `payload.source` hints into typed `source_runtime` when explicit `source_runtime` is absent, preserving rollout compatibility while keeping typed precedence.
   - ✅ Increment landed: ingress decode now reuses centralized `TelemetrySourceRuntime.infer(...)` logic, keeping decode-time compatibility mapping aligned with ingress helper runtime inference paths.
