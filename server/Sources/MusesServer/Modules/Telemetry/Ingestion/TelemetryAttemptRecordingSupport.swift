@@ -176,14 +176,19 @@ struct TelemetryMetricIngestionRequest: Sendable {
 
 enum TelemetryIngestionRequestFactory {
     static func makeEventIngestionRequest(event: IncomingTelemetryEvent) -> TelemetryEventIngestionRequest {
-        let attemptContext = TelemetryAttemptContextFactory.makeEventContext(
-            event: event,
-            fallback: "event"
-        )
-        return TelemetryEventIngestionRequest(
-            event: event,
-            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"),
-            attemptContext: attemptContext
+        makeEventIngestionRequest(event: event, fallback: "event")
+    }
+
+    static func makeErrorIngestionRequest(
+        event: IncomingTelemetryEvent,
+        pipeline: TelemetryIngestionPipeline
+    ) -> TelemetryEventIngestionRequest {
+        let enrichedEvent = pipeline.enrichError(event)
+        return makeEventIngestionRequest(
+            event: enrichedEvent,
+            fallback: "error",
+            errorCode: enrichedEvent.payload["error_code"],
+            kind: "error"
         )
     }
 
@@ -199,7 +204,7 @@ enum TelemetryIngestionRequestFactory {
 
         let rejectedAttemptContext = TelemetryAttemptContextFactory.makePerformanceMetricContext(
             metric: metric,
-            payload: metric.payload
+            payload: payload
         )
 
         return TelemetryMetricIngestionRequest(
@@ -207,6 +212,24 @@ enum TelemetryIngestionRequestFactory {
             payload: payload,
             analyticsEvent: analyticsEvent,
             rejectedAttemptContext: rejectedAttemptContext
+        )
+    }
+
+    private static func makeEventIngestionRequest(
+        event: IncomingTelemetryEvent,
+        fallback: String,
+        errorCode: String? = nil,
+        kind: String = "event"
+    ) -> TelemetryEventIngestionRequest {
+        let attemptContext = TelemetryAttemptContextFactory.makeEventContext(
+            event: event,
+            fallback: fallback,
+            errorCode: errorCode
+        )
+        return TelemetryEventIngestionRequest(
+            event: event,
+            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: kind),
+            attemptContext: attemptContext
         )
     }
 }
