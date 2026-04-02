@@ -58,52 +58,8 @@ enum TelemetrySourceRuntime: String, Codable, CaseIterable, Sendable {
 }
 
 enum TelemetryIngressSupport {
-    private static let clientCrashSourceAliases: Set<String> = ["crash_reporter"]
-    private static let clientDiagnosticsSourceAliases: Set<String> = ["diagnostics_center", "observability_center"]
-
-    private static func normalizedSource(_ payload: [String: String]) -> String? {
-        TelemetrySourceRuntime.normalizedToken(payload["source"])
-    }
-
-    private static func sourceMatchesAny(_ payload: [String: String], aliases: Set<String>) -> Bool {
-        guard let normalizedSource = normalizedSource(payload) else {
-            return false
-        }
-        return aliases.contains(normalizedSource)
-    }
-
-    private static func resolvedRuntime(
-        payload: [String: String],
-        explicitSourceRuntime: TelemetrySourceRuntime?,
-        eventName: String?,
-        fallback: String,
-        allowRawSourceFallback: Bool
-    ) -> String {
-        if let explicitSourceRuntime {
-            return explicitSourceRuntime.rawValue
-        }
-        if let inferredRuntime = TelemetrySourceRuntime.infer(
-            runtimeHint: payload["runtime"],
-            sourceHint: payload["source"],
-            eventName: eventName
-        ) {
-            return inferredRuntime.rawValue
-        }
-        if let runtime = payload["runtime"], runtime.isEmpty == false {
-            return runtime
-        }
-        if allowRawSourceFallback, let source = payload["source"], source.isEmpty == false {
-            return source
-        }
-        return fallback
-    }
-
     static func runtimeValue(for event: IncomingTelemetryEvent, fallback: String) -> String {
-        runtimeValue(
-            for: event.payload,
-            explicitSourceRuntime: event.sourceRuntime,
-            fallback: fallback
-        )
+        TelemetryIngressRuntimeClassifier.runtimeValue(for: event, fallback: fallback)
     }
 
     static func runtimeValue(
@@ -111,12 +67,10 @@ enum TelemetryIngressSupport {
         explicitSourceRuntime: TelemetrySourceRuntime?,
         fallback: String
     ) -> String {
-        resolvedRuntime(
-            payload: payload,
+        TelemetryIngressRuntimeClassifier.runtimeValue(
+            for: payload,
             explicitSourceRuntime: explicitSourceRuntime,
-            eventName: nil,
-            fallback: fallback,
-            allowRawSourceFallback: true
+            fallback: fallback
         )
     }
 
@@ -143,51 +97,11 @@ enum TelemetryIngressSupport {
     }
 
     static func inferredRuntime(for event: IncomingTelemetryEvent) -> String {
-        resolvedRuntime(
-            payload: event.payload,
-            explicitSourceRuntime: event.sourceRuntime,
-            eventName: event.name,
-            fallback: TelemetrySourceRuntime.api.rawValue,
-            allowRawSourceFallback: false
-        )
+        TelemetryIngressRuntimeClassifier.inferredRuntime(for: event)
     }
 
     static func fingerprint(for event: IncomingTelemetryEvent, runtime: String) -> String {
-        switch TelemetrySourceRuntime.parse(runtime) {
-        case .worker:
-            return TriageFingerprinting.workerFailureFingerprint(
-                name: event.payload["worker_name"] ?? event.payload["job_name"],
-                errorCode: event.payload["error_code"],
-                operation: event.payload["operation"] ?? event.name,
-                message: event.payload["message"]
-            )
-        case .dependency:
-            return TriageFingerprinting.dependencyFailureFingerprint(
-                dependency: event.payload["dependency"] ?? event.payload["dependency_name"],
-                operation: event.payload["operation"] ?? event.name,
-                errorCode: event.payload["error_code"],
-                status: event.payload["status"] ?? event.payload["http_status"],
-                message: event.payload["message"]
-            )
-        case .ios:
-            return TriageFingerprinting.crashReportFingerprint(
-                exceptionType: event.payload["exception_type"] ?? event.payload["crash_type"],
-                signalName: event.payload["signal_name"],
-                appVersion: event.payload["app_version"],
-                topFrame: event.payload["top_frame"] ?? event.payload["stack_top"]
-            )
-        default:
-            return TriageFingerprinting.fingerprint(
-                runtime: runtime,
-                family: "api_error",
-                components: [
-                    event.payload["error_category"],
-                    event.payload["error_code"] ?? event.name,
-                    event.payload["route"] ?? event.payload["screen_or_route"],
-                    TriageFingerprinting.normalizeMessage(event.payload["message"])
-                ]
-            )
-        }
+        TelemetryIngressRuntimeClassifier.fingerprint(for: event, runtime: runtime)
     }
 
     static func enrichedErrorPayload(for event: IncomingTelemetryEvent) -> [String: String] {
@@ -209,18 +123,7 @@ enum TelemetryIngressSupport {
     }
 
     static func isClientCrashReport(_ event: IncomingTelemetryEvent) -> Bool {
-        let runtime = inferredRuntime(for: event)
-        guard runtime == "ios" else {
-            return false
-        }
-
-        if sourceMatchesAny(event.payload, aliases: clientCrashSourceAliases) {
-            return true
-        }
-
-        return event.payload["crash_type"] != nil
-            || event.payload["exception_type"] != nil
-            || event.payload["signal_name"] != nil
+        TelemetryIngressRuntimeClassifier.isClientCrashReport(event)
     }
 
     static func compactJSONObjectString(for rawValue: String?) -> String? {
@@ -239,21 +142,6 @@ enum TelemetryIngressSupport {
     }
 
     static func isClientDiagnosticSnapshot(_ event: IncomingTelemetryEvent) -> Bool {
-        let runtime = inferredRuntime(for: event)
-        guard runtime == "ios" else {
-            return false
-        }
-
-        if sourceMatchesAny(event.payload, aliases: clientDiagnosticsSourceAliases) {
-            return true
-        }
-
-        return event.payload["device_id"] != nil
-            && (
-                event.payload["snapshot_json"] != nil
-                    || event.payload["feature_flags_json"] != nil
-                    || event.payload["memory_warning_count"] != nil
-                    || event.payload["offline_queue_depth"] != nil
-            )
+        TelemetryIngressRuntimeClassifier.isClientDiagnosticSnapshot(event)
     }
 }

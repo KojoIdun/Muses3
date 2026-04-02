@@ -43,14 +43,11 @@ jobs:
       - name: Verify telemetry catalog parity
         run: python tools/observability/check_catalog_parity.py
 
-<<<<<<< codex/audit-telemetry-framework-for-scalability
       - name: Verify telemetry manifest reconciliation
         run: >
           python tools/observability/check_phase_manifest_reconciliation.py
           --deferred-file observability/catalog/telemetry-manifest-deferred.txt
 
-=======
->>>>>>> ArchitectureRestructuring
       # One command runs preflight+dashboard+all guardrails in policy order
       # and writes a timestamped session artifact for traceability.
       - name: Run phase A session
