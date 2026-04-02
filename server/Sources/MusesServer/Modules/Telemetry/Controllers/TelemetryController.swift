@@ -198,16 +198,13 @@ struct TelemetryController: RouteCollection {
 
     func acknowledgeAlertTrigger(req: Request) async throws -> TelemetryAlertTriggerAcknowledgement {
         let reporter = try operationsReporter(for: req)
-
-        guard let triggerID = req.parameters.get("triggerID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "Invalid trigger identifier")
-        }
+        let triggerID = try requiredUUIDParameter(req, key: "triggerID", failureReason: "Invalid trigger identifier")
 
         let body = try req.content.decode(AlertTriggerAcknowledgementRequest.self)
-        guard let acknowledgement = try await reporter.acknowledgeAlertTrigger(id: triggerID, acknowledgedBy: body.acknowledgedBy) else {
-            throw Abort(.notFound, reason: "Alert trigger not found")
-        }
-        return acknowledgement
+        return try requireFound(
+            try await reporter.acknowledgeAlertTrigger(id: triggerID, acknowledgedBy: body.acknowledgedBy),
+            notFoundReason: "Alert trigger not found"
+        )
     }
 
     func topErrorFingerprints(req: Request) async throws -> [TelemetryErrorFingerprintSummary] {
@@ -217,20 +214,17 @@ struct TelemetryController: RouteCollection {
 
     func updateErrorFingerprintStatus(req: Request) async throws -> TelemetryErrorFingerprintStatusUpdate {
         let reporter = try operationsReporter(for: req)
-
-        guard let fingerprintID = req.parameters.get("fingerprintID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "Invalid fingerprint identifier")
-        }
+        let fingerprintID = try requiredUUIDParameter(req, key: "fingerprintID", failureReason: "Invalid fingerprint identifier")
 
         let body = try req.content.decode(ErrorFingerprintStatusUpdateRequest.self)
         guard allowedErrorFingerprintStatuses.contains(body.status) else {
             throw Abort(.badRequest, reason: "Invalid fingerprint status")
         }
 
-        guard let update = try await reporter.updateErrorFingerprintStatus(id: fingerprintID, status: body.status, changedBy: body.changedBy) else {
-            throw Abort(.notFound, reason: "Error fingerprint not found")
-        }
-        return update
+        return try requireFound(
+            try await reporter.updateErrorFingerprintStatus(id: fingerprintID, status: body.status, changedBy: body.changedBy),
+            notFoundReason: "Error fingerprint not found"
+        )
     }
 
     func securityIncidents(req: Request) async throws -> [TelemetrySecurityIncidentSummary] {
@@ -240,16 +234,13 @@ struct TelemetryController: RouteCollection {
 
     func resolveSecurityIncident(req: Request) async throws -> TelemetrySecurityIncidentResolution {
         let reporter = try operationsReporter(for: req)
-
-        guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "Invalid incident identifier")
-        }
+        let incidentID = try requiredUUIDParameter(req, key: "incidentID", failureReason: "Invalid incident identifier")
 
         let body = try req.content.decode(SecurityIncidentResolutionRequest.self)
-        guard let resolution = try await reporter.resolveSecurityIncident(id: incidentID, resolvedBy: body.resolvedBy, resolutionNote: body.resolutionNote) else {
-            throw Abort(.notFound, reason: "Security incident not found")
-        }
-        return resolution
+        return try requireFound(
+            try await reporter.resolveSecurityIncident(id: incidentID, resolvedBy: body.resolvedBy, resolutionNote: body.resolutionNote),
+            notFoundReason: "Security incident not found"
+        )
     }
 
     func userErrorCases(req: Request) async throws -> [TelemetryUserErrorCaseSummary] {
@@ -259,16 +250,13 @@ struct TelemetryController: RouteCollection {
 
     func resolveUserErrorCase(req: Request) async throws -> TelemetryUserErrorCaseResolution {
         let reporter = try operationsReporter(for: req)
-
-        guard let caseID = req.parameters.get("caseID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "Invalid user error case identifier")
-        }
+        let caseID = try requiredUUIDParameter(req, key: "caseID", failureReason: "Invalid user error case identifier")
 
         let body = try req.content.decode(UserErrorCaseResolutionRequest.self)
-        guard let resolution = try await reporter.resolveUserErrorCase(id: caseID, supportTicketID: body.supportTicketID, resolutionNotes: body.resolutionNotes) else {
-            throw Abort(.notFound, reason: "User error case not found")
-        }
-        return resolution
+        return try requireFound(
+            try await reporter.resolveUserErrorCase(id: caseID, supportTicketID: body.supportTicketID, resolutionNotes: body.resolutionNotes),
+            notFoundReason: "User error case not found"
+        )
     }
 
     func eventCatalogEntries(req: Request) async throws -> [TelemetryEventCatalogEntrySummary] {
@@ -288,16 +276,13 @@ struct TelemetryController: RouteCollection {
 
     func recordAbuseSignalAction(req: Request) async throws -> TelemetryAbuseSignalActionUpdate {
         let reporter = try operationsReporter(for: req)
-
-        guard let signalID = req.parameters.get("signalID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "Invalid abuse signal identifier")
-        }
+        let signalID = try requiredUUIDParameter(req, key: "signalID", failureReason: "Invalid abuse signal identifier")
 
         let body = try req.content.decode(AbuseSignalActionRequest.self)
-        guard let update = try await reporter.recordAbuseSignalAction(id: signalID, actionTaken: body.actionTaken) else {
-            throw Abort(.notFound, reason: "Abuse signal not found")
-        }
-        return update
+        return try requireFound(
+            try await reporter.recordAbuseSignalAction(id: signalID, actionTaken: body.actionTaken),
+            notFoundReason: "Abuse signal not found"
+        )
     }
 
     func recentAuditLogs(req: Request) async throws -> [TelemetryAuditLogSummary] {
@@ -317,10 +302,7 @@ struct TelemetryController: RouteCollection {
 
     func securityIncidentTimeline(req: Request) async throws -> [TelemetryIncidentTimelineEventSummary] {
         let reporter = try operationsReporter(for: req)
-
-        guard let incidentID = req.parameters.get("incidentID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "Invalid incident identifier")
-        }
+        let incidentID = try requiredUUIDParameter(req, key: "incidentID", failureReason: "Invalid incident identifier")
 
         return try await reporter.incidentTimeline(incidentID: incidentID, limit: queryLimit(from: req, default: 100))
     }
@@ -451,6 +433,27 @@ struct TelemetryController: RouteCollection {
     private func queryLimit(from req: Request, default defaultValue: Int) -> Int {
         let requestedLimit = (try? req.query.get(Int.self, at: "limit")) ?? defaultValue
         return max(1, requestedLimit)
+    }
+
+    private func requiredUUIDParameter(
+        _ req: Request,
+        key: String,
+        failureReason: String
+    ) throws -> UUID {
+        guard let value = req.parameters.get(key, as: UUID.self) else {
+            throw Abort(.badRequest, reason: failureReason)
+        }
+        return value
+    }
+
+    private func requireFound<T>(
+        _ value: T?,
+        notFoundReason: String
+    ) throws -> T {
+        guard let value else {
+            throw Abort(.notFound, reason: notFoundReason)
+        }
+        return value
     }
 
     private func processBatch(
