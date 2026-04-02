@@ -489,8 +489,11 @@ struct TelemetryController: RouteCollection {
             return (failure.reason, failure.status)
         }
 
-        do {
-            try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"), on: app)
+        return await processIngestionAttempt(
+            on: app,
+            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: event, kind: "event"),
+            attemptContext: attemptContext
+        ) {
             await runBestEffort(
                 "analytics event fact persistence failed for \(event.id)",
                 on: app
@@ -501,11 +504,6 @@ struct TelemetryController: RouteCollection {
                 try await persistAnalyticsFunnelStepIfPresent(for: event, on: app)
                 try await persistRequestSpanIfPresent(for: event.payload, occurredAt: event.occurredAt, on: app)
             }
-            await recordAcceptedAttempt(on: app, context: attemptContext)
-            return (nil, .accepted)
-        } catch {
-            await recordIngestionWriteFailureAttempt(on: app, context: attemptContext)
-            return (String(describing: error), .internalServerError)
         }
     }
 
@@ -530,8 +528,11 @@ struct TelemetryController: RouteCollection {
             errorCode: enrichedEvent.payload["error_code"]
         )
 
-        do {
-            try await ingestionPipeline.ingest(TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"), on: app)
+        return await processIngestionAttempt(
+            on: app,
+            analyticsEvent: TelemetryIngressSupport.makeAnalyticsEvent(from: enrichedEvent, kind: "error"),
+            attemptContext: enrichedAttemptContext
+        ) {
             await runBestEffort(
                 "client crash report persistence failed for \(enrichedEvent.id)",
                 on: app
@@ -552,10 +553,22 @@ struct TelemetryController: RouteCollection {
                 try await upsertUserErrorCaseIfNeeded(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
                 try await upsertSecurityIncidentIfNeeded(for: enrichedEvent, on: app)
             }
-            await recordAcceptedAttempt(on: app, context: enrichedAttemptContext)
+        }
+    }
+
+    private func processIngestionAttempt(
+        on app: Application,
+        analyticsEvent: AnalyticsEvent,
+        attemptContext: AttemptContext,
+        supplementalPersistence: () async -> Void
+    ) async -> (errorReason: String?, status: HTTPStatus) {
+        do {
+            try await ingestionPipeline.ingest(analyticsEvent, on: app)
+            await supplementalPersistence()
+            await recordAcceptedAttempt(on: app, context: attemptContext)
             return (nil, .accepted)
         } catch {
-            await recordIngestionWriteFailureAttempt(on: app, context: enrichedAttemptContext)
+            await recordIngestionWriteFailureAttempt(on: app, context: attemptContext)
             return (String(describing: error), .internalServerError)
         }
     }
