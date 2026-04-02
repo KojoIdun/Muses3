@@ -354,6 +354,7 @@ struct TelemetryController: RouteCollection {
     private let allowedErrorFingerprintStatuses: Set<String> = ["open", "acknowledged", "monitoring", "resolved", "ignored"]
     private let ingestionPipeline = TelemetryIngestionPipeline()
     private let eventSupplementalPersistenceStage = TelemetryEventSupplementalPersistenceStage()
+    private let errorSupplementalPersistenceStage = TelemetryErrorSupplementalPersistenceStage()
 
     private func processBatch(
         _ events: [IncomingTelemetryEvent],
@@ -432,24 +433,10 @@ struct TelemetryController: RouteCollection {
             attemptContext: enrichedAttemptContext
         ) {
             await runBestEffort(
-                "client crash report persistence failed for \(enrichedEvent.id)",
-                on: app
-            ) {
-                try await persistClientCrashReportIfPresent(for: enrichedEvent, on: app)
-            }
-            await runBestEffort(
                 "error supplemental persistence failed for \(enrichedEvent.id)",
                 on: app
             ) {
-                try await persistErrorOccurrenceContextIfPresent(for: enrichedEvent, on: app)
-                try await persistClientDiagnosticSnapshotIfPresent(for: enrichedEvent, on: app)
-                try await persistAnalyticsSessionFact(for: enrichedEvent, on: app, isErrorEvent: true)
-                try await persistRequestSpanIfPresent(for: enrichedEvent.payload, occurredAt: enrichedEvent.occurredAt, on: app)
-                try await updateReleaseErrorBudgetIfNeeded(for: enrichedEvent, on: app)
-                let fingerprintID = try await upsertErrorFingerprint(for: enrichedEvent, on: app)
-                try await updateErrorFingerprintImpactDaily(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
-                try await upsertUserErrorCaseIfNeeded(for: enrichedEvent, fingerprintID: fingerprintID, on: app)
-                try await upsertSecurityIncidentIfNeeded(for: enrichedEvent, on: app)
+                try await errorSupplementalPersistenceStage.persistErrorSupplements(enrichedEvent, on: app)
             }
         }
     }
