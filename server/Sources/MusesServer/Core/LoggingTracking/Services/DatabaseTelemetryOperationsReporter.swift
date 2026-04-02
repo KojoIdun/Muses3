@@ -40,7 +40,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
             windowStart: since,
             windowEnd: now(),
             totalAttempts: records.count,
-            acceptedCount: records.filter { $0.validationResult == "accepted" }.count,
+            acceptedCount: records.filter { $0.validationResult == TelemetryValidationResultCode.accepted }.count,
             rejectedCount: records.filter { $0.validationResult.hasPrefix("rejected_") }.count,
             failedCount: records.filter { $0.validationResult.hasPrefix("failed_") }.count,
             retryableCount: records.filter(\.retryable).count,
@@ -60,7 +60,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
     func releaseHealth(since: Date?) async throws -> TelemetryReleaseHealthSummary {
         let records = try await loadRecords(since: since)
         let totalAttempts = records.count
-        let acceptedCount = records.filter { $0.validationResult == "accepted" }.count
+        let acceptedCount = records.filter { $0.validationResult == TelemetryValidationResultCode.accepted }.count
         let mismatchedCount = records.filter { $0.catalogVersionStatus == "mismatched" }.count
         let missingCatalogCount = records.filter { $0.catalogVersionStatus == "missing" }.count
         let failedCount = records.filter { $0.validationResult.hasPrefix("failed_") }.count
@@ -70,7 +70,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
         let missingCatalogVersionRate = rate(numerator: missingCatalogCount, denominator: totalAttempts)
         let failedIngestionRate = rate(numerator: failedCount, denominator: totalAttempts)
 
-        let validationFailures = records.filter { $0.validationResult != "accepted" }
+        let validationFailures = records.filter { $0.validationResult != TelemetryValidationResultCode.accepted }
         let groupedValidationFailures = Dictionary(grouping: validationFailures, by: \.validationResult)
         let topValidationFailures = groupedValidationFailures
             .map { TelemetryNamedCount(name: $0.key, count: $0.value.count) }
@@ -83,7 +83,7 @@ struct DatabaseTelemetryOperationsReporter: TelemetryOperationsReporting {
                 TelemetryRuntimeReleaseHealth(
                     runtime: runtime,
                     totalAttempts: runtimeRecords.count,
-                    acceptedCount: runtimeRecords.filter { $0.validationResult == "accepted" }.count,
+                    acceptedCount: runtimeRecords.filter { $0.validationResult == TelemetryValidationResultCode.accepted }.count,
                     mismatchedCatalogCount: runtimeRecords.filter { $0.catalogVersionStatus == "mismatched" }.count,
                     missingCatalogCount: runtimeRecords.filter { $0.catalogVersionStatus == "missing" }.count,
                     failedCount: runtimeRecords.filter { $0.validationResult.hasPrefix("failed_") }.count
