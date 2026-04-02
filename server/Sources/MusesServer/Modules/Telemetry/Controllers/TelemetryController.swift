@@ -622,7 +622,7 @@ struct TelemetryController: RouteCollection {
             context: context,
             metadata: TelemetryIngestionPipeline.AttemptMetadata(
                 httpStatus: Int(HTTPResponseStatus.accepted.code),
-                validationResult: "accepted",
+                validationResult: TelemetryValidationResultCode.accepted,
                 errorCode: context.errorCode,
                 retryable: false
             )
@@ -655,7 +655,7 @@ struct TelemetryController: RouteCollection {
             context: context,
             metadata: TelemetryIngestionPipeline.AttemptMetadata(
                 httpStatus: Int(HTTPResponseStatus.internalServerError.code),
-                validationResult: "failed_ingestion_write",
+                validationResult: TelemetryValidationResultCode.failedIngestionWrite,
                 errorCode: context.errorCode,
                 retryable: true
             )

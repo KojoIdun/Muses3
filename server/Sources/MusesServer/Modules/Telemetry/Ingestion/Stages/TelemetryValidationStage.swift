@@ -30,7 +30,7 @@ struct TelemetryValidationStage {
             return Failure(
                 reason: "Uncataloged telemetry event: \(eventName)",
                 status: .unprocessableEntity,
-                validationResult: "rejected_uncataloged_event_name",
+                validationResult: TelemetryValidationResultCode.rejectedUncatalogedEventName,
                 errorCode: nil,
                 retryable: false
             )
@@ -43,7 +43,7 @@ struct TelemetryValidationStage {
             return Failure(
                 reason: "Uncataloged telemetry metric: \(metricName)",
                 status: .unprocessableEntity,
-                validationResult: "rejected_uncataloged_metric_name",
+                validationResult: TelemetryValidationResultCode.rejectedUncatalogedMetricName,
                 errorCode: nil,
                 retryable: false
             )
@@ -57,7 +57,7 @@ struct TelemetryValidationStage {
             return Failure(
                 reason: "Uncataloged telemetry error code: \(errorCode)",
                 status: .unprocessableEntity,
-                validationResult: "rejected_uncataloged_error_code",
+                validationResult: TelemetryValidationResultCode.rejectedUncatalogedErrorCode,
                 errorCode: errorCode,
                 retryable: false
             )

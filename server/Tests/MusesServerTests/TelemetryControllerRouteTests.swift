@@ -35,7 +35,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
             latestReceivedAt: Date(timeIntervalSince1970: 1_710_000_100),
             countsBySourceRuntime: ["ios": 3, "worker": 1],
             countsByCatalogVersionStatus: ["matched": 2, "mismatched": 1, "missing": 1],
-            countsByValidationResult: ["accepted": 2, "failed_ingestion_write": 1, "rejected_uncataloged_event_name": 1],
+            countsByValidationResult: [TelemetryValidationResultCode.accepted: 2, TelemetryValidationResultCode.failedIngestionWrite: 1, TelemetryValidationResultCode.rejectedUncatalogedEventName: 1],
             countsByClientCatalogVersion: [TelemetryCatalog.catalogVersion: 2, "catalog_client_v7": 1, "missing": 1],
             countsByErrorCode: ["BACKGROUND_JOB_TIMED_OUT": 1, "missing": 3],
             mismatchedClientCatalogVersions: ["catalog_client_v7": 1]
@@ -875,8 +875,8 @@ final class TelemetryControllerRouteTests: XCTestCase {
             failedIngestionRate: 0.05,
             status: "warning",
             topValidationFailures: [
-                TelemetryNamedCount(name: "rejected_uncataloged_event_name", count: 3),
-                TelemetryNamedCount(name: "failed_ingestion_write", count: 1)
+                TelemetryNamedCount(name: TelemetryValidationResultCode.rejectedUncatalogedEventName, count: 3),
+                TelemetryNamedCount(name: TelemetryValidationResultCode.failedIngestionWrite, count: 1)
             ],
             runtimeBreakdown: [
                 TelemetryRuntimeReleaseHealth(runtime: "ios", totalAttempts: 15, acceptedCount: 11, mismatchedCatalogCount: 2, missingCatalogCount: 1, failedCount: 1),
@@ -974,7 +974,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 1)
-        XCTAssertEqual(attempts.first?.validationResult, "rejected_uncataloged_metric_name")
+        XCTAssertEqual(attempts.first?.validationResult, TelemetryValidationResultCode.rejectedUncatalogedMetricName)
         XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
         XCTAssertNil(attempts.first?.clientCatalogVersion)
         XCTAssertEqual(attempts.first?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
@@ -1019,7 +1019,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 1)
-        XCTAssertEqual(attempts.first?.validationResult, "accepted")
+        XCTAssertEqual(attempts.first?.validationResult, TelemetryValidationResultCode.accepted)
         XCTAssertEqual(attempts.first?.httpStatus, 202)
         XCTAssertEqual(attempts.first?.sourceRuntime, "ios")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
@@ -1063,7 +1063,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 1)
-        XCTAssertEqual(attempts.first?.validationResult, "rejected_uncataloged_error_code")
+        XCTAssertEqual(attempts.first?.validationResult, TelemetryValidationResultCode.rejectedUncatalogedErrorCode)
         XCTAssertEqual(attempts.first?.httpStatus, 422)
         XCTAssertEqual(attempts.first?.errorCode, "NOT_IN_CATALOG")
         XCTAssertEqual(attempts.first?.clientCatalogVersion, "catalog_client_v2")
@@ -1159,7 +1159,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 2)
-        XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_event_name"])
+        XCTAssertEqual(attempts.map(\.validationResult).sorted(), [TelemetryValidationResultCode.accepted, TelemetryValidationResultCode.rejectedUncatalogedEventName])
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, TelemetryCatalog.catalogVersion)
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v4")
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
@@ -1231,7 +1231,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 2)
-        XCTAssertEqual(attempts.map(\.validationResult).sorted(), ["accepted", "rejected_uncataloged_error_code"])
+        XCTAssertEqual(attempts.map(\.validationResult).sorted(), [TelemetryValidationResultCode.accepted, TelemetryValidationResultCode.rejectedUncatalogedErrorCode])
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.clientCatalogVersion, "catalog_worker_v1")
         XCTAssertEqual(attempts.first(where: { $0.eventID == rejectedID })?.clientCatalogVersion, "catalog_client_v5")
         XCTAssertEqual(attempts.first(where: { $0.eventID == acceptedID })?.serverCatalogVersion, TelemetryCatalog.catalogVersion)
@@ -1294,7 +1294,7 @@ final class TelemetryControllerRouteTests: XCTestCase {
 
         let attempts = await attemptWriter.attempts
         XCTAssertEqual(attempts.count, 1)
-        XCTAssertEqual(attempts.first?.validationResult, "accepted")
+        XCTAssertEqual(attempts.first?.validationResult, TelemetryValidationResultCode.accepted)
         XCTAssertEqual(attempts.first?.httpStatus, 202)
         XCTAssertEqual(attempts.first?.errorCode, "BACKGROUND_JOB_TIMED_OUT")
         XCTAssertEqual(attempts.first?.sourceRuntime, "worker")

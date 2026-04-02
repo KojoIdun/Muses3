@@ -12,7 +12,7 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
 
         XCTAssertNotNil(failure)
         XCTAssertEqual(failure?.status, .unprocessableEntity)
-        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_event_name")
+        XCTAssertEqual(failure?.validationResult, TelemetryValidationResultCode.rejectedUncatalogedEventName)
     }
 
     func testValidateEventAcceptsCatalogedEventName() {
@@ -30,7 +30,7 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
         let failure = pipeline.validateError(event)
 
         XCTAssertNotNil(failure)
-        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_error_code")
+        XCTAssertEqual(failure?.validationResult, TelemetryValidationResultCode.rejectedUncatalogedErrorCode)
         XCTAssertEqual(failure?.errorCode, "NOT_IN_CATALOG")
     }
 
@@ -43,7 +43,7 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
         let failure = pipeline.validateError(event)
 
         XCTAssertNotNil(failure)
-        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_event_name")
+        XCTAssertEqual(failure?.validationResult, TelemetryValidationResultCode.rejectedUncatalogedEventName)
         XCTAssertEqual(failure?.reason, "Uncataloged telemetry event: error.not_in_catalog")
     }
 
@@ -64,7 +64,7 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
     func testValidatePerformanceMetricNameUsesCatalogValidation() {
         let failure = pipeline.validatePerformanceMetricName("metric.not_in_catalog")
         XCTAssertNotNil(failure)
-        XCTAssertEqual(failure?.validationResult, "rejected_uncataloged_metric_name")
+        XCTAssertEqual(failure?.validationResult, TelemetryValidationResultCode.rejectedUncatalogedMetricName)
         XCTAssertEqual(failure?.reason, "Uncataloged telemetry metric: metric.not_in_catalog")
         XCTAssertNil(pipeline.validatePerformanceMetricName("feed.render.latency"))
     }
