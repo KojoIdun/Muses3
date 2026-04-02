@@ -292,6 +292,11 @@ Use this section as the “are we done yet?” gate. A phase should only flip fr
 - Validation command: `python3 tools/observability/check_phase_closure_status.py`
 - Strict completion command (fails unless every checklist item is `done`):
   `python3 tools/observability/check_phase_closure_status.py --require-closed`
+- Rendered report command:
+  `python3 tools/observability/render_phase_closure_report.py --output docs/telemetry-phase-closure-report.md`
+
+Status update command example:
+`python3 tools/observability/update_phase_closure_status.py --item-id phase2.compatibility_parity_checks --status done --evidence "python3 tools/observability/check_catalog_parity.py (PASS)"`
 
 Contract rules:
 1. Each checklist bullet below must map 1:1 to exactly one status item in the JSON file (matched by phase + description text).

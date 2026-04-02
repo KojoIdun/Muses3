@@ -227,3 +227,65 @@ def determine_exit_code(
     if require_closed and result.done_count != result.total_count:
         return 1
     return 0
+
+
+def read_status_payload(path: pathlib.Path) -> dict:
+    raw = read_text(path)
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"ERROR: invalid JSON in status file: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise SystemExit("ERROR: status file root must be a JSON object")
+    return payload
+
+
+def write_status_payload(path: pathlib.Path, payload: dict) -> None:
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def iter_status_items(payload: dict) -> Iterable[tuple[dict, dict]]:
+    phases = payload.get("phases")
+    if not isinstance(phases, list):
+        raise SystemExit("ERROR: status file must contain a 'phases' array")
+
+    for phase in phases:
+        if not isinstance(phase, dict):
+            raise SystemExit("ERROR: each phase entry must be an object")
+        items = phase.get("items")
+        if not isinstance(items, list):
+            raise SystemExit("ERROR: each phase entry must contain an 'items' array")
+        for item in items:
+            if not isinstance(item, dict):
+                raise SystemExit("ERROR: each item entry must be an object")
+            yield phase, item
+
+
+def find_status_item(payload: dict, item_id: str) -> tuple[dict, dict] | None:
+    for phase, item in iter_status_items(payload):
+        if str(item.get("id", "")).strip() == item_id:
+            return phase, item
+    return None
+
+
+def recalculate_phase_statuses(payload: dict) -> None:
+    phases = payload.get("phases")
+    if not isinstance(phases, list):
+        raise SystemExit("ERROR: status file must contain a 'phases' array")
+
+    for phase in phases:
+        items = phase.get("items")
+        if not isinstance(items, list):
+            raise SystemExit("ERROR: each phase entry must contain an 'items' array")
+        statuses = [str(item.get("status", "")).strip() for item in items if isinstance(item, dict)]
+
+        if not statuses:
+            phase["status"] = "not_started"
+            continue
+
+        if all(status == "done" for status in statuses):
+            phase["status"] = "done"
+        elif any(status == "in_progress" for status in statuses) or any(status == "done" for status in statuses):
+            phase["status"] = "in_progress"
+        else:
+            phase["status"] = "not_started"
