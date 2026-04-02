@@ -30,6 +30,10 @@ jobs:
         run: |
           python3 tools/observability/check_catalog_parity.py
 
+      - name: Validate phase closure status contract
+        run: |
+          python3 tools/observability/check_phase_closure_status.py
+
   server-tests:
     name: Server Tests
     runs-on: ubuntu-latest

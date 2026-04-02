@@ -287,6 +287,17 @@ This plan is written to be actionable immediately and includes a full file manif
 
 Use this section as the “are we done yet?” gate. A phase should only flip from 🟡 to ✅ when all items below are true.
 
+### Executable closure tracking contract
+- Machine-readable status file: `observability/catalog/telemetry-phase-closure-status.json`
+- Validation command: `python3 tools/observability/check_phase_closure_status.py`
+- Strict completion command (fails unless every checklist item is `done`):
+  `python3 tools/observability/check_phase_closure_status.py --require-closed`
+
+Contract rules:
+1. Each checklist bullet below must map 1:1 to exactly one status item in the JSON file (matched by phase + description text).
+2. Status values are constrained (`open`, `in_progress`, `done`) for items and (`not_started`, `in_progress`, `done`) for phase-level status.
+3. Keep evidence links current when item status changes to `done`.
+
 ### Phase 2 closure gate
 - Delivery configuration behavior remains default-equivalent for existing callers unless explicitly overridden.
 - Queue snapshot diagnostics and flush outcome diagnostics are still emitted in expected paths.
