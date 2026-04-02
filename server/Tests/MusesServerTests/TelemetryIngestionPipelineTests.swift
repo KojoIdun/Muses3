@@ -77,6 +77,50 @@ final class TelemetryIngestionPipelineTests: XCTestCase {
         XCTAssertNil(pipeline.validatePerformanceMetric(accepted))
     }
 
+
+    func testMakeErrorIngestionRequestUsesEnrichedPayloadAndErrorAttemptShape() {
+        let event = makeEvent(
+            name: "error.report.captured",
+            payload: [
+                "error_code": "AUTH_VERIFICATION_FAILED",
+                "source": "ios_app",
+                "feature_area": "authentication"
+            ]
+        )
+
+        let request = TelemetryIngestionRequestFactory.makeErrorIngestionRequest(
+            event: event,
+            pipeline: pipeline
+        )
+
+        XCTAssertEqual(request.event.name, event.name)
+        XCTAssertEqual(request.analyticsEvent.name, event.name)
+        XCTAssertEqual(request.attemptContext.eventID, event.id)
+        XCTAssertEqual(request.attemptContext.errorCode, "AUTH_VERIFICATION_FAILED")
+        XCTAssertEqual(request.analyticsEvent.payload["kind"], "error")
+        XCTAssertEqual(request.analyticsEvent.payload["runtime"], "ios")
+        XCTAssertNotNil(request.event.payload["error_fingerprint"])
+    }
+
+    func testMakeMetricIngestionRequestUsesCanonicalPayloadForAcceptedAndRejectedAttempts() {
+        let metric = PerformanceMetric(
+            name: "feed.render.latency",
+            durationMs: 320,
+            payload: [
+                "catalog_version": "catalog_client_v4",
+                "runtime": "mobile_app"
+            ]
+        )
+
+        let request = TelemetryIngestionRequestFactory.makeMetricIngestionRequest(metric: metric)
+        let acceptedContext = request.acceptedAttemptContext(eventID: UUID())
+
+        XCTAssertEqual(request.payload["duration_ms"], "320")
+        XCTAssertEqual(request.rejectedAttemptContext.clientCatalogVersion, "catalog_client_v4")
+        XCTAssertEqual(request.rejectedAttemptContext.sourceRuntime, "ios")
+        XCTAssertEqual(acceptedContext.clientCatalogVersion, "catalog_client_v4")
+        XCTAssertEqual(acceptedContext.sourceRuntime, "ios")
+    }
     private func makeEvent(
         name: String,
         payload: [String: String] = [:],
