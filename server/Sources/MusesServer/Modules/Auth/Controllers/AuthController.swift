@@ -32,6 +32,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("signup", "profile-photo", use: signupProfilePhoto) // POST /auth/signup/profile-photo stores optional profile-photo state and advances to guidelines.
         auth.post("signup", "guidelines", "accept", use: signupAcceptGuidelines) // POST /auth/signup/guidelines/accept captures legal acceptance and finalizes draft->user promotion.
         auth.post("signup", "back", use: signupBack) // POST /auth/signup/back rolls the draft backward by one step and reverts step-owned data.
+        auth.post("sessions", "revoke-all", use: revokeAllSessions)
 
     }
 
@@ -203,6 +204,35 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
                 req: req // Pass full request so the service can use request-scoped database and transport dependencies.
             )
         }
+    }
+
+    /// Handles POST /auth/sessions/revoke-all.
+    func revokeAllSessions(req: Request) async throws -> RevokeSessionsResponseDTO {
+        let actor = req.authenticatedActor
+        guard actor.isAuthenticated else {
+            throw Abort(.unauthorized, reason: "Authentication required")
+        }
+
+        let revokedCount = try await SessionSecurityService.revokeAll(
+            for: actor.id,
+            reason: "user_requested_revoke_all",
+            req: req
+        )
+
+        try await req.application.auditService.record(
+            AuditDescriptor(
+                action: "auth.session.revoke_all",
+                targetType: "user",
+                targetID: actor.id.uuidString,
+                result: "success",
+                actorUserID: actor.id,
+                actorType: actor.type,
+                metadata: ["revoked_count": String(revokedCount)]
+            ),
+            on: req
+        )
+
+        return RevokeSessionsResponseDTO(revokedCount: revokedCount, reason: "user_requested_revoke_all")
     }
 
     private func withControllerTelemetry<T>(req: Request, action: String, operation: () async throws -> T) async throws -> T {

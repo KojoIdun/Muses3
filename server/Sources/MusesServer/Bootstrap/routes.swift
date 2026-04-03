@@ -10,4 +10,7 @@ func routes(_ app: Application) throws {
 
     try app.register(collection: AuthController())
     try app.register(collection: TelemetryController())
+    try healthRoutes(app)
+    try operationsRoutes(app)
+    try complianceRoutes(app)
 }

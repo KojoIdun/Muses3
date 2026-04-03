@@ -26,6 +26,18 @@ final class Session: Model {
     @Field(key: "expires_at")
     var expiresAt: Date
 
+    /// When the session was revoked by server policy/action.
+    @OptionalField(key: "revoked_at")
+    var revokedAt: Date?
+
+    /// Reason for revocation, if any.
+    @OptionalField(key: "revoked_reason")
+    var revokedReason: String?
+
+    /// Last activity timestamp for this session.
+    @OptionalField(key: "last_seen_at")
+    var lastSeenAt: Date?
+
     /// Creation timestamp.
     @Timestamp(key: "created_at", on: .create)
     var createdAt: Date?
@@ -38,12 +50,18 @@ final class Session: Model {
         id: UUID? = nil, // Allows tests/seeds to inject an ID; normally nil so Fluent sets it
         userID: UUID, // Required: session must belong to a specific user
         token: String, // Required: generated token we return to the app
-        expiresAt: Date // Required: server-defined expiry time
+        expiresAt: Date, // Required: server-defined expiry time
+        revokedAt: Date? = nil,
+        revokedReason: String? = nil,
+        lastSeenAt: Date? = nil
     ) {
         self.id = id // Assign provided ID (or nil) for Fluent lifecycle
         self.$user.id = userID // Set parent relation foreign key without needing the full User loaded
         self.token = token // Store the issued token
         self.expiresAt = expiresAt // Store expiry time so old tokens can be rejected
+        self.revokedAt = revokedAt
+        self.revokedReason = revokedReason
+        self.lastSeenAt = lastSeenAt
     }
 }
 
