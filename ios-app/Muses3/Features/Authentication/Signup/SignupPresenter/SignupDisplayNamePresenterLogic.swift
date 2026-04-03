@@ -47,15 +47,11 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
     }
 
     private func normalizeDisplayNameWithoutLengthCap(_ raw: String) -> String { // Shared normalization path keeps boundary detection and final stored state consistent.
-        let trimmed = raw // Begin with raw untrusted input from typing/paste/autofill.
-            .trimmingCharacters(in: .whitespacesAndNewlines) // Remove edge whitespace so accidental leading/trailing spaces do not consume length budget.
-
-        let filteredScalars = trimmed.unicodeScalars.filter { scalar in // Remove non-printable controls to keep display-name transport/storage deterministic.
+        let filteredScalars = raw.unicodeScalars.filter { scalar in // Remove non-printable controls while preserving user-typed spacing in the live field.
             CharacterSet.controlCharacters.contains(scalar) == false
         }
 
-        let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild cleaned string after control-character filtering.
-        return filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so entered names remain readable and deterministic.
+        return String(String.UnicodeScalarView(filteredScalars)) // Rebuild cleaned string after control-character filtering without rewriting user spacing while editing.
     }
 
     func submitDisplayName() async { // Called by the display-name screen when the user taps continue after the field reaches a valid state.
