@@ -1,0 +1,65 @@
+# SOC 2 Phase 1 Operations Runbook
+
+## 1) RBAC Rollout
+
+### Modes
+- `RBAC_ENFORCEMENT_MODE=enforce` (default): deny unauthorized requests.
+- `RBAC_ENFORCEMENT_MODE=audit`: allow requests but log policy violations.
+
+### Rollout sequence
+1. Start in `audit` mode for production soak.
+2. Review `rbac.audit.*` warning logs for 48-72 hours.
+3. Fix missing role assignments/permission mappings.
+4. Switch to `enforce` mode.
+
+## 2) Session Security
+
+### Concurrent session policy
+- `MAX_CONCURRENT_SESSIONS` controls max active sessions per user.
+- Oldest active sessions are revoked when limit is exceeded.
+
+### Force invalidation
+- Endpoint: `POST /auth/sessions/revoke-all`
+- Effect: marks all active sessions revoked for current actor.
+
+## 3) Incident Response Operations
+
+### Create incident
+- Endpoint: `POST /incidents`
+- Required permission: `incident.manage`
+- Allowed severities: `low|medium|high|critical`
+
+### Status transitions
+- Endpoint: `PATCH /incidents/:incidentID/status`
+- Allowed statuses: `open|acknowledged|resolved`
+- `acknowledged` sets `acknowledged_at`
+- `resolved` sets `resolved_at` (and `acknowledged_at` if absent)
+
+## 4) Deployment Audit Trail
+
+### Record deployment
+- Endpoint: `POST /deployments`
+- Required permission: `deployment.manage`
+- Captures version, environment, actor, notes, and timestamp.
+
+## 5) Health and Readiness
+
+- `GET /health`: liveness (`{"status":"ok"}`).
+- `GET /readiness`: dependency readiness summary (database and key table checks).
+
+## 6) Compliance + Retention
+
+### Compliance snapshot
+- Endpoint: `GET /compliance/status`
+- Required permission: `compliance.view`
+- Returns per-control checks plus summary score (`pass/warn/fail`, score percent).
+
+### Retention run
+- Endpoint: `POST /compliance/retention/run`
+- Retention days: `OBSERVABILITY_RETENTION_DAYS` (default 30)
+- Deletes stale request traces, audit logs, and error events.
+
+### Scheduler controls
+- `OBSERVABILITY_RETENTION_SCHEDULER_ENABLED` (default enabled)
+- `OBSERVABILITY_RETENTION_INTERVAL_HOURS` (default 24)
+- Scheduler starts on app boot and stops on shutdown.

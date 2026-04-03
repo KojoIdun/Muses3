@@ -76,11 +76,19 @@ struct SignupGuidelinesService {
                 }
             }
 
+            let encryptedEmail = try draft.email.map { try FieldEncryptionService.encrypt($0, app: req.application) }
+            let encryptedPhone = try draft.phone.map { try FieldEncryptionService.encrypt($0, app: req.application) }
+            let encryptedCountryCode = try draft.locationCountryCode.map { try FieldEncryptionService.encrypt($0, app: req.application) }
+            let encryptedRegionCode = try draft.locationRegionCode.map { try FieldEncryptionService.encrypt($0, app: req.application) }
+            let encryptedCity = try draft.locationCity.map { try FieldEncryptionService.encrypt($0, app: req.application) }
+
             // Build committed user from draft values.
             let committedUser = User(
                 username: username,
                 email: draft.email,
                 phone: draft.phone,
+                emailEncrypted: encryptedEmail,
+                phoneEncrypted: encryptedPhone,
                 passwordHash: passwordHash,
                 phoneVerified: draft.phoneVerified,
                 emailVerified: draft.emailVerified,
@@ -92,6 +100,9 @@ struct SignupGuidelinesService {
                 locationCountryCode: draft.locationCountryCode,
                 locationRegionCode: draft.locationRegionCode,
                 locationCity: draft.locationCity,
+                locationCountryCodeEncrypted: encryptedCountryCode,
+                locationRegionCodeEncrypted: encryptedRegionCode,
+                locationCityEncrypted: encryptedCity,
                 guidelinesVersionAccepted: guidelinesVersion,
                 guidelinesAcceptedAt: now,
                 profilePhotoKey: draft.profilePhotoUploadKey,
@@ -99,6 +110,7 @@ struct SignupGuidelinesService {
             )
 
             try await committedUser.save(on: database)
+            try await UserRoleAssignmentService.assignInitialRole(for: committedUser, on: database)
 
             guard let userID = committedUser.id else {
                 throw Abort(.internalServerError, reason: "Failed to finalize signup user.")
