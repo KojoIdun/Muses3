@@ -28,6 +28,9 @@ final class Incident: Model {
     @OptionalField(key: "resolved_at")
     var resolvedAt: Date?
 
+    @OptionalField(key: "integrity_hash")
+    var integrityHash: String?
+
     @Timestamp(key: "created_at", on: .create)
     var createdAt: Date?
 
@@ -36,7 +39,7 @@ final class Incident: Model {
 
     init() {}
 
-    init(id: UUID? = nil, title: String, severity: String, status: String, ownerUserID: UUID? = nil, details: String? = nil, acknowledgedAt: Date? = nil, resolvedAt: Date? = nil) {
+    init(id: UUID? = nil, title: String, severity: String, status: String, ownerUserID: UUID? = nil, details: String? = nil, acknowledgedAt: Date? = nil, resolvedAt: Date? = nil, integrityHash: String? = nil) {
         self.id = id
         self.title = title
         self.severity = severity
@@ -45,6 +48,7 @@ final class Incident: Model {
         self.details = details
         self.acknowledgedAt = acknowledgedAt
         self.resolvedAt = resolvedAt
+        self.integrityHash = integrityHash
     }
 }
 

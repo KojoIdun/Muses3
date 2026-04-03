@@ -7,6 +7,7 @@ struct DeploymentController: RouteCollection {
         deployments.get(use: list)
         deployments.get("recent", use: recent)
         deployments.post(use: create)
+        deployments.get(":deploymentID", "verify-integrity", use: verifyIntegrity)
     }
 
     func list(req: Request) async throws -> DeploymentListResponseDTO {
@@ -43,7 +44,38 @@ struct DeploymentController: RouteCollection {
             notes: payload.notes,
             deployedAt: Date()
         )
+        record.integrityHash = IntegrityHasher.deploymentHash(
+            version: record.version,
+            environment: record.environment,
+            actorUserID: record.actorUserID,
+            notes: record.notes,
+            deployedAt: record.deployedAt
+        )
         try await record.save(on: req.db)
         return record
+    }
+
+    func verifyIntegrity(req: Request) async throws -> IntegrityVerificationResponseDTO {
+        guard let deployment = try await DeploymentRecord.find(req.parameters.get("deploymentID"), on: req.db),
+              let deploymentID = deployment.id
+        else {
+            throw Abort(.notFound, reason: "Deployment not found")
+        }
+
+        let expected = IntegrityHasher.deploymentHash(
+            version: deployment.version,
+            environment: deployment.environment,
+            actorUserID: deployment.actorUserID,
+            notes: deployment.notes,
+            deployedAt: deployment.deployedAt
+        )
+
+        return IntegrityVerificationResponseDTO(
+            entity: "deployment",
+            entityID: deploymentID,
+            valid: deployment.integrityHash == expected,
+            expectedHash: expected,
+            storedHash: deployment.integrityHash
+        )
     }
 }

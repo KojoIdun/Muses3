@@ -45,6 +45,11 @@
 - `GET /deployments` supports `environment`, `versionPrefix`, `page`, `perPage`.
 - `GET /deployments/recent` returns recent deployments (default top 5, max 25).
 
+### Integrity verification
+- `GET /incidents/:incidentID/verify-integrity` validates stored incident hash against canonical payload hash.
+- `GET /deployments/:deploymentID/verify-integrity` validates stored deployment hash against canonical payload hash.
+- Hashing uses SHA-256 over canonical field order.
+
 ## 4) Deployment Audit Trail
 
 ### Record deployment

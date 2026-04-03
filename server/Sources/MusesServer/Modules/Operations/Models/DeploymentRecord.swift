@@ -22,15 +22,19 @@ final class DeploymentRecord: Model {
     @Field(key: "deployed_at")
     var deployedAt: Date
 
+    @OptionalField(key: "integrity_hash")
+    var integrityHash: String?
+
     init() {}
 
-    init(id: UUID? = nil, version: String, environment: String, actorUserID: UUID? = nil, notes: String? = nil, deployedAt: Date) {
+    init(id: UUID? = nil, version: String, environment: String, actorUserID: UUID? = nil, notes: String? = nil, deployedAt: Date, integrityHash: String? = nil) {
         self.id = id
         self.version = version
         self.environment = environment
         self.actorUserID = actorUserID
         self.notes = notes
         self.deployedAt = deployedAt
+        self.integrityHash = integrityHash
     }
 }
 

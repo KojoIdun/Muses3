@@ -11,6 +11,7 @@ struct IncidentController: RouteCollection {
         incidents.get("open", use: listOpen)
         incidents.post(use: create)
         incidents.patch(":incidentID", "status", use: updateStatus)
+        incidents.get(":incidentID", "verify-integrity", use: verifyIntegrity)
     }
 
     func list(req: Request) async throws -> IncidentListResponseDTO {
@@ -43,6 +44,15 @@ struct IncidentController: RouteCollection {
             ownerUserID: actor.isAuthenticated ? actor.id : nil,
             details: payload.details
         )
+        incident.integrityHash = IntegrityHasher.incidentHash(
+            title: incident.title,
+            severity: incident.severity,
+            status: incident.status,
+            ownerUserID: incident.ownerUserID,
+            details: incident.details,
+            acknowledgedAt: incident.acknowledgedAt,
+            resolvedAt: incident.resolvedAt
+        )
         try await incident.save(on: req.db)
         return incident
     }
@@ -72,7 +82,43 @@ struct IncidentController: RouteCollection {
             incident.resolvedAt = nil
         }
 
+        incident.integrityHash = IntegrityHasher.incidentHash(
+            title: incident.title,
+            severity: incident.severity,
+            status: incident.status,
+            ownerUserID: incident.ownerUserID,
+            details: incident.details,
+            acknowledgedAt: incident.acknowledgedAt,
+            resolvedAt: incident.resolvedAt
+        )
+
         try await incident.save(on: req.db)
         return incident
+    }
+
+    func verifyIntegrity(req: Request) async throws -> IntegrityVerificationResponseDTO {
+        guard let incident = try await Incident.find(req.parameters.get("incidentID"), on: req.db),
+              let incidentID = incident.id
+        else {
+            throw Abort(.notFound, reason: "Incident not found")
+        }
+
+        let expected = IntegrityHasher.incidentHash(
+            title: incident.title,
+            severity: incident.severity,
+            status: incident.status,
+            ownerUserID: incident.ownerUserID,
+            details: incident.details,
+            acknowledgedAt: incident.acknowledgedAt,
+            resolvedAt: incident.resolvedAt
+        )
+
+        return IntegrityVerificationResponseDTO(
+            entity: "incident",
+            entityID: incidentID,
+            valid: incident.integrityHash == expected,
+            expectedHash: expected,
+            storedHash: incident.integrityHash
+        )
     }
 }
