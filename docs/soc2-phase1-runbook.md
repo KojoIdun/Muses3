@@ -18,9 +18,11 @@
 - `MAX_CONCURRENT_SESSIONS` controls max active sessions per user.
 - Oldest active sessions are revoked when limit is exceeded.
 
-### Force invalidation
-- Endpoint: `POST /auth/sessions/revoke-all`
-- Effect: marks all active sessions revoked for current actor.
+### Session management endpoints
+- List sessions: `GET /auth/sessions`
+- Revoke one session: `POST /auth/sessions/revoke`
+- Revoke all sessions: `POST /auth/sessions/revoke-all`
+- Effect: revocation marks sessions with `revoked_at` and reason.
 
 ### Session audit evidence
 - Table: `session_audit`

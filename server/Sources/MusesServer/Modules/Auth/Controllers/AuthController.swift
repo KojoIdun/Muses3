@@ -32,6 +32,9 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("signup", "profile-photo", use: signupProfilePhoto) // POST /auth/signup/profile-photo stores optional profile-photo state and advances to guidelines.
         auth.post("signup", "guidelines", "accept", use: signupAcceptGuidelines) // POST /auth/signup/guidelines/accept captures legal acceptance and finalizes draft->user promotion.
         auth.post("signup", "back", use: signupBack) // POST /auth/signup/back rolls the draft backward by one step and reverts step-owned data.
+        auth.get("sessions", use: listSessions)
+        auth.post("sessions", "revoke", use: revokeSession)
+        auth.post("sessions", "revoke-others", use: revokeOtherSessions)
         auth.post("sessions", "revoke-all", use: revokeAllSessions)
 
     }
@@ -204,6 +207,50 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
                 req: req // Pass full request so the service can use request-scoped database and transport dependencies.
             )
         }
+    }
+
+
+    /// Handles GET /auth/sessions.
+    func listSessions(req: Request) async throws -> ListSessionsResponseDTO {
+        let actor = req.authenticatedActor
+        guard actor.isAuthenticated else {
+            throw Abort(.unauthorized, reason: "Authentication required")
+        }
+
+        return try await SessionSecurityService.listSessions(for: actor.id, req: req)
+    }
+
+    /// Handles POST /auth/sessions/revoke.
+    func revokeSession(req: Request) async throws -> RevokeSessionResponseDTO {
+        let actor = req.authenticatedActor
+        guard actor.isAuthenticated else {
+            throw Abort(.unauthorized, reason: "Authentication required")
+        }
+
+        let payload = try req.content.decode(RevokeSessionRequestDTO.self)
+        return try await SessionSecurityService.revokeSession(
+            userID: actor.id,
+            sessionID: payload.sessionID,
+            reason: payload.reason,
+            req: req
+        )
+    }
+
+
+    /// Handles POST /auth/sessions/revoke-others.
+    func revokeOtherSessions(req: Request) async throws -> RevokeOtherSessionsResponseDTO {
+        let actor = req.authenticatedActor
+        guard actor.isAuthenticated else {
+            throw Abort(.unauthorized, reason: "Authentication required")
+        }
+
+        let currentToken = SessionSecurityService.currentSessionToken(from: req)
+        return try await SessionSecurityService.revokeOtherSessions(
+            userID: actor.id,
+            currentToken: currentToken,
+            reason: "user_requested_revoke_others",
+            req: req
+        )
     }
 
     /// Handles POST /auth/sessions/revoke-all.
