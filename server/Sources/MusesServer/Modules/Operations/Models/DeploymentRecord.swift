@@ -1,7 +1,7 @@
 import Fluent
 import Vapor
 
-final class DeploymentRecord: Model {
+final class DeploymentRecord: Model, Content {
     static let schema = "deployment_records"
 
     @ID(key: .id)

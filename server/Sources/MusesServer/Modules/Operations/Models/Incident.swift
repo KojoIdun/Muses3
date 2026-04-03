@@ -1,7 +1,7 @@
 import Fluent
 import Vapor
 
-final class Incident: Model {
+final class Incident: Model, Content {
     static let schema = "incidents"
 
     @ID(key: .id)
