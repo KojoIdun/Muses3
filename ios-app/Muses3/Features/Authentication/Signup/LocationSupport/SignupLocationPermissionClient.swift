@@ -27,10 +27,12 @@ final class SignupLocationPermissionClient: NSObject, SignupLocationPermissionPr
 
     @MainActor
     func requestPermissionAndResolveLocation() async -> SignupLocationPermissionResult {
-        guard CLLocationManager.locationServicesEnabled() else { return .servicesDisabled }
-
         let bridge = LocationAuthorizationBridge()
         let authorizationStatus = await bridge.requestWhenInUseAuthorization()
+
+        if authorizationStatus == .restricted {
+            return .servicesDisabled
+        }
 
         guard authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways else {
             return .denied
