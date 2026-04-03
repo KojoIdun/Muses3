@@ -22,6 +22,12 @@ final class Incident: Model {
     @OptionalField(key: "details")
     var details: String?
 
+    @OptionalField(key: "acknowledged_at")
+    var acknowledgedAt: Date?
+
+    @OptionalField(key: "resolved_at")
+    var resolvedAt: Date?
+
     @Timestamp(key: "created_at", on: .create)
     var createdAt: Date?
 
@@ -30,13 +36,15 @@ final class Incident: Model {
 
     init() {}
 
-    init(id: UUID? = nil, title: String, severity: String, status: String, ownerUserID: UUID? = nil, details: String? = nil) {
+    init(id: UUID? = nil, title: String, severity: String, status: String, ownerUserID: UUID? = nil, details: String? = nil, acknowledgedAt: Date? = nil, resolvedAt: Date? = nil) {
         self.id = id
         self.title = title
         self.severity = severity
         self.status = status
         self.ownerUserID = ownerUserID
         self.details = details
+        self.acknowledgedAt = acknowledgedAt
+        self.resolvedAt = resolvedAt
     }
 }
 

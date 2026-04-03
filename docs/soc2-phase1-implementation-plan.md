@@ -173,11 +173,12 @@ This section tracks implemented line volume against the report estimate (~3000â€
 - Initial Phase 1 controls commit: **+828** lines
 - Current verification hardening/tests commit: **+57** lines
 - RBAC hardening + role assignment/tests commit: **+143** lines
+- Operational runbook + incident lifecycle hardening commit: **+143** lines
 
-**Running subtotal:** **1192** lines added.
+**Running subtotal:** **1335** lines added.
 
 **Estimated remaining after subtotal:**
-- Against 3000-line lower bound: **~1808 lines remaining**
-- Against 4000-line upper bound: **~2808 lines remaining**
+- Against 3000-line lower bound: **~1665 lines remaining**
+- Against 4000-line upper bound: **~2665 lines remaining**
 
 > Note: tally uses git insertions as a practical proxy for implementation volume.

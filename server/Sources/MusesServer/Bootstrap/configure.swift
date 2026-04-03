@@ -68,6 +68,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateRBACModels())
     app.migrations.add(BackfillDefaultUserRoles())
     app.migrations.add(CreateIncidentAndDeploymentTables())
+    app.migrations.add(AddIncidentLifecycleColumns())
     app.migrations.add(CreateTelemetryEventStream())
     app.migrations.add(CreateTelemetryIngestionAttempt())
     app.migrations.add(AddClientCatalogVersionToTelemetryIngestionAttempt())

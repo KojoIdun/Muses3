@@ -2,6 +2,9 @@ import Fluent
 import Vapor
 
 struct IncidentController: RouteCollection {
+    private let allowedSeverities: Set<String> = ["low", "medium", "high", "critical"]
+    private let allowedStatuses: Set<String> = ["open", "acknowledged", "resolved"]
+
     func boot(routes: any RoutesBuilder) throws {
         let incidents = routes.grouped("incidents")
         incidents.get(use: list)
@@ -15,10 +18,15 @@ struct IncidentController: RouteCollection {
 
     func create(req: Request) async throws -> Incident {
         let payload = try req.content.decode(CreateIncidentDTO.self)
+        let severity = payload.severity.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard allowedSeverities.contains(severity) else {
+            throw Abort(.badRequest, reason: "Invalid severity. Expected one of: low, medium, high, critical")
+        }
+
         let actor = req.authenticatedActor
         let incident = Incident(
             title: payload.title,
-            severity: payload.severity,
+            severity: severity,
             status: "open",
             ownerUserID: actor.isAuthenticated ? actor.id : nil,
             details: payload.details
@@ -33,7 +41,25 @@ struct IncidentController: RouteCollection {
         }
 
         let payload = try req.content.decode(UpdateIncidentStatusDTO.self)
-        incident.status = payload.status
+        let status = payload.status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard allowedStatuses.contains(status) else {
+            throw Abort(.badRequest, reason: "Invalid status. Expected one of: open, acknowledged, resolved")
+        }
+
+        incident.status = status
+        if status == "acknowledged" {
+            incident.acknowledgedAt = Date()
+            incident.resolvedAt = nil
+        } else if status == "resolved" {
+            if incident.acknowledgedAt == nil {
+                incident.acknowledgedAt = Date()
+            }
+            incident.resolvedAt = Date()
+        } else {
+            incident.acknowledgedAt = nil
+            incident.resolvedAt = nil
+        }
+
         try await incident.save(on: req.db)
         return incident
     }
