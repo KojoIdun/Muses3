@@ -18,5 +18,5 @@ public struct TelemetryDeliveryConfiguration: Sendable, Equatable {
         self.maxBackoffSeconds = max(1, maxBackoffSeconds)
     }
 
-    public nonisolated(unsafe) static let `default` = TelemetryDeliveryConfiguration()
+    public static let `default` = TelemetryDeliveryConfiguration()
 }
