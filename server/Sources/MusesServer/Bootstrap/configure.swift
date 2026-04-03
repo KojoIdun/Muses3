@@ -13,7 +13,12 @@ public func configure(_ app: Application) async throws {
     /// 3) error middleware so route/service errors become stable JSON responses,
     /// 4) request trace persistence runs inside the error wrapper so both success
     ///    and failure paths can be recorded.
+    app.middleware.use(CORSMiddleware())
+    app.middleware.use(GlobalRateLimitMiddleware())
+    app.middleware.use(SessionTokenAuthMiddleware())
+    app.middleware.use(AuthenticatedActorMiddleware())
     app.middleware.use(RequestIDMiddleware())
+    app.middleware.use(SecurityHeadersMiddleware())
     app.middleware.use(LoggingContextMiddleware())
     app.middleware.use(ErrorMiddleware())
     app.middleware.use(RequestTraceMiddleware())
@@ -53,6 +58,8 @@ public func configure(_ app: Application) async throws {
     /// authentication and observability slices.
     app.migrations.add(CreateUser())
     app.migrations.add(CreateSession())
+    app.migrations.add(AddSessionSecurityColumns())
+    app.migrations.add(CreateSessionAuditRecord())
     app.migrations.add(CreateVerificationCode())
     app.migrations.add(CreateSignupDraft())
     app.migrations.add(AddSignupFieldsToUser())
@@ -60,6 +67,12 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateUsernameReservation()) // Adds the temporary username reservation table used by the signup username-check step.
     app.migrations.add(AddFashionInterestsToSignupDraftAndUser()) // Adds fashion-interest draft/user columns for the signup interests step.
     app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser()) // Adds explicit legal acceptance boolean required by profile-photo/guidelines finalization.
+    app.migrations.add(AddEncryptedPIIColumnsToUsers())
+    app.migrations.add(CreateRBACModels())
+    app.migrations.add(BackfillDefaultUserRoles())
+    app.migrations.add(CreateIncidentAndDeploymentTables())
+    app.migrations.add(AddIncidentLifecycleColumns())
+    app.migrations.add(AddIntegrityHashColumnsToOperations())
     app.migrations.add(CreateTelemetryEventStream())
     app.migrations.add(CreateTelemetryIngestionAttempt())
     app.migrations.add(AddClientCatalogVersionToTelemetryIngestionAttempt())
