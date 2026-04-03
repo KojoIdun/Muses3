@@ -71,6 +71,7 @@ struct ErrorMapper: Sendable {
         return .init(
             errorCode: mapped.code,
             errorCategory: mapped.category,
+            reason: mapped.reason,
             requestId: mapped.correlation.requestID,
             traceId: mapped.correlation.traceID,
             retryable: mapped.retryable,

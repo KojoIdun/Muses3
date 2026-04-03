@@ -112,6 +112,7 @@ struct ServerErrorEnvelope: Content, Sendable {
 public struct APIErrorResponseEnvelope: Content, Sendable {
     public let errorCode: AppErrorCode
     public let errorCategory: ErrorCategory
+    public let reason: String
     public let requestId: String?
     public let traceId: String?
     public let retryable: Bool
@@ -120,6 +121,7 @@ public struct APIErrorResponseEnvelope: Content, Sendable {
     public init(
         errorCode: AppErrorCode,
         errorCategory: ErrorCategory,
+        reason: String,
         requestId: String? = nil,
         traceId: String? = nil,
         retryable: Bool,
@@ -127,6 +129,7 @@ public struct APIErrorResponseEnvelope: Content, Sendable {
     ) {
         self.errorCode = errorCode
         self.errorCategory = errorCategory
+        self.reason = reason
         self.requestId = requestId
         self.traceId = traceId
         self.retryable = retryable

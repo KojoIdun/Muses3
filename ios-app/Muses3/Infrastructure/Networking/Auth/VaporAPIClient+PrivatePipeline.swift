@@ -96,7 +96,7 @@ extension VaporAPIClient {
                 resultStatus = "success"
             case 400:
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Invalid request.").asAppError(correlation: telemetryContext.correlation)
-            case 404, 409, 422:
+            case 404, 409, 410, 422:
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Request could not be completed.").asAppError(correlation: telemetryContext.correlation)
             case 401:
                 throw APIClientError.unauthorized(reason: decodeServerReason(from: data) ?? "Unauthorized.").asAppError(correlation: telemetryContext.correlation)
