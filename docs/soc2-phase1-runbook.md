@@ -39,6 +39,12 @@
 - `acknowledged` sets `acknowledged_at`
 - `resolved` sets `resolved_at` (and `acknowledged_at` if absent)
 
+### Incident/Deployment listing filters
+- `GET /incidents` supports `status`, `severity`, `page`, `perPage`.
+- `GET /incidents/open` returns only open incidents with optional severity + pagination.
+- `GET /deployments` supports `environment`, `versionPrefix`, `page`, `perPage`.
+- `GET /deployments/recent` returns recent deployments (default top 5, max 25).
+
 ## 4) Deployment Audit Trail
 
 ### Record deployment

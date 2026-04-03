@@ -8,12 +8,24 @@ struct IncidentController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let incidents = routes.grouped("incidents")
         incidents.get(use: list)
+        incidents.get("open", use: listOpen)
         incidents.post(use: create)
         incidents.patch(":incidentID", "status", use: updateStatus)
     }
 
-    func list(req: Request) async throws -> [Incident] {
-        try await Incident.query(on: req.db).sort(\.$createdAt, .descending).all()
+    func list(req: Request) async throws -> IncidentListResponseDTO {
+        let query = try req.query.decode(IncidentListQueryDTO.self)
+        let pagination = OperationsQueryService.normalizePagination(page: query.page, perPage: query.perPage)
+        let status = try OperationsQueryService.requireIncidentStatus(query.status)
+        let severity = try OperationsQueryService.requireIncidentSeverity(query.severity)
+        return try await OperationsQueryService.paginateIncidents(req: req, status: status, severity: severity, pagination: pagination)
+    }
+
+    func listOpen(req: Request) async throws -> IncidentListResponseDTO {
+        let query = try req.query.decode(IncidentListQueryDTO.self)
+        let pagination = OperationsQueryService.normalizePagination(page: query.page, perPage: query.perPage)
+        let severity = try OperationsQueryService.requireIncidentSeverity(query.severity)
+        return try await OperationsQueryService.paginateIncidents(req: req, status: "open", severity: severity, pagination: pagination)
     }
 
     func create(req: Request) async throws -> Incident {
