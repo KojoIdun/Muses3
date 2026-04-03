@@ -35,9 +35,6 @@ struct SignupDisplayNameView: View {
                             maximumLength: SignupInputPolicy.maximumDisplayNameLength,
                             onLimitExceeded: {
                                 presenter.displayNameBoundaryMessage = "Display name is limited to \(SignupInputPolicy.maximumDisplayNameLength) characters."
-                            },
-                            onWhitespaceRejected: {
-                                presenter.displayNameBoundaryMessage = "Display name cannot contain spaces."
                             }
                         )
                         .frame(height: 22) // Keep field height consistent with other signup text fields so this step does not visually stretch.
@@ -99,14 +96,12 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
     let placeholder: String
     let maximumLength: Int
     let onLimitExceeded: () -> Void
-    let onWhitespaceRejected: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             text: $text,
             maximumLength: maximumLength,
-            onLimitExceeded: onLimitExceeded,
-            onWhitespaceRejected: onWhitespaceRejected
+            onLimitExceeded: onLimitExceeded
         )
     }
 
@@ -136,19 +131,16 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
         @Binding private var text: String
         private let maximumLength: Int
         private let onLimitExceeded: () -> Void
-        private let onWhitespaceRejected: () -> Void
         private var isProgrammaticSyncInFlight = false
 
         init(
             text: Binding<String>,
             maximumLength: Int,
-            onLimitExceeded: @escaping () -> Void,
-            onWhitespaceRejected: @escaping () -> Void
+            onLimitExceeded: @escaping () -> Void
         ) {
             _text = text
             self.maximumLength = maximumLength
             self.onLimitExceeded = onLimitExceeded
-            self.onWhitespaceRejected = onWhitespaceRejected
         }
 
         func beginProgrammaticSync() { isProgrammaticSyncInFlight = true }
@@ -161,10 +153,6 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
         ) -> Bool {
             let currentText = textField.text ?? ""
             guard let swiftRange = Range(range, in: currentText) else { return false }
-            if string.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) }) {
-                onWhitespaceRejected() // Reject whitespace at the UIKit boundary to prevent cursor jumps and keyboard flicker from reactive sanitization rewrites.
-                return false
-            }
 
             let proposed = currentText.replacingCharacters(in: swiftRange, with: string)
             guard proposed.count <= maximumLength else {
