@@ -23,8 +23,8 @@ enum ComplianceRetentionScheduler {
         let task = app.eventLoopGroup.next().scheduleRepeatedTask(
             initialDelay: .hours(1),
             delay: .hours(Int64(everyHours))
-        ) { repeatedTask in
-            repeatedTask.eventLoop.makeFutureWithTask {
+        ) { _ in
+            app.eventLoopGroup.next().makeFutureWithTask {
                 do {
                     _ = try await DataRetentionService.run(on: app.db, logger: app.logger, retentionDays: retentionDays)
                 } catch {

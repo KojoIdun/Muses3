@@ -118,7 +118,7 @@ enum SessionSecurityService {
 
 
     static func currentSessionToken(from req: Request) -> String? {
-        req.headers.bearerAuthorization?.token?.trimmingCharacters(in: .whitespacesAndNewlines)
+        req.headers.bearerAuthorization?.token.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func revokeOtherSessions(

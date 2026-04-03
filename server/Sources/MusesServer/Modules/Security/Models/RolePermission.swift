@@ -1,4 +1,5 @@
 import Fluent
+import Foundation
 
 final class RolePermission: Model {
     static let schema = "role_permissions"

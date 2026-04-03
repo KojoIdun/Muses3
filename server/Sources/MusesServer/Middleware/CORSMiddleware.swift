@@ -29,7 +29,7 @@ struct CORSMiddleware: AsyncMiddleware {
         response.headers.replaceOrAdd(name: .accessControlAllowOrigin, value: resolvedOrigin)
         response.headers.replaceOrAdd(name: .accessControlAllowMethods, value: allowMethods)
         response.headers.replaceOrAdd(name: .accessControlAllowHeaders, value: allowHeaders)
-        response.headers.replaceOrAdd(name: .accessControlExposeHeaders, value: "X-RateLimit-Remaining,X-RateLimit-Reset")
+        response.headers.replaceOrAdd(name: "Access-Control-Expose-Headers", value: "X-RateLimit-Remaining,X-RateLimit-Reset")
         response.headers.replaceOrAdd(name: .vary, value: "Origin")
     }
 }

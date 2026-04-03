@@ -1,3 +1,4 @@
+import Fluent
 import Vapor
 
 struct SessionTokenAuthMiddleware: AsyncMiddleware {
@@ -24,7 +25,7 @@ struct SessionTokenAuthMiddleware: AsyncMiddleware {
                 eventType: SessionAuditEvent.authenticated.rawValue,
                 metadata: [
                     "path": request.url.path,
-                    "method": request.method.string
+                    "method": request.method.rawValue
                 ],
                 on: request.db,
                 logger: request.logger
