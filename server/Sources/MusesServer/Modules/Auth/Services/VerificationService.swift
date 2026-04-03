@@ -257,16 +257,9 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             try await user.save(on: db) // Persist the verification-state change so it survives future requests and server restarts.
         } 
 
-        let token = try TokenGenerator.makeSessionToken() // Generate a fresh authenticated session token because verification completion finalizes login.
-        let expiresAt = TokenGenerator.defaultExpiry() // Apply centralized session-expiry policy so verification-based sessions behave like normal sessions.
-
-        let session = Session( // Build the session model representing the newly authenticated user session.
-            userID: userID, // Associate the session with the verified user.
-            token: token, // Persist the issued session token so future auth middleware can resolve it.
-            expiresAt: expiresAt // Persist expiry so server-side auth remains authoritative.
-        )
-
-        try await session.save(on: db) // Save the session before returning so the client can use the token immediately without race conditions.
+        let session = try await SessionSecurityService.issueSession(userID: userID, req: req)
+        let token = session.token
+        let expiresAt = session.expiresAt
 
         try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", before: normalizedType == VerificationPolicyService.emailType ? ["email_verified": "false"] : ["phone_verified": "false"], after: normalizedType == VerificationPolicyService.emailType ? ["email_verified": "true"] : ["phone_verified": "true"], metadata: ["channel": normalizedType, "session_issued": "true"]), on: req)
 
