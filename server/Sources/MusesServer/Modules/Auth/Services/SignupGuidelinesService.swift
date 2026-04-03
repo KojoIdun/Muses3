@@ -110,6 +110,7 @@ struct SignupGuidelinesService {
             )
 
             try await committedUser.save(on: database)
+            try await UserRoleAssignmentService.assignInitialRole(for: committedUser, on: database)
 
             guard let userID = committedUser.id else {
                 throw Abort(.internalServerError, reason: "Failed to finalize signup user.")

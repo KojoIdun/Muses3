@@ -66,6 +66,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser()) // Adds explicit legal acceptance boolean required by profile-photo/guidelines finalization.
     app.migrations.add(AddEncryptedPIIColumnsToUsers())
     app.migrations.add(CreateRBACModels())
+    app.migrations.add(BackfillDefaultUserRoles())
     app.migrations.add(CreateIncidentAndDeploymentTables())
     app.migrations.add(CreateTelemetryEventStream())
     app.migrations.add(CreateTelemetryIngestionAttempt())
