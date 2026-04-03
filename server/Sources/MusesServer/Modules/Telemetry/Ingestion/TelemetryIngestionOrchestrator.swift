@@ -14,7 +14,7 @@ struct TelemetryIngestionOrchestrator {
             Outcome(errorReason: reason, status: status)
         }
 
-        static func failed(error: Error) -> Outcome {
+        static func failed(error: any Error) -> Outcome {
             Outcome(errorReason: String(describing: error), status: .internalServerError)
         }
     }

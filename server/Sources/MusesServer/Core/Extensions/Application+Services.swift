@@ -115,7 +115,7 @@ extension Application {
 
         guard missingBindings.isEmpty else {
             fatalError(
-                "Observability bootstrap is missing required bindings in \(environment.name): \(missingBindings.joined(separator: \", \")). " +
+                "Observability bootstrap is missing required bindings in \(environment.name): \(missingBindings.joined(separator: ", ")). " +
                     "Register concrete services in registerServices or set \(ObservabilityFallbackPolicy.overrideEnvironmentVariable) " +
                     "to a truthy value (\(ObservabilityFallbackPolicy.truthyOverrideValuesDescription)) for emergency override."
             )

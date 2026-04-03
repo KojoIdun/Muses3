@@ -11,17 +11,17 @@ enum TelemetryIngestionSQLSupport {
         return formatter
     }()
 
-    private static let iso8601WithFractionalSeconds: ISO8601DateFormatter = {
+    private static func makeISO8601WithFractionalSecondsFormatter() -> ISO8601DateFormatter {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
-    }()
+    }
 
-    private static let iso8601WithoutFractionalSeconds: ISO8601DateFormatter = {
+    private static func makeISO8601WithoutFractionalSecondsFormatter() -> ISO8601DateFormatter {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         return formatter
-    }()
+    }
 
     struct RequestSpanEnvelope: Sendable {
         let traceID: String
@@ -58,11 +58,11 @@ enum TelemetryIngestionSQLSupport {
             return nil
         }
 
-        if let parsed = iso8601WithFractionalSeconds.date(from: value) {
+        if let parsed = makeISO8601WithFractionalSecondsFormatter().date(from: value) {
             return parsed
         }
 
-        return iso8601WithoutFractionalSeconds.date(from: value)
+        return makeISO8601WithoutFractionalSecondsFormatter().date(from: value)
     }
 
     static func isoDateString(from date: Date) -> String {
