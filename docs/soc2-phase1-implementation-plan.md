@@ -175,11 +175,12 @@ This section tracks implemented line volume against the report estimate (~3000â€
 - RBAC hardening + role assignment/tests commit: **+143** lines
 - Operational runbook + incident lifecycle hardening commit: **+143** lines
 - Retention scheduler + encryption verification tests commit: **+119** lines
+- Compliance monitor scoring + validation tests commit: **+98** lines
 
-**Running subtotal:** **1454** lines added.
+**Running subtotal:** **1552** lines added.
 
 **Estimated remaining after subtotal:**
-- Against 3000-line lower bound: **~1546 lines remaining**
-- Against 4000-line upper bound: **~2546 lines remaining**
+- Against 3000-line lower bound: **~1448 lines remaining**
+- Against 4000-line upper bound: **~2448 lines remaining**
 
 > Note: tally uses git insertions as a practical proxy for implementation volume.

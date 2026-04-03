@@ -6,9 +6,18 @@ struct ComplianceCheckResultDTO: Content {
     let details: String
 }
 
+struct ComplianceSummaryDTO: Content {
+    let totalChecks: Int
+    let passCount: Int
+    let warnCount: Int
+    let failCount: Int
+    let scorePercent: Int
+}
+
 struct ComplianceSnapshotDTO: Content {
     let generatedAt: Date
     let checks: [ComplianceCheckResultDTO]
+    let summary: ComplianceSummaryDTO
 }
 
 struct RetentionRunResultDTO: Content {

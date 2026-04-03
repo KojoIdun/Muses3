@@ -52,6 +52,7 @@
 ### Compliance snapshot
 - Endpoint: `GET /compliance/status`
 - Required permission: `compliance.view`
+- Returns per-control checks plus summary score (`pass/warn/fail`, score percent).
 
 ### Retention run
 - Endpoint: `POST /compliance/retention/run`
