@@ -15,7 +15,7 @@ public final class HTTPTelemetryCatalogVerifier: TelemetryCatalogVerifying {
     private let baseURL: URL
     private let decoder: JSONDecoder
 
-    public init(
+    public nonisolated init(
         session: URLSession = .shared,
         baseURL: URL = NetworkEnvironment.currentBaseURL,
         decoder: JSONDecoder = JSONDecoder()

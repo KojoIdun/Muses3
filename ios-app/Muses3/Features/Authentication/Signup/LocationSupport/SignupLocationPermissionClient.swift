@@ -65,28 +65,27 @@ private final class LocationAuthorizationBridge: NSObject, CLLocationManagerDele
 
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLAuthorizationStatus, Never>?
-
-    override init() {
-        super.init()
-        manager.delegate = self
-    }
+    private var hasRequestedAuthorization = false
 
     func requestWhenInUseAuthorization() async -> CLAuthorizationStatus {
-        let current = manager.authorizationStatus
-        if current == .authorizedWhenInUse || current == .authorizedAlways || current == .denied || current == .restricted {
-            return current
-        }
-
-        return await withCheckedContinuation { continuation in
+        await withCheckedContinuation { continuation in
             self.continuation = continuation
-            manager.requestWhenInUseAuthorization()
+            manager.delegate = self
+            // locationManagerDidChangeAuthorization: fires immediately when the delegate is set,
+            // delivering the current status via the callback instead of a synchronous property check.
         }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard let continuation else { return }
         let status = manager.authorizationStatus
-        guard status != .notDetermined else { return }
+        if status == .notDetermined {
+            if !hasRequestedAuthorization {
+                hasRequestedAuthorization = true
+                manager.requestWhenInUseAuthorization()
+            }
+            return
+        }
+        guard let continuation else { return }
         self.continuation = nil
         continuation.resume(returning: status)
     }
