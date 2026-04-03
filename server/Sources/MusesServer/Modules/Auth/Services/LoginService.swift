@@ -141,16 +141,9 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - No verification needed → create session
 
-        let token = try TokenGenerator.makeSessionToken() // Generate an opaque session token for authenticated requests.
-        let expiresAt = TokenGenerator.defaultExpiry() // Use centralized expiry policy so all sessions follow the same lifetime rules.
-
-        let session = Session(
-            userID: userId, // Associate the session with the authenticated user.
-            token: token, // Persist the generated token so middleware can resolve future requests.
-            expiresAt: expiresAt // Persist expiry so the server can enforce session lifetime authoritatively.
-        )
-
-        try await session.save(on: db) // Save the session before returning the token so the client can begin using it immediately.
+        let session = try await SessionSecurityService.issueSession(userID: userId, req: req)
+        let token = session.token
+        let expiresAt = session.expiresAt
 
         try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "success", actorUserID: userId, actorType: "user", metadata: ["session_issued": "true"]), on: req)
 
