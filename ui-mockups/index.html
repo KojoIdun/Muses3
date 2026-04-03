@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muses3 — All Screens</title>
+<style>
+  /* ========== DESIGN TOKENS ========== */
+  :root {
+    /* Colors */
+    --bg-black: #000000;
+    --bg-mid: rgb(20, 20, 31); /* 0.08, 0.08, 0.12 */
+    --surface-fill: rgba(255,255,255,0.08);
+    --surface-stroke: rgba(255,255,255,0.18);
+    --interactive-fill: rgba(255,255,255,0.08);
+    --interactive-stroke: rgba(255,255,255,0.28);
+    --interactive-selected-fill: rgba(255,255,255,0.92);
+    --button-fill: #ffffff;
+    --text-primary: #ffffff;
+    --text-secondary: rgba(255,255,255,0.78);
+    --text-selected: #000000;
+    --text-disabled: rgba(255,255,255,0.45);
+    --control-disabled-fill: rgba(255,255,255,0.04);
+    --control-disabled-stroke: rgba(255,255,255,0.14);
+    --error: #ff3b30;
+    --success: #34c759;
+    --warning: #ff9500;
+
+    /* Typography */
+    --font-title: 600 20px -apple-system, 'SF Pro Display', system-ui, sans-serif;
+    --font-title2: 600 22px -apple-system, 'SF Pro Display', system-ui, sans-serif;
+    --font-button: 600 17px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+    --font-body: 400 17px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+    --font-subheadline: 400 15px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+    --font-caption: 600 14px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+    --font-footnote: 400 13px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+    --font-micro: 600 12px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+
+    /* Spacing */
+    --sp-xxs: 6px; --sp-xs: 8px; --sp-sm: 12px; --sp-md: 16px;
+    --sp-lg: 20px; --sp-xl: 24px; --sp-xxl: 28px;
+    --screen-padding: 24px;
+    --section-spacing: 22px;
+
+    /* Radii */
+    --radius-pill: 999px;
+    --radius-card: 22px;
+    --radius-input: 14px;
+    --radius-small: 10px;
+
+    /* Shadows */
+    --shadow-container: 0 10px 18px rgba(0,0,0,0.35);
+    --shadow-selected: 0 0 14px rgba(255,255,255,0.2);
+    --shadow-unselected: 0 0 6px rgba(255,255,255,0.05);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #111;
+    color: var(--text-primary);
+    font: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ========== PAGE LAYOUT ========== */
+  .page-header {
+    text-align: center;
+    padding: 60px 24px 20px;
+  }
+  .page-header h1 { font: 600 36px -apple-system, system-ui, sans-serif; letter-spacing: -0.5px; }
+  .page-header p { font: var(--font-subheadline); color: var(--text-secondary); margin-top: 8px; }
+
+  .screen-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 40px;
+    padding: 40px 24px 80px;
+  }
+
+  .screen-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .screen-label {
+    font: var(--font-caption);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* iPhone frame */
+  .phone-frame {
+    width: 393px;
+    height: 852px;
+    border-radius: 50px;
+    border: 3px solid rgba(255,255,255,0.15);
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  /* Glass background gradient */
+  .glass-bg {
+    width: 100%; height: 100%;
+    background: linear-gradient(135deg, #000 0%, rgb(20,20,31) 50%, #000 100%);
+    display: flex;
+    flex-direction: column;
+    padding: var(--screen-padding);
+    overflow-y: auto;
+  }
+  .glass-bg::-webkit-scrollbar { display: none; }
+
+  /* ========== COMPONENTS ========== */
+
+  /* Glass Panel */
+  .glass-panel {
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: var(--radius-card);
+    padding: var(--sp-md);
+    box-shadow: var(--shadow-container);
+  }
+
+  /* Glass Button */
+  .glass-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 28px;
+    border-radius: var(--radius-pill);
+    font: var(--font-button);
+    border: none;
+    cursor: pointer;
+    width: 100%;
+    text-align: center;
+  }
+  .glass-btn.primary {
+    background: var(--interactive-selected-fill);
+    color: var(--text-selected);
+    box-shadow: 0 0 12px rgba(255,255,255,0.15);
+  }
+  .glass-btn.secondary {
+    background: var(--interactive-fill);
+    color: var(--text-primary);
+    border: 1px solid var(--interactive-stroke);
+    box-shadow: 0 0 6px rgba(255,255,255,0.05);
+  }
+  .glass-btn.disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* Glass Tag */
+  .glass-tag {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 18px;
+    border-radius: var(--radius-pill);
+    font: var(--font-caption);
+    cursor: pointer;
+    width: 100%;
+    text-align: center;
+  }
+  .glass-tag.selected {
+    background: var(--interactive-selected-fill);
+    color: var(--text-selected);
+    box-shadow: var(--shadow-selected);
+  }
+  .glass-tag.unselected {
+    background: var(--interactive-fill);
+    color: var(--text-primary);
+    border: 1px solid var(--interactive-stroke);
+    box-shadow: var(--shadow-unselected);
+  }
+
+  /* Glass Input */
+  .glass-input {
+    width: 100%;
+    height: 44px;
+    padding: 12px 14px;
+    background: var(--surface-fill);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: var(--radius-input);
+    color: var(--text-primary);
+    font: var(--font-body);
+    outline: none;
+  }
+  .glass-input::placeholder { color: var(--text-disabled); }
+  .glass-input.valid { border-color: var(--success); }
+  .glass-input.invalid { border-color: var(--error); }
+
+  /* Glass Step Indicator */
+  .step-indicator {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--interactive-fill);
+    border: 1px solid var(--interactive-stroke);
+    border-radius: 16px;
+    padding: 10px 14px;
+    box-shadow: var(--shadow-unselected);
+  }
+  .step-label { font: var(--font-caption); color: var(--text-primary); white-space: nowrap; }
+  .step-bar {
+    flex: 1; height: 8px; border-radius: var(--radius-pill);
+    background: var(--interactive-fill);
+    border: 1px solid var(--interactive-stroke);
+    overflow: hidden;
+    min-width: 80px;
+  }
+  .step-bar-fill { height: 100%; background: var(--interactive-selected-fill); border-radius: var(--radius-pill); }
+
+  /* Glass Card */
+  .glass-card {
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: var(--radius-card);
+    padding: var(--sp-md);
+    box-shadow: var(--shadow-container);
+  }
+  .glass-card .card-title { font: 600 17px -apple-system, system-ui, sans-serif; margin-bottom: 4px; }
+  .glass-card .card-subtitle { font: var(--font-subheadline); color: var(--text-secondary); margin-bottom: 10px; }
+
+  /* Back button */
+  .back-btn {
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--interactive-fill);
+    border: 1px solid var(--interactive-stroke);
+    border-radius: 12px;
+    color: var(--text-primary);
+    font-size: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Header row */
+  .signup-header {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-sm);
+    margin-bottom: var(--section-spacing);
+  }
+  .signup-header .step-indicator { flex: 1; }
+
+  /* Utility */
+  .spacer { flex: 1; }
+  .center { text-align: center; }
+  .mt-sm { margin-top: var(--sp-sm); }
+  .mt-md { margin-top: var(--sp-md); }
+  .mt-lg { margin-top: var(--sp-lg); }
+  .mt-xl { margin-top: var(--sp-xl); }
+  .mb-sm { margin-bottom: var(--sp-sm); }
+  .mb-md { margin-bottom: var(--sp-md); }
+  .gap-sm { gap: var(--sp-sm); }
+  .gap-xs { gap: var(--sp-xs); }
+  .w-full { width: 100%; }
+  .flex-col { display: flex; flex-direction: column; }
+  .flex-row { display: flex; flex-direction: row; }
+  .items-center { align-items: center; }
+  .justify-center { justify-content: center; }
+  .text-title { font: var(--font-title); }
+  .text-title2 { font: var(--font-title2); }
+  .text-sub { font: var(--font-subheadline); color: var(--text-secondary); }
+  .text-footnote { font: var(--font-footnote); }
+  .text-caption { font: var(--font-caption); }
+  .text-error { font: var(--font-footnote); color: var(--error); }
+  .text-success { font: var(--font-footnote); color: var(--success); }
+  .text-secondary { color: var(--text-secondary); }
+  .text-link { color: var(--text-secondary); text-decoration: underline; cursor: pointer; font: var(--font-footnote); }
+
+  /* Status dot */
+  .status-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .status-dot.green { background: var(--success); }
+  .status-dot.red { background: var(--error); }
+  .status-dot.gray { background: rgba(255,255,255,0.3); }
+
+  /* Photo circle */
+  .photo-circle {
+    width: 148px; height: 148px;
+    border-radius: 50%;
+    background: var(--interactive-fill);
+    border: 1px solid var(--interactive-stroke);
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0.72);
+    font-size: 64px;
+    margin: 0 auto;
+  }
+
+  /* Checkbox */
+  .checkbox {
+    width: 22px; height: 22px;
+    border: 2px solid var(--interactive-stroke);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    background: var(--interactive-fill);
+  }
+  .checkbox.checked {
+    background: var(--interactive-selected-fill);
+    color: var(--text-selected);
+    border-color: var(--interactive-selected-fill);
+  }
+
+  /* Divider */
+  .divider { height: 1px; background: rgba(255,255,255,0.1); width: 100%; margin: 8px 0; }
+
+  /* Date picker mock */
+  .date-picker-mock {
+    display: flex; gap: 4px; height: 220px;
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--shadow-container);
+  }
+  .picker-col {
+    flex: 1;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 8px;
+    font: var(--font-body);
+    overflow: hidden;
+  }
+  .picker-col .item { opacity: 0.3; padding: 6px; }
+  .picker-col .item.active {
+    opacity: 1;
+    background: rgba(255,255,255,0.08);
+    border-radius: 8px;
+    padding: 6px 14px;
+  }
+
+  /* Category sidebar */
+  .sidebar {
+    width: 120px;
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: var(--radius-card) 0 0 var(--radius-card);
+    padding: 12px 8px;
+    display: flex; flex-direction: column; gap: 4px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .sidebar-item {
+    padding: 8px 10px;
+    border-radius: 10px;
+    font: var(--font-micro);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .sidebar-item.active {
+    background: var(--interactive-fill);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  /* Tag grid */
+  .tag-grid {
+    flex: 1;
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: 0 var(--radius-card) var(--radius-card) 0;
+    border-left: none;
+    padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
+    overflow-y: auto;
+  }
+  .tag-grid .glass-tag { padding: 12px 14px; font: var(--font-micro); }
+
+  /* Nav tabs */
+  .tab-bar {
+    display: flex;
+    background: rgba(20,20,31,0.95);
+    border-top: 1px solid rgba(255,255,255,0.1);
+    padding: 8px 0 28px;
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+  }
+  .tab-item {
+    flex: 1;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    font: 400 10px -apple-system, system-ui, sans-serif;
+    color: rgba(255,255,255,0.4);
+    cursor: pointer;
+  }
+  .tab-item.active { color: #fff; }
+  .tab-icon { font-size: 22px; }
+
+  /* Guideline rule */
+  .rule { padding: 10px 0; }
+  .rule-title { font: var(--font-button); margin-bottom: 4px; }
+  .rule-desc { font: var(--font-body); color: rgba(255,255,255,0.92); font-size: 14px; line-height: 1.4; }
+
+  /* Section title for nav */
+  .section-title { font: 600 28px -apple-system, system-ui, sans-serif; letter-spacing: -0.3px; }
+
+  /* Feed card */
+  .feed-card {
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .feed-card-header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+  }
+  .avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    flex-shrink: 0;
+  }
+  .avatar.lg { width: 56px; height: 56px; }
+  .feed-img {
+    width: 100%; height: 280px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.04), rgba(255,255,255,0.08));
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0.15); font-size: 48px;
+  }
+  .feed-actions {
+    display: flex; gap: 16px; padding: 12px 14px;
+    font-size: 20px; color: rgba(255,255,255,0.7);
+  }
+
+  /* Message row */
+  .msg-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .msg-preview { flex: 1; }
+  .msg-name { font: var(--font-button); margin-bottom: 2px; }
+  .msg-text { font: var(--font-footnote); color: var(--text-secondary); }
+  .msg-time { font: var(--font-micro); color: var(--text-disabled); }
+  .msg-badge {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--interactive-selected-fill);
+    color: var(--text-selected);
+    font: 600 11px -apple-system, system-ui; display: flex;
+    align-items: center; justify-content: center;
+  }
+
+  /* Product card */
+  .product-card {
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: 16px;
+    overflow: hidden;
+    flex: 1;
+  }
+  .product-img {
+    height: 160px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.07));
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0.12); font-size: 36px;
+  }
+  .product-info { padding: 10px 12px; }
+  .product-name { font: var(--font-caption); margin-bottom: 4px; }
+  .product-price { font: var(--font-footnote); color: var(--text-secondary); }
+
+  /* Leaderboard row */
+  .lb-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px;
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: 14px;
+  }
+  .lb-rank { font: 600 18px -apple-system, system-ui; width: 28px; text-align: center; }
+  .lb-rank.gold { color: #ffd700; }
+  .lb-rank.silver { color: #c0c0c0; }
+  .lb-rank.bronze { color: #cd7f32; }
+  .lb-score { font: var(--font-caption); color: var(--text-secondary); margin-left: auto; }
+
+  /* Moodboard grid */
+  .mood-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 8px;
+    flex: 1;
+    min-height: 300px;
+  }
+  .mood-cell {
+    background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.07));
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0.1); font-size: 28px;
+  }
+  .mood-cell:first-child { grid-row: span 2; }
+
+  /* Search bar */
+  .search-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: var(--radius-pill);
+    padding: 10px 16px;
+  }
+  .search-bar input {
+    flex: 1; background: none; border: none; outline: none;
+    color: var(--text-primary); font: var(--font-body);
+  }
+  .search-bar input::placeholder { color: var(--text-disabled); }
+  .search-icon { color: var(--text-disabled); font-size: 16px; }
+
+  /* Group card */
+  .group-card {
+    background: var(--surface-fill);
+    border: 1px solid var(--surface-stroke);
+    border-radius: 18px;
+    padding: 16px;
+  }
+  .group-members {
+    display: flex;
+    margin-top: 8px;
+  }
+  .group-members .avatar {
+    width: 28px; height: 28px;
+    margin-left: -8px;
+    border: 2px solid rgb(20,20,31);
+  }
+  .group-members .avatar:first-child { margin-left: 0; }
+
+  /* Notification row */
+  .notif-row {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .notif-dot { width: 8px; height: 8px; border-radius: 50%; background: #007aff; margin-top: 6px; flex-shrink: 0; }
+  .notif-text { font: var(--font-footnote); color: var(--text-secondary); line-height: 1.4; flex: 1; }
+  .notif-text strong { color: var(--text-primary); font-weight: 600; }
+  .notif-time { font: var(--font-micro); color: var(--text-disabled); margin-top: 4px; }
+
+  /* Profile stat */
+  .profile-stat { text-align: center; flex: 1; }
+  .profile-stat .num { font: 600 20px -apple-system, system-ui; }
+  .profile-stat .lbl { font: var(--font-micro); color: var(--text-secondary); margin-top: 2px; }
+
+  /* Settings row */
+  .settings-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .settings-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .settings-row .chevron { margin-left: auto; color: var(--text-disabled); }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>Muses3 — Screen Gallery</h1>
+  <p>All screens inferred from SwiftUI source code &middot; Dark Glass Design System</p>
+</div>
+
+<div class="screen-grid">
+
+<!-- ============ LOGIN ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Login</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="justify-content:center;">
+      <div class="flex-col gap-sm items-center" style="gap:16px;">
+        <h1 style="font:700 28px -apple-system,system-ui;text-align:center;">Welcome back</h1>
+        <p class="text-sub center" style="margin-bottom:8px;">Log in with your username, email, or phone number.</p>
+        <div class="glass-panel flex-col" style="gap:12px;width:100%;">
+          <input class="glass-input" placeholder="username / email / phone" />
+          <input class="glass-input" type="password" placeholder="Password" />
+        </div>
+        <div class="text-error" style="min-height:16px;"></div>
+        <button class="glass-btn primary">Login</button>
+        <button class="glass-btn secondary">Sign Up</button>
+        <span class="text-link center" style="margin-top:4px;">Forgot password?</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: BIRTHDAY ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Birthday</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 1 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:8.3%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="flex-col items-center" style="gap:16px;">
+        <h2 class="text-title2 center">When is your birthday?</h2>
+        <div class="date-picker-mock">
+          <div class="picker-col">
+            <div class="item">January</div>
+            <div class="item">February</div>
+            <div class="item active">March</div>
+            <div class="item">April</div>
+            <div class="item">May</div>
+          </div>
+          <div class="picker-col">
+            <div class="item">14</div>
+            <div class="item">15</div>
+            <div class="item active">16</div>
+            <div class="item">17</div>
+            <div class="item">18</div>
+          </div>
+          <div class="picker-col">
+            <div class="item">1998</div>
+            <div class="item">1999</div>
+            <div class="item active">2000</div>
+            <div class="item">2001</div>
+            <div class="item">2002</div>
+          </div>
+        </div>
+        <button class="glass-btn primary mt-md">Continue</button>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: METHOD ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Method</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 2 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:16.6%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="flex-col items-center" style="gap:16px;">
+        <h2 class="text-title2 center">How would you like to sign up?</h2>
+        <p class="text-sub center">Choose one method for verification. You can change this later in settings.</p>
+        <div class="flex-col w-full" style="gap:12px;">
+          <div class="glass-tag selected">Email</div>
+          <div class="glass-tag unselected">Phone</div>
+        </div>
+        <button class="glass-btn primary mt-md">Continue</button>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: IDENTIFIER ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Email</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 3 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:25%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="flex-col items-center" style="gap:16px;">
+        <h2 class="text-title2 center">What's your email?</h2>
+        <div class="glass-panel w-full">
+          <input class="glass-input" placeholder="Email" />
+        </div>
+        <button class="glass-btn primary mt-md">Continue</button>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: VERIFY ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Verify Code</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 4 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:33%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="flex-col items-center" style="gap:16px;">
+        <h2 class="text-title2 center">Verify your email</h2>
+        <p class="text-sub center">Enter the code sent to user@email.com.</p>
+        <div class="glass-panel w-full">
+          <input class="glass-input" placeholder="Enter code" style="text-align:center;letter-spacing:8px;font:600 22px -apple-system,system-ui;" />
+        </div>
+        <p class="text-footnote text-secondary center">Code expires in 298s</p>
+        <div class="flex-row w-full" style="gap:12px;">
+          <button class="glass-btn secondary" style="flex:1">Resend</button>
+          <button class="glass-btn primary" style="flex:1">Verify</button>
+        </div>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: USERNAME ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Username</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 5 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:41.6%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="flex-col" style="gap:16px;">
+        <h2 class="text-title2">Choose a username</h2>
+        <p class="text-sub">This will be part of how people find you.</p>
+        <div style="position:relative;">
+          <input class="glass-input valid" value="fashionista_k" style="padding-right:40px;" />
+          <div class="status-dot green" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);"></div>
+        </div>
+        <p class="text-success">Username is available</p>
+        <button class="glass-btn primary mt-md">Continue</button>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: PASSWORD ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Password</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 6 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:50%"></div></div>
+        </div>
+      </div>
+      <div class="flex-col" style="gap:14px;">
+        <h2 class="text-title">Create your password</h2>
+        <p class="text-sub">Your password must meet all requirements before you can continue.</p>
+        <div style="position:relative;">
+          <input class="glass-input valid" type="password" value="••••••••••••" style="padding-right:40px;" />
+          <div class="status-dot green" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);"></div>
+        </div>
+        <p class="text-success">Meets requirements</p>
+        <div style="position:relative;">
+          <input class="glass-input valid" type="password" value="••••••••••••" style="padding-right:40px;" />
+          <div class="status-dot green" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);"></div>
+        </div>
+        <p class="text-success">Passwords match</p>
+        <button class="glass-btn primary mt-lg">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: DISPLAY NAME ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Display Name</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 7 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:58.3%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="flex-col" style="gap:16px;">
+        <h2 class="text-title">Choose a display name</h2>
+        <p class="text-sub">This is the name shown on your profile. It does not need to be unique.</p>
+        <input class="glass-input" value="Kash K" />
+        <p class="text-footnote text-secondary" style="text-align:right;">6/50</p>
+        <button class="glass-btn primary mt-md">Continue</button>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: LOCATION ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Location</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="justify-content:center;">
+      <div class="flex-col items-center" style="gap:16px;">
+        <h2 class="text-title center">Add your location?</h2>
+        <p class="text-sub center" style="line-height:1.5;">If you allow location, we'll ask iPhone permission and use coarse location (city/region/country) to personalize your experience. You can skip this step.</p>
+        <div class="flex-col w-full mt-lg" style="gap:12px;max-width:420px;">
+          <button class="glass-btn primary">Allow location</button>
+          <button class="glass-btn secondary">Not now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: ROLE ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Fashion Role</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 9 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:75%"></div></div>
+        </div>
+      </div>
+      <div class="flex-col" style="gap:14px;">
+        <h2 class="text-title">Select your fashion role</h2>
+        <span class="text-link" style="font:var(--font-caption);">Learn more about roles</span>
+        <div class="flex-col" style="gap:10px;max-height:320px;overflow-y:auto;">
+          <div class="glass-tag selected">Designer</div>
+          <div class="glass-tag unselected">Stylist</div>
+          <div class="glass-tag unselected">Model</div>
+          <div class="glass-tag unselected">Photographer</div>
+          <div class="glass-tag unselected">Influencer</div>
+          <div class="glass-tag unselected">Fashion Enthusiast</div>
+        </div>
+        <button class="glass-btn primary mt-md">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: INTERESTS ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Interests</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding:16px;">
+      <div class="flex-row items-center" style="gap:12px;margin-bottom:14px;">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator" style="flex:1;">
+          <span class="step-label">Step 10 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:83%"></div></div>
+        </div>
+      </div>
+      <h2 style="font:600 18px -apple-system,system-ui;margin-bottom:12px;">Select your Fashion Interests<br><span class="text-secondary" style="font-size:15px;">(Up to 10)</span></h2>
+      <div class="flex-row" style="flex:1;gap:0;min-height:0;overflow:hidden;">
+        <div class="sidebar">
+          <div class="sidebar-item active">Streetwear</div>
+          <div class="sidebar-item">Haute Couture</div>
+          <div class="sidebar-item">Vintage</div>
+          <div class="sidebar-item">Minimalist</div>
+          <div class="sidebar-item">Athleisure</div>
+          <div class="sidebar-item">Bohemian</div>
+          <div class="sidebar-item">Avant-Garde</div>
+          <div class="sidebar-item">Sustainable</div>
+          <div class="sidebar-item">Accessories</div>
+        </div>
+        <div class="tag-grid">
+          <div class="glass-tag selected" style="font-size:12px;">Sneaker Culture</div>
+          <div class="glass-tag selected" style="font-size:12px;">Graphic Tees</div>
+          <div class="glass-tag unselected" style="font-size:12px;">Oversized Fits</div>
+          <div class="glass-tag selected" style="font-size:12px;">Layering</div>
+          <div class="glass-tag unselected" style="font-size:12px;">Techwear</div>
+          <div class="glass-tag unselected" style="font-size:12px;">Denim</div>
+          <div class="glass-tag unselected" style="font-size:12px;">Caps & Hats</div>
+          <div class="glass-tag unselected" style="font-size:12px;">Color Blocking</div>
+        </div>
+      </div>
+      <div style="text-align:right;margin-top:12px;">
+        <button class="glass-btn primary" style="width:auto;padding:12px 32px;">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: PROFILE PHOTO ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Profile Photo</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 11 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:91.6%"></div></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="glass-card" style="max-width:420px;margin:0 auto;">
+        <div class="card-title">Add a profile photo</div>
+        <div class="card-subtitle">You can skip this and add one later, or continue after selecting a photo now.</div>
+        <div style="padding:24px 0;">
+          <div class="photo-circle">👤</div>
+        </div>
+        <div class="flex-col" style="gap:12px;">
+          <button class="glass-btn secondary">Upload profile photo</button>
+          <div class="flex-row" style="gap:12px;">
+            <button class="glass-btn secondary" style="flex:1">Not now</button>
+            <button class="glass-btn primary disabled" style="flex:1">Continue</button>
+          </div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIGNUP: GUIDELINES ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Signup — Guidelines</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="signup-header">
+        <div class="back-btn">‹</div>
+        <div class="step-indicator">
+          <span class="step-label">Step 12 of 12</span>
+          <div class="step-bar"><div class="step-bar-fill" style="width:100%"></div></div>
+        </div>
+      </div>
+      <div class="glass-card">
+        <div class="card-title">Community Guidelines</div>
+        <div class="card-subtitle">Please read and accept before finishing signup.</div>
+        <div style="max-height:290px;overflow-y:auto;margin:8px 0;">
+          <div class="rule">
+            <div class="rule-title">Be Respectful</div>
+            <div class="rule-desc">Treat all community members with kindness and respect.</div>
+          </div>
+          <div class="divider"></div>
+          <div class="rule">
+            <div class="rule-title">Original Content</div>
+            <div class="rule-desc">Share your own creative work and always credit others.</div>
+          </div>
+          <div class="divider"></div>
+          <div class="rule">
+            <div class="rule-title">No Hate Speech</div>
+            <div class="rule-desc">Discrimination, harassment, and bullying are not tolerated.</div>
+          </div>
+          <div class="divider"></div>
+          <div class="rule">
+            <div class="rule-title">Keep It Fashion</div>
+            <div class="rule-desc">Stay on topic and contribute to the fashion community.</div>
+          </div>
+        </div>
+      </div>
+      <div class="flex-row items-center mt-md" style="gap:10px;align-items:flex-start;">
+        <div class="checkbox checked">✓</div>
+        <p class="text-footnote text-secondary" style="line-height:1.4;">I have also read the official <span class="text-link">terms and conditions</span> as well as the <span class="text-link">privacy policy</span></p>
+      </div>
+      <button class="glass-btn primary mt-md">Accept</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HOME / FEED ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Feed (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="section-title" style="margin-bottom:18px;">Feed</div>
+      <div class="flex-col" style="gap:16px;">
+        <div class="feed-card">
+          <div class="feed-card-header">
+            <div class="avatar"></div>
+            <div>
+              <div style="font:var(--font-caption);">sarah_designs</div>
+              <div style="font:var(--font-micro);color:var(--text-disabled);">2h ago</div>
+            </div>
+          </div>
+          <div class="feed-img">🖼</div>
+          <div class="feed-actions">
+            <span>♡</span><span>💬</span><span>↗</span><span style="margin-left:auto;">⊕</span>
+          </div>
+          <div style="padding:0 14px 12px;">
+            <span style="font:var(--font-caption);">sarah_designs</span>
+            <span style="font:var(--font-footnote);color:var(--text-secondary);"> New collection drop — layered textures for spring</span>
+          </div>
+        </div>
+        <div class="feed-card">
+          <div class="feed-card-header">
+            <div class="avatar"></div>
+            <div>
+              <div style="font:var(--font-caption);">street.style.co</div>
+              <div style="font:var(--font-micro);color:var(--text-disabled);">5h ago</div>
+            </div>
+          </div>
+          <div class="feed-img" style="height:200px;">🖼</div>
+          <div class="feed-actions">
+            <span>♡</span><span>💬</span><span>↗</span><span style="margin-left:auto;">⊕</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item active"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ EXPLORE ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Explore (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="section-title" style="margin-bottom:14px;">Explore</div>
+      <div class="search-bar mb-md">
+        <span class="search-icon">🔍</span>
+        <input placeholder="Search fashion, creators, trends..." />
+      </div>
+      <div class="flex-row" style="gap:8px;margin-bottom:16px;overflow-x:auto;">
+        <div class="glass-tag selected" style="width:auto;padding:10px 18px;font-size:12px;white-space:nowrap;">Trending</div>
+        <div class="glass-tag unselected" style="width:auto;padding:10px 18px;font-size:12px;white-space:nowrap;">Streetwear</div>
+        <div class="glass-tag unselected" style="width:auto;padding:10px 18px;font-size:12px;white-space:nowrap;">Vintage</div>
+        <div class="glass-tag unselected" style="width:auto;padding:10px 18px;font-size:12px;white-space:nowrap;">Minimal</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div style="background:rgba(255,255,255,0.05);border-radius:14px;height:200px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.1);font-size:36px;">🖼</div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:14px;height:200px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.1);font-size:36px;">🖼</div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:14px;height:140px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.1);font-size:36px;">🖼</div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:14px;height:140px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.1);font-size:36px;">🖼</div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:14px;height:180px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.1);font-size:36px;grid-column:span 2;">🖼</div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item active"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MESSAGING ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Messages (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="section-title" style="margin-bottom:14px;">Messages</div>
+      <div class="search-bar mb-md">
+        <span class="search-icon">🔍</span>
+        <input placeholder="Search conversations..." />
+      </div>
+      <div class="flex-col">
+        <div class="msg-row">
+          <div class="avatar"></div>
+          <div class="msg-preview">
+            <div class="msg-name">Sarah Chen</div>
+            <div class="msg-text">Love the new collection! When does it drop?</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+            <div class="msg-time">2m</div>
+            <div class="msg-badge">2</div>
+          </div>
+        </div>
+        <div class="msg-row">
+          <div class="avatar"></div>
+          <div class="msg-preview">
+            <div class="msg-name">StreetStyle Co.</div>
+            <div class="msg-text">Your order #4521 has shipped!</div>
+          </div>
+          <div class="msg-time">1h</div>
+        </div>
+        <div class="msg-row">
+          <div class="avatar"></div>
+          <div class="msg-preview">
+            <div class="msg-name">Alex Rivera</div>
+            <div class="msg-text">Thanks for the collab invite 🙌</div>
+          </div>
+          <div class="msg-time">3h</div>
+        </div>
+        <div class="msg-row">
+          <div class="avatar"></div>
+          <div class="msg-preview">
+            <div class="msg-name">Vintage Vault</div>
+            <div class="msg-text">We'd love to feature your look</div>
+          </div>
+          <div class="msg-time">1d</div>
+        </div>
+        <div class="msg-row">
+          <div class="avatar"></div>
+          <div class="msg-preview">
+            <div class="msg-name">Jordan Lee</div>
+            <div class="msg-text">Check out this mood board I made!</div>
+          </div>
+          <div class="msg-time">2d</div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item active"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ NOTIFICATIONS ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Notifications (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="section-title" style="margin-bottom:14px;">Notifications</div>
+      <div class="flex-col">
+        <div class="notif-row">
+          <div class="notif-dot"></div>
+          <div>
+            <div class="notif-text"><strong>sarah_designs</strong> liked your post</div>
+            <div class="notif-time">2m ago</div>
+          </div>
+          <div style="width:44px;height:44px;border-radius:8px;background:rgba(255,255,255,0.05);flex-shrink:0;"></div>
+        </div>
+        <div class="notif-row">
+          <div class="notif-dot"></div>
+          <div>
+            <div class="notif-text"><strong>alex_r</strong> started following you</div>
+            <div class="notif-time">15m ago</div>
+          </div>
+          <div class="avatar" style="width:36px;height:36px;flex-shrink:0;"></div>
+        </div>
+        <div class="notif-row">
+          <div class="notif-dot" style="background:transparent;"></div>
+          <div>
+            <div class="notif-text"><strong>street.style.co</strong> mentioned you in a comment: "Love the fit @fashionista_k"</div>
+            <div class="notif-time">1h ago</div>
+          </div>
+        </div>
+        <div class="notif-row">
+          <div class="notif-dot" style="background:transparent;"></div>
+          <div>
+            <div class="notif-text"><strong>Fashion Forward</strong> group posted a new challenge</div>
+            <div class="notif-time">3h ago</div>
+          </div>
+        </div>
+        <div class="notif-row">
+          <div class="notif-dot" style="background:transparent;"></div>
+          <div>
+            <div class="notif-text">Your purchase from <strong>Vintage Vault</strong> was confirmed</div>
+            <div class="notif-time">5h ago</div>
+          </div>
+        </div>
+        <div class="notif-row">
+          <div class="notif-dot" style="background:transparent;"></div>
+          <div>
+            <div class="notif-text"><strong>jordan_lee</strong> and 4 others liked your moodboard</div>
+            <div class="notif-time">1d ago</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item active"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PROFILE ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Profile (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="flex-row items-center" style="gap:12px;margin-bottom:20px;">
+        <div class="section-title" style="flex:1;">Profile</div>
+        <div class="back-btn" style="font-size:16px;">⚙</div>
+      </div>
+      <div class="flex-col items-center" style="gap:12px;margin-bottom:24px;">
+        <div class="photo-circle" style="width:96px;height:96px;font-size:40px;">👤</div>
+        <div style="text-align:center;">
+          <div style="font:600 20px -apple-system,system-ui;">Kash K</div>
+          <div style="font:var(--font-footnote);color:var(--text-disabled);margin-top:2px;">@fashionista_k</div>
+          <div style="font:var(--font-micro);color:var(--text-secondary);margin-top:4px;">Designer · London, UK</div>
+        </div>
+        <div class="flex-row" style="gap:24px;margin-top:8px;">
+          <div class="profile-stat"><div class="num">142</div><div class="lbl">Posts</div></div>
+          <div class="profile-stat"><div class="num">2.4k</div><div class="lbl">Followers</div></div>
+          <div class="profile-stat"><div class="num">891</div><div class="lbl">Following</div></div>
+        </div>
+        <div class="flex-row w-full" style="gap:10px;margin-top:4px;">
+          <button class="glass-btn secondary" style="flex:1;padding:10px 20px;font-size:14px;">Edit Profile</button>
+          <button class="glass-btn secondary" style="flex:1;padding:10px 20px;font-size:14px;">Share</button>
+        </div>
+      </div>
+      <div class="flex-row" style="gap:0;border-bottom:1px solid rgba(255,255,255,0.1);margin-bottom:14px;">
+        <div style="flex:1;text-align:center;padding:10px;border-bottom:2px solid white;font:var(--font-caption);">Posts</div>
+        <div style="flex:1;text-align:center;padding:10px;color:var(--text-disabled);font:var(--font-caption);">Saved</div>
+        <div style="flex:1;text-align:center;padding:10px;color:var(--text-disabled);font:var(--font-caption);">Shop</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
+        <div style="background:rgba(255,255,255,0.05);border-radius:6px;aspect-ratio:1;"></div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:6px;aspect-ratio:1;"></div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:6px;aspect-ratio:1;"></div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:6px;aspect-ratio:1;"></div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:6px;aspect-ratio:1;"></div>
+        <div style="background:rgba(255,255,255,0.05);border-radius:6px;aspect-ratio:1;"></div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item active"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CREATOR SHOP ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Creator Shop (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="flex-row items-center" style="gap:12px;margin-bottom:18px;">
+        <div class="back-btn">‹</div>
+        <div style="flex:1;">
+          <div style="font:var(--font-button);">sarah_designs</div>
+          <div style="font:var(--font-micro);color:var(--text-disabled);">Creator Shop</div>
+        </div>
+      </div>
+      <div class="flex-row items-center" style="gap:12px;margin-bottom:18px;">
+        <div class="avatar lg"></div>
+        <div style="flex:1;">
+          <div style="font:600 18px -apple-system,system-ui;">Sarah's Collection</div>
+          <div style="font:var(--font-footnote);color:var(--text-secondary);margin-top:4px;">Handcrafted accessories and streetwear essentials</div>
+        </div>
+      </div>
+      <div class="flex-row" style="gap:8px;margin-bottom:16px;overflow-x:auto;">
+        <div class="glass-tag selected" style="width:auto;padding:8px 16px;font-size:12px;white-space:nowrap;">All</div>
+        <div class="glass-tag unselected" style="width:auto;padding:8px 16px;font-size:12px;white-space:nowrap;">Tops</div>
+        <div class="glass-tag unselected" style="width:auto;padding:8px 16px;font-size:12px;white-space:nowrap;">Accessories</div>
+        <div class="glass-tag unselected" style="width:auto;padding:8px 16px;font-size:12px;white-space:nowrap;">Bags</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="product-card">
+          <div class="product-img">👜</div>
+          <div class="product-info">
+            <div class="product-name">Canvas Tote</div>
+            <div class="product-price">$48.00</div>
+          </div>
+        </div>
+        <div class="product-card">
+          <div class="product-img">👕</div>
+          <div class="product-info">
+            <div class="product-name">Graphic Tee</div>
+            <div class="product-price">$35.00</div>
+          </div>
+        </div>
+        <div class="product-card">
+          <div class="product-img">🧢</div>
+          <div class="product-info">
+            <div class="product-name">Embroidered Cap</div>
+            <div class="product-price">$28.00</div>
+          </div>
+        </div>
+        <div class="product-card">
+          <div class="product-img">📿</div>
+          <div class="product-info">
+            <div class="product-name">Beaded Necklace</div>
+            <div class="product-price">$22.00</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ GROUPS ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Groups (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="section-title" style="margin-bottom:14px;">Groups</div>
+      <div class="search-bar mb-md">
+        <span class="search-icon">🔍</span>
+        <input placeholder="Find groups..." />
+      </div>
+      <div class="flex-col" style="gap:12px;">
+        <div class="group-card">
+          <div style="font:var(--font-button);">Fashion Forward</div>
+          <div style="font:var(--font-footnote);color:var(--text-secondary);margin-top:4px;">Exploring the future of sustainable fashion together</div>
+          <div class="flex-row items-center" style="gap:8px;margin-top:10px;">
+            <div class="group-members">
+              <div class="avatar"></div><div class="avatar"></div><div class="avatar"></div><div class="avatar"></div>
+            </div>
+            <span style="font:var(--font-micro);color:var(--text-disabled);">128 members</span>
+          </div>
+        </div>
+        <div class="group-card">
+          <div style="font:var(--font-button);">Sneaker Heads NYC</div>
+          <div style="font:var(--font-footnote);color:var(--text-secondary);margin-top:4px;">NYC sneaker culture, drops, and meetups</div>
+          <div class="flex-row items-center" style="gap:8px;margin-top:10px;">
+            <div class="group-members">
+              <div class="avatar"></div><div class="avatar"></div><div class="avatar"></div>
+            </div>
+            <span style="font:var(--font-micro);color:var(--text-disabled);">89 members</span>
+          </div>
+        </div>
+        <div class="group-card">
+          <div style="font:var(--font-button);">Vintage Finds</div>
+          <div style="font:var(--font-footnote);color:var(--text-secondary);margin-top:4px;">Share and discuss vintage fashion treasures</div>
+          <div class="flex-row items-center" style="gap:8px;margin-top:10px;">
+            <div class="group-members">
+              <div class="avatar"></div><div class="avatar"></div><div class="avatar"></div><div class="avatar"></div><div class="avatar"></div>
+            </div>
+            <span style="font:var(--font-micro);color:var(--text-disabled);">256 members</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ LEADERBOARD ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Leaderboard (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="flex-row items-center" style="margin-bottom:14px;">
+        <div class="back-btn">‹</div>
+        <div class="section-title" style="margin-left:12px;">Leaderboard</div>
+      </div>
+      <div class="flex-row" style="gap:8px;margin-bottom:18px;">
+        <div class="glass-tag selected" style="width:auto;padding:10px 18px;font-size:12px;">Weekly</div>
+        <div class="glass-tag unselected" style="width:auto;padding:10px 18px;font-size:12px;">Monthly</div>
+        <div class="glass-tag unselected" style="width:auto;padding:10px 18px;font-size:12px;">All Time</div>
+      </div>
+      <div class="flex-col" style="gap:10px;">
+        <div class="lb-row">
+          <div class="lb-rank gold">1</div>
+          <div class="avatar" style="width:40px;height:40px;"></div>
+          <div><div style="font:var(--font-button);">sarah_designs</div><div style="font:var(--font-micro);color:var(--text-disabled);">Designer</div></div>
+          <div class="lb-score">2,847 pts</div>
+        </div>
+        <div class="lb-row">
+          <div class="lb-rank silver">2</div>
+          <div class="avatar" style="width:40px;height:40px;"></div>
+          <div><div style="font:var(--font-button);">alex_rivera</div><div style="font:var(--font-micro);color:var(--text-disabled);">Stylist</div></div>
+          <div class="lb-score">2,531 pts</div>
+        </div>
+        <div class="lb-row">
+          <div class="lb-rank bronze">3</div>
+          <div class="avatar" style="width:40px;height:40px;"></div>
+          <div><div style="font:var(--font-button);">vintage_vault</div><div style="font:var(--font-micro);color:var(--text-disabled);">Enthusiast</div></div>
+          <div class="lb-score">2,104 pts</div>
+        </div>
+        <div class="lb-row">
+          <div class="lb-rank" style="color:var(--text-secondary);">4</div>
+          <div class="avatar" style="width:40px;height:40px;"></div>
+          <div><div style="font:var(--font-button);">jordan_lee</div><div style="font:var(--font-micro);color:var(--text-disabled);">Model</div></div>
+          <div class="lb-score">1,892 pts</div>
+        </div>
+        <div class="lb-row" style="background:rgba(255,255,255,0.14);border-color:rgba(255,255,255,0.3);">
+          <div class="lb-rank" style="color:var(--text-primary);">28</div>
+          <div class="avatar" style="width:40px;height:40px;"></div>
+          <div><div style="font:var(--font-button);">fashionista_k</div><div style="font:var(--font-micro);color:var(--text-disabled);">You</div></div>
+          <div class="lb-score">486 pts</div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MOODBOARD ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Moodboard (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg" style="padding-bottom:90px;">
+      <div class="flex-row items-center" style="margin-bottom:14px;">
+        <div class="back-btn">‹</div>
+        <div style="flex:1;margin-left:12px;">
+          <div style="font:var(--font-button);">Spring Inspo</div>
+          <div style="font:var(--font-micro);color:var(--text-disabled);">12 items</div>
+        </div>
+        <div class="back-btn" style="font-size:14px;">✎</div>
+        <div class="back-btn" style="font-size:14px;margin-left:8px;">↗</div>
+      </div>
+      <div class="mood-grid">
+        <div class="mood-cell">🖼</div>
+        <div class="mood-cell">🖼</div>
+        <div class="mood-cell">🖼</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;">
+        <div class="mood-cell" style="aspect-ratio:1;">🖼</div>
+        <div class="mood-cell" style="aspect-ratio:1;">🖼</div>
+        <div class="mood-cell" style="aspect-ratio:1;">🖼</div>
+      </div>
+      <button class="glass-btn secondary mt-lg" style="padding:10px 20px;font-size:14px;">+ Add to Moodboard</button>
+    </div>
+    <div class="tab-bar">
+      <div class="tab-item"><span class="tab-icon">🏠</span>Feed</div>
+      <div class="tab-item"><span class="tab-icon">🔍</span>Explore</div>
+      <div class="tab-item"><span class="tab-icon">💬</span>Messages</div>
+      <div class="tab-item"><span class="tab-icon">🔔</span>Alerts</div>
+      <div class="tab-item"><span class="tab-icon">👤</span>Profile</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div class="screen-wrapper">
+  <div class="screen-label">Settings (Projected)</div>
+  <div class="phone-frame">
+    <div class="glass-bg">
+      <div class="flex-row items-center" style="margin-bottom:18px;">
+        <div class="back-btn">‹</div>
+        <div class="section-title" style="margin-left:12px;">Settings</div>
+      </div>
+      <div class="glass-panel" style="margin-bottom:16px;">
+        <div class="flex-row items-center" style="gap:12px;">
+          <div class="photo-circle" style="width:56px;height:56px;font-size:24px;">👤</div>
+          <div>
+            <div style="font:var(--font-button);">Kash K</div>
+            <div style="font:var(--font-footnote);color:var(--text-disabled);">@fashionista_k</div>
+          </div>
+          <span style="margin-left:auto;color:var(--text-disabled);">›</span>
+        </div>
+      </div>
+      <div class="glass-panel">
+        <div class="settings-row">
+          <div class="settings-icon" style="background:rgba(0,122,255,0.2);color:#007aff;">🔔</div>
+          <span style="font:var(--font-body);">Notifications</span>
+          <span class="chevron">›</span>
+        </div>
+        <div class="settings-row">
+          <div class="settings-icon" style="background:rgba(52,199,89,0.2);color:#34c759;">🔒</div>
+          <span style="font:var(--font-body);">Privacy</span>
+          <span class="chevron">›</span>
+        </div>
+        <div class="settings-row">
+          <div class="settings-icon" style="background:rgba(255,149,0,0.2);color:#ff9500;">🎨</div>
+          <span style="font:var(--font-body);">Appearance</span>
+          <span class="chevron">›</span>
+        </div>
+        <div class="settings-row">
+          <div class="settings-icon" style="background:rgba(175,82,222,0.2);color:#af52de;">👤</div>
+          <span style="font:var(--font-body);">Account</span>
+          <span class="chevron">›</span>
+        </div>
+        <div class="settings-row">
+          <div class="settings-icon" style="background:rgba(255,255,255,0.08);color:var(--text-secondary);">❓</div>
+          <span style="font:var(--font-body);">Help & Support</span>
+          <span class="chevron">›</span>
+        </div>
+        <div class="settings-row" style="border-bottom:none;">
+          <div class="settings-icon" style="background:rgba(255,255,255,0.08);color:var(--text-secondary);">ℹ️</div>
+          <span style="font:var(--font-body);">About</span>
+          <span class="chevron">›</span>
+        </div>
+      </div>
+      <button class="glass-btn secondary mt-xl" style="color:#ff453a;border-color:rgba(255,69,58,0.3);">Log Out</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- end screen-grid -->
+
+<div style="text-align:center;padding:20px 24px 60px;color:var(--text-disabled);font:var(--font-footnote);">
+  Screens marked "Projected" are inferred from module structure — view files are currently stubs.<br>
+  Auth flow screens (Login + 12 signup steps) are fully implemented in SwiftUI.
+</div>
+
+</body>
+</html>
