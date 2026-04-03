@@ -8,52 +8,19 @@ struct SettingsService {
         after: [String: String],
         req: Request
     ) async throws {
-        var metadata: [String: String] = [
-            "module": "settings",
-            "change_scope": "privacy",
-            "target_type": "user",
-            "target_id": userID.uuidString,
-            "result": "success",
-            "actor_type": "user",
-            "request_id": req.correlationContext.requestID,
-            "trace_id": req.correlationContext.traceID,
-            "source": req.correlationContext.source
-        ]
-        for (key, value) in sanitize(before) {
-            metadata["before_\(key)"] = value
-        }
-        for (key, value) in sanitize(after) {
-            metadata["after_\(key)"] = value
-        }
-
         try await req.application.auditService.record(
-            AuditEvent(
-                id: UUID(),
+            AuditDescriptor(
                 action: "settings.privacy.change",
-                occurredAt: Date(),
-                actorID: userID,
-                targetID: userID,
-                metadata: metadata
-            )
+                targetType: "user",
+                targetID: userID.uuidString,
+                result: "success",
+                actorUserID: userID,
+                actorType: "user",
+                before: AuditRedaction.sanitize(before),
+                after: AuditRedaction.sanitize(after),
+                metadata: ["module": "settings", "change_scope": "privacy"]
+            ),
+            on: req
         )
-    }
-
-    private static func sanitize(_ values: [String: String]) -> [String: String] {
-        values.reduce(into: [:]) { partialResult, item in
-            let key = item.key.lowercased()
-            if key.contains("password")
-                || key.contains("token")
-                || key.contains("secret")
-                || key.contains("code")
-                || key.contains("email")
-                || key.contains("phone")
-                || key.contains("destination")
-                || key.contains("identifier")
-            {
-                partialResult[item.key] = "[redacted]"
-            } else {
-                partialResult[item.key] = item.value
-            }
-        }
     }
 }
