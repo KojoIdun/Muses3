@@ -57,7 +57,18 @@
 - Required permission: `deployment.manage`
 - Captures version, environment, actor, notes, and timestamp.
 
-## 5) Health and Readiness
+## 5) API edge protections
+
+### Global rate limiting
+- Middleware: `GlobalRateLimitMiddleware`
+- Controls: `GLOBAL_RATE_LIMIT_PER_WINDOW`, `GLOBAL_RATE_LIMIT_WINDOW_SECONDS`
+- Emits headers: `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+
+### CORS
+- Middleware: `CORSMiddleware`
+- Controls: `CORS_ALLOW_ORIGIN`, `CORS_ALLOW_METHODS`, `CORS_ALLOW_HEADERS`
+
+## 6) Health and Readiness
 
 - `GET /health`: liveness (`{"status":"ok"}`).
 - `GET /readiness`: dependency readiness summary (database and key table checks).

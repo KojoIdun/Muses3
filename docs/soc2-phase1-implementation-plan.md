@@ -180,11 +180,12 @@ This section tracks implemented line volume against the report estimate (~3000â€
 - Session audit trail module + tests commit: **+263** lines
 - Operations query filters + pagination commit: **+262** lines
 - Operations integrity hash verification commit: **+257** lines
+- Global rate limiting + CORS middleware commit: **+254** lines
 
-**Running subtotal:** **2600** lines added.
+**Running subtotal:** **2854** lines added.
 
 **Estimated remaining after subtotal:**
-- Against 3000-line lower bound: **~400 lines remaining**
-- Against 4000-line upper bound: **~1400 lines remaining**
+- Against 3000-line lower bound: **~146 lines remaining**
+- Against 4000-line upper bound: **~1146 lines remaining**
 
 > Note: tally uses git insertions as a practical proxy for implementation volume.

@@ -13,6 +13,8 @@ public func configure(_ app: Application) async throws {
     /// 3) error middleware so route/service errors become stable JSON responses,
     /// 4) request trace persistence runs inside the error wrapper so both success
     ///    and failure paths can be recorded.
+    app.middleware.use(CORSMiddleware())
+    app.middleware.use(GlobalRateLimitMiddleware())
     app.middleware.use(SessionTokenAuthMiddleware())
     app.middleware.use(AuthenticatedActorMiddleware())
     app.middleware.use(RequestIDMiddleware())
