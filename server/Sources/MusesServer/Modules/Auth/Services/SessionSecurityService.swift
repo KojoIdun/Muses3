@@ -19,6 +19,17 @@ enum SessionSecurityService {
                 session.revokedAt = Date()
                 session.revokedReason = "concurrent_session_limit"
                 try await session.save(on: req.db)
+                await SessionAuditService.record(
+                    userID: userID,
+                    sessionID: session.id,
+                    eventType: SessionAuditEvent.revokedConcurrentLimit.rawValue,
+                    metadata: [
+                        "reason": "concurrent_session_limit",
+                        "max_sessions": String(maxSessions)
+                    ],
+                    on: req.db,
+                    logger: req.logger
+                )
             }
         }
 
@@ -26,6 +37,19 @@ enum SessionSecurityService {
         let expiresAt = TokenGenerator.defaultExpiry()
         let session = Session(userID: userID, token: token, expiresAt: expiresAt, lastSeenAt: Date())
         try await session.save(on: req.db)
+
+        await SessionAuditService.record(
+            userID: userID,
+            sessionID: session.id,
+            eventType: SessionAuditEvent.issued.rawValue,
+            metadata: [
+                "expires_at": ISO8601DateFormatter().string(from: expiresAt),
+                "max_sessions": String(maxSessions)
+            ],
+            on: req.db,
+            logger: req.logger
+        )
+
         return session
     }
 
@@ -39,6 +63,15 @@ enum SessionSecurityService {
             session.revokedAt = Date()
             session.revokedReason = reason
             try await session.save(on: req.db)
+
+            await SessionAuditService.record(
+                userID: userID,
+                sessionID: session.id,
+                eventType: SessionAuditEvent.revokedUserRequest.rawValue,
+                metadata: ["reason": reason],
+                on: req.db,
+                logger: req.logger
+            )
         }
 
         return sessions.count

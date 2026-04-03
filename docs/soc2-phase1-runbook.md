@@ -22,6 +22,10 @@
 - Endpoint: `POST /auth/sessions/revoke-all`
 - Effect: marks all active sessions revoked for current actor.
 
+### Session audit evidence
+- Table: `session_audit`
+- Event types emitted: `session.issued`, `session.authenticated`, `session.revoked.concurrent_limit`, `session.revoked.user_request`.
+
 ## 3) Incident Response Operations
 
 ### Create incident

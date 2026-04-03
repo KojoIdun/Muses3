@@ -17,6 +17,18 @@ struct SessionTokenAuthMiddleware: AsyncMiddleware {
                 type: "user",
                 isAuthenticated: true
             )
+
+            await SessionAuditService.record(
+                userID: session.$user.id,
+                sessionID: session.id,
+                eventType: SessionAuditEvent.authenticated.rawValue,
+                metadata: [
+                    "path": request.url.path,
+                    "method": request.method.string
+                ],
+                on: request.db,
+                logger: request.logger
+            )
         }
 
         return try await next.respond(to: request)

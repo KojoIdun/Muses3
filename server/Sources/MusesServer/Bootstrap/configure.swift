@@ -57,6 +57,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateUser())
     app.migrations.add(CreateSession())
     app.migrations.add(AddSessionSecurityColumns())
+    app.migrations.add(CreateSessionAuditRecord())
     app.migrations.add(CreateVerificationCode())
     app.migrations.add(CreateSignupDraft())
     app.migrations.add(AddSignupFieldsToUser())

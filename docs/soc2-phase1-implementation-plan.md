@@ -177,11 +177,12 @@ This section tracks implemented line volume against the report estimate (~3000â€
 - Retention scheduler + encryption verification tests commit: **+119** lines
 - Compliance monitor scoring + validation tests commit: **+98** lines
 - Compliance evidence export + retention dry-run commit: **+266** lines
+- Session audit trail module + tests commit: **+263** lines
 
-**Running subtotal:** **1818** lines added.
+**Running subtotal:** **2081** lines added.
 
 **Estimated remaining after subtotal:**
-- Against 3000-line lower bound: **~1182 lines remaining**
-- Against 4000-line upper bound: **~2182 lines remaining**
+- Against 3000-line lower bound: **~919 lines remaining**
+- Against 4000-line upper bound: **~1919 lines remaining**
 
 > Note: tally uses git insertions as a practical proxy for implementation volume.
