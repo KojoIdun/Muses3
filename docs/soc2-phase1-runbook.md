@@ -57,3 +57,8 @@
 - Endpoint: `POST /compliance/retention/run`
 - Retention days: `OBSERVABILITY_RETENTION_DAYS` (default 30)
 - Deletes stale request traces, audit logs, and error events.
+
+### Scheduler controls
+- `OBSERVABILITY_RETENTION_SCHEDULER_ENABLED` (default enabled)
+- `OBSERVABILITY_RETENTION_INTERVAL_HOURS` (default 24)
+- Scheduler starts on app boot and stops on shutdown.
