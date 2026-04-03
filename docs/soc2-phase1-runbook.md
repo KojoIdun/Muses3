@@ -52,10 +52,16 @@
 ### Compliance snapshot
 - Endpoint: `GET /compliance/status`
 - Required permission: `compliance.view`
-- Returns per-control checks plus summary score (`pass/warn/fail`, score percent).
+- Returns per-control checks plus summary score (`pass/warn/fail`, score percent, score band).
+
+### Control evidence export
+- Endpoint: `GET /compliance/evidence`
+- Required permission: `compliance.view`
+- Returns point-in-time evidence payload for implemented Phase 1 controls.
 
 ### Retention run
 - Endpoint: `POST /compliance/retention/run`
+- Dry-run endpoint: `POST /compliance/retention/dry-run`
 - Retention days: `OBSERVABILITY_RETENTION_DAYS` (default 30)
 - Deletes stale request traces, audit logs, and error events.
 

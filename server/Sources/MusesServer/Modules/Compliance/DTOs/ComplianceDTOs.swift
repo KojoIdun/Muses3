@@ -12,6 +12,7 @@ struct ComplianceSummaryDTO: Content {
     let warnCount: Int
     let failCount: Int
     let scorePercent: Int
+    let scoreBand: String
 }
 
 struct ComplianceSnapshotDTO: Content {
@@ -25,4 +26,20 @@ struct RetentionRunResultDTO: Content {
     let auditsDeleted: Int
     let errorsDeleted: Int
     let cutoffISO8601: String
+    let retentionDays: Int
+    let dryRun: Bool
+    let executionMillis: Int
+}
+
+struct ComplianceEvidenceItemDTO: Content {
+    let control: String
+    let state: String
+    let observedAt: Date
+    let evidence: [String: String]
+}
+
+struct ComplianceEvidenceResponseDTO: Content {
+    let generatedAt: Date
+    let environment: String
+    let items: [ComplianceEvidenceItemDTO]
 }

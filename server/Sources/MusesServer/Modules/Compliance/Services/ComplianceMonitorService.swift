@@ -56,22 +56,36 @@ enum ComplianceMonitorService {
             )
         ]
 
+        return ComplianceSnapshotDTO(
+            generatedAt: Date(),
+            checks: checks,
+            summary: makeSummary(from: checks)
+        )
+    }
+
+
+    static func makeSummary(from checks: [ComplianceCheckResultDTO]) -> ComplianceSummaryDTO {
         let passCount = checks.filter { $0.status == "pass" }.count
         let warnCount = checks.filter { $0.status == "warn" }.count
         let failCount = checks.filter { $0.status == "fail" }.count
         let totalChecks = checks.count
         let scorePercent = Int((Double(passCount) / Double(max(1, totalChecks))) * 100.0)
 
-        return ComplianceSnapshotDTO(
-            generatedAt: Date(),
-            checks: checks,
-            summary: ComplianceSummaryDTO(
-                totalChecks: totalChecks,
-                passCount: passCount,
-                warnCount: warnCount,
-                failCount: failCount,
-                scorePercent: scorePercent
-            )
+        let scoreBand: String
+        switch scorePercent {
+        case 90...100: scoreBand = "excellent"
+        case 75..<90: scoreBand = "good"
+        case 60..<75: scoreBand = "needs_improvement"
+        default: scoreBand = "high_risk"
+        }
+
+        return ComplianceSummaryDTO(
+            totalChecks: totalChecks,
+            passCount: passCount,
+            warnCount: warnCount,
+            failCount: failCount,
+            scorePercent: scorePercent,
+            scoreBand: scoreBand
         )
     }
 
