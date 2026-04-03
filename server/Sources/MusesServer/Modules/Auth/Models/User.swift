@@ -26,6 +26,12 @@ final class User: Model { // final avoids subclassing and Model is required for 
     @OptionalField(key: "phone") // Optional because some accounts may use email instead.
     var phone: String? // Phone identifier when present.
 
+    @OptionalField(key: "email_encrypted")
+    var emailEncrypted: String?
+
+    @OptionalField(key: "phone_encrypted")
+    var phoneEncrypted: String?
+
     @Field(key: "password_hash") // Required bcrypt hash column; plaintext must never be stored.
     var passwordHash: String // Stored password hash used during login verification.
 
@@ -59,6 +65,15 @@ final class User: Model { // final avoids subclassing and Model is required for 
     @OptionalField(key: "location_city") // Optional because location is not required for account creation.
     var locationCity: String? // Stores city when location was allowed/provided.
 
+    @OptionalField(key: "location_country_code_encrypted")
+    var locationCountryCodeEncrypted: String?
+
+    @OptionalField(key: "location_region_code_encrypted")
+    var locationRegionCodeEncrypted: String?
+
+    @OptionalField(key: "location_city_encrypted")
+    var locationCityEncrypted: String?
+
     @OptionalField(key: "guidelines_version_accepted") // Optional because older rows may predate this migration.
     var guidelinesVersionAccepted: String? // Stores the accepted terms/guidelines version.
 
@@ -84,6 +99,8 @@ final class User: Model { // final avoids subclassing and Model is required for 
         username: String, // Required because login and uniqueness depend on it.
         email: String? = nil, // Optional because not every user signs up with email.
         phone: String? = nil, // Optional because not every user signs up with phone.
+        emailEncrypted: String? = nil,
+        phoneEncrypted: String? = nil,
         passwordHash: String, // Required because the database requires it and login depends on it.
         phoneVerified: Bool = false, // Safe default aligned with DB default for unverified new accounts.
         emailVerified: Bool = false, // Safe default aligned with DB default for unverified new accounts.
@@ -95,6 +112,9 @@ final class User: Model { // final avoids subclassing and Model is required for 
         locationCountryCode: String? = nil, // Optional because location may be skipped.
         locationRegionCode: String? = nil, // Optional because location may be skipped.
         locationCity: String? = nil, // Optional because location may be skipped.
+        locationCountryCodeEncrypted: String? = nil,
+        locationRegionCodeEncrypted: String? = nil,
+        locationCityEncrypted: String? = nil,
         guidelinesVersionAccepted: String? = nil, // Optional because terms acceptance happens later in signup.
         guidelinesAcceptedAt: Date? = nil, // Optional because terms acceptance happens later in signup.
         profilePhotoKey: String? = nil, // Optional because profile photo is skippable.
@@ -104,6 +124,8 @@ final class User: Model { // final avoids subclassing and Model is required for 
         self.username = username // Store normalized username for login and uniqueness.
         self.email = email // Store email if available.
         self.phone = phone // Store phone if available.
+        self.emailEncrypted = emailEncrypted
+        self.phoneEncrypted = phoneEncrypted
         self.passwordHash = passwordHash // Store bcrypt hash only.
         self.phoneVerified = phoneVerified // Store committed phone verification state.
         self.emailVerified = emailVerified // Store committed email verification state.
@@ -115,6 +137,9 @@ final class User: Model { // final avoids subclassing and Model is required for 
         self.locationCountryCode = locationCountryCode // Store optional country code.
         self.locationRegionCode = locationRegionCode // Store optional region/state code.
         self.locationCity = locationCity // Store optional city.
+        self.locationCountryCodeEncrypted = locationCountryCodeEncrypted
+        self.locationRegionCodeEncrypted = locationRegionCodeEncrypted
+        self.locationCityEncrypted = locationCityEncrypted
         self.guidelinesVersionAccepted = guidelinesVersionAccepted // Store accepted guidelines version.
         self.guidelinesAcceptedAt = guidelinesAcceptedAt // Store guidelines acceptance timestamp.
         self.profilePhotoKey = profilePhotoKey // Store optional profile photo media key.
