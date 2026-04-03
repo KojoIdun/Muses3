@@ -1,0 +1,37 @@
+import Fluent
+import Vapor
+
+final class DeploymentRecord: Model {
+    static let schema = "deployment_records"
+
+    @ID(key: .id)
+    var id: UUID?
+
+    @Field(key: "version")
+    var version: String
+
+    @Field(key: "environment")
+    var environment: String
+
+    @OptionalField(key: "actor_user_id")
+    var actorUserID: UUID?
+
+    @OptionalField(key: "notes")
+    var notes: String?
+
+    @Field(key: "deployed_at")
+    var deployedAt: Date
+
+    init() {}
+
+    init(id: UUID? = nil, version: String, environment: String, actorUserID: UUID? = nil, notes: String? = nil, deployedAt: Date) {
+        self.id = id
+        self.version = version
+        self.environment = environment
+        self.actorUserID = actorUserID
+        self.notes = notes
+        self.deployedAt = deployedAt
+    }
+}
+
+extension DeploymentRecord: @unchecked Sendable {}
