@@ -10,12 +10,12 @@ public protocol TelemetryCatalogVerifying: Sendable {
     func verifyCatalogVersion(localVersion: String) async -> TelemetryCatalogVerificationResult
 }
 
-public actor HTTPTelemetryCatalogVerifier: TelemetryCatalogVerifying {
+public final class HTTPTelemetryCatalogVerifier: TelemetryCatalogVerifying {
     private let session: URLSession
     private let baseURL: URL
     private let decoder: JSONDecoder
 
-    public nonisolated init(
+    public init(
         session: URLSession = .shared,
         baseURL: URL = NetworkEnvironment.currentBaseURL,
         decoder: JSONDecoder = JSONDecoder()

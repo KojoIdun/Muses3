@@ -1,3 +1,4 @@
+#if canImport(XCTest)
 import XCTest
 @testable import Muses3
 
@@ -108,3 +109,5 @@ private actor RecordingDeliveryDiagnostics: ObservabilityDeliveryDiagnosing {
     func recordCrashUploadSucceeded(reportCount _: Int, deliveredCount _: Int, failedCount _: Int) async {}
     func recordCrashUploadFailed(reportCount _: Int, reason _: String) async {}
 }
+
+#endif

@@ -1,12 +1,12 @@
 import Foundation
 
-public actor HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering {
+public final class HTTPTelemetryBatchDeliverer: TelemetryBatchDelivering {
     private let session: URLSession
     private let baseURL: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    public nonisolated init(
+    public init(
         session: URLSession = .shared,
         baseURL: URL = NetworkEnvironment.currentBaseURL,
         encoder: JSONEncoder = JSONEncoder(),
