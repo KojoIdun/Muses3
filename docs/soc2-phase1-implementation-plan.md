@@ -162,3 +162,21 @@ Phase 1 is complete only when all conditions below are true:
 ## 8) Expected Outcome After Phase 1
 
 If implemented as planned, Muses3 should materially reduce SOC 2 exposure by closing all currently targeted Critical and High gaps in application controls, while setting a clear foundation for Phase 2 infrastructure and governance enhancements.
+
+---
+
+## 9) Implementation Progress Tally
+
+This section tracks implemented line volume against the report estimate (~3000–4000 lines) so we can measure remaining Phase 1 scope.
+
+- Baseline planning doc commit: **+164** lines
+- Initial Phase 1 controls commit: **+828** lines
+- Current verification hardening/tests commit: **+57** lines
+
+**Running subtotal:** **1049** lines added.
+
+**Estimated remaining after subtotal:**
+- Against 3000-line lower bound: **~1951 lines remaining**
+- Against 4000-line upper bound: **~2951 lines remaining**
+
+> Note: tally uses git insertions as a practical proxy for implementation volume.
