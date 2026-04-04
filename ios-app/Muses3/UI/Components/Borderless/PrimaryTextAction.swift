@@ -16,8 +16,7 @@ struct PrimaryTextAction: View {
         )
 
         Button(action: action) {
-            HStack {
-                Spacer()
+            Group {
                 if isLoading {
                     ProgressView()
                 } else {
@@ -25,11 +24,11 @@ struct PrimaryTextAction: View {
                         .font(theme.typography.action)
                         .fontWeight(.semibold)
                 }
-                Spacer()
             }
             .foregroundStyle(style.foregroundColor)
-            .padding(.vertical, theme.spacing.lg)
-            .contentShape(Rectangle())
+            .padding(.horizontal, theme.spacing.md)
+            .frame(minHeight: 36)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .opacity(style.opacity)
