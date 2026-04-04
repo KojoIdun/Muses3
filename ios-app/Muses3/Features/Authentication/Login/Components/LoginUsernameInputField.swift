@@ -29,6 +29,10 @@ struct LoginUsernameInputField: UIViewRepresentable {
         let textField = UITextField(frame: .zero)
         textField.delegate = context.coordinator
         textField.placeholder = placeholder
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: Self.placeholderColor(for: textField.traitCollection)]
+        )
         textField.text = text
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .sentences
@@ -41,7 +45,19 @@ struct LoginUsernameInputField: UIViewRepresentable {
         return textField
     }
 
+    private static func placeholderColor(for traits: UITraitCollection) -> UIColor {
+        if traits.userInterfaceStyle == .dark {
+            return UIColor.white.withAlphaComponent(0.65)
+        }
+
+        return UIColor.black.withAlphaComponent(0.55)
+    }
+
     func updateUIView(_ uiView: UITextField, context: Context) {
+        uiView.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: Self.placeholderColor(for: uiView.traitCollection)]
+        )
         let normalized = context.coordinator.normalizeIdentifier(text)
         if uiView.text != normalized {
             context.coordinator.beginProgrammaticSync()
