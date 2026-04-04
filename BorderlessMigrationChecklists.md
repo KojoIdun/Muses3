@@ -12,15 +12,15 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 > - `[ ]` not done yet
 
 ### Phase 0 — Rename docs folder
-- [ ] Rename `NewUISystem/` → `BorderlessUISystem/`
-- [ ] `BorderlessUISystem/DesignSystem.txt` (rewritten in Phase 4)
-- [ ] `BorderlessUISystem/ThemeEngine.txt` (rewritten in Phase 4)
-- [ ] `BorderlessUISystem/ViewRoleSystem.txt` (rewritten in Phase 4)
-- [ ] `BorderlessUISystem/ComponentLibrary.txt` (rewritten in Phase 4)
-- [ ] `BorderlessUISystem/LayoutLayer.txt` (rewritten in Phase 4)
-- [ ] `BorderlessUISystem/ScreenContainer.txt` (rewritten in Phase 4)
-- [ ] `BorderlessUISystem/StylingGuide.txt` (rewritten in Phase 4)
-- [ ] Update cross-references from `NewUISystem/` paths in repo docs
+- [x] Rename `NewUISystem/` → `BorderlessUISystem/`
+- [x] `BorderlessUISystem/DesignSystem.txt` (rewritten in Phase 4)
+- [x] `BorderlessUISystem/ThemeEngine.txt` (rewritten in Phase 4)
+- [x] `BorderlessUISystem/ViewRoleSystem.txt` (rewritten in Phase 4)
+- [x] `BorderlessUISystem/ComponentLibrary.txt` (rewritten in Phase 4)
+- [x] `BorderlessUISystem/LayoutLayer.txt` (rewritten in Phase 4)
+- [x] `BorderlessUISystem/ScreenContainer.txt` (rewritten in Phase 4)
+- [x] `BorderlessUISystem/StylingGuide.txt` (rewritten in Phase 4)
+- [x] Update cross-references from `NewUISystem/` paths in repo docs (remaining references are intentionally historical in migration planning docs)
 
 ### Phase 1A — Tokens
 - [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/ColorTokens.swift`
@@ -118,9 +118,9 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 ## 2) Phase Completion Checklist ("phase done / not done")
 
 ### Phase 0 complete when all are true
-- [ ] `NewUISystem/` folder no longer exists and has been replaced by `BorderlessUISystem/`
-- [ ] All 7 docs are present under `BorderlessUISystem/`
-- [ ] All repo references to `NewUISystem/` are updated or intentionally documented
+- [x] `NewUISystem/` folder no longer exists and has been replaced by `BorderlessUISystem/`
+- [x] All 7 docs are present under `BorderlessUISystem/`
+- [x] All repo references to `NewUISystem/` are updated or intentionally documented
 
 ### Phase 1 complete when all are true
 - [ ] Borderless token additions exist and compile
