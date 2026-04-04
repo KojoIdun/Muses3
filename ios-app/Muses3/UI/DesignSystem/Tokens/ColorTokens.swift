@@ -24,4 +24,21 @@ enum ColorTokens {
     /// Source: `StylingGuide.txt` text primary/selected values.
     static let textPrimary = Color.white
     static let textSelected = Color.black
+
+    // Borderless semantic colors
+    static let borderlessBackground = Color.white
+    static let borderlessSurface = Color(white: 0.97)
+    static let borderlessTextPrimary = Color.black
+    static let borderlessTextSecondary = Color.black.opacity(0.6)
+    static let borderlessTextMuted = Color.black.opacity(0.4)
+    static let borderlessAccent = Color.black
+    static let borderlessDividerSubtle = Color.black.opacity(0.08)
+    static let borderlessDestructive = Color.red
+    static let borderlessSuccess = Color.green
+    static let borderlessWarning = Color.orange
+    static let borderlessOverlay = Color.black.opacity(0.6)
+    static let borderlessInputFill = Color.black.opacity(0.04)
+    static let borderlessActiveLine = Color.black
+    static let borderlessTrack = Color.black.opacity(0.08)
+
 }
