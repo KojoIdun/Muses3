@@ -26,19 +26,27 @@ struct SignupHeader: View {
                     await presenter.onTapSignupBack()
                 }
             } label: {
-                Image(systemName: "chevron.left")
-                    .font(theme.typography.label)
-                    .foregroundStyle(backStyle.foregroundColor)
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.white)
                     .frame(width: 40, height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .opacity(backStyle.opacity)
 
-            BorderlessStepIndicator(current: flow.stepIndex, total: flow.totalSteps)
+            BorderlessStepIndicator(
+                current: flow.stepIndex,
+                total: flow.totalSteps,
+                textColor: Color.white.opacity(0.92),
+                trackColor: Color.white.opacity(0.28),
+                progressColor: Color.white
+            )
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal)
-        .padding(.top, theme.spacing.sm)
+         .padding(.top, theme.spacing.sm)
+        .padding(.bottom, theme.spacing.xs)
+        .background(Color.black)
     }
 }

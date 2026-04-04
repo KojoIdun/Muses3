@@ -38,6 +38,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
                 Text("Welcome back") // Screen title.
                     .font(theme.typography.display) // Borderless display token.
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Text("Log in with your username, email, or phone number.")
                     .font(theme.typography.micro)
@@ -65,8 +66,8 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedUsernameInput()
                                 }
                             )
+                                .frame(height: 44)
                                 .padding(.horizontal, theme.spacing.md)
-                                .padding(.vertical, theme.spacing.sm)
                                 .background(
                                     RoundedRectangle(cornerRadius: RadiiTokens.borderlessInput)
                                         .fill(theme.colors.inputFill)
@@ -98,8 +99,8 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedPasswordInput()
                                 }
                             )
+                                .frame(height: 44)
                                 .padding(.horizontal, theme.spacing.md)
-                                .padding(.vertical, theme.spacing.sm)
                                 .background(
                                     RoundedRectangle(cornerRadius: RadiiTokens.borderlessInput)
                                         .fill(theme.colors.inputFill)

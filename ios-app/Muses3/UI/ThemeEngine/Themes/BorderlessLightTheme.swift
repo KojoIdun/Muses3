@@ -20,8 +20,8 @@ struct BorderlessLightTheme: ThemeProtocol {
         primaryActionFill: .black,
         background: .white,
         surface: Color(white: 0.97),
-        textSecondary: Color.black.opacity(0.6),
-        textMuted: Color.black.opacity(0.4),
+        textSecondary: Color.black.opacity(0.72),
+        textMuted: Color.black.opacity(0.52),
         accent: .black,
         dividerSubtle: Color.black.opacity(0.08),
         destructive: .red,
@@ -30,7 +30,7 @@ struct BorderlessLightTheme: ThemeProtocol {
         overlay: Color.black.opacity(0.6),
         inputFill: Color.black.opacity(0.04),
         activeLine: .black,
-        track: Color.black.opacity(0.08)
+        track: Color.black.opacity(0.16)
     )
 
     let typography = ThemeTypography(
