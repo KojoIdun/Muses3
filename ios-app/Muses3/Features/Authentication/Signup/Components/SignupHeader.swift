@@ -20,35 +20,25 @@ struct SignupHeader: View {
             state: RoleState()
         )
 
-        HStack(spacing: 12) {
+        HStack(spacing: theme.spacing.md) {
             Button {
                 Task {
                     await presenter.onTapSignupBack()
                 }
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(theme.typography.label)
                     .foregroundStyle(backStyle.foregroundColor)
                     .frame(width: 40, height: 40)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(backStyle.backgroundColor)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(backStyle.borderColor, lineWidth: 1)
-                    )
-                    .shadow(
-                        color: backStyle.shadowColor,
-                        radius: theme.elevation.unselectedTagShadowRadius
-                    )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .opacity(backStyle.opacity)
 
-            GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
+            BorderlessStepIndicator(current: flow.stepIndex, total: flow.totalSteps)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal)
-        .padding(.top, 8)
+        .padding(.top, theme.spacing.sm)
     }
 }
