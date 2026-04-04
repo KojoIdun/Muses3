@@ -32,11 +32,11 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [x] `ios-app/Muses3/UI/DesignSystem/Tokens/DensityTokens.swift` (new)
 
 ### Phase 1B — Primitives
-- [ ] `ios-app/Muses3/UI/DesignSystem/Primitives/BorderlessCanvas.swift` (new)
-- [ ] `ios-app/Muses3/UI/DesignSystem/Primitives/ContentRail.swift` (new)
-- [ ] `ios-app/Muses3/UI/DesignSystem/Primitives/ActiveLine.swift` (new)
-- [ ] `ios-app/Muses3/UI/DesignSystem/Primitives/MetricRing.swift` (new)
-- [ ] `ios-app/Muses3/UI/DesignSystem/Primitives/QuietDivider.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Primitives/BorderlessCanvas.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Primitives/ContentRail.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Primitives/ActiveLine.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Primitives/MetricRing.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Primitives/QuietDivider.swift` (new)
 
 ### Phase 1C — Theme engine
 - [ ] `ios-app/Muses3/UI/ThemeEngine/ThemeProtocol.swift`
