@@ -8,4 +8,10 @@ enum RadiiTokens {
     static let cardSmall: CGFloat = 20
     static let cardMedium: CGFloat = 22
     static let cardLarge: CGFloat = 24
+
+    // Borderless minimal radii
+    static let borderlessInput: CGFloat = 8
+    static let borderlessCard: CGFloat = 12
+    static let borderlessNone: CGFloat = 0
+
 }
