@@ -26,11 +26,12 @@ struct SignupHeader: View {
                     await presenter.onTapSignupBack()
                 }
             } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(theme.colors.textPrimary)
-                    .frame(width: 40, height: 40)
-                    .contentShape(Rectangle())
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .opacity(backStyle.opacity)
