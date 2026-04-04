@@ -18,4 +18,74 @@ struct ThemeColors {
     let iconButtonStroke: Color
 
     let primaryActionFill: Color
+
+    // Borderless semantic colors
+    let background: Color
+    let surface: Color
+    let textSecondary: Color
+    let textMuted: Color
+    let accent: Color
+    let dividerSubtle: Color
+    let destructive: Color
+    let success: Color
+    let warning: Color
+    let overlay: Color
+    let inputFill: Color
+    let activeLine: Color
+    let track: Color
+
+    init(
+        appBackgroundGradient: [Color],
+        textPrimary: Color,
+        textOnAccent: Color,
+        error: Color,
+        glassSurface: Color,
+        glassStroke: Color,
+        tagSelectedFill: Color,
+        tagUnselectedFill: Color,
+        tagStroke: Color,
+        iconButtonFill: Color,
+        iconButtonStroke: Color,
+        primaryActionFill: Color,
+        background: Color = .black,
+        surface: Color = Color(white: 0.1),
+        textSecondary: Color = .white.opacity(0.6),
+        textMuted: Color = .white.opacity(0.4),
+        accent: Color = .white,
+        dividerSubtle: Color = .white.opacity(0.08),
+        destructive: Color? = nil,
+        success: Color = .green,
+        warning: Color = .orange,
+        overlay: Color = .black.opacity(0.6),
+        inputFill: Color = .white.opacity(0.04),
+        activeLine: Color = .white,
+        track: Color = .white.opacity(0.08)
+    ) {
+        self.appBackgroundGradient = appBackgroundGradient
+        self.textPrimary = textPrimary
+        self.textOnAccent = textOnAccent
+        self.error = error
+        self.glassSurface = glassSurface
+        self.glassStroke = glassStroke
+        self.tagSelectedFill = tagSelectedFill
+        self.tagUnselectedFill = tagUnselectedFill
+        self.tagStroke = tagStroke
+        self.iconButtonFill = iconButtonFill
+        self.iconButtonStroke = iconButtonStroke
+        self.primaryActionFill = primaryActionFill
+
+        self.background = background
+        self.surface = surface
+        self.textSecondary = textSecondary
+        self.textMuted = textMuted
+        self.accent = accent
+        self.dividerSubtle = dividerSubtle
+        self.destructive = destructive ?? error
+        self.success = success
+        self.warning = warning
+        self.overlay = overlay
+        self.inputFill = inputFill
+        self.activeLine = activeLine
+        self.track = track
+    }
 }

@@ -11,9 +11,19 @@ struct ScreenContainer<Content: View>: View {
         self.content = content()
     }
 
+    private var isBorderlessTheme: Bool {
+        theme.id.hasPrefix("borderless")
+    }
+
     var body: some View {
         ZStack {
-            GlassBackground()
+            if isBorderlessTheme {
+                BorderlessCanvas {
+                    EmptyView()
+                }
+            } else {
+                GlassBackground()
+            }
 
             VStack(spacing: theme.spacing.sectionSpacing) {
                 content
