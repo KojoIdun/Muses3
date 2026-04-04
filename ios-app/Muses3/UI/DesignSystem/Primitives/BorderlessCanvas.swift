@@ -9,12 +9,8 @@ struct BorderlessCanvas<Content: View>: View {
         self.content = content()
     }
 
-    private var backgroundColor: Color {
-        theme.id.lowercased().contains("dark") ? Color.black : ColorTokens.borderlessBackground
-    }
-
     var body: some View {
-        backgroundColor
+        theme.colors.background
             .ignoresSafeArea()
             .overlay {
                 content
@@ -25,6 +21,6 @@ struct BorderlessCanvas<Content: View>: View {
 #Preview {
     BorderlessCanvas {
         Text("Borderless Canvas")
-            .foregroundStyle(ColorTokens.borderlessTextPrimary)
+            .foregroundStyle(BorderlessLightTheme().colors.textPrimary)
     }
 }

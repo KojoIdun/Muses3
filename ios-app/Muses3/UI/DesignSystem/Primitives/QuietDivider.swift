@@ -1,9 +1,11 @@
 import SwiftUI
 
 struct QuietDivider: View {
+    @Environment(\.theme) private var theme
+
     var body: some View {
         Rectangle()
-            .fill(ColorTokens.borderlessDividerSubtle)
+            .fill(theme.colors.dividerSubtle)
             .frame(height: 0.5)
             .accessibilityHidden(true)
     }

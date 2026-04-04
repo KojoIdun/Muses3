@@ -1,24 +1,26 @@
 import SwiftUI
 
 struct BorderlessProfileHeader: View {
+    @Environment(\.theme) private var theme
+
     let name: String
     let subtitle: String
     let metricValue: Int
     let metricProgress: Double
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .top, spacing: theme.spacing.lg) {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
                 Text(name)
-                    .font(TypographyTokens.display)
-                    .foregroundStyle(ColorTokens.borderlessTextPrimary)
+                    .font(theme.typography.display)
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Text(subtitle)
-                    .font(TypographyTokens.subtitle)
-                    .foregroundStyle(ColorTokens.borderlessTextSecondary)
+                    .font(theme.typography.subtitle)
+                    .foregroundStyle(theme.colors.textSecondary)
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: theme.spacing.sm)
 
             MetricRing(progress: metricProgress, value: metricValue)
         }

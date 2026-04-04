@@ -2,6 +2,8 @@ import SwiftUI
 import Foundation
 
 struct MetricRing: View {
+    @Environment(\.theme) private var theme
+
     let progress: Double
     let value: Int
 
@@ -11,20 +13,20 @@ struct MetricRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(ColorTokens.borderlessTrack, lineWidth: lineWidth)
+                .stroke(theme.colors.track, lineWidth: lineWidth)
 
             Circle()
                 .trim(from: 0, to: clampedProgress)
                 .stroke(
-                    ColorTokens.borderlessAccent,
+                    theme.colors.accent,
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: MotionTokens.settling), value: clampedProgress)
+                .animation(.easeOut(duration: theme.motion.settling), value: clampedProgress)
 
             Text(value.abbreviated())
-                .font(TypographyTokens.metric)
-                .foregroundStyle(ColorTokens.borderlessTextPrimary)
+                .font(theme.typography.metric)
+                .foregroundStyle(theme.colors.textPrimary)
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
