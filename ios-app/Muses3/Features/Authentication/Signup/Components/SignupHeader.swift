@@ -27,9 +27,9 @@ struct SignupHeader: View {
                 }
             } label: {
                 Image(systemName: "chevron.backward")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(theme.colors.textPrimary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 42, height: 42)
                     .background(.ultraThinMaterial, in: Circle())
                     .contentShape(Circle())
             }
@@ -40,6 +40,6 @@ struct SignupHeader: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal)
-        .padding(.top, theme.spacing.sm)
+        .padding(.top, theme.spacing.lg)
     }
 }

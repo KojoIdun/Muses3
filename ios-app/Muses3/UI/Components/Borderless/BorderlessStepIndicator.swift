@@ -15,23 +15,23 @@ struct BorderlessStepIndicator: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.sm) {
+        VStack(alignment: .leading, spacing: theme.spacing.md) {
             Text("Step \(current) of \(total)")
-                .font(theme.typography.micro)
+                .font(theme.typography.label)
                 .foregroundStyle(textColor ?? theme.colors.textSecondary)
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(trackColor ?? theme.colors.track)
-                        .frame(height: 2)
+                        .frame(height: 3)
 
                     Capsule()
                         .fill(progressColor ?? theme.colors.accent)
-                        .frame(width: geo.size.width * progress, height: 2)
+                        .frame(width: geo.size.width * progress, height: 3)
                 }
             }
-            .frame(height: 2)
+            .frame(height: 3)
         }
     }
 }
