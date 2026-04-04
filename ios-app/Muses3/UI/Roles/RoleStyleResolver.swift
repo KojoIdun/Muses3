@@ -15,57 +15,57 @@ enum RoleStyleResolver {
         role: ViewRole,
         state: RoleState
     ) -> ResolvedRoleStyle {
-        let opacity = state.isEnabled ? 1.0 : 0.5
+        let opacity = state.isEnabled ? 1.0 : 0.4
 
         switch role {
         case .primary:
             return .init(
-                foregroundColor: theme.colors.textOnAccent,
-                backgroundColor: theme.colors.primaryActionFill,
-                borderColor: theme.colors.primaryActionFill,
-                shadowColor: theme.elevation.selectedTagShadowColor,
+                foregroundColor: theme.colors.textPrimary,
+                backgroundColor: state.isSelected ? theme.colors.surface : .clear,
+                borderColor: .clear,
+                shadowColor: theme.elevation.borderlessSubtle,
                 opacity: opacity
             )
 
         case .secondary:
             return .init(
-                foregroundColor: theme.colors.textPrimary,
-                backgroundColor: theme.colors.tagUnselectedFill,
-                borderColor: theme.colors.tagStroke,
-                shadowColor: theme.elevation.unselectedTagShadowColor,
+                foregroundColor: state.isSelected ? theme.colors.textPrimary : theme.colors.textSecondary,
+                backgroundColor: .clear,
+                borderColor: state.isSelected ? theme.colors.activeLine : .clear,
+                shadowColor: .clear,
                 opacity: opacity
             )
 
         case .navigation:
             return .init(
                 foregroundColor: theme.colors.textPrimary,
-                backgroundColor: theme.colors.iconButtonFill,
-                borderColor: theme.colors.iconButtonStroke,
-                shadowColor: theme.elevation.unselectedTagShadowColor,
+                backgroundColor: .clear,
+                borderColor: .clear,
+                shadowColor: .clear,
                 opacity: opacity
             )
 
         case .destructive:
             return .init(
-                foregroundColor: .white,
-                backgroundColor: Color.red.opacity(0.88),
-                borderColor: Color.red.opacity(0.95),
-                shadowColor: Color.red.opacity(0.22),
+                foregroundColor: theme.colors.destructive,
+                backgroundColor: .clear,
+                borderColor: .clear,
+                shadowColor: .clear,
                 opacity: opacity
             )
 
         case .selection:
             return .init(
-                foregroundColor: state.isSelected ? theme.colors.textOnAccent : theme.colors.textPrimary,
-                backgroundColor: state.isSelected ? theme.colors.tagSelectedFill : theme.colors.tagUnselectedFill,
-                borderColor: theme.colors.tagStroke,
-                shadowColor: state.isSelected ? theme.elevation.selectedTagShadowColor : theme.elevation.unselectedTagShadowColor,
+                foregroundColor: state.isSelected ? theme.colors.accent : theme.colors.textPrimary,
+                backgroundColor: .clear,
+                borderColor: state.isSelected ? theme.colors.activeLine : .clear,
+                shadowColor: .clear,
                 opacity: opacity
             )
 
         case .inline:
             return .init(
-                foregroundColor: theme.colors.textPrimary,
+                foregroundColor: state.isSelected ? theme.colors.accent : theme.colors.textSecondary,
                 backgroundColor: .clear,
                 borderColor: .clear,
                 shadowColor: .clear,
