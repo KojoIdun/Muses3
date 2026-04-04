@@ -71,7 +71,7 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [x] `ios-app/Muses3/UI/Layout/Containers/SafeAreaActionBar.swift` (new)
 
 ### Phase 3 — View refactors
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Components/SignupHeader.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Components/SignupHeader.swift`
 - [ ] `ios-app/Muses3/Features/Authentication/Login/LoginView.swift`
 - [~] `ios-app/Muses3/Features/Authentication/Signup/SignupFlowView.swift` (router; verify no visual changes needed)
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/SignupMethod/SignupMethodView.swift`
