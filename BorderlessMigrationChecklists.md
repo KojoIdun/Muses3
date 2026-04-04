@@ -23,13 +23,13 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [x] Update cross-references from `NewUISystem/` paths in repo docs (remaining references are intentionally historical in migration planning docs)
 
 ### Phase 1A — Tokens
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/ColorTokens.swift`
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/TypographyTokens.swift`
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/SpacingTokens.swift`
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/RadiiTokens.swift`
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/ElevationTokens.swift`
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/MotionTokens.swift` (new)
-- [ ] `ios-app/Muses3/UI/DesignSystem/Tokens/DensityTokens.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/ColorTokens.swift`
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/TypographyTokens.swift`
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/SpacingTokens.swift`
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/RadiiTokens.swift`
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/ElevationTokens.swift`
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/MotionTokens.swift` (new)
+- [x] `ios-app/Muses3/UI/DesignSystem/Tokens/DensityTokens.swift` (new)
 
 ### Phase 1B — Primitives
 - [ ] `ios-app/Muses3/UI/DesignSystem/Primitives/BorderlessCanvas.swift` (new)
