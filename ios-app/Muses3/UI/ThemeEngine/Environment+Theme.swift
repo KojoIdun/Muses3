@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 private struct ThemeEnvironmentKey: EnvironmentKey {
-    static let defaultValue: any ThemeProtocol = DarkGlassTheme()
+    static let defaultValue: any ThemeProtocol = BorderlessLightTheme()
 }
 
 extension EnvironmentValues {
