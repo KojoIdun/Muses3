@@ -1,3 +1,4 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
 well we havent done the layout stuff like you said including folder structure etc --> so one after another previously proposed layout stuff firs t
 
 Good — let’s do the safe layout layer only, the one that does not predict future complexity and simply standardizes how screens are built.

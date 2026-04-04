@@ -1,3 +1,5 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
+
 What you want is a theme engine, not just style tokens.
 
 The architecture becomes:

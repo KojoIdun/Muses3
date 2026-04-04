@@ -1,3 +1,5 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
+
 Why ScreenContainer Is Safe
 
 Because almost every screen repeats this skeleton:

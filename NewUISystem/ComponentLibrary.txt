@@ -1,3 +1,4 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
 Now we add the Glass Component Library layer.
 
 Your UI stack becomes:

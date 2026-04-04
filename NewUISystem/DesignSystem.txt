@@ -1,3 +1,5 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
+
 What we want is a design system layer that sits under all views so that styling is not written inside individual views.
 Every view simply declares its intent, and the system applies style automatically.
 

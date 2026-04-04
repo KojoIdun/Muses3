@@ -1,3 +1,6 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
+
+
 I’m going to define the role layer as a semantic system, not a styling hack, so components can interpret intent consistently across the app.
 
 Thought for a couple of seconds

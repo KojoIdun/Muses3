@@ -1,3 +1,5 @@
+THIS DOCUMENT IS NOW OLD AND SHOULD BE UPDATED ACCORDING TO BorderlessDesignSystemMigrationPlan
+
 1. Color System
 
 The UI follows a dark glass environment.
