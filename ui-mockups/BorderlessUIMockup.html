@@ -1,0 +1,925 @@
+
+Action: file_editor create /app/ui-mockups/borderless-auth-refactor/index.html --file-text "<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Borderless Auth Flow Mockups</title>
+    <style>
+        /* ============================================
+           BORDERLESS DESIGN SYSTEM TOKENS
+           From BorderlessLightTheme.swift
+           ============================================ */
+        :root {
+            /* Colors */
+            --background: #FAFAFA;
+            --surface: #FFFFFF;
+            --text-primary: #1A1A1A;
+            --text-secondary: #6B6B6B;
+            --text-muted: #9E9E9E;
+            --input-fill: #F5F5F5;
+            --divider-subtle: #E8E8E8;
+            --destructive: #D32F2F;
+            --success: #388E3C;
+            --warning: #F57C00;
+            --overlay: rgba(0, 0, 0, 0.6);
+            
+            /* Typography */
+            --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+            --font-display: 600 32px/1.2 var(--font-family);
+            --font-title: 600 24px/1.3 var(--font-family);
+            --font-body: 400 16px/1.5 var(--font-family);
+            --font-button: 500 16px/1 var(--font-family);
+            --font-micro: 400 13px/1.4 var(--font-family);
+            --font-caption: 400 12px/1.4 var(--font-family);
+            
+            /* Spacing */
+            --spacing-xs: 4px;
+            --spacing-sm: 8px;
+            --spacing-md: 12px;
+            --spacing-lg: 16px;
+            --spacing-xl: 24px;
+            --spacing-2xl: 32px;
+            --spacing-rail: 20px;
+            
+            /* Radii */
+            --radius-input: 8px;
+            --radius-card: 12px;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: var(--font-family);
+            background: #1a1a1a;
+            min-height: 100vh;
+            padding: var(--spacing-xl);
+        }
+        
+        /* Navigation */
+        .nav-header {
+            display: flex;
+            gap: var(--spacing-md);
+            margin-bottom: var(--spacing-xl);
+            flex-wrap: wrap;
+        }
+        
+        .nav-btn {
+            padding: var(--spacing-sm) var(--spacing-lg);
+            background: var(--surface);
+            border: none;
+            border-radius: var(--radius-input);
+            font: var(--font-micro);
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .nav-btn:hover {
+            background: var(--input-fill);
+        }
+        
+        .nav-btn.active {
+            background: var(--text-primary);
+            color: var(--surface);
+        }
+        
+        /* Screen Container (iPhone frame) */
+        .screen-container {
+            width: 390px;
+            height: 844px;
+            background: var(--background);
+            border-radius: 40px;
+            padding: 60px var(--spacing-rail) 34px;
+            margin: 0 auto;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        
+        .screen-container::before {
+            content: '';
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 126px;
+            height: 34px;
+            background: #1a1a1a;
+            border-radius: 20px;
+        }
+        
+        .screen-content {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: var(--spacing-xl);
+        }
+        
+        /* Hidden screens */
+        .screen {
+            display: none;
+        }
+        
+        .screen.active {
+            display: block;
+        }
+        
+        /* ============================================
+           BORDERLESS COMPONENTS
+           ============================================ */
+        
+        /* Content Section (replaces GlassPanel) */
+        .content-section {
+            /* No background, no border - just spacing */
+            margin-bottom: var(--spacing-lg);
+        }
+        
+        /* Centered Stack */
+        .centered-stack {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+            gap: var(--spacing-xl);
+        }
+        
+        /* Vertical Section */
+        .vertical-section {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+        }
+        
+        .vertical-section.center {
+            align-items: center;
+            text-align: center;
+        }
+        
+        .vertical-section.gap-sm { gap: var(--spacing-sm); }
+        .vertical-section.gap-md { gap: var(--spacing-md); }
+        .vertical-section.gap-lg { gap: var(--spacing-lg); }
+        .vertical-section.gap-xl { gap: var(--spacing-xl); }
+        
+        /* Typography */
+        .text-display {
+            font: var(--font-display);
+            color: var(--text-primary);
+        }
+        
+        .text-title {
+            font: var(--font-title);
+            color: var(--text-primary);
+        }
+        
+        .text-body {
+            font: var(--font-body);
+            color: var(--text-secondary);
+        }
+        
+        .text-micro {
+            font: var(--font-micro);
+            color: var(--text-secondary);
+        }
+        
+        .text-caption {
+            font: var(--font-caption);
+            color: var(--text-muted);
+        }
+        
+        .text-error {
+            font: var(--font-micro);
+            color: var(--destructive);
+        }
+        
+        .text-success {
+            font: var(--font-micro);
+            color: var(--success);
+        }
+        
+        .text-warning {
+            font: var(--font-micro);
+            color: var(--warning);
+        }
+        
+        /* SelectionText (replaces GlassTag) */
+        .selection-text {
+            font: var(--font-body);
+            color: var(--text-secondary);
+            padding: var(--spacing-md) 0;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+            background: none;
+            text-align: left;
+            width: 100%;
+        }
+        
+        .selection-text:hover {
+            color: var(--text-primary);
+        }
+        
+        .selection-text.selected {
+            font-weight: 600;
+            color: var(--text-primary);
+            text-decoration: underline;
+            text-underline-offset: 4px;
+        }
+        
+        /* PrimaryTextAction (replaces GlassButton primary) */
+        .primary-text-action {
+            font: var(--font-button);
+            color: var(--text-primary);
+            background: none;
+            border: none;
+            padding: var(--spacing-lg) var(--spacing-xl);
+            cursor: pointer;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            text-decoration-thickness: 2px;
+            transition: opacity 0.2s;
+        }
+        
+        .primary-text-action:hover {
+            opacity: 0.7;
+        }
+        
+        .primary-text-action:disabled {
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+        
+        /* SecondaryTextAction (replaces GlassButton secondary) */
+        .secondary-text-action {
+            font: var(--font-body);
+            color: var(--text-secondary);
+            background: none;
+            border: none;
+            padding: var(--spacing-md) var(--spacing-lg);
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        
+        .secondary-text-action:hover {
+            color: var(--text-primary);
+        }
+        
+        .secondary-text-action.inline {
+            padding: var(--spacing-xs) 0;
+            font: var(--font-micro);
+            text-decoration: underline;
+        }
+        
+        /* BorderlessInputField (replaces GlassInputField) */
+        .borderless-input {
+            width: 100%;
+            padding: var(--spacing-md) var(--spacing-lg);
+            font: var(--font-body);
+            color: var(--text-primary);
+            background: var(--input-fill);
+            border: none;
+            border-radius: var(--radius-input);
+            outline: none;
+            transition: background 0.2s;
+        }
+        
+        .borderless-input::placeholder {
+            color: var(--text-muted);
+        }
+        
+        .borderless-input:focus {
+            background: var(--divider-subtle);
+        }
+        
+        /* BorderlessCard (replaces GlassCard) */
+        .borderless-card {
+            background: var(--surface);
+            border-radius: var(--radius-card);
+            padding: var(--spacing-xl);
+            /* No border, no shadow - clean surface */
+        }
+        
+        /* Step Indicator */
+        .step-indicator {
+            display: flex;
+            gap: var(--spacing-xs);
+        }
+        
+        .step-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--divider-subtle);
+        }
+        
+        .step-dot.active {
+            background: var(--text-primary);
+        }
+        
+        .step-dot.completed {
+            background: var(--text-secondary);
+        }
+        
+        /* Top Bar */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--spacing-xl);
+        }
+        
+        .back-button {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--input-fill);
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 18px;
+            color: var(--text-primary);
+        }
+        
+        /* Status Indicator */
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        .status-dot.idle { background: var(--text-muted); }
+        .status-dot.success { background: var(--success); }
+        .status-dot.error { background: var(--destructive); }
+        
+        /* Input with indicator */
+        .input-with-indicator {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-md);
+            background: var(--input-fill);
+            border-radius: var(--radius-input);
+            padding-right: var(--spacing-md);
+        }
+        
+        .input-with-indicator .borderless-input {
+            background: transparent;
+        }
+        
+        /* Divider */
+        .divider {
+            height: 1px;
+            background: var(--divider-subtle);
+            width: 100%;
+        }
+        
+        /* Scrollable content */
+        .scroll-content {
+            flex: 1;
+            overflow-y: auto;
+        }
+        
+        /* Two-pane layout (for interests) */
+        .two-pane {
+            display: flex;
+            gap: var(--spacing-lg);
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .side-pane {
+            width: 120px;
+            overflow-y: auto;
+        }
+        
+        .main-pane {
+            flex: 1;
+            overflow-y: auto;
+        }
+        
+        .category-item {
+            padding: var(--spacing-sm) var(--spacing-md);
+            font: var(--font-micro);
+            color: var(--text-secondary);
+            cursor: pointer;
+            border-radius: var(--radius-input);
+            transition: all 0.2s;
+        }
+        
+        .category-item:hover {
+            background: var(--input-fill);
+        }
+        
+        .category-item.active {
+            background: var(--input-fill);
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        /* Photo placeholder */
+        .photo-circle {
+            width: 148px;
+            height: 148px;
+            border-radius: 50%;
+            background: var(--input-fill);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            color: var(--text-muted);
+        }
+        
+        /* Button row */
+        .button-row {
+            display: flex;
+            gap: var(--spacing-md);
+            width: 100%;
+        }
+        
+        .button-row > * {
+            flex: 1;
+        }
+        
+        /* Checkbox */
+        .checkbox-row {
+            display: flex;
+            gap: var(--spacing-sm);
+            align-items: flex-start;
+        }
+        
+        .checkbox {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--text-secondary);
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        
+        .checkbox.checked {
+            background: var(--text-primary);
+            border-color: var(--text-primary);
+            color: var(--surface);
+        }
+        
+        /* Date picker mockup */
+        .date-picker-mockup {
+            display: flex;
+            justify-content: center;
+            gap: var(--spacing-xl);
+            padding: var(--spacing-xl) 0;
+        }
+        
+        .date-wheel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--spacing-sm);
+        }
+        
+        .date-wheel-item {
+            font: var(--font-body);
+            color: var(--text-muted);
+            padding: var(--spacing-xs) var(--spacing-md);
+        }
+        
+        .date-wheel-item.selected {
+            font-weight: 600;
+            color: var(--text-primary);
+            background: var(--input-fill);
+            border-radius: var(--radius-input);
+        }
+    </style>
+</head>
+<body>
+    <nav class="nav-header">
+        <button class="nav-btn active" onclick="showScreen('birthday')">Birthday</button>
+        <button class="nav-btn" onclick="showScreen('method')">Method</button>
+        <button class="nav-btn" onclick="showScreen('identifier')">Identifier</button>
+        <button class="nav-btn" onclick="showScreen('username')">Username</button>
+        <button class="nav-btn" onclick="showScreen('password')">Password</button>
+        <button class="nav-btn" onclick="showScreen('displayname')">Display Name</button>
+        <button class="nav-btn" onclick="showScreen('location')">Location</button>
+        <button class="nav-btn" onclick="showScreen('interests')">Interests</button>
+        <button class="nav-btn" onclick="showScreen('role')">Role</button>
+        <button class="nav-btn" onclick="showScreen('photo')">Photo</button>
+        <button class="nav-btn" onclick="showScreen('guidelines')">Guidelines</button>
+        <button class="nav-btn" onclick="showScreen('verify')">Verify</button>
+        <button class="nav-btn" onclick="showScreen('login')">Login</button>
+    </nav>
+
+    <!-- BIRTHDAY SCREEN -->
+    <div id="birthday" class="screen active">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section center gap-xl">
+                        <h1 class="text-title">When is your birthday?</h1>
+                        
+                        <div class="content-section">
+                            <div class="date-picker-mockup">
+                                <div class="date-wheel">
+                                    <span class="date-wheel-item">January</span>
+                                    <span class="date-wheel-item">February</span>
+                                    <span class="date-wheel-item selected">March</span>
+                                    <span class="date-wheel-item">April</span>
+                                    <span class="date-wheel-item">May</span>
+                                </div>
+                                <div class="date-wheel">
+                                    <span class="date-wheel-item">13</span>
+                                    <span class="date-wheel-item">14</span>
+                                    <span class="date-wheel-item selected">15</span>
+                                    <span class="date-wheel-item">16</span>
+                                    <span class="date-wheel-item">17</span>
+                                </div>
+                                <div class="date-wheel">
+                                    <span class="date-wheel-item">1998</span>
+                                    <span class="date-wheel-item">1999</span>
+                                    <span class="date-wheel-item selected">2000</span>
+                                    <span class="date-wheel-item">2001</span>
+                                    <span class="date-wheel-item">2002</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- METHOD SCREEN -->
+    <div id="method" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section center gap-xl">
+                        <h1 class="text-title">How would you like to sign up?</h1>
+                        <p class="text-micro">Choose one method for verification. You can change this later in settings.</p>
+                        
+                        <div class="vertical-section gap-md">
+                            <button class="selection-text selected">Email</button>
+                            <button class="selection-text">Phone</button>
+                        </div>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- IDENTIFIER SCREEN -->
+    <div id="identifier" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section center gap-lg">
+                        <h1 class="text-title">What's your email?</h1>
+                        
+                        <div class="content-section" style="width: 100%;">
+                            <input type="email" class="borderless-input" placeholder="Email" value="user@example.com">
+                        </div>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- USERNAME SCREEN -->
+    <div id="username" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section gap-lg">
+                        <h1 class="text-title">Choose a username</h1>
+                        <p class="text-body">This will be part of how people find you.</p>
+                        
+                        <div class="content-section">
+                            <div class="input-with-indicator">
+                                <input type="text" class="borderless-input" placeholder="Username" value="fashionista">
+                                <span class="status-dot success"></span>
+                            </div>
+                        </div>
+                        
+                        <p class="text-micro">Username is available</p>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PASSWORD SCREEN -->
+    <div id="password" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section gap-lg">
+                        <h1 class="text-title">Create your password</h1>
+                        <p class="text-body">Your password must meet all requirements before you can continue.</p>
+                        
+                        <div class="content-section">
+                            <div class="vertical-section gap-md">
+                                <div class="input-with-indicator">
+                                    <input type="password" class="borderless-input" placeholder="Password" value="••••••••">
+                                    <span class="status-dot success"></span>
+                                </div>
+                                <p class="text-micro">8+ characters, uppercase, lowercase, number</p>
+                                
+                                <div class="input-with-indicator">
+                                    <input type="password" class="borderless-input" placeholder="Confirm password" value="••••••••">
+                                    <span class="status-dot success"></span>
+                                </div>
+                                <p class="text-success">Passwords match</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DISPLAY NAME SCREEN -->
+    <div id="displayname" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section gap-lg">
+                        <h1 class="text-title">Choose a display name</h1>
+                        <p class="text-body">This is the name shown on your profile. It does not need to be unique.</p>
+                        
+                        <div class="content-section">
+                            <input type="text" class="borderless-input" placeholder="Display name" value="Alex Fashion">
+                        </div>
+                        
+                        <p class="text-caption" style="text-align: right;">12/50</p>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOCATION SCREEN -->
+    <div id="location" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section gap-lg">
+                        <h1 class="text-title">Add your location?</h1>
+                        <p class="text-body">If you allow location, we'll ask iPhone permission and use coarse location (city/region/country) to personalize your experience. You can skip this step.</p>
+                    </div>
+                    
+                    <div class="vertical-section center gap-md">
+                        <button class="primary-text-action">Allow location</button>
+                        <button class="secondary-text-action">Not now</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- INTERESTS SCREEN -->
+    <div id="interests" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="top-bar">
+                    <button class="back-button">←</button>
+                    <div class="step-indicator">
+                        <span class="step-dot completed"></span>
+                        <span class="step-dot completed"></span>
+                        <span class="step-dot completed"></span>
+                        <span class="step-dot active"></span>
+                        <span class="step-dot"></span>
+                        <span class="step-dot"></span>
+                    </div>
+                </div>
+                
+                <h1 class="text-title" style="text-align: center; margin-bottom: var(--spacing-lg);">Select your Fashion Interests<br>(Up to 10)</h1>
+                
+                <div class="two-pane">
+                    <div class="side-pane">
+                        <div class="category-item active">Streetwear</div>
+                        <div class="category-item">Luxury</div>
+                        <div class="category-item">Vintage</div>
+                        <div class="category-item">Minimalist</div>
+                        <div class="category-item">Athletic</div>
+                    </div>
+                    <div class="main-pane">
+                        <div class="vertical-section gap-md">
+                            <button class="selection-text selected">Sneakers</button>
+                            <button class="selection-text selected">Hoodies</button>
+                            <button class="selection-text">Graphic Tees</button>
+                            <button class="selection-text">Joggers</button>
+                            <button class="selection-text">Caps</button>
+                            <button class="selection-text selected">Jackets</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="display: flex; justify-content: flex-end; padding-top: var(--spacing-lg);">
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROLE SCREEN -->
+    <div id="role" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section gap-lg">
+                        <h1 class="text-title">Select your fashion role</h1>
+                        
+                        <button class="secondary-text-action inline">Learn more about roles</button>
+                        
+                        <div class="vertical-section gap-sm" style="max-height: 260px; overflow-y: auto;">
+                            <button class="selection-text">Fashion Enthusiast</button>
+                            <button class="selection-text selected">Content Creator</button>
+                            <button class="selection-text">Brand Representative</button>
+                            <button class="selection-text">Designer</button>
+                            <button class="selection-text">Stylist</button>
+                        </div>
+                    </div>
+                    
+                    <button class="primary-text-action">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PHOTO SCREEN -->
+    <div id="photo" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="borderless-card" style="max-width: 100%;">
+                        <div class="vertical-section gap-lg">
+                            <h1 class="text-title">Add a profile photo</h1>
+                            <p class="text-body">You can skip this and add one later, or continue after selecting a photo now.</p>
+                            
+                            <div class="vertical-section center gap-lg">
+                                <div class="photo-circle">👤</div>
+                                <button class="secondary-text-action">Upload profile photo</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="button-row">
+                        <button class="secondary-text-action">Not now</button>
+                        <button class="primary-text-action" disabled>Continue</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GUIDELINES SCREEN -->
+    <div id="guidelines" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="borderless-card" style="max-width: 100%;">
+                        <div class="vertical-section gap-lg">
+                            <h1 class="text-title">Community Guidelines</h1>
+                            <p class="text-body">Please read and accept before finishing signup.</p>
+                            
+                            <div class="scroll-content" style="max-height: 200px;">
+                                <div class="vertical-section gap-lg">
+                                    <div>
+                                        <p style="font: var(--font-button); color: var(--text-primary);">Be Respectful</p>
+                                        <p class="text-body">Treat all community members with respect and kindness.</p>
+                                    </div>
+                                    <div>
+                                        <p style="font: var(--font-button); color: var(--text-primary);">Original Content</p>
+                                        <p class="text-body">Share your own work and give credit when featuring others.</p>
+                                    </div>
+                                    <div>
+                                        <p style="font: var(--font-button); color: var(--text-primary);">No Harassment</p>
+                                        <p class="text-body">Harassment of any kind will not be tolerated.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="vertical-section gap-md">
+                        <div class="checkbox-row">
+                            <div class="checkbox checked">✓</div>
+                            <p class="text-micro">I have also read the official <a href="#">terms and conditions</a> as well as the <a href="#">privacy policy</a></p>
+                        </div>
+                        
+                        <button class="primary-text-action">Accept</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VERIFY SCREEN -->
+    <div id="verify" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section center gap-lg">
+                        <h1 class="text-title">Verify your email</h1>
+                        <p class="text-body">Enter the code sent to user@example.com.</p>
+                        
+                        <div class="content-section" style="width: 100%;">
+                            <input type="text" class="borderless-input" placeholder="Enter code" value="123456" style="text-align: center; font-size: 24px; letter-spacing: 8px;">
+                        </div>
+                        
+                        <p class="text-micro">Code expires in 58s</p>
+                    </div>
+                    
+                    <div class="button-row">
+                        <button class="secondary-text-action">Resend code</button>
+                        <button class="primary-text-action">Verify</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGIN SCREEN -->
+    <div id="login" class="screen">
+        <div class="screen-container">
+            <div class="screen-content">
+                <div class="centered-stack">
+                    <div class="vertical-section center gap-xl">
+                        <h1 class="text-display">Welcome back</h1>
+                        
+                        <div class="vertical-section gap-md" style="width: 100%;">
+                            <input type="email" class="borderless-input" placeholder="Email or username">
+                            <input type="password" class="borderless-input" placeholder="Password">
+                        </div>
+                        
+                        <button class="secondary-text-action inline">Forgot password?</button>
+                    </div>
+                    
+                    <div class="vertical-section center gap-md">
+                        <button class="primary-text-action">Sign in</button>
+                        <button class="secondary-text-action">Create account</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showScreen(id) {
+            // Hide all screens
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            // Show selected screen
+            document.getElementById(id).classList.add('active');
+            // Update nav
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+        
+        // Interactive elements
+        document.querySelectorAll('.selection-text').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // For single-select (method, role)
+                const parent = this.closest('.vertical-section');
+                if (parent && !parent.classList.contains('multi-select')) {
+                    parent.querySelectorAll('.selection-text').forEach(s => s.classList.remove('selected'));
+                }
+                this.classList.toggle('selected');
+            });
+        });
+        
+        document.querySelectorAll('.checkbox').forEach(cb => {
+            cb.addEventListener('click', function() {
+                this.classList.toggle('checked');
+                this.textContent = this.classList.contains('checked') ? '✓' : '';
+            });
+        });
+        
+        document.querySelectorAll('.category-item').forEach(item => {
+            item.addEventListener('click', function() {
+                this.closest('.side-pane').querySelectorAll('.category-item').forEach(c => c.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+    </script>
+</body>
+</html>
