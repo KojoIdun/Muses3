@@ -39,21 +39,21 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [x] `ios-app/Muses3/UI/DesignSystem/Primitives/QuietDivider.swift` (new)
 
 ### Phase 1C — Theme engine
-- [ ] `ios-app/Muses3/UI/ThemeEngine/ThemeProtocol.swift`
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeColors.swift`
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeTypography.swift`
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeSpacing.swift`
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeElevation.swift`
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeMotion.swift` (new)
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeDensity.swift` (new)
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Themes/BorderlessLightTheme.swift` (new)
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Themes/BorderlessDarkTheme.swift` (new)
-- [ ] `ios-app/Muses3/UI/ThemeEngine/ThemeManager.swift`
-- [ ] `ios-app/Muses3/UI/ThemeEngine/Environment+Theme.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/ThemeProtocol.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeColors.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeTypography.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeSpacing.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeElevation.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeMotion.swift` (new)
+- [x] `ios-app/Muses3/UI/ThemeEngine/Tokens/ThemeDensity.swift` (new)
+- [x] `ios-app/Muses3/UI/ThemeEngine/Themes/BorderlessLightTheme.swift` (new)
+- [x] `ios-app/Muses3/UI/ThemeEngine/Themes/BorderlessDarkTheme.swift` (new)
+- [x] `ios-app/Muses3/UI/ThemeEngine/ThemeManager.swift`
+- [x] `ios-app/Muses3/UI/ThemeEngine/Environment+Theme.swift`
 
 ### Phase 1D — Roles
-- [ ] `ios-app/Muses3/UI/Roles/ViewRole.swift`
-- [ ] `ios-app/Muses3/UI/Roles/RoleStyleResolver.swift`
+- [~] `ios-app/Muses3/UI/Roles/ViewRole.swift` (reviewed; no enum changes required in plan)
+- [x] `ios-app/Muses3/UI/Roles/RoleStyleResolver.swift`
 - [~] `ios-app/Muses3/UI/Roles/RoleState.swift` (plan says no changes)
 
 ### Phase 2 — Borderless components + layout
