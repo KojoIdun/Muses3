@@ -79,7 +79,7 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Username/SignupUsernameView.swift`
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Password/SignupPasswordView.swift`
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/DisplayName/SignupDisplayNameView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Birthday/SignupBirthdayView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Birthday/SignupBirthdayView.swift`
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Location/SignupLocationView.swift`
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Interests/SignupInterestsView.swift`
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Role/SignupRoleView.swift`

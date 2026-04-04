@@ -17,6 +17,7 @@ import SwiftUI // Needed for the SwiftUI view system, layout, and DatePicker.
 struct SignupBirthdayView: View {
 
     @EnvironmentObject var flow: SignupFlowState // Shared signup flow state used to persist the chosen birthday and move to the next step.
+    @Environment(\.theme) private var theme
 
     /// Local state for the date picker.
     @State private var birthday = Date() // Holds the currently selected birthday in the picker and starts at today's date.
@@ -32,10 +33,9 @@ struct SignupBirthdayView: View {
             CenteredStack(spacing: 24) {
                 VerticalSection(alignment: .center, spacing: 24) {
                     Text("When is your birthday?") // Primary prompt for this signup step.
-                        .font(.title) // Makes the prompt visually prominent.
-                        .fontWeight(.semibold) // Gives the prompt stronger emphasis.
+                        .font(theme.typography.title) // Borderless title token.
 
-                    GlassPanel {
+                    ContentSection {
                         SignupDateOfBirthPicker(
                             date: $birthday,
                             minimumYear: Self.minimumYear,
@@ -46,12 +46,12 @@ struct SignupBirthdayView: View {
 
                     if let errorMessage { // Only shows an error message when local validation fails.
                         Text(errorMessage) // Displays the current validation message to the user.
-                            .foregroundColor(.red) // Makes the error visually clear.
-                            .font(.footnote) // Keeps the error secondary to the main form controls.
+                            .foregroundColor(theme.colors.destructive) // Semantic destructive color.
+                            .font(theme.typography.micro) // Keeps the error secondary to the main form controls.
                     }
                 }
 
-                GlassButton(title: "Continue", role: .primary) { // Continue action for advancing the signup flow.
+                PrimaryTextAction(title: "Continue") { // Continue action for advancing the signup flow.
 
                     if validateBirthday(birthday) { // Only proceeds when the selected birthday passes validation.
 
