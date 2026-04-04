@@ -29,6 +29,10 @@ struct LoginPasswordInputField: UIViewRepresentable {
         let textField = UITextField(frame: .zero)
         textField.delegate = context.coordinator
         textField.placeholder = placeholder
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: Self.placeholderColor(for: textField.traitCollection)]
+        )
         textField.text = text
         textField.isSecureTextEntry = true
         textField.autocorrectionType = .no
@@ -41,7 +45,15 @@ struct LoginPasswordInputField: UIViewRepresentable {
         return textField
     }
 
+    private static func placeholderColor(for _: UITraitCollection) -> UIColor {
+        UIColor.black.withAlphaComponent(0.6)
+    }
+
     func updateUIView(_ uiView: UITextField, context: Context) {
+        uiView.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: Self.placeholderColor(for: uiView.traitCollection)]
+        )
         if uiView.text != text {
             context.coordinator.beginProgrammaticSync()
             uiView.text = text
