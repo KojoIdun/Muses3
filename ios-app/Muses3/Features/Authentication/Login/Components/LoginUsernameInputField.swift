@@ -45,12 +45,8 @@ struct LoginUsernameInputField: UIViewRepresentable {
         return textField
     }
 
-    private static func placeholderColor(for traits: UITraitCollection) -> UIColor {
-        if traits.userInterfaceStyle == .dark {
-            return UIColor.white.withAlphaComponent(0.65)
-        }
-
-        return UIColor.black.withAlphaComponent(0.55)
+    private static func placeholderColor(for _: UITraitCollection) -> UIColor {
+        UIColor.black.withAlphaComponent(0.6)
     }
 
     func updateUIView(_ uiView: UITextField, context: Context) {
