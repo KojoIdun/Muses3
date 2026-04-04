@@ -57,18 +57,18 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [~] `ios-app/Muses3/UI/Roles/RoleState.swift` (plan says no changes)
 
 ### Phase 2 — Borderless components + layout
-- [ ] `ios-app/Muses3/UI/Components/Borderless/ContentSection.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/SelectionText.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/PrimaryTextAction.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/SecondaryTextAction.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/BorderlessStepIndicator.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/BorderlessInputField.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/BorderlessMetric.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/BorderlessListRow.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/BorderlessProfileHeader.swift` (new)
-- [ ] `ios-app/Muses3/UI/Components/Borderless/BorderlessCard.swift` (new)
-- [ ] `ios-app/Muses3/UI/Layout/Containers/ScreenContainer.swift`
-- [ ] `ios-app/Muses3/UI/Layout/Containers/SafeAreaActionBar.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/ContentSection.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/SelectionText.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/PrimaryTextAction.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/SecondaryTextAction.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/BorderlessStepIndicator.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/BorderlessInputField.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/BorderlessMetric.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/BorderlessListRow.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/BorderlessProfileHeader.swift` (new)
+- [x] `ios-app/Muses3/UI/Components/Borderless/BorderlessCard.swift` (new)
+- [x] `ios-app/Muses3/UI/Layout/Containers/ScreenContainer.swift`
+- [x] `ios-app/Muses3/UI/Layout/Containers/SafeAreaActionBar.swift` (new)
 
 ### Phase 3 — View refactors
 - [ ] `ios-app/Muses3/Features/Authentication/Signup/Components/SignupHeader.swift`
