@@ -29,6 +29,7 @@ struct GlassListContainer<Content: View>: View {
                 .padding(.vertical, 20)
                 .padding(.horizontal, 16)
         }
+        .modifier(OptionalColorSchemeOverride(colorScheme: indicatorColorScheme))
         .frame(width: width)
         .modifier(GlassListContainerBackground())
     }
