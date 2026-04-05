@@ -25,6 +25,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
 
     @EnvironmentObject private var flow: SignupFlowState // Shared flow state determines which step screen should currently be visible.
     @Environment(\.scenePhase) private var scenePhase // Scene phase observer is used to re-check draft expiry after background/foreground transitions.
+    @Environment(\.theme) private var theme
     @StateObject private var presenter: SignupPresenter // Shared presenter is owned once at the flow root so all step screens talk to the same object.
 
     // MARK: - Init
@@ -37,13 +38,21 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
 
     var body: some View { // Main signup flow container.
 
-        VStack(spacing: 0) { // Vertical stack keeps the header fixed above the active step content.
-
-            if flow.step != .interests {
-                SignupHeader() // Shared signup header provides back navigation and step counter for every signup screen except the custom interests glass layout.
+        ZStack {
+            if theme.id.hasPrefix("borderless") {
+                theme.colors.background
+                    .ignoresSafeArea()
+            } else {
+                GlassBackground()
             }
 
-            switch flow.step { // Switch on the shared current step so the correct screen is rendered from one centralized source of truth.
+            VStack(spacing: 0) { // Vertical stack keeps the header fixed above the active step content.
+
+                if flow.step != .interests {
+                    SignupHeader() // Shared signup header provides back navigation and step counter for every signup screen except the custom interests glass layout.
+                }
+
+                switch flow.step { // Switch on the shared current step so the correct screen is rendered from one centralized source of truth.
 
             case .birthday:
                 SignupBirthdayView() // Birthday is the first step and only collects local flow state for now.
@@ -82,6 +91,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
             case .guidelines:
                 SignupGuidelinesView()
                 
+                }
             }
         }
         .environmentObject(presenter) // Inject the shared presenter once so active signup step views can call into it without reconstructing it.

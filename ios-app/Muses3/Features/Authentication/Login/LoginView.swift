@@ -22,6 +22,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
     // MARK: - Presenter
 
     @StateObject private var presenter: LoginPresenter // StateObject keeps presenter alive across view updates.
+    @Environment(\.theme) private var theme
 
     // MARK: - Init
 
@@ -36,16 +37,16 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             CenteredStack(spacing: 16) {
 
                 Text("Welcome back") // Screen title.
-                    .font(.largeTitle) // Make title prominent.
-                    .bold() // Add emphasis.
+                    .font(theme.typography.display) // Borderless display token.
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Text("Log in with your username, email, or phone number.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(theme.typography.micro)
+                    .foregroundStyle(theme.colors.textSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
 
-                GlassPanel {
+                ContentSection {
                     VerticalSection(alignment: .leading, spacing: 16) {
                         // MARK: - Username
 
@@ -65,18 +66,18 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedUsernameInput()
                                 }
                             )
-                                .frame(height: 44) // Keep a stable explicit text-field height to avoid focus-time layout jitter.
-                                .padding(12) // Add padding to make field comfortable.
-                                .overlay( // Draw a border so the field is visible.
-                                    RoundedRectangle(cornerRadius: 10) // Rounded border shape.
-                                        .strokeBorder(lineWidth: 1) // Stroke width for border.
+                                .frame(height: 44)
+                                .padding(.horizontal, theme.spacing.md)
+                                .background(
+                                    RoundedRectangle(cornerRadius: RadiiTokens.borderlessInput)
+                                        .fill(theme.colors.inputFill)
                                 )
                                 .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
 
                             if let usernameError = presenter.usernameErrorText { // Only show error text when present.
                                 Text(usernameError) // Render username error message.
-                                    .font(.footnote) // Smaller text for helper/error copy.
-                                    .foregroundStyle(.red) // Red indicates error state.
+                                    .font(theme.typography.micro) // Smaller text for helper/error copy.
+                                    .foregroundStyle(theme.colors.destructive) // Semantic destructive color.
                             }
                         }
 
@@ -98,18 +99,18 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedPasswordInput()
                                 }
                             )
-                                .frame(height: 44) // Keep a stable explicit text-field height to avoid focus-time layout jitter.
-                                .padding(12) // Add padding for comfortable tap target.
-                                .overlay( // Draw a border so the field is visible.
-                                    RoundedRectangle(cornerRadius: 10) // Rounded border shape.
-                                        .strokeBorder(lineWidth: 1) // Stroke width for border.
+                                .frame(height: 44)
+                                .padding(.horizontal, theme.spacing.md)
+                                .background(
+                                    RoundedRectangle(cornerRadius: RadiiTokens.borderlessInput)
+                                        .fill(theme.colors.inputFill)
                                 )
                                 .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
 
                             if let passwordError = presenter.passwordErrorText { // Only show error text when present.
                                 Text(passwordError) // Render password error message.
-                                    .font(.footnote) // Smaller text for helper/error copy.
-                                    .foregroundStyle(.red) // Red indicates error state.
+                                    .font(theme.typography.micro) // Smaller text for helper/error copy.
+                                    .foregroundStyle(theme.colors.destructive) // Semantic destructive color.
                             }
                         }
 
@@ -117,8 +118,8 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
                         if let banner = presenter.bannerErrorText { // Only show banner when we have a non-field failure.
                             Text(banner) // Display general error message.
-                                .font(.footnote) // Keep it subtle.
-                                .foregroundStyle(.red) // Red indicates error state.
+                                .font(theme.typography.micro) // Keep it subtle.
+                                .foregroundStyle(theme.colors.destructive) // Semantic destructive color.
                                 .multilineTextAlignment(.center) // Center-align in case it wraps.
                                 .padding(.top, 4) // Slight spacing from fields.
                         }
@@ -128,38 +129,36 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                 // MARK: - Login Button
 
                 HorizontalGroup(spacing: 12) {
-                    GlassButton(
+                    PrimaryTextAction(
                         title: presenter.isLoading ? "Logging in..." : "Login",
-                        role: .primary,
                         isLoading: presenter.isLoading,
                         isEnabled: presenter.isLoading == false
-                    ) { // Button action triggers presenter event.
+                    ) {
                         presenter.onTapLogin() // Delegate to presenter; view never calls interactor directly.
                     }
-
                 }
 
                 HStack(spacing: 8) {
                     Text("Don’t have an account?")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
 
-                    Button("Sign Up") {
+                    SecondaryTextAction(
+                        title: "Sign Up",
+                        role: .inline,
+                        isEnabled: !presenter.isLoading
+                    ) {
                         presenter.onTapSignup()
                     }
-                    .buttonStyle(.plain)
-                    .font(.footnote.weight(.semibold))
-                    .disabled(presenter.isLoading)
                 }
 
-                Button("Forgot password?") { // Temporary route until a real endpoint-backed flow is available.
+                SecondaryTextAction(
+                    title: "Forgot password?",
+                    role: .inline,
+                    isEnabled: !presenter.isLoading
+                ) { // Temporary route until a real endpoint-backed flow is available.
                     presenter.onTapForgotPassword()
                 }
-                .buttonStyle(.plain)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .underline()
-                .disabled(presenter.isLoading)
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom) // Avoid full-screen layout jumps when switching focus between fields with different keyboard internals.
