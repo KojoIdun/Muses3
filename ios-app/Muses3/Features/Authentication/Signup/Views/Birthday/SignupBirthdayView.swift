@@ -34,7 +34,6 @@ struct SignupBirthdayView: View {
                 VerticalSection(alignment: .center, spacing: 24) {
                     Text("When is your birthday?") // Primary prompt for this signup step.
                         .font(theme.typography.title) // Borderless title token.
-                        .foregroundStyle(theme.colors.textPrimary) // High-contrast text on canvas background.
 
                     ContentSection {
                         SignupDateOfBirthPicker(
