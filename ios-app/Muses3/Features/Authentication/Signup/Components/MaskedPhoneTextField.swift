@@ -28,10 +28,16 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
     func makeUIView(context: Context) -> UITextField { // Creates the underlying UIKit text field once.
         let textField = UITextField(frame: .zero) // Standard UITextField gives precise input interception unavailable in plain SwiftUI TextField.
         textField.placeholder = placeholder // Placeholder communicates the required final mask to the user.
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
+        textField.textColor = .black
         textField.keyboardType = .numberPad // Number pad improves mobile UX even though delegate still enforces the real rules.
         textField.autocorrectionType = .no // Autocorrection must never interfere with phone input.
         textField.autocapitalizationType = .none // Phone input must not auto-capitalize under any circumstances.
-        textField.borderStyle = .roundedRect // Rounded border provides a familiar editable field appearance.
+        textField.borderStyle = .none // Border is rendered by the SwiftUI wrapper.
+        textField.backgroundColor = .clear
         textField.delegate = context.coordinator // Delegate interception is what makes true filtering and masking possible.
         textField.addTarget( // Editing changed target keeps SwiftUI binding synchronized even for paste and system edits.
             context.coordinator,
@@ -47,6 +53,10 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
         }
         uiView.isEnabled = isEnabled // Loading state must disable editing so the field cannot drift during in-flight requests.
         uiView.placeholder = placeholder // Keep placeholder synchronized in case caller changes it across renders.
+        uiView.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate { // NSObject subclass is required for UIKit delegate interoperability.
