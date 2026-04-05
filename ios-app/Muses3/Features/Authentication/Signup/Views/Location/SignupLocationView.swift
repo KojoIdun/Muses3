@@ -11,15 +11,16 @@ struct SignupLocationView: View {
                 VerticalSection(alignment: .leading, spacing: 14) {
                     Text("Add your location?")
                         .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
 
                     Text("If you allow location, we'll ask iPhone permission and use coarse location (city/region/country) to personalize your experience. You can skip this step.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
 
                     if let errorMessage = presenter.errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(theme.colors.error)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.destructive)
                     }
                 }
 

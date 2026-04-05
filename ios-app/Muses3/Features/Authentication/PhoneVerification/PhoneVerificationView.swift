@@ -23,6 +23,7 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
     /// We observe it because SwiftUI views should render from observable
     /// presentation state instead of acting like imperative callback targets.
     @ObservedObject private var presenter: PhoneVerificationPresenter
+    @Environment(\.theme) private var theme
 
     // MARK: - Local UI Input State
 
@@ -44,12 +45,12 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
         VStack(spacing: 24) { // Vertical layout keeps the flow simple and aligned with the matching email verification screen.
 
             Text("Verify Your Phone") // Title communicates the purpose of this step clearly.
-                .font(.title) // Larger title improves immediate recognizability.
-                .fontWeight(.bold) // Bold styling strengthens visual hierarchy.
+                .font(theme.typography.title) // Borderless title token.
+                .foregroundStyle(theme.colors.textPrimary) // High-contrast text on canvas background.
 
             Text("Enter the 6-digit verification code sent to your phone.") // Instruction copy explains the exact next action.
-                .font(.subheadline) // Slightly smaller font keeps this secondary to the title.
-                .foregroundColor(.secondary) // Secondary color visually separates helper text from primary actions.
+                .font(theme.typography.micro) // Borderless micro token.
+                .foregroundStyle(theme.colors.textSecondary) // Semantic secondary text color.
                 .multilineTextAlignment(.center) // Center alignment keeps the auth-screen layout visually simple.
 
             TextField("123456", text: $code) // Field captures the OTP value from the user.
@@ -74,14 +75,14 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
 
             if let message = presenter.message { // Show presenter-owned status/error text when present.
                 Text(message) // Render the latest user-facing message from the presenter.
-                    .foregroundColor(.red) // Current presenter contract uses one message channel, so keep styling consistent for now.
-                    .font(.footnote) // Smaller message size keeps it secondary to the main controls.
+                    .foregroundColor(theme.colors.destructive) // Semantic destructive color.
+                    .font(theme.typography.micro) // Borderless micro token.
             }
 
             if presenter.didVerifySuccessfully { // Explicit success state is better than silently clearing errors/loading.
                 Text("Phone verified successfully.") // Show a clear confirmation to the user.
-                    .foregroundColor(.green) // Green styling distinguishes success from error/status feedback.
-                    .font(.footnote) // Smaller size keeps the layout compact.
+                    .foregroundColor(theme.colors.success) // Semantic success color.
+                    .font(theme.typography.micro) // Borderless micro token.
             }
 
             if let verificationExpiresInSeconds = presenter.verificationExpiresInSeconds { // Show server-authored code lifetime when available.
@@ -90,19 +91,19 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                     ? "This verification code expired. Request a new one to continue."
                     : "Code expires in \(verificationExpiresInSeconds)s"
                 )
-                    .font(.footnote) // Helper-text size is appropriate for expiry messaging.
-                    .foregroundColor(presenter.isChallengeExpired ? .orange : .secondary) // Expired state is elevated slightly above neutral helper copy.
+                    .font(theme.typography.micro) // Borderless micro token.
+                    .foregroundColor(presenter.isChallengeExpired ? theme.colors.warning : theme.colors.textSecondary) // Semantic warning/secondary.
             }
 
             if presenter.resendCooldownSecondsRemaining > 0 { // Show countdown while resend is blocked by cooldown.
                 Text("Resend available in \(presenter.resendCooldownSecondsRemaining)s") // Explain why resend is temporarily unavailable.
-                    .font(.footnote) // Helper-text size is appropriate for cooldown messaging.
-                    .foregroundColor(.secondary) // Secondary styling keeps this informative but not dominant.
+                    .font(theme.typography.micro) // Borderless micro token.
+                    .foregroundColor(theme.colors.textSecondary) // Semantic secondary text.
             } else {
                 Button("Resend Code") { // Secondary resend action.
                     presenter.resendCode() // Delegate resend behavior to the presenter so the view remains passive.
                 }
-                .font(.footnote) // Smaller font reflects the lower action priority.
+                .font(theme.typography.micro) // Borderless micro token.
                 .disabled(presenter.isLoading) // Prevent resend while a verification request is currently active.
             }
         }

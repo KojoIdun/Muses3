@@ -20,10 +20,11 @@ struct SignupDisplayNameView: View {
                 VerticalSection(alignment: .leading, spacing: 14) {
                     Text("Choose a display name")
                         .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
 
                     Text("This is the name shown on your profile. It does not need to be unique.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
 
                     GlassPanel {
                         SignupDisplayNameInputField(
@@ -42,37 +43,37 @@ struct SignupDisplayNameView: View {
                         .padding(.vertical, 14)
                         .background(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color(.secondarySystemBackground))
+                                .fill(theme.colors.inputFill)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color(.separator), lineWidth: 1)
+                                .stroke(theme.colors.dividerSubtle, lineWidth: 1)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .privacySensitive() // Avoid exposing profile-name entry in system snapshots where supported.
                     }
 
                     Text("\(presenter.displayNameInput.count)/\(SignupInputPolicy.maximumDisplayNameLength)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textMuted)
                         .frame(maxWidth: .infinity, alignment: .trailing)
 
                     if let message = presenter.displayNameMessage {
                         Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(theme.colors.error)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.destructive)
                     }
 
                     if let boundaryMessage = presenter.displayNameBoundaryMessage {
                         Text(boundaryMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.textSecondary)
                     }
 
                     if let errorMessage = presenter.errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(theme.colors.error)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.destructive)
                     }
                 }
 

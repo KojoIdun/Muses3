@@ -12,6 +12,7 @@ struct SignupRoleView: View {
                 VerticalSection(alignment: .leading, spacing: 14) {
                     Text("Select your fashion role")
                         .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
 
                     GlassButton(
                         title: "Learn more about roles",
@@ -40,8 +41,8 @@ struct SignupRoleView: View {
 
                     if let errorMessage = presenter.errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(theme.colors.error)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.destructive)
                     }
                 }
 
@@ -80,10 +81,11 @@ struct LearnMoreAboutRolesView: View {
             VerticalSection(alignment: .leading, spacing: 14) {
                 Text("Learn more about roles")
                     .font(theme.typography.title)
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Text("Swipe horizontally to explore each role")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(theme.typography.micro)
+                    .foregroundStyle(theme.colors.textSecondary)
 
                 TabView(selection: $selection) {
                     ForEach(Array(wrappedCards.enumerated()), id: \.offset) { index, card in
@@ -124,12 +126,13 @@ private struct RoleInfoCardView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(role.rawValue)
                     .font(theme.typography.button)
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Divider()
 
                 Text(role.description)
                     .font(theme.typography.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.colors.textSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity)

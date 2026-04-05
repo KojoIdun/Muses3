@@ -74,25 +74,25 @@ This checklist is derived from `BorderlessDesignSystemMigrationPlan.md` and inte
 - [x] `ios-app/Muses3/Features/Authentication/Signup/Components/SignupHeader.swift`
 - [x] `ios-app/Muses3/Features/Authentication/Login/LoginView.swift`
 - [~] `ios-app/Muses3/Features/Authentication/Signup/SignupFlowView.swift` (router; verify no visual changes needed)
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/SignupMethod/SignupMethodView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Identifier/SignupIdentifierView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Username/SignupUsernameView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Password/SignupPasswordView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/DisplayName/SignupDisplayNameView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/SignupMethod/SignupMethodView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Identifier/SignupIdentifierView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Username/SignupUsernameView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Password/SignupPasswordView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/DisplayName/SignupDisplayNameView.swift`
 - [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Birthday/SignupBirthdayView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Location/SignupLocationView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Interests/SignupInterestsView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Role/SignupRoleView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/ProfilePhoto/SignupProfilePhotoView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Guidelines/SignupGuidelinesView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/VerifyIdentifier/SignupVerifyIdentifierView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/EmailVerification/EmailVerificationView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/PhoneVerification/PhoneVerificationView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/VerificationMethodSelection/VerificationMethodSelectionView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Legal/PrivacyPolicyPlaceholderView.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Views/Legal/TermsAndConditionsPlaceholderView.swift`
-- [ ] `ios-app/Muses3/Application/AppRoot/FeatureSurfacePlaceholderViews.swift`
-- [ ] `ios-app/Muses3/Features/Authentication/Signup/Components/FashionTagPillGlass.swift` (rename/refactor per plan note)
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Location/SignupLocationView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Interests/SignupInterestsView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Role/SignupRoleView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/ProfilePhoto/SignupProfilePhotoView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/Guidelines/SignupGuidelinesView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/Signup/Views/VerifyIdentifier/SignupVerifyIdentifierView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/EmailVerification/EmailVerificationView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/PhoneVerification/PhoneVerificationView.swift`
+- [x] `ios-app/Muses3/Features/Authentication/VerificationMethodSelection/VerificationMethodSelectionView.swift`
+- [~] `ios-app/Muses3/Features/Authentication/Signup/Views/Legal/PrivacyPolicyPlaceholderView.swift`
+- [~] `ios-app/Muses3/Features/Authentication/Signup/Views/Legal/TermsAndConditionsPlaceholderView.swift`
+- [x] `ios-app/Muses3/Application/AppRoot/FeatureSurfacePlaceholderViews.swift`
+- [~] `ios-app/Muses3/Features/Authentication/Signup/Components/FashionTagPillGlass.swift` (reviewed; thin wrapper delegates to GlassTag which owns its own styling)
 
 ### Phase 4 — BorderlessUISystem docs rewrite
 - [ ] `BorderlessUISystem/DesignSystem.txt`

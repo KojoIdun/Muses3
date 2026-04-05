@@ -25,13 +25,13 @@ struct SignupMethodView: View { // View responsible for selecting the identifier
 
                 VerticalSection(alignment: .center, spacing: 24) {
                     Text("How would you like to sign up?") // Explains the decision required on this step.
-                        .font(.title2) // Slightly smaller than the root title but still visually prominent.
-                        .fontWeight(.semibold) // Adds emphasis because this is the primary instruction on the screen.
+                        .font(theme.typography.title) // Borderless title token.
+                        .foregroundStyle(theme.colors.textPrimary) // High-contrast text on canvas background.
                         .multilineTextAlignment(.center) // Ensures longer text wraps cleanly on smaller screens.
 
                     Text("Choose one method for verification. You can change this later in settings.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
                         .multilineTextAlignment(.center)
 
                     VerticalSection(spacing: 12) {
@@ -55,8 +55,8 @@ struct SignupMethodView: View { // View responsible for selecting the identifier
 
                     if let errorMessage = presenter.errorMessage { // Only show an error label when the presenter has user-safe text to display.
                         Text(errorMessage) // Shows the current presenter error message.
-                            .font(.footnote) // Smaller text keeps error messaging secondary to the main action.
-                            .foregroundStyle(.red) // Red provides conventional error styling and fast recognition.
+                            .font(theme.typography.micro) // Borderless micro token.
+                            .foregroundStyle(theme.colors.destructive) // Semantic destructive color.
                             .multilineTextAlignment(.center) // Center alignment keeps wrapped error text visually tidy.
                     }
                 }

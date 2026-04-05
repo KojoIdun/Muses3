@@ -23,8 +23,8 @@ struct SignupInterestsView: View {
 
             if let errorMessage = presenter.errorMessage {
                 Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundColor(theme.colors.error)
+                    .font(theme.typography.micro)
+                    .foregroundColor(theme.colors.destructive)
                     .multilineTextAlignment(.center)
             }
         }

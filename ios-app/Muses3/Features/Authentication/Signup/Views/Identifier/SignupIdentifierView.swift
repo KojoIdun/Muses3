@@ -11,14 +11,15 @@ struct SignupIdentifierView: View {
 
     @EnvironmentObject private var flow: SignupFlowState
     @EnvironmentObject private var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
 
     var body: some View {
         ScreenContainer {
             CenteredStack(spacing: 24) {
                 VerticalSection(alignment: .center, spacing: 18) {
                     Text(titleText)
-                        .font(.title2)
-                        .fontWeight(.semibold)
+                        .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
                         .multilineTextAlignment(.center)
 
                     GlassPanel {
@@ -27,8 +28,8 @@ struct SignupIdentifierView: View {
 
                     if let errorMessage = presenter.errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.destructive)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                     }

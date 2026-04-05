@@ -19,10 +19,11 @@ struct SignupPasswordView: View {
                     VerticalSection(alignment: .leading, spacing: 14) {
                         Text("Create your password")
                             .font(theme.typography.title)
+                            .foregroundStyle(theme.colors.textPrimary)
 
                         Text("Your password must meet all requirements before you can continue.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.textSecondary)
 
                         GlassPanel {
                             VStack(alignment: .leading, spacing: 12) {
@@ -47,7 +48,7 @@ struct SignupPasswordView: View {
 
                                 if let passwordMessage = presenter.passwordRequirementsMessage {
                                     Text(passwordMessage)
-                                        .font(.footnote)
+                                        .font(theme.typography.micro)
                                         .foregroundStyle(passwordMessageColor)
                                 }
 
@@ -72,28 +73,28 @@ struct SignupPasswordView: View {
 
                                 if let confirmPasswordMessage = presenter.confirmPasswordMessage {
                                     Text(confirmPasswordMessage)
-                                        .font(.footnote)
+                                        .font(theme.typography.micro)
                                         .foregroundStyle(confirmMessageColor)
                                 }
 
                                 if let boundaryMessage = presenter.passwordBoundaryMessage {
                                     Text(boundaryMessage)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .font(theme.typography.micro)
+                                        .foregroundStyle(theme.colors.textSecondary)
                                 }
 
                                 if let boundaryMessage = presenter.confirmPasswordBoundaryMessage {
                                     Text(boundaryMessage)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .font(theme.typography.micro)
+                                        .foregroundStyle(theme.colors.textSecondary)
                                 }
                             }
                         }
 
                         if let errorMessage = presenter.errorMessage {
                             Text(errorMessage)
-                                .font(.footnote)
-                                .foregroundStyle(theme.colors.error)
+                                .font(theme.typography.micro)
+                                .foregroundStyle(theme.colors.destructive)
                         }
                     }
 
@@ -136,7 +137,7 @@ struct SignupPasswordView: View {
             .padding(.vertical, 14)
             .background(
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(theme.colors.tagUnselectedFill)
+                    .fill(theme.colors.inputFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
@@ -152,47 +153,47 @@ struct SignupPasswordView: View {
 
     private var passwordIndicatorColor: Color {
         switch presenter.passwordStatus {
-        case .idle: return .gray
-        case .invalid: return .red
-        case .valid: return .green
+        case .idle: return theme.colors.textMuted
+        case .invalid: return theme.colors.destructive
+        case .valid: return theme.colors.success
         }
     }
 
     private var confirmIndicatorColor: Color {
         switch presenter.confirmPasswordStatus {
-        case .idle: return .gray
-        case .invalid: return .red
-        case .valid: return .green
+        case .idle: return theme.colors.textMuted
+        case .invalid: return theme.colors.destructive
+        case .valid: return theme.colors.success
         }
     }
 
     private var passwordBorderColor: Color {
         switch presenter.passwordStatus {
-        case .idle: return theme.colors.tagStroke
-        case .invalid: return .red
-        case .valid: return .green
+        case .idle: return theme.colors.dividerSubtle
+        case .invalid: return theme.colors.destructive
+        case .valid: return theme.colors.success
         }
     }
 
     private var confirmBorderColor: Color {
         switch presenter.confirmPasswordStatus {
-        case .idle: return theme.colors.tagStroke
-        case .invalid: return .red
-        case .valid: return .green
+        case .idle: return theme.colors.dividerSubtle
+        case .invalid: return theme.colors.destructive
+        case .valid: return theme.colors.success
         }
     }
 
     private var passwordMessageColor: Color {
         switch presenter.passwordStatus {
-        case .valid: return .secondary
-        case .idle, .invalid: return theme.colors.error
+        case .valid: return theme.colors.textSecondary
+        case .idle, .invalid: return theme.colors.destructive
         }
     }
 
     private var confirmMessageColor: Color {
         switch presenter.confirmPasswordStatus {
-        case .valid: return .secondary
-        case .idle, .invalid: return theme.colors.error
+        case .valid: return theme.colors.textSecondary
+        case .idle, .invalid: return theme.colors.destructive
         }
     }
 

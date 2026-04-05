@@ -10,6 +10,7 @@ import SwiftUI
 struct SignupUsernameView: View {
 
     @EnvironmentObject private var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
     @FocusState private var isUsernameFieldFocused: Bool
 
     var body: some View {
@@ -17,11 +18,12 @@ struct SignupUsernameView: View {
             CenteredStack(spacing: 24) {
                 VerticalSection(alignment: .leading, spacing: 14) {
                     Text("Choose a username")
-                        .font(.title2.weight(.semibold))
+                        .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
 
                     Text("This will be part of how people find you.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
 
                     GlassPanel {
                         usernameField
@@ -29,7 +31,7 @@ struct SignupUsernameView: View {
 
                     if let usernameMessage = presenter.usernameMessage {
                         Text(usernameMessage)
-                            .font(.footnote)
+                            .font(theme.typography.micro)
                             .foregroundStyle(messageColor)
                             .animation(.easeInOut(duration: 0.18), value: usernameStatusKey)
                     }
@@ -90,11 +92,11 @@ struct SignupUsernameView: View {
             case .checking:
                 ProgressView().controlSize(.small).frame(width: 20, height: 20)
             case .available:
-                Circle().fill(Color.green).frame(width: 12, height: 12).frame(width: 20, height: 20)
+                Circle().fill(theme.colors.success).frame(width: 12, height: 12).frame(width: 20, height: 20)
             case .invalid, .unavailable:
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.colors.destructive)
                     .frame(width: 20, height: 20)
             }
         }
@@ -102,7 +104,7 @@ struct SignupUsernameView: View {
 
     private var fieldBackground: some View {
         RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Color(.secondarySystemBackground))
+            .fill(theme.colors.inputFill)
     }
 
     private var fieldBorder: some View {
@@ -112,16 +114,16 @@ struct SignupUsernameView: View {
 
     private var borderColor: Color {
         switch presenter.usernameStatus {
-        case .idle, .checking: return Color(.separator)
-        case .available: return .green
-        case .invalid, .unavailable: return .red
+        case .idle, .checking: return theme.colors.dividerSubtle
+        case .available: return theme.colors.success
+        case .invalid, .unavailable: return theme.colors.destructive
         }
     }
 
     private var messageColor: Color {
         switch presenter.usernameStatus {
-        case .invalid, .unavailable: return .red
-        case .idle, .checking, .available: return .secondary
+        case .invalid, .unavailable: return theme.colors.destructive
+        case .idle, .checking, .available: return theme.colors.textSecondary
         }
     }
 

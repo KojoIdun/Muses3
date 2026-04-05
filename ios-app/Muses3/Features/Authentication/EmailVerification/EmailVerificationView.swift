@@ -23,6 +23,7 @@ struct EmailVerificationView: View {
     /// We observe it because in SwiftUI the view should render from observable
     /// presentation state rather than be driven through imperative callbacks.
     @ObservedObject private var presenter: EmailVerificationPresenter
+    @Environment(\.theme) private var theme
 
     // MARK: Local UI Input State
 
@@ -46,14 +47,14 @@ struct EmailVerificationView: View {
             // MARK: Title
 
             Text("Verify Your Email")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(theme.typography.title)
+                .foregroundStyle(theme.colors.textPrimary)
 
             // MARK: Instructions
 
             Text("Enter the 6-digit verification code sent to your email.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .font(theme.typography.micro)
+                .foregroundStyle(theme.colors.textSecondary)
                 .multilineTextAlignment(.center)
 
             // MARK: Code Field
@@ -86,16 +87,16 @@ struct EmailVerificationView: View {
 
             if let message = presenter.message {
                 Text(message)
-                    .foregroundColor(.red)
-                    .font(.footnote)
+                    .foregroundColor(theme.colors.destructive)
+                    .font(theme.typography.micro)
             }
 
             // MARK: Success
 
             if presenter.didVerifySuccessfully {
                 Text("Email verified successfully.")
-                    .foregroundColor(.green)
-                    .font(.footnote)
+                    .foregroundColor(theme.colors.success)
+                    .font(theme.typography.micro)
             }
 
             // MARK: Challenge Status
@@ -106,21 +107,21 @@ struct EmailVerificationView: View {
                     ? "This verification code expired. Request a new one to continue."
                     : "Code expires in \(verificationExpiresInSeconds)s"
                 )
-                    .font(.footnote)
-                    .foregroundColor(presenter.isChallengeExpired ? .orange : .secondary)
+                    .font(theme.typography.micro)
+                    .foregroundColor(presenter.isChallengeExpired ? theme.colors.warning : theme.colors.textSecondary)
             }
 
             // MARK: Resend Section
 
             if presenter.resendCooldownSecondsRemaining > 0 {
                 Text("Resend available in \(presenter.resendCooldownSecondsRemaining)s")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+                    .font(theme.typography.micro)
+                    .foregroundColor(theme.colors.textSecondary)
             } else {
                 Button("Resend Code") {
                     presenter.resendCode() // Forward resend intent to the presenter because resend rules belong outside the view.
                 }
-                .font(.footnote)
+                .font(theme.typography.micro)
                 .disabled(presenter.isLoading) // Prevent resend taps during active verification work.
             }
         }

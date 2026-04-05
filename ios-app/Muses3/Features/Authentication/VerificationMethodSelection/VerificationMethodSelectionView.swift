@@ -10,6 +10,7 @@ import SwiftUI
 struct VerificationMethodSelectionView: View {
 
     @ObservedObject private var presenter: VerificationMethodSelectionPresenter
+    @Environment(\.theme) private var theme
 
     init(presenter: VerificationMethodSelectionPresenter) {
         self.presenter = presenter
@@ -19,18 +20,23 @@ struct VerificationMethodSelectionView: View {
         VStack(spacing: 32) {
 
             Text("Verify Your Account")
-                .font(.title)
+                .font(theme.typography.title)
+                .foregroundStyle(theme.colors.textPrimary)
 
             Text("Choose how you would like to receive your verification code.")
+                .font(theme.typography.micro)
+                .foregroundStyle(theme.colors.textSecondary)
 
             Button("Verify with Email") {
                 presenter.selectEmail()
             }
+            .foregroundStyle(theme.colors.textPrimary)
             .disabled(presenter.isLoading)
 
             Button("Verify with Phone") {
                 presenter.selectPhone()
             }
+            .foregroundStyle(theme.colors.textPrimary)
             .disabled(presenter.isLoading)
 
             if presenter.isLoading {
@@ -39,7 +45,8 @@ struct VerificationMethodSelectionView: View {
 
             if let error = presenter.errorMessage {
                 Text(error)
-                    .foregroundColor(.red)
+                    .font(theme.typography.micro)
+                    .foregroundColor(theme.colors.destructive)
             }
         }
         .padding()

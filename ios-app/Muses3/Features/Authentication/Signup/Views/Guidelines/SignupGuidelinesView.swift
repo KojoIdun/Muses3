@@ -70,8 +70,8 @@ struct SignupGuidelinesView: View {
 
                 if let errorMessage = presenter.errorMessage {
                     Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundColor(theme.colors.error)
+                        .font(theme.typography.micro)
+                        .foregroundColor(theme.colors.destructive)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 560)
                 }
@@ -82,23 +82,23 @@ struct SignupGuidelinesView: View {
     private var legalAcknowledgementText: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("I have also read the official")
-                .font(.system(size: 12, weight: .regular))
+                .font(theme.typography.micro)
                 .foregroundColor(theme.colors.textPrimary)
 
             HStack(spacing: 4) {
                 NavigationLink("terms and conditions") {
                     TermsAndConditionsPlaceholderView()
                 }
-                .font(.system(size: 12, weight: .regular))
+                .font(theme.typography.micro)
 
                 Text("as well as the")
-                    .font(.system(size: 12, weight: .regular))
+                    .font(theme.typography.micro)
                     .foregroundColor(theme.colors.textPrimary)
 
                 NavigationLink("privacy policy") {
                     PrivacyPolicyPlaceholderView()
                 }
-                .font(.system(size: 12, weight: .regular))
+                .font(theme.typography.micro)
             }
         }
         .multilineTextAlignment(.leading)

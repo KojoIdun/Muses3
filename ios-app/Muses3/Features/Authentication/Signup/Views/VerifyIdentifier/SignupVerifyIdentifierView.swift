@@ -11,19 +11,20 @@ struct SignupVerifyIdentifierView: View {
 
     @EnvironmentObject private var flow: SignupFlowState
     @EnvironmentObject private var presenter: SignupPresenter
+    @Environment(\.theme) private var theme
 
     var body: some View {
         ScreenContainer {
             CenteredStack(spacing: 24) {
                 VerticalSection(alignment: .center, spacing: 14) {
                     Text(titleText)
-                        .font(.title2)
-                        .fontWeight(.semibold)
+                        .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
                         .multilineTextAlignment(.center)
 
                     Text(helperText)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
 
@@ -43,8 +44,8 @@ struct SignupVerifyIdentifierView: View {
 
                     if let errorMessage = presenter.errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(theme.colors.destructive)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                     }
@@ -55,8 +56,8 @@ struct SignupVerifyIdentifierView: View {
                             ? "This verification code expired. Request a new code to continue."
                             : "Code expires in \(verificationExpiresRemaining)s"
                         )
-                            .font(.footnote)
-                            .foregroundStyle(presenter.isVerificationChallengeExpired ? .orange : .secondary)
+                            .font(theme.typography.micro)
+                            .foregroundStyle(presenter.isVerificationChallengeExpired ? theme.colors.warning : theme.colors.textSecondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                     }
