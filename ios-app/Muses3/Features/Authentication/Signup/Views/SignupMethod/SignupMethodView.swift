@@ -25,27 +25,28 @@ struct SignupMethodView: View { // View responsible for selecting the identifier
 
                 VerticalSection(alignment: .center, spacing: 24) {
                     Text("How would you like to sign up?") // Explains the decision required on this step.
-                        .font(theme.typography.title) // Borderless title token.
+                        .font(.title2) // Slightly smaller than the root title but still visually prominent.
+                        .fontWeight(.semibold) // Adds emphasis because this is the primary instruction on the screen.
                         .multilineTextAlignment(.center) // Ensures longer text wraps cleanly on smaller screens.
 
                     Text("Choose one method for verification. You can change this later in settings.")
-                        .font(theme.typography.micro)
-                        .foregroundStyle(theme.colors.textSecondary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
 
                     VerticalSection(spacing: 12) {
-                        SelectionText(
+                        GlassTag(
                             title: "Email",
-                            isSelected: flow.method == "email",
-                            isEnabled: !presenter.isLoading
+                            role: .selection,
+                            isSelected: flow.method == "email"
                         ) {
                             presenter.selectMethod("email") // Presenter normalizes and stores the selected method safely.
                         }
 
-                        SelectionText(
+                        GlassTag(
                             title: "Phone",
-                            isSelected: flow.method == "phone",
-                            isEnabled: !presenter.isLoading
+                            role: .selection,
+                            isSelected: flow.method == "phone"
                         ) {
                             presenter.selectMethod("phone") // Presenter normalizes and stores the selected method safely.
                         }
@@ -54,14 +55,15 @@ struct SignupMethodView: View { // View responsible for selecting the identifier
 
                     if let errorMessage = presenter.errorMessage { // Only show an error label when the presenter has user-safe text to display.
                         Text(errorMessage) // Shows the current presenter error message.
-                            .font(theme.typography.micro) // Smaller text keeps error messaging secondary to the main action.
-                            .foregroundStyle(theme.colors.destructive) // Semantic destructive color.
+                            .font(.footnote) // Smaller text keeps error messaging secondary to the main action.
+                            .foregroundStyle(.red) // Red provides conventional error styling and fast recognition.
                             .multilineTextAlignment(.center) // Center alignment keeps wrapped error text visually tidy.
                     }
                 }
 
-                PrimaryTextAction(
+                GlassButton(
                     title: presenter.isLoading ? "Continuing..." : "Continue",
+                    role: .primary,
                     isLoading: presenter.isLoading,
                     isEnabled: presenter.canContinueFromMethodSelection
                 ) { // Continue button attempts to move from method selection to identifier entry.
@@ -88,7 +90,7 @@ struct SignupMethodView: View { // View responsible for selecting the identifier
 
             Spacer()
 
-            BorderlessStepIndicator(current: flow.stepIndex, total: flow.totalSteps)
+            GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
         }
     }
 }
