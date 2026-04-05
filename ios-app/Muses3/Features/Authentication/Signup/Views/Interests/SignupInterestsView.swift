@@ -67,6 +67,13 @@ struct SignupInterestsView: View {
                 }
             }
         }
+        .overlay(alignment: .trailing) {
+            Capsule()
+                .fill(Color.black)
+                .frame(width: 2, height: 52)
+                .padding(.vertical, 16)
+                .padding(.trailing, 2)
+        }
     }
 
     private var rightTagPane: some View {
