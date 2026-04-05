@@ -43,7 +43,11 @@ struct SignupInterestsView: View {
     }
 
     private var leftCategoryPane: some View {
-        GlassListContainer(width: theme.spacing.sidePanelWidth) {
+        GlassListContainer(
+            width: theme.spacing.sidePanelWidth,
+            showsIndicators: true,
+            indicatorColorScheme: .light
+        ) {
             LazyVStack(spacing: theme.spacing.sidePanelRowSpacing) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     Button {

@@ -40,11 +40,15 @@ struct SignupGuidelinesView: View {
                                     Text(rule.description)
                                         .font(theme.typography.body)
                                         .foregroundColor(.black)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
+                        .padding(.horizontal, 16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .environment(\.colorScheme, .light)
                     .frame(height: 290)
                     .overlay(alignment: .trailing) {
                         Capsule()
