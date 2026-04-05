@@ -25,23 +25,27 @@ struct GlassInputField: View {
         Group {
             switch kind {
             case .plain:
-                TextField(placeholder, text: $text)
+                TextField(
+                    "",
+                    text: $text,
+                    prompt: Text(placeholder).foregroundColor(.black)
+                )
             case .secure:
-                SecureField(placeholder, text: $text)
+                SecureField(
+                    "",
+                    text: $text,
+                    prompt: Text(placeholder).foregroundColor(.black)
+                )
             }
         }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .foregroundColor(.white)
+        .foregroundColor(.black)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                .fill(Color.black.opacity(0.08))
         )
     }
 }

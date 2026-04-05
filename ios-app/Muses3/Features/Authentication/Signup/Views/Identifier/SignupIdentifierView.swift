@@ -71,7 +71,8 @@ struct SignupIdentifierView: View {
             )
             .frame(height: 22)
             .padding(12)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(lineWidth: 1))
+            .background(Color.clear)
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black, lineWidth: 1))
         } else {
             GlassInputField(
                 "Email",

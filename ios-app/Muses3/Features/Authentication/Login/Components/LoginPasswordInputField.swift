@@ -34,6 +34,7 @@ struct LoginPasswordInputField: UIViewRepresentable {
             attributes: [.foregroundColor: Self.placeholderColor(for: textField.traitCollection)]
         )
         textField.text = text
+        textField.textColor = .black
         textField.isSecureTextEntry = true
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .none
@@ -46,7 +47,7 @@ struct LoginPasswordInputField: UIViewRepresentable {
     }
 
     private static func placeholderColor(for _: UITraitCollection) -> UIColor {
-        UIColor.black.withAlphaComponent(0.6)
+        UIColor.black
     }
 
     func updateUIView(_ uiView: UITextField, context: Context) {
