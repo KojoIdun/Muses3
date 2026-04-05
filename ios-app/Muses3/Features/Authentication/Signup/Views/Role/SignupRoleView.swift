@@ -36,6 +36,7 @@ struct SignupRoleView: View {
                                 }
                             }
                         }
+                        .padding(.horizontal, 2)
                     }
                     .frame(maxHeight: 260)
 
@@ -67,6 +68,7 @@ struct SignupRoleView: View {
 struct LearnMoreAboutRolesView: View {
 
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
 
     private let cards = SignupRoleOption.allCases
     @State private var selection: Int = 1
@@ -81,11 +83,11 @@ struct LearnMoreAboutRolesView: View {
             VerticalSection(alignment: .leading, spacing: 14) {
                 Text("Learn more about roles")
                     .font(theme.typography.title)
-                    .foregroundStyle(theme.colors.textPrimary)
+                    .foregroundStyle(.black)
 
                 Text("Swipe horizontally to explore each role")
                     .font(theme.typography.micro)
-                    .foregroundStyle(theme.colors.textSecondary)
+                    .foregroundStyle(.black)
 
                 TabView(selection: $selection) {
                     ForEach(Array(wrappedCards.enumerated()), id: \.offset) { index, card in
@@ -95,6 +97,8 @@ struct LearnMoreAboutRolesView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                .tint(.black)
                 .onAppear {
                     selection = 1
                 }
@@ -112,6 +116,21 @@ struct LearnMoreAboutRolesView: View {
                 }
             }
         }
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .frame(width: 42, height: 42)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 
@@ -126,17 +145,22 @@ private struct RoleInfoCardView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(role.rawValue)
                     .font(theme.typography.button)
-                    .foregroundStyle(theme.colors.textPrimary)
+                    .bold()
+                    .foregroundStyle(.black)
 
                 Divider()
 
                 Text(role.description)
                     .font(theme.typography.body)
-                    .foregroundStyle(theme.colors.textSecondary)
+                    .foregroundStyle(.black)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: 250, maxHeight: 280)
         }
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color.black.opacity(0.16))
+        )
     }
 }

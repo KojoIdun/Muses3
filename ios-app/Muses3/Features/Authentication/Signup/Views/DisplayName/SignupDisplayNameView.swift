@@ -110,7 +110,12 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
         let textField = UITextField(frame: .zero)
         textField.delegate = context.coordinator
         textField.placeholder = placeholder
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
         textField.text = text
+        textField.textColor = .black
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .words
         textField.spellCheckingType = .no
@@ -126,6 +131,10 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
             uiView.text = text
             context.coordinator.endProgrammaticSync()
         }
+        uiView.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {

@@ -21,6 +21,11 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
         let textField = UITextField(frame: .zero) // Plain UITextField is the control that supports shouldChangeCharactersIn rejection.
         textField.delegate = context.coordinator // Delegate is required so invalid characters and overflow can be blocked before insertion.
         textField.placeholder = placeholder // Placeholder keeps the same UX as the old SwiftUI TextField.
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
+        textField.textColor = .black
         textField.keyboardType = .numberPad // Number pad improves mobile UX even though hardware keyboards still need delegate enforcement.
         textField.textAlignment = .center // Centered OTP entry usually looks cleaner and matches code-entry UI expectations.
         textField.borderStyle = .none // Border is handled by SwiftUI container styling outside this UIKit view.
@@ -41,6 +46,10 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
         if uiView.text != text { // Avoid redundant assignments that can move the cursor unnecessarily.
             uiView.text = text // Push presenter-owned verification text back into the UIKit control.
         }
+        uiView.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate { // Delegate blocks invalid edits before they ever appear in the field.
