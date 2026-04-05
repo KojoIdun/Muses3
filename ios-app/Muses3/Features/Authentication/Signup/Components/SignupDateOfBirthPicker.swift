@@ -8,6 +8,8 @@ import SwiftUI // Needed because this file defines a custom SwiftUI date-of-birt
 /// - keeping month/day/year explicit makes the selectable range deterministic.
 struct SignupDateOfBirthPicker: View {
 
+    @Environment(\.theme) private var theme
+
     @Binding var date: Date // Bound value keeps parent screen state as the single source of truth.
 
     let minimumYear: Int // Earliest selectable year shown in the year wheel.
@@ -109,12 +111,14 @@ struct SignupDateOfBirthPicker: View {
     ) -> some View {
         VStack(spacing: 8) {
             Text(title)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(theme.typography.micro)
+                .foregroundStyle(theme.colors.textSecondary)
 
             Picker(title, selection: selection) {
                 ForEach(values, id: \.self) { value in
-                    Text(label(value)).tag(value)
+                    Text(label(value))
+                        .foregroundStyle(theme.colors.textPrimary)
+                        .tag(value)
                 }
             }
             .labelsHidden()
