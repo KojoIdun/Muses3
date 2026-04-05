@@ -20,26 +20,38 @@ struct SignupGuidelinesView: View {
         ScreenContainer {
             CenteredStack(spacing: theme.spacing.sectionSpacing) {
 
-                GlassCard(
-                    title: "Community Guidelines",
-                    subtitle: "Please read and accept before finishing signup."
-                ) {
-                    GlassListContainer {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Community Guidelines")
+                        .font(theme.typography.title)
+                        .foregroundColor(.black)
+
+                    Text("Please read and accept before finishing signup.")
+                        .font(theme.typography.micro)
+                        .foregroundColor(.black)
+
+                    ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
                             ForEach(guidelines) { rule in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(rule.title)
                                         .font(theme.typography.button)
-                                        .foregroundColor(theme.colors.textPrimary)
+                                        .foregroundColor(.black)
 
                                     Text(rule.description)
                                         .font(theme.typography.body)
-                                        .foregroundColor(theme.colors.textPrimary.opacity(0.92))
+                                        .foregroundColor(.black)
                                 }
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(height: 290)
+                    .overlay(alignment: .trailing) {
+                        Capsule()
+                            .fill(Color.black)
+                            .frame(width: 2, height: 56)
+                            .padding(.vertical, 16)
+                    }
                 }
                 .frame(maxWidth: 560)
 
@@ -50,7 +62,7 @@ struct SignupGuidelinesView: View {
                         } label: {
                             Image(systemName: flow.hasAcceptedTCPP ? "checkmark.square.fill" : "square")
                                 .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(theme.colors.textPrimary)
+                                .foregroundColor(.black)
                         }
                         .buttonStyle(.plain)
 
@@ -81,9 +93,9 @@ struct SignupGuidelinesView: View {
 
     private var legalAcknowledgementText: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("I have also read the official")
+                Text("I have also read the official")
                 .font(theme.typography.micro)
-                .foregroundColor(theme.colors.textPrimary)
+                .foregroundColor(.black)
 
             HStack(spacing: 4) {
                 NavigationLink("terms and conditions") {
@@ -93,7 +105,7 @@ struct SignupGuidelinesView: View {
 
                 Text("as well as the")
                     .font(theme.typography.micro)
-                    .foregroundColor(theme.colors.textPrimary)
+                    .foregroundColor(.black)
 
                 NavigationLink("privacy policy") {
                     PrivacyPolicyPlaceholderView()
