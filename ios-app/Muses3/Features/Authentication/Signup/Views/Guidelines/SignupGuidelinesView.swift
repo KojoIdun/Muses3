@@ -48,7 +48,14 @@ struct SignupGuidelinesView: View {
                         .padding(.horizontal, 16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .environment(\.colorScheme, .light)
                     .frame(height: 290)
+                    .overlay(alignment: .trailing) {
+                        Capsule()
+                            .fill(Color.black)
+                            .frame(width: 2, height: 56)
+                            .padding(.vertical, 16)
+                    }
                 }
                 .frame(maxWidth: 560)
 
