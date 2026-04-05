@@ -1,26 +1,30 @@
 import SwiftUI
+import UIKit
 
 struct GlassListContainer<Content: View>: View {
 
     let width: CGFloat?
     let showsIndicators: Bool
-    let indicatorColorScheme: ColorScheme?
+    let indicatorStyle: UIScrollView.IndicatorStyle
     let content: Content
 
     init(
         width: CGFloat? = nil,
         showsIndicators: Bool = true,
-        indicatorColorScheme: ColorScheme? = nil,
+        indicatorStyle: UIScrollView.IndicatorStyle = .default,
         @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.showsIndicators = showsIndicators
-        self.indicatorColorScheme = indicatorColorScheme
+        self.indicatorStyle = indicatorStyle
         self.content = content()
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: showsIndicators) {
+        IndicatorStyledScrollView(
+            showsIndicators: showsIndicators,
+            indicatorStyle: indicatorStyle
+        ) {
             content
                 .padding(.vertical, 20)
                 .padding(.horizontal, 16)
@@ -31,15 +35,61 @@ struct GlassListContainer<Content: View>: View {
     }
 }
 
-private struct OptionalColorSchemeOverride: ViewModifier {
-    let colorScheme: ColorScheme?
+struct IndicatorStyledScrollView<Content: View>: UIViewRepresentable {
+    let showsIndicators: Bool
+    let indicatorStyle: UIScrollView.IndicatorStyle
+    let content: Content
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let colorScheme {
-            content.environment(\.colorScheme, colorScheme)
-        } else {
-            content
+    init(
+        showsIndicators: Bool = true,
+        indicatorStyle: UIScrollView.IndicatorStyle = .default,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.showsIndicators = showsIndicators
+        self.indicatorStyle = indicatorStyle
+        self.content = content()
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(content: content)
+    }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scrollView = UIScrollView()
+        scrollView.alwaysBounceVertical = true
+        scrollView.showsVerticalScrollIndicator = showsIndicators
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.indicatorStyle = indicatorStyle
+        scrollView.backgroundColor = .clear
+
+        let hostedView = context.coordinator.hostingController.view!
+        hostedView.translatesAutoresizingMaskIntoConstraints = false
+        hostedView.backgroundColor = .clear
+        scrollView.addSubview(hostedView)
+
+        NSLayoutConstraint.activate([
+            hostedView.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            hostedView.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            hostedView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            hostedView.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            hostedView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor)
+        ])
+
+        return scrollView
+    }
+
+    func updateUIView(_ uiView: UIScrollView, context: Context) {
+        uiView.showsVerticalScrollIndicator = showsIndicators
+        uiView.indicatorStyle = indicatorStyle
+        context.coordinator.hostingController.rootView = content
+    }
+
+    final class Coordinator {
+        let hostingController: UIHostingController<Content>
+
+        init(content: Content) {
+            hostingController = UIHostingController(rootView: content)
+            hostingController.view.backgroundColor = .clear
         }
     }
 }

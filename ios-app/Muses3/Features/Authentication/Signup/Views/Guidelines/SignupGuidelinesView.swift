@@ -29,7 +29,7 @@ struct SignupGuidelinesView: View {
                         .font(theme.typography.micro)
                         .foregroundColor(.black)
 
-                    ScrollView {
+                    IndicatorStyledScrollView(showsIndicators: true, indicatorStyle: .black) {
                         VStack(alignment: .leading, spacing: 14) {
                             ForEach(guidelines) { rule in
                                 VStack(alignment: .leading, spacing: 4) {

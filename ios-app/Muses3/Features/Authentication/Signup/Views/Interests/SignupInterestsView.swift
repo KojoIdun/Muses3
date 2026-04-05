@@ -46,7 +46,7 @@ struct SignupInterestsView: View {
         GlassListContainer(
             width: theme.spacing.sidePanelWidth,
             showsIndicators: true,
-            indicatorColorScheme: .light
+            indicatorStyle: .black
         ) {
             LazyVStack(spacing: theme.spacing.sidePanelRowSpacing) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
