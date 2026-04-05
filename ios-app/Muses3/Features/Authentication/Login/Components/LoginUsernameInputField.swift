@@ -9,7 +9,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
     }
 
     @Binding var text: String
-
+    
     let placeholder: String
     let maximumLength: Int
     let enableCredentialAutofill: Bool
