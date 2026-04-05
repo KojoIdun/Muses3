@@ -6,17 +6,20 @@ struct GlassListContainer<Content: View>: View {
     let width: CGFloat?
     let showsIndicators: Bool
     let indicatorStyle: UIScrollView.IndicatorStyle
+    let indicatorColorScheme: ColorScheme?
     let content: Content
 
     init(
         width: CGFloat? = nil,
         showsIndicators: Bool = true,
         indicatorStyle: UIScrollView.IndicatorStyle = .default,
+        indicatorColorScheme: ColorScheme? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.showsIndicators = showsIndicators
         self.indicatorStyle = indicatorStyle
+        self.indicatorColorScheme = indicatorColorScheme
         self.content = content()
     }
 
@@ -32,6 +35,19 @@ struct GlassListContainer<Content: View>: View {
         .modifier(OptionalColorSchemeOverride(colorScheme: indicatorColorScheme))
         .frame(width: width)
         .modifier(GlassListContainerBackground())
+    }
+}
+
+private struct OptionalColorSchemeOverride: ViewModifier {
+    let colorScheme: ColorScheme?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let colorScheme {
+            content.environment(\.colorScheme, colorScheme)
+        } else {
+            content
+        }
     }
 }
 
