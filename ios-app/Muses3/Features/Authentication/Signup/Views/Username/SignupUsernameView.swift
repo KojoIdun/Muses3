@@ -56,11 +56,16 @@ struct SignupUsernameView: View {
 
     private var usernameField: some View {
         HStack(spacing: 12) {
-            TextField("Username", text: usernameBinding)
+            TextField(
+                "",
+                text: usernameBinding,
+                prompt: Text("Username").foregroundColor(.black)
+            )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled(true)
                 .keyboardType(.asciiCapable)
                 .submitLabel(.done)
+                .foregroundColor(.black)
                 .focused($isUsernameFieldFocused)
                 .onSubmit {
                     Task {

@@ -60,7 +60,12 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
         textField.delegate = context.coordinator // Delegate is required so the coordinator can intercept, validate, and control text mutations safely.
         textField.isSecureTextEntry = true // Password input must be visually obscured for privacy and standard secure-entry behavior.
         textField.placeholder = placeholder // Placeholder gives the row a purpose label before any text is entered.
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
         textField.text = text // Initial UIKit text must match bound presenter state on first render so the field starts in sync.
+        textField.textColor = .black
         textField.autocorrectionType = .no // Passwords must never be autocorrected because that changes intended secrets.
         textField.autocapitalizationType = .none // Passwords must never auto-capitalize because case changes alter the secret value.
         textField.spellCheckingType = .no // Spell checking is inappropriate for passwords and can create unwanted text behavior.
@@ -90,6 +95,10 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
         context.coordinator.beginProgrammaticSync() // Mark the upcoming UIKit mutation as programmatic so callbacks do not publish back into SwiftUI.
         uiView.text = text // Push the bound presenter value into the UIKit field so screen state stays visually correct.
         context.coordinator.endProgrammaticSync() // Clear the guard after sync so later true user edits can flow normally.
+        uiView.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black]
+        )
     }
 
     // MARK: - Coordinator
