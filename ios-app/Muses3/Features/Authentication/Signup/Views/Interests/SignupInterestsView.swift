@@ -12,8 +12,6 @@ struct SignupInterestsView: View {
 
     var body: some View {
         ScreenContainer {
-            topBar
-
             title
             mainContent
 
@@ -27,26 +25,6 @@ struct SignupInterestsView: View {
                     .foregroundColor(theme.colors.destructive)
                     .multilineTextAlignment(.center)
             }
-        }
-    }
-
-    private var topBar: some View {
-        HStack {
-            Button {
-                Task { await presenter.onTapSignupBack() }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(theme.colors.textPrimary)
-                    .padding(12)
-                    .background(Circle().fill(theme.colors.iconButtonFill))
-                    .overlay(Circle().stroke(theme.colors.iconButtonStroke, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            GlassStepIndicator(currentStep: flow.stepIndex, totalSteps: flow.totalSteps)
         }
     }
 
@@ -84,6 +62,13 @@ struct SignupInterestsView: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+        .overlay(alignment: .trailing) {
+            Capsule()
+                .fill(Color.black)
+                .frame(width: 2, height: 52)
+                .padding(.vertical, 16)
+                .padding(.trailing, 2)
         }
     }
 
