@@ -42,7 +42,7 @@ struct Muses3App: App {
         /// Set an initial root route.
         /// Even though coordinator will also set it,
         /// we initialize deterministically to avoid empty-path edge cases.
-        router.setRoot(.login)
+        router.setRoot(.landing)
         /// Construct the global AppRootState.
         /// This retains the coordinator which bridges session → router.
         self.rootState = AppRootState(
