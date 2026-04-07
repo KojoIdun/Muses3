@@ -28,11 +28,11 @@ struct SignupHeader: View {
             } label: {
                 Image(systemName: "chevron.backward")
                     .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 42, height: 42)
+                    .frame(width: 21, height: 21)
                     .contentShape(.circle)
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
+            .buttonStyle(.glass)
+            .controlSize(.small)
             .buttonBorderShape(.circle)
             .clipShape(Circle())
             .opacity(backStyle.opacity)
