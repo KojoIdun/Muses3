@@ -49,6 +49,13 @@ public struct AppRootView: View {
     @ViewBuilder
     private func destinationView(for route: AppRoute) -> some View {
         switch route {
+        case .landing:
+            trackedScreen("landing") {
+                LandingView(
+                    onTapGetStarted: { router.push(.signupBirthday) },
+                    onTapLogin: { router.push(.login) }
+                )
+            }
         case .login:
             trackedScreen("login") {
                 LoginAssembly.build(

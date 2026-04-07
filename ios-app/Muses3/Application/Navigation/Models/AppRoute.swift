@@ -8,8 +8,11 @@ import Foundation // Needed because this file uses domain identifier types and s
 /// It must remain technology-agnostic, so no SwiftUI imports belong here.
 public enum AppRoute: Hashable, Sendable { // Hashable supports navigation state storage, Sendable keeps concurrency explicit.
 
+    /// The unauthenticated landing screen.
+    case landing // Root route when there is no authenticated session.
+
     /// The unauthenticated login screen.
-    case login // Root route when there is no authenticated session.
+    case login // Pushed from landing when the user chooses to sign in.
 
     /// The authenticated home screen.
     case home(userID: UserID) // Home always requires user context so navigation never loses identity.

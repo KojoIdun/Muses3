@@ -138,20 +138,6 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                     }
                 }
 
-                HStack(spacing: 8) {
-                    Text("Don’t have an account?")
-                        .font(theme.typography.micro)
-                        .foregroundStyle(theme.colors.textSecondary)
-
-                    SecondaryTextAction(
-                        title: "Sign Up",
-                        role: .inline,
-                        isEnabled: !presenter.isLoading
-                    ) {
-                        presenter.onTapSignup()
-                    }
-                }
-
                 SecondaryTextAction(
                     title: "Forgot password?",
                     role: .inline,

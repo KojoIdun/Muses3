@@ -17,7 +17,7 @@ public final class AppRouter: ObservableObject, Routing {
     // MARK: - Root
 
     /// Current root route (login vs home)
-    @Published public var root: AppRoute = .login
+    @Published public var root: AppRoute = .landing
 
     // MARK: - Stack
 
