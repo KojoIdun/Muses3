@@ -46,49 +46,48 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
                 GlassBackground()
             }
 
-            VStack(spacing: 0) { // Vertical stack keeps the header fixed above the active step content.
-
-                SignupHeader() // Shared signup header provides back navigation and step counter for every signup screen.
-
+            ZStack(alignment: .top) { // Layer header over active content so the control can visually overlap cards/containers without clipping.
                 switch flow.step { // Switch on the shared current step so the correct screen is rendered from one centralized source of truth.
 
-            case .birthday:
-                SignupBirthdayView() // Birthday is the first step and only collects local flow state for now.
+                case .birthday:
+                    SignupBirthdayView() // Birthday is the first step and only collects local flow state for now.
 
-            case .method:
-                SignupMethodView() // Method selection chooses whether signup continues through email or phone.
+                case .method:
+                    SignupMethodView() // Method selection chooses whether signup continues through email or phone.
 
-            case .identifier:
-                SignupIdentifierView() // Identifier entry is the first step that actually calls signup/start on the backend.
+                case .identifier:
+                    SignupIdentifierView() // Identifier entry is the first step that actually calls signup/start on the backend.
 
-            case .verifyIdentifier:
-                SignupVerifyIdentifierView() // Draft-bound verification screen confirms the code sent after signup start.
+                case .verifyIdentifier:
+                    SignupVerifyIdentifierView() // Draft-bound verification screen confirms the code sent after signup start.
 
-            case .username:
-                SignupUsernameView() // Real username slice now renders here once verification advances the shared flow to .username.
+                case .username:
+                    SignupUsernameView() // Real username slice now renders here once verification advances the shared flow to .username.
 
-            case .password:
-                SignupPasswordView() // Real password slice now renders here once username success advances the shared flow to .password.
+                case .password:
+                    SignupPasswordView() // Real password slice now renders here once username success advances the shared flow to .password.
 
-            case .displayName:
-                SignupDisplayNameView() // Real display-name slice renders here once password success advances the shared flow to .displayName.
+                case .displayName:
+                    SignupDisplayNameView() // Real display-name slice renders here once password success advances the shared flow to .displayName.
 
-            case .location:
-                SignupLocationView() // Real location step now renders here and handles allow/skip behavior through the shared presenter.
+                case .location:
+                    SignupLocationView() // Real location step now renders here and handles allow/skip behavior through the shared presenter.
 
-            case .role:
-                SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
+                case .role:
+                    SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
 
-            case .interests:
-                SignupInterestsView()
+                case .interests:
+                    SignupInterestsView()
 
+                case .profilePhoto:
+                    SignupProfilePhotoView()
 
-            case .profilePhoto:
-                SignupProfilePhotoView()
-                
-            case .guidelines:
-                SignupGuidelinesView()
-                
+                case .guidelines:
+                    SignupGuidelinesView()
+                }
+
+                SignupHeader() // Shared signup header stays pinned at the top visual layer across all signup screens.
+                    .zIndex(1)
                 }
             }
         }
