@@ -37,7 +37,6 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
     // MARK: - Body
 
     var body: some View { // Main signup flow container.
-
         ZStack {
             if theme.id.hasPrefix("borderless") {
                 theme.colors.background
@@ -46,50 +45,7 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
                 GlassBackground()
             }
 
-            ZStack(alignment: .top) { // Layer header over active content so the control can visually overlap cards/containers without clipping.
-                switch flow.step { // Switch on the shared current step so the correct screen is rendered from one centralized source of truth.
-
-                case .birthday:
-                    SignupBirthdayView() // Birthday is the first step and only collects local flow state for now.
-
-                case .method:
-                    SignupMethodView() // Method selection chooses whether signup continues through email or phone.
-
-                case .identifier:
-                    SignupIdentifierView() // Identifier entry is the first step that actually calls signup/start on the backend.
-
-                case .verifyIdentifier:
-                    SignupVerifyIdentifierView() // Draft-bound verification screen confirms the code sent after signup start.
-
-                case .username:
-                    SignupUsernameView() // Real username slice now renders here once verification advances the shared flow to .username.
-
-                case .password:
-                    SignupPasswordView() // Real password slice now renders here once username success advances the shared flow to .password.
-
-                case .displayName:
-                    SignupDisplayNameView() // Real display-name slice renders here once password success advances the shared flow to .displayName.
-
-                case .location:
-                    SignupLocationView() // Real location step now renders here and handles allow/skip behavior through the shared presenter.
-
-                case .role:
-                    SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
-
-                case .interests:
-                    SignupInterestsView()
-
-                case .profilePhoto:
-                    SignupProfilePhotoView()
-
-                case .guidelines:
-                    SignupGuidelinesView()
-                }
-
-                SignupHeader() // Shared signup header stays pinned at the top visual layer across all signup screens.
-                    .zIndex(1)
-                }
-            }
+            flowContentLayer
         }
         .environmentObject(presenter) // Inject the shared presenter once so active signup step views can call into it without reconstructing it.
         .navigationBarBackButtonHidden(true) // Hide default NavigationStack back button so signup uses the custom header back behavior only.
@@ -104,6 +60,57 @@ struct SignupFlowView: View { // Root flow view that switches between step scree
             if newPhase == .active {
                 presenter.enforceDraftExpiryIfNeeded()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var flowContentLayer: some View {
+        ZStack(alignment: .top) { // Layer header over active content so the control can visually overlap cards/containers without clipping.
+            stepContent
+
+            SignupHeader() // Shared signup header stays pinned at the top visual layer across all signup screens.
+                .zIndex(1)
+        }
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        switch flow.step { // Switch on the shared current step so the correct screen is rendered from one centralized source of truth.
+        case .birthday:
+            SignupBirthdayView() // Birthday is the first step and only collects local flow state for now.
+
+        case .method:
+            SignupMethodView() // Method selection chooses whether signup continues through email or phone.
+
+        case .identifier:
+            SignupIdentifierView() // Identifier entry is the first step that actually calls signup/start on the backend.
+
+        case .verifyIdentifier:
+            SignupVerifyIdentifierView() // Draft-bound verification screen confirms the code sent after signup start.
+
+        case .username:
+            SignupUsernameView() // Real username slice now renders here once verification advances the shared flow to .username.
+
+        case .password:
+            SignupPasswordView() // Real password slice now renders here once username success advances the shared flow to .password.
+
+        case .displayName:
+            SignupDisplayNameView() // Real display-name slice renders here once password success advances the shared flow to .displayName.
+
+        case .location:
+            SignupLocationView() // Real location step now renders here and handles allow/skip behavior through the shared presenter.
+
+        case .role:
+            SignupRoleView() // Real role slice renders here and allows users to pick a role or learn more before continuing.
+
+        case .interests:
+            SignupInterestsView()
+
+        case .profilePhoto:
+            SignupProfilePhotoView()
+
+        case .guidelines:
+            SignupGuidelinesView()
         }
     }
 }
