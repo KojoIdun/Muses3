@@ -34,7 +34,7 @@ struct SignupHeader: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .opacity(backStyle.opacity)
+            
 
             BorderlessStepIndicator(current: flow.stepIndex, total: flow.totalSteps)
                 .frame(maxWidth: .infinity, alignment: .trailing)
