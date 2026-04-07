@@ -17,7 +17,7 @@ struct LandingView: View {
 
                 Spacer()
 
-                HStack(spacing: 44) {
+                HStack(spacing: 25) {
                     landingAction(title: "Get Started", action: onTapGetStarted)
                     landingAction(title: "Login", action: onTapLogin)
                 }
@@ -29,7 +29,7 @@ struct LandingView: View {
     private func landingAction(title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 34, weight: .semibold))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(theme.colors.textPrimary)
                 .frame(minWidth: 170, minHeight: 64)
                 .contentShape(Rectangle())
