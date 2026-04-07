@@ -29,8 +29,8 @@ enum ColorTokens {
     static let borderlessBackground = Color.white
     static let borderlessSurface = Color(white: 0.97)
     static let borderlessTextPrimary = Color.black
-    static let borderlessTextSecondary = Color.black.opacity(0.6)
-    static let borderlessTextMuted = Color.black.opacity(0.4)
+    static let borderlessTextSecondary = Color.black.opacity(0.58)
+    static let borderlessTextMuted = Color.black.opacity(0.74)
     static let borderlessAccent = Color.black
     static let borderlessDividerSubtle = Color.black.opacity(0.08)
     static let borderlessDestructive = Color.red

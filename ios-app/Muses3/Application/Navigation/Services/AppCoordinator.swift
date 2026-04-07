@@ -95,8 +95,8 @@ public final class AppCoordinator { // Final prevents subclassing that could int
         sessionManager.clearExpiredSessionIfNeeded() // Ensure expired runtime auth is purged before making any navigation decision.
         
         guard sessionManager.isAuthenticated, let session = sessionManager.currentSession else { // Unauthenticated or expired state must always collapse to the login root.
-            router.setRoot(.login) // Deterministically reset to the logged-out root to avoid stale authenticated stacks.
-            Task { await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": "login"], outcome: "shown") }
+            router.setRoot(.landing) // Deterministically reset to the logged-out root to avoid stale authenticated stacks.
+            Task { await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": "landing"], outcome: "shown") }
             return
         }
         
