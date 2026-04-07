@@ -27,14 +27,12 @@ struct SignupHeader: View {
                 }
             } label: {
                 Image(systemName: "chevron.backward")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 21, height: 21)
-                    .contentShape(.circle)
+                    .font(.title3.weight(.semibold))
             }
             .buttonStyle(.glass)
-            .controlSize(.small)
             .buttonBorderShape(.circle)
-            .clipShape(Circle())
+            .labelStyle(.iconOnly)
+            .tint(.primary)
             .opacity(backStyle.opacity)
 
             BorderlessStepIndicator(current: flow.stepIndex, total: flow.totalSteps)
