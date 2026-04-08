@@ -13,6 +13,19 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
     @Binding var text: String // Bound text stays synced with presenter-owned state so the rest of the flow remains unchanged.
     let placeholder: String // Placeholder is still configurable from the SwiftUI parent view.
     let onFocusChanged: ((Bool) -> Void)? = nil // Optional callback relays UIKit focus transitions for parent-owned focus styling.
+<<<<<<< codex/locate-and-analyze-loginview-text-fields
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        onFocusChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._text = text
+        self.placeholder = placeholder
+        self.onFocusChanged = onFocusChanged
+    }
+=======
+>>>>>>> ArchitectureRestructuring
 
     func makeCoordinator() -> Coordinator { // Coordinator owns the UITextFieldDelegate methods that can reject invalid edits before they appear.
         Coordinator(text: $text, onFocusChanged: onFocusChanged) // Pass binding down so delegate changes still update presenter state.
