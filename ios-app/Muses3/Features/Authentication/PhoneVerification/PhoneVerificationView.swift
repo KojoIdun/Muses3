@@ -32,6 +32,7 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
     /// This stays local because it is transient user input,
     /// not shared application state.
     @State private var code: String = ""
+    @FocusState private var isCodeFieldFocused: Bool
 
     // MARK: - Init
 
@@ -53,12 +54,18 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                 .foregroundStyle(theme.colors.textSecondary) // Semantic secondary text color.
                 .multilineTextAlignment(.center) // Center alignment keeps the auth-screen layout visually simple.
 
-            TextField("123456", text: $code) // Field captures the OTP value from the user.
-                .keyboardType(.numberPad) // Numeric keyboard reduces friction because OTP codes are digit-based.
-                .textFieldStyle(.roundedBorder) // Rounded border matches the simple auth UI style used elsewhere.
-                .multilineTextAlignment(.center) // Centered text is easier to scan for short OTP values.
-                .font(.title2) // Larger text improves readability while entering codes.
-                .padding(.horizontal, 40) // Horizontal padding prevents the field from stretching too wide.
+            BorderlessInputChrome(
+                placeholder: "123456",
+                textIsEmpty: code.isEmpty,
+                isFocused: isCodeFieldFocused
+            ) {
+                TextField("", text: $code) // Field captures the OTP value from the user.
+                    .keyboardType(.numberPad) // Numeric keyboard reduces friction because OTP codes are digit-based.
+                    .multilineTextAlignment(.center) // Centered text is easier to scan for short OTP values.
+                    .font(.title2) // Larger text improves readability while entering codes.
+                    .focused($isCodeFieldFocused)
+            }
+            .padding(.horizontal, 40) // Horizontal padding prevents the field from stretching too wide.
 
             Button { // Primary verification action.
                 presenter.submitCode(code) // Forward raw user intent to the presenter so validation/business work stays out of the view.

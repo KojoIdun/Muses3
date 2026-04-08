@@ -12,6 +12,7 @@ struct SignupVerifyIdentifierView: View {
     @EnvironmentObject private var flow: SignupFlowState
     @EnvironmentObject private var presenter: SignupPresenter
     @Environment(\.theme) private var theme
+    @State private var isCodeFieldFocused = false
 
     var body: some View {
         ScreenContainer {
@@ -29,17 +30,23 @@ struct SignupVerifyIdentifierView: View {
                         .padding(.horizontal)
 
                     GlassPanel {
-                        VerificationCodeTextField(
-                            text: Binding(
-                                get: { presenter.verificationCodeInput },
-                                set: { presenter.updateVerificationCodeInput($0) }
-                            ),
-                            placeholder: "Enter code"
-                        )
-                        .frame(height: 22)
-                        .padding(12)
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black, lineWidth: 1))
-                        .disabled(presenter.isLoading || presenter.isResendingCode)
+                        BorderlessInputChrome(
+                            placeholder: "Enter code",
+                            textIsEmpty: presenter.verificationCodeInput.isEmpty,
+                            isFocused: isCodeFieldFocused
+                        ) {
+                            VerificationCodeTextField(
+                                text: Binding(
+                                    get: { presenter.verificationCodeInput },
+                                    set: { presenter.updateVerificationCodeInput($0) }
+                                ),
+                                placeholder: "",
+                                onFocusChanged: { isFocused in
+                                    isCodeFieldFocused = isFocused
+                                }
+                            )
+                            .disabled(presenter.isLoading || presenter.isResendingCode)
+                        }
                     }
 
                     if let errorMessage = presenter.errorMessage {
@@ -64,7 +71,7 @@ struct SignupVerifyIdentifierView: View {
                 }
 
                 HStack(spacing: 12) {
-                    
+
                     GlassButton(
                         title: presenter.resendButtonTitle,
                         role: .secondary,
@@ -76,7 +83,7 @@ struct SignupVerifyIdentifierView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                     
+
                     GlassButton(
                         title: presenter.isLoading ? "Verifying..." : "Verify",
                         role: .primary,
