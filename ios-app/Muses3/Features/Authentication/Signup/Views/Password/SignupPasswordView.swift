@@ -26,7 +26,7 @@ struct SignupPasswordView: View {
                         Text("Create your password")
                             .font(theme.typography.title)
                             .foregroundStyle(theme.colors.textPrimary)
-                            .padding(.top, 8)
+                            .padding(.top, 100)
 
                         Text("Your password must meet all requirements before you can continue.")
                             .font(theme.typography.micro)

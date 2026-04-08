@@ -32,7 +32,7 @@ struct SignupInterestsView: View {
         Text("Select your Fashion Interests\n(Up to 10)")
             .font(theme.typography.title)
             .foregroundColor(.black)
-            .padding(.top, 8)
+            .padding(.top, 50)
             .frame(maxWidth: .infinity)
     }
 
