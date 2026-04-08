@@ -9,32 +9,55 @@ struct LoginUsernameInputField: UIViewRepresentable {
     }
 
     @Binding var text: String
-    
+
     let placeholder: String
     let maximumLength: Int
     let enableCredentialAutofill: Bool
+    let showsNativePlaceholder: Bool
+    let fontSize: CGFloat
     let onRejectedInput: ((RejectionReason) -> Void)?
     let onAcceptedInput: (() -> Void)?
+    let onFocusChanged: ((Bool) -> Void)?
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        maximumLength: Int,
+        enableCredentialAutofill: Bool,
+        showsNativePlaceholder: Bool = true,
+        fontSize: CGFloat = 16,
+        onRejectedInput: ((RejectionReason) -> Void)?,
+        onAcceptedInput: (() -> Void)?,
+        onFocusChanged: ((Bool) -> Void)? = nil
+    ) {
+        _text = text
+        self.placeholder = placeholder
+        self.maximumLength = maximumLength
+        self.enableCredentialAutofill = enableCredentialAutofill
+        self.showsNativePlaceholder = showsNativePlaceholder
+        self.fontSize = fontSize
+        self.onRejectedInput = onRejectedInput
+        self.onAcceptedInput = onAcceptedInput
+        self.onFocusChanged = onFocusChanged
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             text: $text,
             maximumLength: maximumLength,
             onRejectedInput: onRejectedInput,
-            onAcceptedInput: onAcceptedInput
+            onAcceptedInput: onAcceptedInput,
+            onFocusChanged: onFocusChanged
         )
     }
 
     func makeUIView(context: Context) -> UITextField {
         let textField = UITextField(frame: .zero)
         textField.delegate = context.coordinator
-        textField.placeholder = placeholder
-        textField.attributedPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [.foregroundColor: Self.placeholderColor(for: textField.traitCollection)]
-        )
+        applyPlaceholder(to: textField)
         textField.text = text
         textField.textColor = .black
+        textField.font = .systemFont(ofSize: fontSize)
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .sentences
         textField.spellCheckingType = .no
@@ -42,6 +65,10 @@ struct LoginUsernameInputField: UIViewRepresentable {
         textField.textContentType = enableCredentialAutofill ? .username : .none
         textField.clearButtonMode = .whileEditing
         textField.borderStyle = .none
+        textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textField.setContentHuggingPriority(.defaultHigh, for: .vertical)
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        textField.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
         textField.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         return textField
     }
@@ -50,11 +77,20 @@ struct LoginUsernameInputField: UIViewRepresentable {
         UIColor.black
     }
 
-    func updateUIView(_ uiView: UITextField, context: Context) {
-        uiView.attributedPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [.foregroundColor: Self.placeholderColor(for: uiView.traitCollection)]
+    private func applyPlaceholder(to textField: UITextField) {
+        let effectivePlaceholder = showsNativePlaceholder ? placeholder : ""
+        textField.placeholder = effectivePlaceholder
+        textField.attributedPlaceholder = NSAttributedString(
+            string: effectivePlaceholder,
+            attributes: [.foregroundColor: Self.placeholderColor(for: textField.traitCollection)]
         )
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        applyPlaceholder(to: uiView)
+        if uiView.font?.pointSize != fontSize {
+            uiView.font = .systemFont(ofSize: fontSize)
+        }
         let normalized = context.coordinator.normalizeIdentifier(text)
         if uiView.text != normalized {
             context.coordinator.beginProgrammaticSync()
@@ -69,6 +105,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
         private let maximumLength: Int
         private let onRejectedInput: ((RejectionReason) -> Void)?
         private let onAcceptedInput: (() -> Void)?
+        private let onFocusChanged: ((Bool) -> Void)?
 
         private var isProgrammaticSyncInFlight = false
 
@@ -76,16 +113,26 @@ struct LoginUsernameInputField: UIViewRepresentable {
             text: Binding<String>,
             maximumLength: Int,
             onRejectedInput: ((RejectionReason) -> Void)?,
-            onAcceptedInput: (() -> Void)?
+            onAcceptedInput: (() -> Void)?,
+            onFocusChanged: ((Bool) -> Void)?
         ) {
             _text = text
             self.maximumLength = maximumLength
             self.onRejectedInput = onRejectedInput
             self.onAcceptedInput = onAcceptedInput
+            self.onFocusChanged = onFocusChanged
         }
 
         func beginProgrammaticSync() { isProgrammaticSyncInFlight = true }
         func endProgrammaticSync() { isProgrammaticSyncInFlight = false }
+
+        func textFieldDidBeginEditing(_: UITextField) {
+            onFocusChanged?(true)
+        }
+
+        func textFieldDidEndEditing(_: UITextField) {
+            onFocusChanged?(false)
+        }
 
         func textField(
             _ textField: UITextField,
