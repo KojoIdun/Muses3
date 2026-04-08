@@ -20,9 +20,10 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
     @Binding var text: String // Bound visible text lets SwiftUI and presenter stay synchronized with the masked field value.
     let placeholder: String // Placeholder is injected so the field can show the expected phone format when empty.
     let isEnabled: Bool // Enabled state is injected so the field can be disabled during network loading.
+    let onFocusChanged: ((Bool) -> Void)? = nil // Optional callback relays UIKit focus transitions for parent-owned focus styling.
 
     func makeCoordinator() -> Coordinator { // Coordinator owns UITextFieldDelegate callbacks and masking logic.
-        Coordinator(text: $text) // Binding is passed into the coordinator so delegate updates flow back into SwiftUI state.
+        Coordinator(text: $text, onFocusChanged: onFocusChanged) // Binding is passed into the coordinator so delegate updates flow back into SwiftUI state.
     }
 
     func makeUIView(context: Context) -> UITextField { // Creates the underlying UIKit text field once.
@@ -62,9 +63,19 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
     final class Coordinator: NSObject, UITextFieldDelegate { // NSObject subclass is required for UIKit delegate interoperability.
 
         @Binding private var text: String // Binding back to SwiftUI state keeps the source of truth synchronized with UIKit edits.
+        private let onFocusChanged: ((Bool) -> Void)? // Stored callback keeps parent-owned focus chrome synchronized with first-responder state.
 
-        init(text: Binding<String>) { // Binding injection keeps coordinator updates connected to SwiftUI.
+        init(text: Binding<String>, onFocusChanged: ((Bool) -> Void)?) { // Binding injection keeps coordinator updates connected to SwiftUI.
             self._text = text // Store the binding because every accepted edit must update SwiftUI state.
+            self.onFocusChanged = onFocusChanged // Store callback so begin/end editing can drive parent focus styling.
+        }
+
+        func textFieldDidBeginEditing(_: UITextField) {
+            onFocusChanged?(true)
+        }
+
+        func textFieldDidEndEditing(_: UITextField) {
+            onFocusChanged?(false)
         }
 
         @objc func editingChanged(_ textField: UITextField) { // Handles cases like paste or system edits that still change the field.
