@@ -10,6 +10,7 @@ struct GlassInputField: View {
     let placeholder: String
     @Binding var text: String
     let kind: InputKind
+    @FocusState private var isFocused: Bool
 
     init(
         _ placeholder: String,
@@ -22,30 +23,23 @@ struct GlassInputField: View {
     }
 
     var body: some View {
-        Group {
-            switch kind {
-            case .plain:
-                TextField(
-                    "",
-                    text: $text,
-                    prompt: Text(placeholder).foregroundColor(.black)
-                )
-            case .secure:
-                SecureField(
-                    "",
-                    text: $text,
-                    prompt: Text(placeholder).foregroundColor(.black)
-                )
+        BorderlessInputChrome(
+            placeholder: placeholder,
+            textIsEmpty: text.isEmpty,
+            isFocused: isFocused
+        ) {
+            Group {
+                switch kind {
+                case .plain:
+                    TextField("", text: $text)
+                case .secure:
+                    SecureField("", text: $text)
+                }
             }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .foregroundColor(.black)
+            .focused($isFocused)
         }
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .foregroundColor(.black)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.black.opacity(0.08))
-        )
     }
 }

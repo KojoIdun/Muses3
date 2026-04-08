@@ -11,6 +11,12 @@ struct SignupPasswordView: View {
 
     @EnvironmentObject private var presenter: SignupPresenter
     @Environment(\.theme) private var theme
+    @State private var focusedRow: PasswordRow?
+
+    private enum PasswordRow {
+        case password
+        case confirm
+    }
 
     var body: some View {
         ScreenContainer {
@@ -33,7 +39,8 @@ struct SignupPasswordView: View {
                                         get: { presenter.passwordInput },
                                         set: { presenter.updatePasswordInput($0) }
                                     ),
-                                    borderColor: passwordBorderColor,
+                                    row: .password,
+                                    underlineColor: passwordBorderColor,
                                     indicatorColor: passwordIndicatorColor,
                                     onRejectedInput: { reason in
                                         presenter.handleRejectedPasswordInput(
@@ -58,7 +65,8 @@ struct SignupPasswordView: View {
                                         get: { presenter.confirmPasswordInput },
                                         set: { presenter.updateConfirmPasswordInput($0) }
                                     ),
-                                    borderColor: confirmBorderColor,
+                                    row: .confirm,
+                                    underlineColor: confirmBorderColor,
                                     indicatorColor: confirmIndicatorColor,
                                     onRejectedInput: { reason in
                                         presenter.handleRejectedConfirmPasswordInput(
@@ -116,33 +124,37 @@ struct SignupPasswordView: View {
     private func secureRow(
         placeholder: String,
         text: Binding<String>,
-        borderColor: Color,
+        row: PasswordRow,
+        underlineColor: Color,
         indicatorColor: Color,
         onRejectedInput: @escaping (SignupSecureInputField.SecureFieldRejection) -> Void,
         onAcceptedInput: @escaping () -> Void
     ) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            SignupSecureInputField(
-                text: text,
+            BorderlessInputChrome(
                 placeholder: placeholder,
-                allowedCharacterSet: allowedPasswordCharacters,
-                maximumLength: maximumPasswordLength,
-                enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
-                onRejectedInput: onRejectedInput,
-                onAcceptedInput: onAcceptedInput
-            )
-            .frame(maxWidth: .infinity)
-            .frame(height: 24)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 14)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(theme.colors.inputFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(borderColor, lineWidth: 1)
-            )
+                textIsEmpty: text.wrappedValue.isEmpty,
+                isFocused: focusedRow == row,
+                activeUnderlineColor: underlineColor,
+                inactiveUnderlineColor: underlineColor.opacity(0.7)
+            ) {
+                SignupSecureInputField(
+                    text: text,
+                    placeholder: "",
+                    allowedCharacterSet: allowedPasswordCharacters,
+                    maximumLength: maximumPasswordLength,
+                    enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
+                    onRejectedInput: onRejectedInput,
+                    onAcceptedInput: onAcceptedInput,
+                    onFocusChanged: { isFocused in
+                        if isFocused {
+                            focusedRow = row
+                        } else if focusedRow == row {
+                            focusedRow = nil
+                        }
+                    }
+                )
+            }
 
             Circle()
                 .fill(indicatorColor)

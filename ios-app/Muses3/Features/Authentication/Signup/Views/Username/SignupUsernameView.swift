@@ -55,31 +55,30 @@ struct SignupUsernameView: View {
     }
 
     private var usernameField: some View {
-        HStack(spacing: 12) {
-            TextField(
-                "",
-                text: usernameBinding,
-                prompt: Text("Username").foregroundColor(.black)
-            )
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .keyboardType(.asciiCapable)
-                .submitLabel(.done)
-                .foregroundColor(.black)
-                .focused($isUsernameFieldFocused)
-                .onSubmit {
-                    Task {
-                        await presenter.submitUsername()
+        HStack(alignment: .center, spacing: 12) {
+            BorderlessInputChrome(
+                placeholder: "Username",
+                textIsEmpty: presenter.usernameInput.isEmpty,
+                isFocused: isUsernameFieldFocused,
+                activeUnderlineColor: borderColor,
+                inactiveUnderlineColor: borderColor.opacity(0.7)
+            ) {
+                TextField("", text: usernameBinding)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .keyboardType(.asciiCapable)
+                    .submitLabel(.done)
+                    .foregroundColor(.black)
+                    .focused($isUsernameFieldFocused)
+                    .onSubmit {
+                        Task {
+                            await presenter.submitUsername()
+                        }
                     }
-                }
+            }
 
             trailingIndicatorView
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .background(fieldBackground)
-        .overlay(fieldBorder)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var usernameBinding: Binding<String> {
@@ -105,16 +104,6 @@ struct SignupUsernameView: View {
                     .frame(width: 20, height: 20)
             }
         }
-    }
-
-    private var fieldBackground: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(theme.colors.inputFill)
-    }
-
-    private var fieldBorder: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .stroke(borderColor, lineWidth: 1)
     }
 
     private var borderColor: Color {
