@@ -22,13 +22,13 @@ struct GlassCard<Content: View>: View {
                 if let title {
                     Text(title)
                         .font(.headline)
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                 }
 
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.78))
+                        .foregroundColor(.black.opacity(0.78))
                 }
 
                 content

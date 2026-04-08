@@ -46,6 +46,7 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
             attributes: [.foregroundColor: UIColor.black]
         )
         textField.textColor = .black
+        textField.tintColor = .black
         textField.keyboardType = .numberPad // Number pad improves mobile UX even though delegate still enforces the real rules.
         textField.autocorrectionType = .no // Autocorrection must never interfere with phone input.
         textField.autocapitalizationType = .none // Phone input must not auto-capitalize under any circumstances.

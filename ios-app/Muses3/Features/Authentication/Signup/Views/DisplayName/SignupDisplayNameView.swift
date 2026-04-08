@@ -116,6 +116,7 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
         )
         textField.text = text
         textField.textColor = .black
+        textField.tintColor = .black
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .words
         textField.spellCheckingType = .no

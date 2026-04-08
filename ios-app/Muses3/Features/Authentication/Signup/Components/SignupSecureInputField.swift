@@ -88,6 +88,7 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
         )
         textField.text = text // Initial UIKit text must match bound presenter state on first render so the field starts in sync.
         textField.textColor = .black
+        textField.tintColor = .black
         textField.autocorrectionType = .no // Passwords must never be autocorrected because that changes intended secrets.
         textField.autocapitalizationType = .none // Passwords must never auto-capitalize because case changes alter the secret value.
         textField.spellCheckingType = .no // Spell checking is inappropriate for passwords and can create unwanted text behavior.

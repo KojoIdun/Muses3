@@ -38,6 +38,7 @@ struct BorderlessInputChrome<Content: View>: View {
 
                 content()
                     .frame(height: 24)
+                    .tint(.black)
             }
             .padding(.bottom, 10)
 
