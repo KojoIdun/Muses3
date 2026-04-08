@@ -23,6 +23,12 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
 
     @StateObject private var presenter: LoginPresenter // StateObject keeps presenter alive across view updates.
     @Environment(\.theme) private var theme
+    @State private var focusedField: Field? // Tracks which borderless field currently owns first responder.
+
+    private enum Field: Hashable {
+        case username
+        case password
+    }
 
     // MARK: - Init
 
@@ -51,11 +57,19 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         // MARK: - Username
 
                         VerticalSection(alignment: .leading, spacing: 6) { // Group username field and its error label.
-                            LoginUsernameInputField(
+                            LoginBorderlessUsernameField(
                                 text: Binding(get: { presenter.username }, set: { presenter.updateUsernameInput($0) }),
                                 placeholder: "username/email/phone",
                                 maximumLength: AuthInputPolicy.LoginIdentifier.maximumLength,
                                 enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
+                                isFocused: focusedField == .username,
+                                onFocusChanged: { isFocused in
+                                    if isFocused {
+                                        focusedField = .username
+                                    } else if focusedField == .username {
+                                        focusedField = nil
+                                    }
+                                },
                                 onRejectedInput: { reason in
                                     presenter.handleRejectedUsernameInput(
                                         maximumLength: AuthInputPolicy.LoginIdentifier.maximumLength,
@@ -66,13 +80,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedUsernameInput()
                                 }
                             )
-                                .frame(height: 44)
-                                .padding(.horizontal, theme.spacing.md)
-                                .background(
-                                    RoundedRectangle(cornerRadius: RadiiTokens.borderlessInput)
-                                        .fill(theme.colors.inputFill)
-                                )
-                                .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
+                            .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
 
                             if let usernameError = presenter.usernameErrorText { // Only show error text when present.
                                 Text(usernameError) // Render username error message.
@@ -84,11 +92,19 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                         // MARK: - Password
 
                         VerticalSection(alignment: .leading, spacing: 6) { // Group password field and its error label.
-                            LoginPasswordInputField(
+                            LoginBorderlessPasswordField(
                                 text: Binding(get: { presenter.password }, set: { presenter.updatePasswordInput($0) }),
                                 placeholder: "Password",
                                 maximumLength: AuthInputPolicy.Password.maximumLength,
                                 enableCredentialAutofill: AppConfig.enableCredentialAutofillForAuthFields,
+                                isFocused: focusedField == .password,
+                                onFocusChanged: { isFocused in
+                                    if isFocused {
+                                        focusedField = .password
+                                    } else if focusedField == .password {
+                                        focusedField = nil
+                                    }
+                                },
                                 onRejectedInput: { reason in
                                     presenter.handleRejectedPasswordInput(
                                         maximumLength: AuthInputPolicy.Password.maximumLength,
@@ -99,13 +115,7 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
                                     presenter.handleAcceptedPasswordInput()
                                 }
                             )
-                                .frame(height: 44)
-                                .padding(.horizontal, theme.spacing.md)
-                                .background(
-                                    RoundedRectangle(cornerRadius: RadiiTokens.borderlessInput)
-                                        .fill(theme.colors.inputFill)
-                                )
-                                .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
+                            .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
 
                             if let passwordError = presenter.passwordErrorText { // Only show error text when present.
                                 Text(passwordError) // Render password error message.
