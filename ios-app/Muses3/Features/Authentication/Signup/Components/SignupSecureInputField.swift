@@ -41,7 +41,27 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
     let enableCredentialAutofill: Bool // Controls whether system credential/new-password autofill metadata is enabled for this field.
     let onRejectedInput: ((SecureFieldRejection) -> Void)? // Optional callback lets the parent react to blocked input without embedding business logic here.
     let onAcceptedInput: (() -> Void)? // Optional callback lets the parent clear transient blocked-input messaging after a valid edit.
-    let onFocusChanged: ((Bool) -> Void)? = nil // Optional callback keeps parent-owned focus UI state synchronized with UIKit first-responder changes.
+    let onFocusChanged: ((Bool) -> Void)? // Optional callback keeps parent-owned focus UI state synchronized with UIKit first-responder changes.
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        allowedCharacterSet: CharacterSet,
+        maximumLength: Int,
+        enableCredentialAutofill: Bool,
+        onRejectedInput: ((SecureFieldRejection) -> Void)?,
+        onAcceptedInput: (() -> Void)?,
+        onFocusChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._text = text
+        self.placeholder = placeholder
+        self.allowedCharacterSet = allowedCharacterSet
+        self.maximumLength = maximumLength
+        self.enableCredentialAutofill = enableCredentialAutofill
+        self.onRejectedInput = onRejectedInput
+        self.onAcceptedInput = onAcceptedInput
+        self.onFocusChanged = onFocusChanged
+    }
 
     // MARK: - UIViewRepresentable
 

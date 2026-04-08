@@ -20,7 +20,19 @@ struct MaskedPhoneTextField: UIViewRepresentable { // UIViewRepresentable bridge
     @Binding var text: String // Bound visible text lets SwiftUI and presenter stay synchronized with the masked field value.
     let placeholder: String // Placeholder is injected so the field can show the expected phone format when empty.
     let isEnabled: Bool // Enabled state is injected so the field can be disabled during network loading.
-    let onFocusChanged: ((Bool) -> Void)? = nil // Optional callback relays UIKit focus transitions for parent-owned focus styling.
+    let onFocusChanged: ((Bool) -> Void)? // Optional callback relays UIKit focus transitions for parent-owned focus styling.
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        isEnabled: Bool,
+        onFocusChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._text = text
+        self.placeholder = placeholder
+        self.isEnabled = isEnabled
+        self.onFocusChanged = onFocusChanged
+    }
 
     func makeCoordinator() -> Coordinator { // Coordinator owns UITextFieldDelegate callbacks and masking logic.
         Coordinator(text: $text, onFocusChanged: onFocusChanged) // Binding is passed into the coordinator so delegate updates flow back into SwiftUI state.
