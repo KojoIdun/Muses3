@@ -41,6 +41,27 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
     let enableCredentialAutofill: Bool // Controls whether system credential/new-password autofill metadata is enabled for this field.
     let onRejectedInput: ((SecureFieldRejection) -> Void)? // Optional callback lets the parent react to blocked input without embedding business logic here.
     let onAcceptedInput: (() -> Void)? // Optional callback lets the parent clear transient blocked-input messaging after a valid edit.
+    let onFocusChanged: ((Bool) -> Void)? // Optional callback keeps parent-owned focus UI state synchronized with UIKit first-responder changes.
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        allowedCharacterSet: CharacterSet,
+        maximumLength: Int,
+        enableCredentialAutofill: Bool,
+        onRejectedInput: ((SecureFieldRejection) -> Void)?,
+        onAcceptedInput: (() -> Void)?,
+        onFocusChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._text = text
+        self.placeholder = placeholder
+        self.allowedCharacterSet = allowedCharacterSet
+        self.maximumLength = maximumLength
+        self.enableCredentialAutofill = enableCredentialAutofill
+        self.onRejectedInput = onRejectedInput
+        self.onAcceptedInput = onAcceptedInput
+        self.onFocusChanged = onFocusChanged
+    }
 
     // MARK: - UIViewRepresentable
 
@@ -50,7 +71,8 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
             allowedCharacterSet: allowedCharacterSet, // Inject the allowed set so filtering decisions are deterministic and local to the component.
             maximumLength: maximumLength, // Inject the hard cap so all edit paths enforce the same length policy.
             onRejectedInput: onRejectedInput, // Inject rejection callback so blocked edits can surface precise parent feedback.
-            onAcceptedInput: onAcceptedInput // Inject accepted callback so valid edits can clear temporary blocked-input UI.
+            onAcceptedInput: onAcceptedInput, // Inject accepted callback so valid edits can clear temporary blocked-input UI.
+            onFocusChanged: onFocusChanged // Inject focus callback so borderless chrome can react to UIKit first-responder transitions.
         )
     }
 
@@ -110,6 +132,7 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
         private let maximumLength: Int // Maximum length is stored so every mutation path enforces the same hard cap.
         private let onRejectedInput: ((SecureFieldRejection) -> Void)? // Rejection callback is stored so blocked edits can notify the parent precisely.
         private let onAcceptedInput: (() -> Void)? // Accepted callback is stored so valid edits can clear transient blocked-input UI.
+        private let onFocusChanged: ((Bool) -> Void)? // Focus callback is stored so parent focus visuals can follow UIKit begin/end editing events.
         private var isProgrammaticSyncInFlight = false // Guard flag prevents programmatic UIKit updates from recursively publishing back into SwiftUI.
 
         init(
@@ -117,13 +140,15 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
             allowedCharacterSet: CharacterSet, // Allowed set is injected so the component remains reusable with configurable policies.
             maximumLength: Int, // Maximum length is injected so the component remains reusable with configurable hard caps.
             onRejectedInput: ((SecureFieldRejection) -> Void)?, // Optional rejection callback is injected so the component stays UI-focused instead of screen-logic-focused.
-            onAcceptedInput: (() -> Void)? // Optional accepted callback is injected so valid edits can clear parent-level blocked-input messaging.
+            onAcceptedInput: (() -> Void)?, // Optional accepted callback is injected so valid edits can clear parent-level blocked-input messaging.
+            onFocusChanged: ((Bool) -> Void)? // Optional focus callback is injected so parent visual chrome can track first-responder state.
         ) {
             self._text = text // Store the binding so the coordinator can safely write accepted field values back to SwiftUI state.
             self.allowedCharacterSet = allowedCharacterSet // Store the allowed set because delegate validation depends on it for every proposed edit.
             self.maximumLength = maximumLength // Store the hard cap because every text mutation path must share one consistent maximum.
             self.onRejectedInput = onRejectedInput // Store rejection callback so blocked edits can produce immediate parent feedback.
             self.onAcceptedInput = onAcceptedInput // Store accepted callback so valid edits can clear transient error or info state.
+            self.onFocusChanged = onFocusChanged // Store focus callback so parent borderless chrome can animate from true first-responder events.
         }
 
         func beginProgrammaticSync() { // Small helper centralizes the start of guarded UIKit mutation windows.
@@ -132,6 +157,15 @@ struct SignupSecureInputField: UIViewRepresentable { // SwiftUI bridge for a UIK
 
         func endProgrammaticSync() { // Small helper centralizes the end of guarded UIKit mutation windows.
             isProgrammaticSyncInFlight = false // Clear the guard so future true user-driven edits can synchronize normally.
+        }
+
+
+        func textFieldDidBeginEditing(_: UITextField) { // Relay first-responder acquisition so parent focus chrome can animate consistently with UIKit state.
+            onFocusChanged?(true)
+        }
+
+        func textFieldDidEndEditing(_: UITextField) { // Relay first-responder loss so parent focus chrome can return to unfocused style.
+            onFocusChanged?(false)
         }
 
         func textField(

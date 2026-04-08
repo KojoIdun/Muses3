@@ -12,6 +12,7 @@ struct SignupIdentifierView: View {
     @EnvironmentObject private var flow: SignupFlowState
     @EnvironmentObject private var presenter: SignupPresenter
     @Environment(\.theme) private var theme
+    @State private var isPhoneFieldFocused = false
 
     var body: some View {
         ScreenContainer {
@@ -61,18 +62,23 @@ struct SignupIdentifierView: View {
     @ViewBuilder
     private var identifierField: some View {
         if flow.method == "phone" {
-            MaskedPhoneTextField(
-                text: Binding(
-                    get: { presenter.identifierInput },
-                    set: { presenter.updateIdentifierInput($0) }
-                ),
+            BorderlessInputChrome(
                 placeholder: "123-456-7890",
-                isEnabled: !presenter.isLoading
-            )
-            .frame(height: 22)
-            .padding(12)
-            .background(Color.clear)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black, lineWidth: 1))
+                textIsEmpty: presenter.identifierInput.isEmpty,
+                isFocused: isPhoneFieldFocused
+            ) {
+                MaskedPhoneTextField(
+                    text: Binding(
+                        get: { presenter.identifierInput },
+                        set: { presenter.updateIdentifierInput($0) }
+                    ),
+                    placeholder: "",
+                    isEnabled: !presenter.isLoading,
+                    onFocusChanged: { isFocused in
+                        isPhoneFieldFocused = isFocused
+                    }
+                )
+            }
         } else {
             GlassInputField(
                 "Email",

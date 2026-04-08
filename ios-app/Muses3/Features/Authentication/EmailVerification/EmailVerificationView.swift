@@ -32,6 +32,7 @@ struct EmailVerificationView: View {
     /// Stored locally because this is transient UI input state, not shared
     /// business state.
     @State private var code: String = ""
+    @FocusState private var isCodeFieldFocused: Bool
 
     // MARK: Init
 
@@ -59,18 +60,24 @@ struct EmailVerificationView: View {
 
             // MARK: Code Field
 
-            TextField("123456", text: $code)
-                .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.center)
-                .font(.title2)
-                .padding(.horizontal, 40)
+            BorderlessInputChrome(
+                placeholder: "123456",
+                textIsEmpty: code.isEmpty,
+                isFocused: isCodeFieldFocused
+            ) {
+                TextField("", text: $code)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .font(.title2)
+                    .focused($isCodeFieldFocused)
+            }
+            .padding(.horizontal, 40)
 
             // MARK: Verify Button
 
             Button {
                 // Later on track when user submits code
-                
+
                 presenter.submitCode(code) // Forward the user intent to the presenter because verification logic must not live in the view.
             } label: {
                 if presenter.isLoading {

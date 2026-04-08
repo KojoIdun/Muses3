@@ -13,6 +13,7 @@ struct SignupDisplayNameView: View {
 
     @EnvironmentObject private var presenter: SignupPresenter
     @Environment(\.theme) private var theme
+    @State private var isDisplayNameFocused = false
 
     var body: some View {
         ScreenContainer {
@@ -27,30 +28,27 @@ struct SignupDisplayNameView: View {
                         .foregroundStyle(theme.colors.textSecondary)
 
                     GlassPanel {
-                        SignupDisplayNameInputField(
-                            text: Binding(
-                                get: { presenter.displayNameInput },
-                                set: { presenter.updateDisplayNameInput($0) }
-                            ),
+                        BorderlessInputChrome(
                             placeholder: "Display name",
-                            maximumLength: SignupInputPolicy.maximumDisplayNameLength,
-                            onLimitExceeded: {
-                                presenter.displayNameBoundaryMessage = "Display name is limited to \(SignupInputPolicy.maximumDisplayNameLength) characters."
-                            }
-                        )
-                        .frame(height: 22) // Keep field height consistent with other signup text fields so this step does not visually stretch.
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(theme.colors.inputFill)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(theme.colors.dividerSubtle, lineWidth: 1)
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .privacySensitive() // Avoid exposing profile-name entry in system snapshots where supported.
+                            textIsEmpty: presenter.displayNameInput.isEmpty,
+                            isFocused: isDisplayNameFocused
+                        ) {
+                            SignupDisplayNameInputField(
+                                text: Binding(
+                                    get: { presenter.displayNameInput },
+                                    set: { presenter.updateDisplayNameInput($0) }
+                                ),
+                                placeholder: "",
+                                maximumLength: SignupInputPolicy.maximumDisplayNameLength,
+                                onFocusChanged: { isFocused in
+                                    isDisplayNameFocused = isFocused
+                                },
+                                onLimitExceeded: {
+                                    presenter.displayNameBoundaryMessage = "Display name is limited to \(SignupInputPolicy.maximumDisplayNameLength) characters."
+                                }
+                            )
+                            .privacySensitive() // Avoid exposing profile-name entry in system snapshots where supported.
+                        }
                     }
 
                     Text("\(presenter.displayNameInput.count)/\(SignupInputPolicy.maximumDisplayNameLength)")
@@ -96,12 +94,14 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let maximumLength: Int
+    let onFocusChanged: ((Bool) -> Void)?
     let onLimitExceeded: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             text: $text,
             maximumLength: maximumLength,
+            onFocusChanged: onFocusChanged,
             onLimitExceeded: onLimitExceeded
         )
     }
@@ -140,21 +140,32 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         @Binding private var text: String
         private let maximumLength: Int
+        private let onFocusChanged: ((Bool) -> Void)?
         private let onLimitExceeded: () -> Void
         private var isProgrammaticSyncInFlight = false
 
         init(
             text: Binding<String>,
             maximumLength: Int,
+            onFocusChanged: ((Bool) -> Void)?,
             onLimitExceeded: @escaping () -> Void
         ) {
             _text = text
             self.maximumLength = maximumLength
+            self.onFocusChanged = onFocusChanged
             self.onLimitExceeded = onLimitExceeded
         }
 
         func beginProgrammaticSync() { isProgrammaticSyncInFlight = true }
         func endProgrammaticSync() { isProgrammaticSyncInFlight = false }
+
+        func textFieldDidBeginEditing(_: UITextField) {
+            onFocusChanged?(true)
+        }
+
+        func textFieldDidEndEditing(_: UITextField) {
+            onFocusChanged?(false)
+        }
 
         func textField(
             _ textField: UITextField,
