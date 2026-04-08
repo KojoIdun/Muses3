@@ -57,6 +57,7 @@ struct LoginUsernameInputField: UIViewRepresentable {
         applyPlaceholder(to: textField)
         textField.text = text
         textField.textColor = .black
+        textField.tintColor = .black
         textField.font = .systemFont(ofSize: fontSize)
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .sentences

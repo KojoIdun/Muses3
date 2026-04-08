@@ -31,7 +31,8 @@ struct SignupInterestsView: View {
     private var title: some View {
         Text("Select your Fashion Interests\n(Up to 10)")
             .font(theme.typography.title)
-            .foregroundColor(theme.colors.textPrimary)
+            .foregroundColor(.black)
+            .padding(.top, 8)
             .frame(maxWidth: .infinity)
     }
 

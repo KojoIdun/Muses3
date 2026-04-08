@@ -57,6 +57,7 @@ struct LoginPasswordInputField: UIViewRepresentable {
         applyPlaceholder(to: textField)
         textField.text = text
         textField.textColor = .black
+        textField.tintColor = .black
         textField.font = .systemFont(ofSize: fontSize)
         textField.isSecureTextEntry = true
         textField.autocorrectionType = .no

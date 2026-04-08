@@ -12,9 +12,20 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
 
     @Binding var text: String // Bound text stays synced with presenter-owned state so the rest of the flow remains unchanged.
     let placeholder: String // Placeholder is still configurable from the SwiftUI parent view.
+    let onFocusChanged: ((Bool) -> Void)? // Optional callback relays UIKit focus transitions for parent-owned focus styling.
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        onFocusChanged: ((Bool) -> Void)? = nil
+    ) {
+        self._text = text
+        self.placeholder = placeholder
+        self.onFocusChanged = onFocusChanged
+    }
 
     func makeCoordinator() -> Coordinator { // Coordinator owns the UITextFieldDelegate methods that can reject invalid edits before they appear.
-        Coordinator(text: $text) // Pass binding down so delegate changes still update presenter state.
+        Coordinator(text: $text, onFocusChanged: onFocusChanged) // Pass binding down so delegate changes still update presenter state.
     }
 
     func makeUIView(context: Context) -> UITextField { // Build the UIKit text field once.
@@ -26,8 +37,9 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
             attributes: [.foregroundColor: UIColor.black]
         )
         textField.textColor = .black
+        textField.tintColor = .black
         textField.keyboardType = .numberPad // Number pad improves mobile UX even though hardware keyboards still need delegate enforcement.
-        textField.textAlignment = .center // Centered OTP entry usually looks cleaner and matches code-entry UI expectations.
+        textField.textAlignment = .left // Left-aligned caret avoids the visual bug where the cursor appears centered before typing.
         textField.borderStyle = .none // Border is handled by SwiftUI container styling outside this UIKit view.
         textField.textContentType = .oneTimeCode // Lets iOS OTP autofill work naturally for verification codes.
         textField.autocorrectionType = .no // Autocorrection must never touch verification codes.
@@ -55,9 +67,19 @@ struct VerificationCodeTextField: UIViewRepresentable { // UIKit bridge gives us
     final class Coordinator: NSObject, UITextFieldDelegate { // Delegate blocks invalid edits before they ever appear in the field.
 
         @Binding var text: String // Binding lets delegate-approved edits propagate back to presenter state.
+        private let onFocusChanged: ((Bool) -> Void)? // Stored callback keeps parent-owned focus chrome synchronized with first-responder state.
 
-        init(text: Binding<String>) { // Store binding for later delegate callbacks.
+        init(text: Binding<String>, onFocusChanged: ((Bool) -> Void)?) { // Store binding for later delegate callbacks.
             self._text = text // Persist binding so UIKit edits stay synced with SwiftUI state.
+            self.onFocusChanged = onFocusChanged // Store callback so begin/end editing can drive parent focus styling.
+        }
+
+        func textFieldDidBeginEditing(_: UITextField) {
+            onFocusChanged?(true)
+        }
+
+        func textFieldDidEndEditing(_: UITextField) {
+            onFocusChanged?(false)
         }
 
         @objc func editingChanged(_ textField: UITextField) { // Handles accepted edits and OTP autofill after UITextField changes.
