@@ -19,6 +19,5 @@ struct GlassPanel<Content: View>: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(Color.white.opacity(0.18), lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.35), radius: 18, y: 10)
     }
 }
