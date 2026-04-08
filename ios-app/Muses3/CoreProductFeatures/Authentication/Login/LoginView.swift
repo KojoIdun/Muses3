@@ -21,6 +21,12 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
     // MARK: - Presenter
 
     @StateObject private var presenter: LoginPresenter // StateObject keeps presenter alive across view updates.
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case username
+        case password
+    }
 
     // MARK: - Init
 
@@ -41,16 +47,13 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             // MARK: - Username
 
             VStack(alignment: .leading, spacing: 6) { // Group username field and its error label.
-                TextField("Username", text: $presenter.username) // Two-way bind text to presenter state.
-                    .textInputAutocapitalization(.never) // Prevent auto-caps because username must be lowercase.
-                    .autocorrectionDisabled(true) // Disable correction so it doesn’t “helpfully” change usernames.
-                    .keyboardType(.asciiCapable) // Prefer ASCII keyboard; matches allowed username policy.
-                    .padding(12) // Add padding to make field comfortable.
-                    .overlay( // Draw a border so the field is visible.
-                        RoundedRectangle(cornerRadius: 10) // Rounded border shape.
-                            .strokeBorder(lineWidth: 1) // Stroke width for border.
-                    )
-                    .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
+                LoginBorderlessTextField(
+                    placeholder: "Username",
+                    text: $presenter.username,
+                    isFocused: focusedField == .username,
+                    isDisabled: presenter.isLoading
+                )
+                .focused($focusedField, equals: .username)
 
                 if let usernameError = presenter.usernameErrorText { // Only show error text when present.
                     Text(usernameError) // Render username error message.
@@ -62,15 +65,14 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             // MARK: - Password
 
             VStack(alignment: .leading, spacing: 6) { // Group password field and its error label.
-                SecureField("Password", text: $presenter.password) // Two-way bind secure input to presenter state.
-                    .textInputAutocapitalization(.never) // Avoid auto-caps even in password field.
-                    .autocorrectionDisabled(true) // Disable correction to avoid altering secret input.
-                    .padding(12) // Add padding for comfortable tap target.
-                    .overlay( // Draw a border so the field is visible.
-                        RoundedRectangle(cornerRadius: 10) // Rounded border shape.
-                            .strokeBorder(lineWidth: 1) // Stroke width for border.
-                    )
-                    .disabled(presenter.isLoading) // Disable during loading to prevent changes mid-request.
+                LoginBorderlessTextField(
+                    placeholder: "Password",
+                    text: $presenter.password,
+                    isSecure: true,
+                    isFocused: focusedField == .password,
+                    isDisabled: presenter.isLoading
+                )
+                .focused($focusedField, equals: .password)
 
                 if let passwordError = presenter.passwordErrorText { // Only show error text when present.
                     Text(passwordError) // Render password error message.
@@ -112,6 +114,9 @@ struct LoginView: View { // SwiftUI View that renders the login screen.
             }
         }
         .padding(24) // Screen padding.
+        .background(Color.white)
+        .onTapGesture {
+            focusedField = nil
+        }
     }
 }
-
