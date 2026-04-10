@@ -32,3 +32,35 @@ struct RevokeOtherSessionsResponseDTO: Content, Sendable {
     let keptCurrentSession: Bool
     let reason: String
 }
+
+
+struct RefreshSessionRequestDTO: Content, Sendable {
+    let refreshToken: String
+}
+
+struct RefreshSessionResponseDTO: Content, Sendable {
+    let accessToken: String
+    let accessTokenExpiresAt: Date
+    let refreshToken: String
+    let refreshTokenExpiresAt: Date
+    let tokenType: String
+
+    init(
+        accessToken: String,
+        accessTokenExpiresAt: Date,
+        refreshToken: String,
+        refreshTokenExpiresAt: Date,
+        tokenType: String = "Bearer"
+    ) {
+        self.accessToken = accessToken
+        self.accessTokenExpiresAt = accessTokenExpiresAt
+        self.refreshToken = refreshToken
+        self.refreshTokenExpiresAt = refreshTokenExpiresAt
+        self.tokenType = tokenType
+    }
+}
+
+struct LogoutResponseDTO: Content, Sendable {
+    let loggedOut: Bool
+    let reason: String
+}
