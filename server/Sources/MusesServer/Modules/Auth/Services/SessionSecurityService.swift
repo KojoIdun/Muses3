@@ -205,4 +205,71 @@ enum SessionSecurityService {
 
         return String(filtered.prefix(64)).replacingOccurrences(of: " ", with: "_")
     }
+
+    static func rotateSessionTokens(
+        refreshToken: String,
+        req: Request
+    ) async throws -> RefreshSessionResponseDTO {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        guard let existingSession = try await Session.query(on: req.db)
+            .filter(\.$token == normalized)
+            .filter(\.$expiresAt > Date())
+            .filter(\.$revokedAt == nil)
+            .first()
+        else {
+            throw Abort(.unauthorized, reason: "Invalid refresh token")
+        }
+
+        existingSession.revokedAt = Date()
+        existingSession.revokedReason = "refresh_rotated"
+        try await existingSession.save(on: req.db)
+
+        let userID = existingSession.$user.id
+        let newSession = try await issueSession(userID: userID, req: req)
+
+        let sessionID = newSession.id ?? UUID()
+        let accessToken = try JWTManager.issueAccessToken(
+            userID: userID,
+            sessionID: sessionID,
+            scope: ["auth:full"]
+        )
+        let claims = try JWTManager.validateAccessToken(accessToken)
+
+        return RefreshSessionResponseDTO(
+            accessToken: accessToken,
+            accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+            refreshToken: newSession.token,
+            refreshTokenExpiresAt: newSession.expiresAt
+        )
+    }
+
+    static func logoutCurrentSession(
+        userID: UUID,
+        currentToken: String?,
+        req: Request
+    ) async throws -> LogoutResponseDTO {
+        let normalizedToken = currentToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let normalizedToken, normalizedToken.isEmpty == false else {
+            return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
+        }
+
+        let sessions = try await Session.query(on: req.db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$token == normalizedToken)
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for session in sessions {
+            session.revokedAt = Date()
+            session.revokedReason = "user_requested_logout"
+            try await session.save(on: req.db)
+        }
+
+        return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
+    }
+
 }
