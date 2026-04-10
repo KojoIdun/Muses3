@@ -157,3 +157,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Signal update (unstarted): D11 mobile biometric re-auth UX remains unstarted in backend-only scope.
 - Signal update (in_progress): D4 key-roll telemetry and operational dashboards remain in progress.
 - Signal update (finished): D5 token normalization invariants are now centralized and covered by dedicated invariants tests.
+- Signal update (unstarted): D12 client-side token-binding rollout remains unstarted in backend repo.
+- Signal update (in_progress): D16 observability SLO alert thresholds remain in progress.
+- Signal update (finished): D5 hard input-limit guard (`4096` bytes pre-normalization) and associated regression tests are finished.

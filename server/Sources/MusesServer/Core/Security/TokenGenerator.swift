@@ -21,6 +21,8 @@ enum TokenGenerator {
     /// Defensive cap to avoid pathological token-size parsing attempts.
     /// Canonical token is 49 chars (`rt_v1.` + 43-char body); this leaves room for future minor growth.
     private static let refreshTokenRawMaxLength = 128
+    /// Absolute hard cap applied before normalization to prevent expensive processing on adversarial input.
+    private static let refreshTokenInputHardLimit = 4096
 
     /// Legacy session token issuance used by current session table.
     /// Kept for backward compatibility while refresh-family migration is additive.
@@ -62,7 +64,9 @@ enum TokenGenerator {
     ///
     /// We never store raw refresh tokens in persistent storage.
     static func hashRefreshToken(_ refreshToken: String) throws -> String {
-        let normalized = normalizeRefreshTokenRaw(refreshToken)
+        guard let normalized = normalizeRefreshTokenRaw(refreshToken) else {
+            throw Abort(.badRequest, reason: "Refresh token format is invalid")
+        }
         guard normalized.isEmpty == false else {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
@@ -75,7 +79,7 @@ enum TokenGenerator {
 
     /// Verifies a plaintext token against stored hash.
     static func verifyRefreshToken(_ refreshToken: String, matches hash: String) throws -> Bool {
-        let normalized = normalizeRefreshTokenRaw(refreshToken)
+        guard let normalized = normalizeRefreshTokenRaw(refreshToken) else { return false }
         guard normalized.isEmpty == false else { return false }
         guard parseRefreshToken(normalized) != nil else { return false }
         return try Bcrypt.verify(normalized, created: hash)
@@ -98,7 +102,7 @@ enum TokenGenerator {
     }
 
     static func parseRefreshToken(_ raw: String) -> ParsedRefreshToken? {
-        let normalized = normalizeRefreshTokenRaw(raw)
+        guard let normalized = normalizeRefreshTokenRaw(raw) else { return nil }
         guard normalized.isEmpty == false else { return nil }
         guard normalized.utf8.count <= refreshTokenRawMaxLength else { return nil }
 
@@ -142,47 +146,10 @@ enum TokenGenerator {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    private static func normalizeRefreshTokenRaw(_ raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func normalizeRefreshTokenRaw(_ raw: String) -> String? {
+        guard raw.utf8.count <= refreshTokenInputHardLimit else { return nil }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-
-    private static func isBase64URLScalar(_ scalar: UnicodeScalar) -> Bool {
-        switch scalar {
-        case "A"..."Z", "a"..."z", "0"..."9", "-", "_":
-            return true
-        default:
-            return false
-        }
-    }
-
-    private static func decodeBase64URL(_ encoded: String) -> Data? {
-        var candidate = encoded
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let remainder = candidate.count % 4
-        if remainder > 0 {
-            candidate.append(String(repeating: "=", count: 4 - remainder))
-        }
-        return Data(base64Encoded: candidate)
-    }
-
-    private static func encodeBase64URL(_ data: Data) -> String {
-        data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-}
-
-struct RefreshTokenPair: Sendable {
-    let plaintextToken: String
-    let hashedToken: String
-}
-
-struct ParsedRefreshToken: Sendable, Equatable {
-    let version: String
-    let body: String
-    let raw: String
 }
 
 struct RefreshTokenPair: Sendable {
