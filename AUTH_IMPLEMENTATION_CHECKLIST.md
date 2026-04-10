@@ -22,6 +22,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 |---|---|---|---|
 | D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | in_progress |
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | in_progress |
+| D4 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Add JWT bearer middleware actor hydration path. | finished |
+| D4 | `server/Tests/MusesServerTests/SOC2/JWTAccessTokenAuthMiddlewareTests.swift` | Verify valid JWT authenticates and invalid JWT is ignored. | finished |
 | D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | unstarted |
 | D5 | `server/Sources/MusesServer/Modules/Auth/Models/RefreshTokenFamily.swift` | Persist hashed refresh tokens + metadata. | unstarted |
 | D5 | `server/Sources/MusesServer/Core/Security/TokenGenerator.swift` | Add refresh token hashing helper utilities. | unstarted |

@@ -15,6 +15,7 @@ public func configure(_ app: Application) async throws {
     ///    and failure paths can be recorded.
     app.middleware.use(CORSMiddleware())
     app.middleware.use(GlobalRateLimitMiddleware())
+    app.middleware.use(JWTAccessTokenAuthMiddleware())
     app.middleware.use(SessionTokenAuthMiddleware())
     // Internal actor-header middleware is disabled by default and requires explicit secret opt-in.
     // This keeps public traffic from authenticating via spoofed x-actor headers.
