@@ -2,10 +2,6 @@ import Fluent
 import Vapor
 
 enum SessionSecurityService {
-    static func isLegacySessionRefreshEnabled() -> Bool {
-        AppConfig.Auth.disableLegacySessionRefresh == false
-    }
-
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
         let maxSessions = AppConfig.Auth.maxConcurrentSessions
 
@@ -218,38 +214,6 @@ enum SessionSecurityService {
         guard normalized.isEmpty == false else {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
-
-        if isLegacySessionRefreshEnabled() {
-            if let existingSession = try await Session.query(on: req.db)
-                .filter(\.$token == normalized)
-                .filter(\.$expiresAt > Date())
-                .filter(\.$revokedAt == nil)
-                .first() {
-                existingSession.revokedAt = Date()
-                existingSession.revokedReason = "refresh_rotated"
-                try await existingSession.save(on: req.db)
-
-                let userID = existingSession.$user.id
-                let newSession = try await issueSession(userID: userID, req: req)
-
-                let sessionID = newSession.id ?? UUID()
-                let accessToken = try JWTManager.issueAccessToken(
-                    userID: userID,
-                    sessionID: sessionID,
-                    scope: ["auth:full"]
-                )
-                let claims = try JWTManager.validateAccessToken(accessToken)
-
-                return RefreshSessionResponseDTO(
-                    accessToken: accessToken,
-                    accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
-                    refreshToken: newSession.token,
-                    refreshTokenExpiresAt: newSession.expiresAt
-                )
-            }
-        }
-
-        // Additive D6 path: allow hashed refresh-family tokens during migration.
         let rotatedFamilyToken = try await rotateRefreshFamilyToken(
             refreshToken: normalized,
             req: req
@@ -309,10 +273,7 @@ enum SessionSecurityService {
         return LogoutResponseDTO(loggedOut: true, reason: reason)
     }
 
-    /// Additive D5 helper for rotating hashed refresh-family tokens.
-    ///
-    /// This is intentionally separate from legacy session-token rotation while
-    /// migration is in progress.
+    /// Rotates hashed refresh-family tokens.
     static func rotateRefreshFamilyToken(
         refreshToken: String,
         req: Request
@@ -374,7 +335,6 @@ enum SessionSecurityService {
         return rotated
     }
 
-    /// Additive D5 helper to revoke every hashed refresh-family token for user.
     @discardableResult
     static func revokeRefreshFamiliesForUser(
         userID: UUID,
