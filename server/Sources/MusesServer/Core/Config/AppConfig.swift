@@ -1,0 +1,134 @@
+import Foundation
+import Vapor
+
+enum AppConfig {
+    enum Auth {
+        enum JWT {
+            static var issuer: String {
+                normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
+            }
+
+            static var audience: String {
+                normalizedString(Environment.get("JWT_AUDIENCE")) ?? "muses-ios"
+            }
+
+            static var accessTokenTTLSeconds: Int {
+                let fallback = 900
+                guard let parsed = Environment.get("JWT_ACCESS_TTL_SECONDS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(60, parsed)
+            }
+
+            static var activeSigningSecret: String {
+                normalizedString(Environment.get("JWT_SIGNING_SECRET")) ?? "dev-signing-secret-change-me"
+            }
+
+            static var activeKeyID: String {
+                normalizedString(Environment.get("JWT_ACTIVE_KID")) ?? "default"
+            }
+
+            /// Optional comma-separated `kid:secret` mappings used during
+            /// verification-only windows when rotating active keys.
+            static var previousSecretsByKeyID: [String: String] {
+                parseKeySecretMap(Environment.get("JWT_PREVIOUS_SIGNING_SECRETS"))
+            }
+        }
+
+        /// Maximum number of concurrently active legacy sessions per user.
+        static var maxConcurrentSessions: Int {
+            let fallback = 5
+            guard let parsed = Environment.get("MAX_CONCURRENT_SESSIONS").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(1, parsed)
+        }
+
+        /// Feature flag used during D16 cutover.
+        static var disableLegacySessionRefresh: Bool {
+            parseBool(Environment.get("AUTH_DISABLE_LEGACY_SESSION_REFRESH"), defaultValue: false)
+        }
+
+        /// Absolute age cap for a refresh-family lineage in seconds.
+        static var refreshFamilyMaxAgeSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 24 * 30
+            guard let parsed = Environment.get("AUTH_REFRESH_FAMILY_MAX_AGE_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Clock skew allowance for auth token comparisons.
+        static var clockSkewSeconds: TimeInterval {
+            let fallback: TimeInterval = 120
+            guard let parsed = Environment.get("AUTH_CLOCK_SKEW_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(0, parsed)
+        }
+
+        /// Allow internal actor headers only when explicitly enabled and secreted.
+        static var internalActorHeadersEnabled: Bool {
+            parseBool(Environment.get("ENABLE_INTERNAL_ACTOR_HEADERS"), defaultValue: false)
+        }
+
+        static var internalActorSharedSecret: String? {
+            guard let value = Environment.get("INTERNAL_ACTOR_SHARED_SECRET")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                value.isEmpty == false
+            else {
+                return nil
+            }
+            return value
+        }
+    }
+
+    private static func parseBool(_ raw: String?, defaultValue: Bool) -> Bool {
+        guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            normalized.isEmpty == false
+        else {
+            return defaultValue
+        }
+
+        if ["1", "true", "yes", "on"].contains(normalized) {
+            return true
+        }
+        if ["0", "false", "no", "off"].contains(normalized) {
+            return false
+        }
+
+        return defaultValue
+    }
+
+    private static func normalizedString(_ raw: String?) -> String? {
+        guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+            normalized.isEmpty == false
+        else {
+            return nil
+        }
+        return normalized
+    }
+
+    /// Parses comma-separated `kid:secret` pairs.
+    /// Invalid, blank, or duplicate-kid entries are ignored.
+    private static func parseKeySecretMap(_ raw: String?) -> [String: String] {
+        guard let raw, raw.isEmpty == false else {
+            return [:]
+        }
+
+        var parsed: [String: String] = [:]
+
+        for entry in raw.split(separator: ",") {
+            let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { continue }
+
+            let kid = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let secret = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard kid.isEmpty == false, secret.isEmpty == false else { continue }
+            guard parsed[kid] == nil else { continue }
+
+            parsed[kid] = secret
+        }
+
+        return parsed
+    }
+}
