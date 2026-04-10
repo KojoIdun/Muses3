@@ -98,6 +98,7 @@ enum TriageFingerprinting {
     }
 
     private static func fnv1a64Hex(_ value: String) -> String {
+        // Fowler–Noll–Vo hash function
         let offset: UInt64 = 14_695_981_039_346_656_037
         let prime: UInt64 = 1_099_511_628_211
         var hash = offset
