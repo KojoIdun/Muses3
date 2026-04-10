@@ -26,7 +26,9 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
         }
 
         let actorID = request.headers.first(name: "x-actor-id").flatMap(UUID.init(uuidString:))
-        let actorType = request.headers.first(name: "x-actor-type") ?? (actorID == nil ? nil : "user")
+        let providedActorType = request.headers.first(name: "x-actor-type")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let actorType = (providedActorType?.isEmpty == false ? providedActorType : nil) ?? (actorID == nil ? nil : "user")
 
         if let actorID, let actorType {
             request.authenticatedActor = AuthenticatedActor(id: actorID, type: actorType, isAuthenticated: true)
@@ -52,11 +54,31 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
             return false
         }
 
-        guard let provided = request.headers.first(name: "x-internal-actor-secret") else {
+        guard
+            let providedRaw = request.headers.first(name: "x-internal-actor-secret"),
+            providedRaw.isEmpty == false
+        else {
             return false
         }
+        let provided = providedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard provided.isEmpty == false else { return false }
 
-        return provided == configured
+        return constantTimeEquals(provided, configured)
+    }
+
+    private func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
+        let lhsBytes = Array(lhs.utf8)
+        let rhsBytes = Array(rhs.utf8)
+        let count = max(lhsBytes.count, rhsBytes.count)
+        var diff = UInt8(lhsBytes.count == rhsBytes.count ? 0 : 1)
+
+        for index in 0..<count {
+            let left = index < lhsBytes.count ? lhsBytes[index] : 0
+            let right = index < rhsBytes.count ? rhsBytes[index] : 0
+            diff |= left ^ right
+        }
+
+        return diff == 0
     }
 }
 

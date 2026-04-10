@@ -138,3 +138,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D5 progress: added refresh token format validation tests covering parser behavior, invalid token fast-fail matching, and whitespace-normalized valid matching.
 - D5 progress: added refresh token lookup-hash support to narrow active candidate selection before bcrypt verification while retaining legacy null-hash fallback.
 - D5 progress: added lookup-hash migration + tests for deterministic hash behavior, persisted lookup values, indexed match path, and legacy fallback rows.
+- D1 progress: internal actor secret comparison now uses constant-time equality and trims provided header values to reduce timing/leakage and whitespace bypass variance.
+- D1 progress: expanded internal actor middleware tests for secret trimming, missing/blank secret headers, length/near-match mismatches, and invalid actor-id non-authentication.
+- D1 progress: internal actor type header now trims whitespace and falls back to `user` when omitted/blank to avoid empty actor-type context injection.
