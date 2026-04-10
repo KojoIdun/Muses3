@@ -3,6 +3,17 @@
 Date: 2026-04-09
 Scope: `/server` and `/ios-app`
 
+## Status update (2026-04-10)
+
+The sections below are preserved as the original gap audit snapshot. Current auth implementation has moved forward and should be treated as the source of truth for active execution:
+
+- JWT manager + JWT access middleware are implemented and wired for bearer access-token auth.
+- `/auth/refresh` is refresh-family-only (legacy session-refresh compatibility paths were removed).
+- Legacy refresh feature-flag scaffolding and legacy-focused refresh tests have been removed.
+- `AuthGuardMiddleware` and protected auth route grouping are implemented.
+
+When using this document for planning, prioritize the phased roadmap and current checklist state over the historical blocker wording below.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

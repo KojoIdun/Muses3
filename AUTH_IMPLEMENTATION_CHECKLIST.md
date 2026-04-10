@@ -95,7 +95,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Controller-level duplicate authentication guards removed for grouped session routes.
 - Added explicit route protection tests for `/auth/sessions`, `/auth/sessions/revoke`, and `/auth/sessions/revoke-all`.
 
-- D6 progress: refresh rotation now revokes prior session token and issues a replacement session token.
+- D6 progress: refresh rotation now revokes prior refresh-family token material and issues a replacement refresh token.
 - D6 progress: refresh now returns signed HS256 access tokens from JWTManager.
 - D6 progress: `/auth/refresh` now has route-level tests proving empty token -> `400` and invalid token -> `401`.
 - D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
