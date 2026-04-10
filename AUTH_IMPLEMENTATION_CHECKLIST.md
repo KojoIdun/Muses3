@@ -154,3 +154,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Signal update (unstarted): D10 iOS secure storage rollout remains unstarted in this server-only round.
 - Signal update (in_progress): D15 session lifetime policy layering remains in progress pending per-device telemetry thresholds.
 - Signal update (finished): D5 abuse-resistance guardrails (raw length cap + oversized/malformed fast-fail coverage) finished this round.
+- Signal update (unstarted): D11 mobile biometric re-auth UX remains unstarted in backend-only scope.
+- Signal update (in_progress): D4 key-roll telemetry and operational dashboards remain in progress.
+- Signal update (finished): D5 token normalization invariants are now centralized and covered by dedicated invariants tests.

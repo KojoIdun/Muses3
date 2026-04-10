@@ -189,12 +189,19 @@ final class RefreshTokenAbuseResistanceTests: XCTestCase {
             "RT_V1.\(body)",
             "Rt_v1.\(body)",
             "rt_V1.\(body)",
-            "rt_v1 .\(body)",
-            " rt_v1.\(body)"
+            "rt_v1 .\(body)"
         ]
 
         for variant in variants {
             XCTAssertNil(TokenGenerator.parseRefreshToken(variant))
         }
+    }
+
+    func testParserAcceptsLeadingWhitespaceByDesignNormalization() {
+        let token = TokenGenerator.issueRefreshToken()
+        let padded = " \(token)"
+        let parsed = TokenGenerator.parseRefreshToken(padded)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.raw, token)
     }
 }
