@@ -27,7 +27,9 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | finished |
 | D5 | `server/Sources/MusesServer/Modules/Auth/Models/RefreshTokenFamily.swift` | Persist hashed refresh tokens + metadata. | finished |
 | D5 | `server/Sources/MusesServer/Core/Security/TokenGenerator.swift` | Add refresh token hashing helper utilities. | finished |
+| D5 | `server/Sources/MusesServer/Modules/Auth/Services/RefreshTokenFamilyStore.swift` | Add store helpers for issuing/matching/revoking hashed refresh families. | finished |
 | D5 | `server/Tests/MusesServerTests/SOC2/TokenGeneratorTests.swift` | Validate refresh token generation/hash/verify helper behavior. | finished |
+| D5 | `server/Tests/MusesServerTests/SOC2/RefreshTokenFamilyStoreTests.swift` | Validate family store issue/match/rotation/reuse/revoke semantics. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
@@ -90,3 +92,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D5 progress: added refresh token family model + migration with hashed token storage fields and lineage metadata.
 - D5 progress: added `TokenGenerator` helper for refresh token issuance + bcrypt hashing/verification and dedicated tests.
 - D5 progress: retained legacy `makeSessionToken` + `defaultExpiry` helpers so current session issuance paths remain backward compatible.
+- D5 progress: added `RefreshTokenFamilyStore` persistence helpers and coverage for issue/match/reuse/revoke flows.
