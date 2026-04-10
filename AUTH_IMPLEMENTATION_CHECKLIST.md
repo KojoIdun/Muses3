@@ -70,14 +70,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 |---|---|---|---|
 | D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | unstarted |
 | D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | unstarted |
-| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | unstarted |
-| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | unstarted |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | in_progress |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | in_progress |
+| D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
 | D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Remove legacy auth compatibility switches post-soak. | unstarted |
 | D16 | `server/Tests/MusesServerTests/SOC2/AuthLegacySunsetTests.swift` | Prove legacy path rejection after enforcement. | unstarted |
 
 ## Current round objective
 
-- Next coding target: **D6 unified refresh rotation path (legacy + family fallback)**.
+- Next coding target: **D15 policy hardening for absolute refresh-family lifetime enforcement**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round verification notes
@@ -104,3 +105,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: added route-level refresh tests proving legacy-first precedence and family fallback through `/auth/refresh`.
 - D6 progress: logout now revokes active refresh-family rows for the authenticated user during migration overlap.
 - D6 progress: added logout coverage tests for service + route paths and cross-user non-interference.
+- D15 progress: introduced `AuthPolicy` for expiration + absolute lifetime checks with explicit skew-aware boundaries.
+- D15 progress: refresh-family rotation now enforces absolute lineage lifetime and flags families as compromised when exceeded.

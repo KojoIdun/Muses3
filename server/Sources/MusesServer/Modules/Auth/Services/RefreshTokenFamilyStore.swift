@@ -101,6 +101,18 @@ enum RefreshTokenFamilyStore {
         return familyRows.count
     }
 
+    /// Returns the first-issued timestamp for a token family lineage.
+    static func oldestIssuedAt(
+        familyID: UUID,
+        req: Request
+    ) async throws -> Date? {
+        let firstRow = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$familyID == familyID)
+            .sort(\.$issuedAt, .ascending)
+            .first()
+        return firstRow?.issuedAt
+    }
+
     /// Revokes all active rows for a user.
     ///
     /// This is designed for logout-all / account-security flows.

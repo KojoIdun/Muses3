@@ -331,8 +331,25 @@ enum SessionSecurityService {
             throw Abort(.unauthorized, reason: "Refresh token reuse detected")
         }
 
-        guard activeMatch.expiresAt > Date() else {
-            throw Abort(.unauthorized, reason: "Refresh token expired")
+        try AuthPolicy.enforceNotExpired(
+            expiresAt: activeMatch.expiresAt
+        )
+
+        let lineageIssuedAt = try await RefreshTokenFamilyStore.oldestIssuedAt(
+            familyID: activeMatch.familyID,
+            req: req
+        ) ?? activeMatch.issuedAt
+
+        do {
+            try AuthPolicy.enforceRefreshFamilyAbsoluteLifetime(
+                issuedAt: lineageIssuedAt
+            )
+        } catch {
+            _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                familyID: activeMatch.familyID,
+                req: req
+            )
+            throw error
         }
 
         let rotated = try await RefreshTokenFamilyStore.issueToken(

@@ -176,6 +176,47 @@ final class SessionSecurityServiceRefreshFamilyTests: XCTestCase {
             .all()
         XCTAssertTrue(rowsB.allSatisfy { $0.revokedAt == nil })
     }
+
+    func testRotateRefreshFamilyTokenRejectsWhenFamilyAbsoluteLifetimeExceeded() async throws {
+        let app = try await makeFamilyServiceApp()
+        defer { app.shutdown() }
+
+        let user = try await createFamilyServiceUser(on: app.db, username: "old-family")
+        let request = Request(application: app, on: app.eventLoopGroup.next())
+        let familyID = UUID()
+
+        let oldHash = try TokenGenerator.hashRefreshToken("rt_v1.oldtoken")
+        let oldRow = RefreshTokenFamily(
+            userID: try XCTUnwrap(user.id),
+            familyID: familyID,
+            tokenHash: oldHash,
+            issuedAt: Date().addingTimeInterval(-(60 * 60 * 24 * 400)),
+            expiresAt: Date().addingTimeInterval(3600)
+        )
+        try await oldRow.save(on: app.db)
+
+        let activeIssued = try await RefreshTokenFamilyStore.issueToken(
+            userID: try XCTUnwrap(user.id),
+            familyID: familyID,
+            expiresAt: Date().addingTimeInterval(3600),
+            req: request
+        )
+
+        do {
+            _ = try await SessionSecurityService.rotateRefreshFamilyToken(
+                refreshToken: activeIssued.plaintextToken,
+                req: request
+            )
+            XCTFail("Expected lifetime-exceeded family to fail")
+        } catch let abort as Abort {
+            XCTAssertEqual(abort.status, .unauthorized)
+        }
+
+        let rows = try await RefreshTokenFamily.query(on: app.db)
+            .filter(\.$familyID == familyID)
+            .all()
+        XCTAssertTrue(rows.allSatisfy { $0.revokedAt != nil })
+    }
 }
 
 private func makeFamilyServiceApp() async throws -> Application {
