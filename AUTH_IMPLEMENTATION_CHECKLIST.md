@@ -30,6 +30,10 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
+<<<<<<< codex/evaluate-auth-flow-for-production-readiness
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
+=======
+>>>>>>> ArchitectureRestructuring
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
@@ -84,3 +88,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
 - D6 progress: `/auth/logout` route protection is covered with a direct unauthenticated request test (`401` expected).
 - D6 progress: `/auth/refresh` malformed payload decode path is covered and remains `400`.
+<<<<<<< codex/evaluate-auth-flow-for-production-readiness
+- D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
+=======
+>>>>>>> ArchitectureRestructuring
