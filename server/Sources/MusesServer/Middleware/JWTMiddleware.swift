@@ -85,8 +85,8 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
 /// Authenticates bearer JWT access tokens and hydrates request actor context.
 ///
 /// Important:
-/// - Validation failures are intentionally non-throwing here so legacy session-token
-///   middleware can still authenticate during migration windows.
+/// - Validation failures are intentionally non-throwing to preserve middleware
+///   composability and avoid converting malformed bearer tokens into transport errors.
 struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
     private let config: JWTManager.Configuration
     private let allowedClockSkewSeconds: Int

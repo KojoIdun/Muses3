@@ -43,13 +43,12 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceRefreshFamilyTests.swift` | Validate additive refresh-family rotation/reuse/revoke helpers in service layer. | finished |
-| D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceUnifiedRefreshTests.swift` | Validate unified `rotateSessionTokens` behavior across legacy + family paths. | finished |
-| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshFamilyRouteTests.swift` | Validate `/auth/refresh` route behavior for legacy-first + family fallback semantics. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshFamilyRouteTests.swift` | Validate `/auth/refresh` route behavior for refresh-family rotation/replay/rejection semantics. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
-| D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes both legacy sessions and refresh-family rows without cross-user side effects. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes refresh-family rows without cross-user side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
 | D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
 | D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
@@ -83,13 +82,35 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | in_progress |
 | D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | in_progress |
 | D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
-| D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Remove legacy auth compatibility switches post-soak. | in_progress |
-| D16 | `server/Tests/MusesServerTests/SOC2/AuthLegacySunsetTests.swift` | Prove legacy path rejection after enforcement. | finished |
+| D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep JWT-only auth middleware chain and remove compatibility drift. | finished |
 
 ## Current round objective
 
 - Next coding target: **D4 JWT key-rotation hardening + config centralization**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No Redis limiter code paths were touched in this round. |
+| in_progress | D6 revoke/logout alignment remains in progress while end-to-end CI execution is pending. | Session service/controller now extract current session identity from JWT and use `sid` for revoke/logout paths. |
+| finished | D6 no-legacy-current-token dependence for revoke-others/logout is implemented for authenticated JWT requests. | New tests cover JWT `sid` keep-current behavior for revoke-others and session-id-based logout behavior. |
+
+## Round signal updates (2026-04-10, strict JWT-session requirement pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 endpoint hardening remains in progress pending full CI execution in unrestricted network environment. | Added strict missing-`sid` rejection behavior and route/service tests for non-mutating unauthorized responses. |
+| finished | D6 revoke-others/logout now require JWT-derived session identity and reject non-JWT bearer inputs. | New coverage proves unauthorized responses for missing/invalid JWT session identity with no state mutation. |
+
+## Round non-breakage proof checklist (must update each round)
+
+- [x] Added/updated regression tests that encode this round’s behavior change.
+- [x] Verified revoke-others/logout now use JWT session identity (`sid`) instead of legacy bearer-token equality checks.
+- [x] Kept canonical auth contract as JWT access + refresh-family-only flow.
+- [x] Logged explicit signal-state movement for this round (`unstarted`, `in_progress`, `finished`).
 
 ## Round verification notes
 
@@ -97,7 +118,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Controller-level duplicate authentication guards removed for grouped session routes.
 - Added explicit route protection tests for `/auth/sessions`, `/auth/sessions/revoke`, and `/auth/sessions/revoke-all`.
 
-- D6 progress: refresh rotation now revokes prior session token and issues a replacement session token.
+- D6 progress: refresh rotation now revokes prior refresh-family token material and issues a replacement refresh token.
 - D6 progress: refresh now returns signed HS256 access tokens from JWTManager.
 - D6 progress: `/auth/refresh` now has route-level tests proving empty token -> `400` and invalid token -> `401`.
 - D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
@@ -106,26 +127,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
 - D5 progress: added refresh token family model + migration with hashed token storage fields and lineage metadata.
 - D5 progress: added `TokenGenerator` helper for refresh token issuance + bcrypt hashing/verification and dedicated tests.
-- D5 progress: retained legacy `makeSessionToken` + `defaultExpiry` helpers so current session issuance paths remain backward compatible.
 - D5 progress: added `RefreshTokenFamilyStore` persistence helpers and coverage for issue/match/reuse/revoke flows.
-- D6 progress: added additive service helpers for refresh-family rotate/revoke while preserving legacy rotation endpoint behavior.
+- D6 progress: refresh rotation is now refresh-family-only with no legacy session-token fallback.
 - D6 progress: added service-level refresh-family tests for whitespace/invalid/expired/reuse/revoke scenarios.
-- D6 progress: `rotateSessionTokens` now supports legacy session tokens first, then additive hashed-family fallback.
-- D6 progress: added unified refresh tests proving legacy compatibility and family fallback behavior.
-- D6 progress: added route-level refresh tests proving legacy-first precedence and family fallback through `/auth/refresh`.
-- D6 progress: logout now revokes active refresh-family rows for the authenticated user during migration overlap.
+- D6 progress: route-level refresh tests now validate family rotation, replay detection, and malformed/unknown token rejection.
+- D6 progress: logout revokes active refresh-family rows for the authenticated user.
 - D6 progress: added logout coverage tests for service + route paths and cross-user non-interference.
 - D15 progress: introduced `AuthPolicy` for expiration + absolute lifetime checks with explicit skew-aware boundaries.
 - D15 progress: refresh-family rotation now enforces absolute lineage lifetime and flags families as compromised when exceeded.
-- D16 progress: added explicit legacy refresh disable flag handling (`AUTH_DISABLE_LEGACY_SESSION_REFRESH`).
-- D16 progress: added route/service tests proving legacy-token rejection and family-path continuity when sunset flag is enabled.
+- D16 progress: removed legacy refresh feature-flag handling and legacy-path test scaffolding from server auth tests.
 - D2 progress: centralized auth env parsing in `AppConfig.Auth` and rewired policy/session services to consume typed config values.
 - D2 progress: added config parsing tests covering defaults, clamps, bool variants, and secret normalization.
 - D1 progress: internal actor middleware now consumes centralized config parsing and has dedicated interop tests for boolean variants + secret checks.
 - D4 progress: JWT config env parsing now routes through `AppConfig.Auth.JWT` (issuer/audience/ttl/active secret/active kid/previous key map).
 - D4 progress: JWT issuance now embeds `kid` header and validation supports verification against previous key IDs during rotation windows.
 - D4 progress: JWT validation now uses constant-time signature comparison to reduce side-channel leakage risk.
-- D4 progress: added JWT manager tests for key-id header emission, rotated-key acceptance, unknown-kid rejection, and legacy no-kid fallback validation.
+- D4 progress: added JWT manager tests for key-id header emission, rotated-key acceptance, unknown-kid rejection, and no-kid header validation.
 - D4 progress: JWT validation now rejects unsupported `alg`/`typ` headers (`HS256` + `JWT` required) to prevent permissive header downgrade acceptance.
 - D4 progress: added header-validation tests for malformed headers, invalid base64, unsupported `alg`/`typ`, and `iat` skew boundaries.
 - D4 progress: JWT access-token middleware now accepts injected JWT config + skew parameters (with non-negative skew clamp) for deterministic behavior.
@@ -136,8 +153,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: added middleware-ordering tests proving internal/service actor context is not clobbered by downstream JWT middleware.
 - D5 progress: refresh-token hashing/verification now enforces token format parsing (`rt_v1.<base64url>`) before expensive hash operations.
 - D5 progress: added refresh token format validation tests covering parser behavior, invalid token fast-fail matching, and whitespace-normalized valid matching.
-- D5 progress: added refresh token lookup-hash support to narrow active candidate selection before bcrypt verification while retaining legacy null-hash fallback.
-- D5 progress: added lookup-hash migration + tests for deterministic hash behavior, persisted lookup values, indexed match path, and legacy fallback rows.
+- D5 progress: added refresh token lookup-hash support to narrow active candidate selection before bcrypt verification.
+- D5 progress: added lookup-hash migration + tests for deterministic hash behavior, persisted lookup values, and indexed match path.
 - D1 progress: internal actor secret comparison now uses constant-time equality and trims provided header values to reduce timing/leakage and whitespace bypass variance.
 - D1 progress: expanded internal actor middleware tests for secret trimming, missing/blank secret headers, length/near-match mismatches, and invalid actor-id non-authentication.
 - D1 progress: internal actor type header now trims whitespace and falls back to `user` when omitted/blank to avoid empty actor-type context injection.
@@ -162,4 +179,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Signal update (finished): D5 hard input-limit guard (`4096` bytes pre-normalization) and associated regression tests are finished.
 - Signal update (unstarted): D13 mobile device-attestation enforcement remains unstarted in this backend-only phase.
 - Signal update (in_progress): D6 endpoint migration telemetry review remains in progress.
-- Signal update (finished): Legacy session-token compatibility invariants are now covered alongside refresh-token hardening.
+- Signal update (finished): Legacy refresh compatibility paths were removed; `/auth/refresh` is refresh-family-only.
+- Round proof (2026-04-10): Revoke-others/logout now derive current-session identity from JWT `sid` when present.
+- Round proof (2026-04-10): Added JWT session-id route coverage proving keep-current behavior for revoke-others and deterministic no-session-id fallback behavior.
+- Round proof (2026-04-10): Revoke-others/logout now reject missing JWT session-id (`sid`) with `401` instead of degrading to permissive fallbacks.
+- Round proof (2026-04-10): Added logout/revoke-others mutation-safety coverage proving unauthorized requests do not revoke sessions or refresh-family rows.

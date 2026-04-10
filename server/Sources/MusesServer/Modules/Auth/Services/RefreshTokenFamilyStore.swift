@@ -2,9 +2,6 @@ import Fluent
 import Vapor
 
 /// Persistence helper for hashed refresh-token family records.
-///
-/// This store is additive for now: it can be used by login/refresh flows
-/// without changing the current session token response contract.
 enum RefreshTokenFamilyStore {
     /// Creates and stores a new refresh-token family row and returns plaintext token.
     @discardableResult
@@ -61,19 +58,6 @@ enum RefreshTokenFamilyStore {
             .all()
 
         for candidate in indexedCandidates {
-            if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
-                return candidate
-            }
-        }
-
-        // Legacy fallback for rows created before lookup-hash migration/backfill.
-        let legacyCandidates = try await RefreshTokenFamily.query(on: req.db)
-            .filter(\.$tokenLookupHash == nil)
-            .filter(\.$expiresAt > Date())
-            .filter(\.$revokedAt == nil)
-            .all()
-
-        for candidate in legacyCandidates {
             if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
                 return candidate
             }
