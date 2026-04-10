@@ -287,7 +287,20 @@ enum SessionSecurityService {
             try await session.save(on: req.db)
         }
 
-        return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
+        // Additive migration behavior: revoke active hashed refresh-family rows too.
+        let revokedFamilyCount = try await revokeRefreshFamiliesForUser(
+            userID: userID,
+            req: req
+        )
+
+        let reason: String
+        if sessions.isEmpty && revokedFamilyCount == 0 {
+            reason = "already_logged_out"
+        } else {
+            reason = "user_requested_logout"
+        }
+
+        return LogoutResponseDTO(loggedOut: true, reason: reason)
     }
 
     /// Additive D5 helper for rotating hashed refresh-family tokens.

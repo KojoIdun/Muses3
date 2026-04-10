@@ -39,6 +39,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes both legacy sessions and refresh-family rows without cross-user side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
 | D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
 | D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
@@ -101,3 +102,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: `rotateSessionTokens` now supports legacy session tokens first, then additive hashed-family fallback.
 - D6 progress: added unified refresh tests proving legacy compatibility and family fallback behavior.
 - D6 progress: added route-level refresh tests proving legacy-first precedence and family fallback through `/auth/refresh`.
+- D6 progress: logout now revokes active refresh-family rows for the authenticated user during migration overlap.
+- D6 progress: added logout coverage tests for service + route paths and cross-user non-interference.
