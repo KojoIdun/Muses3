@@ -146,3 +146,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D3 progress: auth guard now supports optional allowed-actor-type constraints (`403` on disallowed types) with normalized matching for case/whitespace.
 - D4 progress: JWT auth middleware now supports optional scope gating (`requiredAnyScope`) so endpoints can opt into scope-based actor hydration while preserving non-throwing behavior.
 - D4 progress: added scope middleware tests for match/no-match behavior, normalization, unrestricted defaults, malformed bearer handling, and pre-auth short-circuit precedence.
+- D5 progress: refresh token parser now requires base64url decode to exactly 32 bytes of entropy (not just charset/length checks) to reject structurally valid-but-noncanonical tokens.
+- D5 progress: added parser security tests for entropy-size mismatch, malformed base64url bodies, padding/non-url-safe characters, and hash/verify fast-fail behavior.
