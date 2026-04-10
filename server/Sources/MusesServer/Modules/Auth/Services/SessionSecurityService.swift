@@ -2,6 +2,11 @@ import Fluent
 import Vapor
 
 enum SessionSecurityService {
+    static func isLegacySessionRefreshEnabled() -> Bool {
+        let raw = Environment.get("AUTH_DISABLE_LEGACY_SESSION_REFRESH")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return raw != "1" && raw != "true" && raw != "yes"
+    }
+
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
         let maxSessions = max(1, Environment.get("MAX_CONCURRENT_SESSIONS").flatMap(Int.init) ?? 5)
 
@@ -215,32 +220,34 @@ enum SessionSecurityService {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
 
-        if let existingSession = try await Session.query(on: req.db)
-            .filter(\.$token == normalized)
-            .filter(\.$expiresAt > Date())
-            .filter(\.$revokedAt == nil)
-            .first() {
-            existingSession.revokedAt = Date()
-            existingSession.revokedReason = "refresh_rotated"
-            try await existingSession.save(on: req.db)
+        if isLegacySessionRefreshEnabled() {
+            if let existingSession = try await Session.query(on: req.db)
+                .filter(\.$token == normalized)
+                .filter(\.$expiresAt > Date())
+                .filter(\.$revokedAt == nil)
+                .first() {
+                existingSession.revokedAt = Date()
+                existingSession.revokedReason = "refresh_rotated"
+                try await existingSession.save(on: req.db)
 
-            let userID = existingSession.$user.id
-            let newSession = try await issueSession(userID: userID, req: req)
+                let userID = existingSession.$user.id
+                let newSession = try await issueSession(userID: userID, req: req)
 
-            let sessionID = newSession.id ?? UUID()
-            let accessToken = try JWTManager.issueAccessToken(
-                userID: userID,
-                sessionID: sessionID,
-                scope: ["auth:full"]
-            )
-            let claims = try JWTManager.validateAccessToken(accessToken)
+                let sessionID = newSession.id ?? UUID()
+                let accessToken = try JWTManager.issueAccessToken(
+                    userID: userID,
+                    sessionID: sessionID,
+                    scope: ["auth:full"]
+                )
+                let claims = try JWTManager.validateAccessToken(accessToken)
 
-            return RefreshSessionResponseDTO(
-                accessToken: accessToken,
-                accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
-                refreshToken: newSession.token,
-                refreshTokenExpiresAt: newSession.expiresAt
-            )
+                return RefreshSessionResponseDTO(
+                    accessToken: accessToken,
+                    accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+                    refreshToken: newSession.token,
+                    refreshTokenExpiresAt: newSession.expiresAt
+                )
+            }
         }
 
         // Additive D6 path: allow hashed refresh-family tokens during migration.

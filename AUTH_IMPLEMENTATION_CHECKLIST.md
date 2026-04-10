@@ -73,12 +73,12 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | in_progress |
 | D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | in_progress |
 | D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
-| D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Remove legacy auth compatibility switches post-soak. | unstarted |
-| D16 | `server/Tests/MusesServerTests/SOC2/AuthLegacySunsetTests.swift` | Prove legacy path rejection after enforcement. | unstarted |
+| D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Remove legacy auth compatibility switches post-soak. | in_progress |
+| D16 | `server/Tests/MusesServerTests/SOC2/AuthLegacySunsetTests.swift` | Prove legacy path rejection after enforcement. | finished |
 
 ## Current round objective
 
-- Next coding target: **D15 policy hardening for absolute refresh-family lifetime enforcement**.
+- Next coding target: **D16 legacy refresh-path sunset gating + enforcement evidence**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round verification notes
@@ -107,3 +107,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: added logout coverage tests for service + route paths and cross-user non-interference.
 - D15 progress: introduced `AuthPolicy` for expiration + absolute lifetime checks with explicit skew-aware boundaries.
 - D15 progress: refresh-family rotation now enforces absolute lineage lifetime and flags families as compromised when exceeded.
+- D16 progress: added explicit legacy refresh disable flag handling (`AUTH_DISABLE_LEGACY_SESSION_REFRESH`).
+- D16 progress: added route/service tests proving legacy-token rejection and family-path continuity when sunset flag is enabled.
