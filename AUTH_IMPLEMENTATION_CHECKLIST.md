@@ -27,9 +27,10 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | unstarted |
 | D5 | `server/Sources/MusesServer/Modules/Auth/Models/RefreshTokenFamily.swift` | Persist hashed refresh tokens + metadata. | unstarted |
 | D5 | `server/Sources/MusesServer/Core/Security/TokenGenerator.swift` | Add refresh token hashing helper utilities. | unstarted |
-| D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | in_progress |
+| D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
-| D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | in_progress |
+| D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
 | D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
 | D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
@@ -67,7 +68,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D4 JWTManager implementation skeleton + tests seed**.
+- Next coding target: **D6 refresh boundary hardening via controller route tests**.
 - Constraint: keep this round between **50 and 200 LOC**.
 
 ## Round verification notes
@@ -78,3 +79,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 - D6 progress: refresh rotation now revokes prior session token and issues a replacement session token.
 - D6 progress: refresh now returns signed HS256 access tokens from JWTManager.
+- D6 progress: `/auth/refresh` now has route-level tests proving empty token -> `400` and invalid token -> `401`.
+- D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
