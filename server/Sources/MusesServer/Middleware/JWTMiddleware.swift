@@ -87,4 +87,19 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
 
         return try await next.respond(to: request)
     }
+
+    private func internalSecretMatches(_ request: Request) -> Bool {
+        guard
+            let configured = sharedSecret?.trimmingCharacters(in: .whitespacesAndNewlines),
+            configured.isEmpty == false
+        else {
+            return false
+        }
+
+        guard let provided = request.headers.first(name: "x-internal-actor-secret") else {
+            return false
+        }
+
+        return provided == configured
+    }
 }
