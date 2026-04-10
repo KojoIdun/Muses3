@@ -247,4 +247,189 @@ final class AuthGuardMiddlewareTests: XCTestCase {
             XCTAssertTrue(response.body.string.contains("Authenticated actor context is invalid"))
         }
     }
+
+    func testGuardWithAllowedActorTypesRejectsDisallowedType() async throws {
+        let actor = AuthenticatedActor(
+            id: UUID(),
+            type: "service",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: ["user", "admin"])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .forbidden)
+            XCTAssertTrue(response.body.string.contains("Actor type not allowed"))
+        }
+    }
+
+    func testGuardWithAllowedActorTypesAllowsConfiguredType() async throws {
+        let actorID = UUID(uuidString: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")!
+        let actor = AuthenticatedActor(
+            id: actorID,
+            type: "admin",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: ["user", "admin"])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.body.string, "admin:\(actorID.uuidString)")
+        }
+    }
+
+    func testGuardAllowedActorTypesNormalizationIsCaseInsensitive() async throws {
+        let actorID = UUID(uuidString: "ffffffff-ffff-ffff-ffff-ffffffffffff")!
+        let actor = AuthenticatedActor(
+            id: actorID,
+            type: "SERVICE",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: [" service ", " user "])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.body.string, "SERVICE:\(actorID.uuidString)")
+        }
+    }
+
+    func testGuardAllowedActorTypesEmptyListBehavesAsNoRestriction() async throws {
+        let actorID = UUID(uuidString: "12121212-1212-1212-1212-121212121212")!
+        let actor = AuthenticatedActor(
+            id: actorID,
+            type: "service",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: [])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.body.string, "service:\(actorID.uuidString)")
+        }
+    }
+
+    func testGuardTrimsActorTypeBeforePassingDownstream() async throws {
+        let actorID = UUID(uuidString: "34343434-3434-3434-3434-343434343434")!
+        let actor = AuthenticatedActor(
+            id: actorID,
+            type: "  user  ",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware()
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.body.string, "user:\(actorID.uuidString)")
+        }
+    }
+
+    func testGuardAllowedActorTypesNilBehavesAsNoRestriction() async throws {
+        let actorID = UUID(uuidString: "56565656-5656-5656-5656-565656565656")!
+        let actor = AuthenticatedActor(
+            id: actorID,
+            type: "service",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: nil)
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.body.string, "service:\(actorID.uuidString)")
+        }
+    }
+
+    func testGuardRejectsDisallowedActorTypeAfterTrimNormalization() async throws {
+        let actor = AuthenticatedActor(
+            id: UUID(),
+            type: "  service  ",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: ["user"])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .forbidden)
+            XCTAssertTrue(response.body.string.contains("Actor type not allowed"))
+        }
+    }
+
+    func testGuardPrioritizesUnauthorizedOverForbiddenForUnauthenticatedRequests() async throws {
+        let actor = AuthenticatedActor(
+            id: UUID(),
+            type: "service",
+            isAuthenticated: false
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: ["service"])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+            XCTAssertTrue(response.body.string.contains("Authentication required"))
+        }
+    }
+
+    func testGuardPrioritizesInvalidContextOverForbiddenForMissingID() async throws {
+        let actor = AuthenticatedActor(
+            id: nil,
+            type: "service",
+            isAuthenticated: true
+        )
+        let app = makeAppWithProtectedRoute(
+            middlewares: [
+                InjectAuthenticatedActorMiddleware(actor: actor),
+                AuthGuardMiddleware(allowedActorTypes: ["user"])
+            ]
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "secure") { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+            XCTAssertTrue(response.body.string.contains("Authenticated actor context is invalid"))
+        }
+    }
 }
