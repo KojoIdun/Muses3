@@ -24,14 +24,35 @@ final class SessionSecurityServiceTests: XCTestCase {
         XCTAssertEqual(normalized, "token-compromised_now")
     }
 
-    func testCurrentSessionTokenExtraction() {
+    func testCurrentSessionIdentityReturnsBearerAndNilSessionForNonJWT() {
         let app = Application(.testing)
         defer { app.shutdown() }
 
         let request = Request(application: app, on: app.eventLoopGroup.next())
         request.headers.bearerAuthorization = BearerAuthorization(token: "abc123")
 
-        XCTAssertEqual(SessionSecurityService.currentSessionToken(from: request), "abc123")
+        let current = SessionSecurityService.currentSessionIdentity(from: request)
+        XCTAssertEqual(current.bearerToken, "abc123")
+        XCTAssertNil(current.sessionID)
+    }
+
+    func testCurrentSessionIdentityExtractsSessionIDFromValidJWT() throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        let sessionID = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!,
+            sessionID: sessionID,
+            scope: ["auth:full"]
+        )
+
+        let request = Request(application: app, on: app.eventLoopGroup.next())
+        request.headers.bearerAuthorization = BearerAuthorization(token: token)
+
+        let current = SessionSecurityService.currentSessionIdentity(from: request)
+        XCTAssertEqual(current.bearerToken, token)
+        XCTAssertEqual(current.sessionID, sessionID)
     }
 
     func testRotateSessionTokensRejectsEmptyRefreshToken() async throws {
@@ -51,7 +72,7 @@ final class SessionSecurityServiceTests: XCTestCase {
         let request = Request(application: app, on: app.eventLoopGroup.next())
         let response = try await SessionSecurityService.logoutCurrentSession(
             userID: UUID(),
-            currentToken: nil,
+            currentSessionID: nil,
             req: request
         )
 
@@ -66,7 +87,7 @@ final class SessionSecurityServiceTests: XCTestCase {
         let request = Request(application: app, on: app.eventLoopGroup.next())
         let response = try await SessionSecurityService.logoutCurrentSession(
             userID: UUID(),
-            currentToken: "   ",
+            currentSessionID: nil,
             req: request
         )
 

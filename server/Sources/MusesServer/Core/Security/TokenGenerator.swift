@@ -7,14 +7,14 @@ import Crypto
 /// This is intentionally separate from controllers/services so token
 /// construction and hashing rules can be migrated without touching route code.
 enum TokenGenerator {
-    /// Session token entropy for legacy session rows.
+    /// Session token entropy for session rows.
     private static let sessionTokenEntropyBytes = 32
 
     /// Number of random bytes used to build refresh-token entropy.
     /// 32 bytes = 256 bits.
     private static let refreshTokenEntropyBytes = 32
 
-    /// Prefix allows format/version migration while preserving backward compatibility.
+    /// Prefix scopes refresh token format/version.
     private static let refreshTokenPrefix = "rt_v1"
     /// 32-byte entropy encoded as unpadded base64url is always 43 characters.
     private static let refreshTokenBodyExactLength = 43
@@ -24,8 +24,7 @@ enum TokenGenerator {
     /// Absolute hard cap applied before normalization to prevent expensive processing on adversarial input.
     private static let refreshTokenInputHardLimit = 4096
 
-    /// Legacy session token issuance used by current session table.
-    /// Kept for backward compatibility while refresh-family migration is additive.
+    /// Session token issuance used by the current session table.
     static func makeSessionToken() throws -> String {
         var bytes = [UInt8](repeating: 0, count: sessionTokenEntropyBytes)
         var generator = SystemRandomNumberGenerator()
@@ -35,8 +34,7 @@ enum TokenGenerator {
         return Data(bytes).base64EncodedString()
     }
 
-    /// Default session expiry for existing session rows.
-    /// This intentionally preserves pre-refresh-family behavior.
+    /// Default session expiry for session rows.
     static func defaultExpiry() -> Date {
         Date().addingTimeInterval(60 * 60 * 24 * 30)
     }
