@@ -272,4 +272,64 @@ enum SessionSecurityService {
         return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
     }
 
+    /// Additive D5 helper for rotating hashed refresh-family tokens.
+    ///
+    /// This is intentionally separate from legacy session-token rotation while
+    /// migration is in progress.
+    static func rotateRefreshFamilyToken(
+        refreshToken: String,
+        req: Request
+    ) async throws -> IssuedRefreshToken {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        guard let activeMatch = try await RefreshTokenFamilyStore.findActiveMatch(
+            refreshToken: normalized,
+            req: req
+        ) else {
+            throw Abort(.unauthorized, reason: "Invalid refresh token")
+        }
+
+        if activeMatch.reuseDetectedAt != nil || activeMatch.revokedAt != nil {
+            _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                familyID: activeMatch.familyID,
+                req: req
+            )
+            throw Abort(.unauthorized, reason: "Refresh token reuse detected")
+        }
+
+        guard activeMatch.expiresAt > Date() else {
+            throw Abort(.unauthorized, reason: "Refresh token expired")
+        }
+
+        let rotated = try await RefreshTokenFamilyStore.issueToken(
+            userID: activeMatch.$user.id,
+            familyID: activeMatch.familyID,
+            expiresAt: activeMatch.expiresAt,
+            req: req
+        )
+
+        try await RefreshTokenFamilyStore.markRotated(
+            activeMatch,
+            replacementFamilyID: rotated.familyID,
+            req: req
+        )
+
+        return rotated
+    }
+
+    /// Additive D5 helper to revoke every hashed refresh-family token for user.
+    @discardableResult
+    static func revokeRefreshFamiliesForUser(
+        userID: UUID,
+        req: Request
+    ) async throws -> Int {
+        try await RefreshTokenFamilyStore.revokeAllForUser(
+            userID: userID,
+            req: req
+        )
+    }
+
 }

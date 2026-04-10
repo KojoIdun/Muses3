@@ -32,6 +32,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D5 | `server/Tests/MusesServerTests/SOC2/RefreshTokenFamilyStoreTests.swift` | Validate family store issue/match/rotation/reuse/revoke semantics. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
+| D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceRefreshFamilyTests.swift` | Validate additive refresh-family rotation/reuse/revoke helpers in service layer. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
@@ -73,7 +74,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D5 refresh-token family scaffolding + hashing utility hardening**.
+- Next coding target: **D6 additive SessionSecurityService refresh-family helper integration**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round verification notes
@@ -93,3 +94,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D5 progress: added `TokenGenerator` helper for refresh token issuance + bcrypt hashing/verification and dedicated tests.
 - D5 progress: retained legacy `makeSessionToken` + `defaultExpiry` helpers so current session issuance paths remain backward compatible.
 - D5 progress: added `RefreshTokenFamilyStore` persistence helpers and coverage for issue/match/reuse/revoke flows.
+- D6 progress: added additive service helpers for refresh-family rotate/revoke while preserving legacy rotation endpoint behavior.
+- D6 progress: added service-level refresh-family tests for whitespace/invalid/expired/reuse/revoke scenarios.
