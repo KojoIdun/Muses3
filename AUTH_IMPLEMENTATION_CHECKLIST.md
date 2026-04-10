@@ -97,6 +97,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D6 revoke/logout alignment remains in progress while end-to-end CI execution is pending. | Session service/controller now extract current session identity from JWT and use `sid` for revoke/logout paths. |
 | finished | D6 no-legacy-current-token dependence for revoke-others/logout is implemented for authenticated JWT requests. | New tests cover JWT `sid` keep-current behavior for revoke-others and session-id-based logout behavior. |
 
+## Round signal updates (2026-04-10, strict JWT-session requirement pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 endpoint hardening remains in progress pending full CI execution in unrestricted network environment. | Added strict missing-`sid` rejection behavior and route/service tests for non-mutating unauthorized responses. |
+| finished | D6 revoke-others/logout now require JWT-derived session identity and reject non-JWT bearer inputs. | New coverage proves unauthorized responses for missing/invalid JWT session identity with no state mutation. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -174,3 +182,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Signal update (finished): Legacy refresh compatibility paths were removed; `/auth/refresh` is refresh-family-only.
 - Round proof (2026-04-10): Revoke-others/logout now derive current-session identity from JWT `sid` when present.
 - Round proof (2026-04-10): Added JWT session-id route coverage proving keep-current behavior for revoke-others and deterministic no-session-id fallback behavior.
+- Round proof (2026-04-10): Revoke-others/logout now reject missing JWT session-id (`sid`) with `401` instead of degrading to permissive fallbacks.
+- Round proof (2026-04-10): Added logout/revoke-others mutation-safety coverage proving unauthorized requests do not revoke sessions or refresh-family rows.

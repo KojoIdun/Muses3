@@ -23,6 +23,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - `/auth/logout` should revoke by authenticated session id and revoke refresh-family rows for the same user.
 - Missing/invalid JWT session identity should degrade deterministically without reintroducing legacy token-match fallback behavior.
 
+### Enforcement update (2026-04-10)
+
+- Session-management endpoints now require JWT-derived session identity (`sid`) for current-session operations.
+- Missing/invalid JWT `sid` is treated as unauthorized rather than a permissive fallback path.
+- Non-authenticatable bearer inputs must be non-mutating for session + refresh-family state.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

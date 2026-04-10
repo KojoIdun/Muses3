@@ -32,7 +32,6 @@ final class SessionSecurityServiceTests: XCTestCase {
         request.headers.bearerAuthorization = BearerAuthorization(token: "abc123")
 
         let current = SessionSecurityService.currentSessionIdentity(from: request)
-        XCTAssertEqual(current.bearerToken, "abc123")
         XCTAssertNil(current.sessionID)
     }
 
@@ -51,7 +50,6 @@ final class SessionSecurityServiceTests: XCTestCase {
         request.headers.bearerAuthorization = BearerAuthorization(token: token)
 
         let current = SessionSecurityService.currentSessionIdentity(from: request)
-        XCTAssertEqual(current.bearerToken, token)
         XCTAssertEqual(current.sessionID, sessionID)
     }
 
@@ -65,34 +63,39 @@ final class SessionSecurityServiceTests: XCTestCase {
         )
     }
 
-    func testLogoutCurrentSessionReturnsNoCurrentTokenWhenMissing() async throws {
+    func testLogoutCurrentSessionRejectsWhenMissingCurrentSessionID() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
 
         let request = Request(application: app, on: app.eventLoopGroup.next())
-        let response = try await SessionSecurityService.logoutCurrentSession(
-            userID: UUID(),
-            currentSessionID: nil,
-            req: request
-        )
-
-        XCTAssertTrue(response.loggedOut)
-        XCTAssertEqual(response.reason, "no_current_token")
+        do {
+            _ = try await SessionSecurityService.logoutCurrentSession(
+                userID: UUID(),
+                currentSessionID: nil,
+                req: request
+            )
+            XCTFail("Expected missing JWT session id to be rejected")
+        } catch let abort as Abort {
+            XCTAssertEqual(abort.status, .unauthorized)
+        }
     }
 
-    func testLogoutCurrentSessionReturnsNoCurrentTokenWhenWhitespace() async throws {
+    func testRevokeOtherSessionsRejectsWhenMissingCurrentSessionID() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
 
         let request = Request(application: app, on: app.eventLoopGroup.next())
-        let response = try await SessionSecurityService.logoutCurrentSession(
-            userID: UUID(),
-            currentSessionID: nil,
-            req: request
-        )
-
-        XCTAssertTrue(response.loggedOut)
-        XCTAssertEqual(response.reason, "no_current_token")
+        do {
+            _ = try await SessionSecurityService.revokeOtherSessions(
+                userID: UUID(),
+                currentSessionID: nil,
+                reason: "user_requested_revoke_others",
+                req: request
+            )
+            XCTFail("Expected missing JWT session id to be rejected")
+        } catch let abort as Abort {
+            XCTAssertEqual(abort.status, .unauthorized)
+        }
     }
 }
 

@@ -90,7 +90,7 @@ final class LogoutRefreshFamilyCoverageTests: XCTestCase {
         XCTAssertTrue(familyRows.allSatisfy { $0.revokedAt != nil })
     }
 
-    func testLogoutCurrentSessionReturnsNoCurrentTokenWhenJWTSessionIDMissing() async throws {
+    func testLogoutCurrentSessionRejectsWhenJWTSessionIDMissingAndDoesNotMutateFamilies() async throws {
         let app = try await makeLogoutCoverageApp(registerRoutes: false)
         defer { app.shutdown() }
 
@@ -104,14 +104,21 @@ final class LogoutRefreshFamilyCoverageTests: XCTestCase {
             req: request
         )
 
-        let response = try await SessionSecurityService.logoutCurrentSession(
-            userID: try XCTUnwrap(user.id),
-            currentSessionID: nil,
-            req: request
-        )
+        do {
+            _ = try await SessionSecurityService.logoutCurrentSession(
+                userID: try XCTUnwrap(user.id),
+                currentSessionID: nil,
+                req: request
+            )
+            XCTFail("Expected missing JWT session id to be rejected")
+        } catch let abort as Abort {
+            XCTAssertEqual(abort.status, .unauthorized)
+        }
 
-        XCTAssertTrue(response.loggedOut)
-        XCTAssertEqual(response.reason, "no_current_token")
+        let familyRows = try await RefreshTokenFamily.query(on: app.db)
+            .filter(\.$user.$id == try XCTUnwrap(user.id))
+            .all()
+        XCTAssertTrue(familyRows.allSatisfy { $0.revokedAt == nil })
     }
 
     func testLogoutRouteLeavesNoActiveFamilyRowsForAuthenticatedUser() async throws {

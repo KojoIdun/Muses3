@@ -3,7 +3,6 @@ import Vapor
 
 enum SessionSecurityService {
     struct CurrentSessionIdentity: Sendable {
-        let bearerToken: String?
         let sessionID: UUID?
     }
 
@@ -125,15 +124,15 @@ enum SessionSecurityService {
     static func currentSessionIdentity(from req: Request) -> CurrentSessionIdentity {
         let token = req.headers.bearerAuthorization?.token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let token, token.isEmpty == false else {
-            return CurrentSessionIdentity(bearerToken: nil, sessionID: nil)
+            return CurrentSessionIdentity(sessionID: nil)
         }
 
         guard let claims = try? JWTManager.validateAccessToken(token) else {
-            return CurrentSessionIdentity(bearerToken: token, sessionID: nil)
+            return CurrentSessionIdentity(sessionID: nil)
         }
 
         let sessionID = UUID(uuidString: claims.sid)
-        return CurrentSessionIdentity(bearerToken: token, sessionID: sessionID)
+        return CurrentSessionIdentity(sessionID: sessionID)
     }
 
     static func revokeOtherSessions(
@@ -142,6 +141,9 @@ enum SessionSecurityService {
         reason: String?,
         req: Request
     ) async throws -> RevokeOtherSessionsResponseDTO {
+        guard currentSessionID != nil else {
+            throw Abort(.unauthorized, reason: "Current JWT session is required")
+        }
         let normalizedReason = normalizeRevocationReason(reason)
 
         let sessions = try await Session.query(on: req.db)
@@ -256,7 +258,7 @@ enum SessionSecurityService {
         req: Request
     ) async throws -> LogoutResponseDTO {
         guard let currentSessionID else {
-            return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
+            throw Abort(.unauthorized, reason: "Current JWT session is required")
         }
 
         let sessions = try await Session.query(on: req.db)

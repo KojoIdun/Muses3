@@ -50,7 +50,7 @@ final class SessionRevokeOthersJWTCoverageTests: XCTestCase {
         XCTAssertNotNil(updatedOlder?.revokedAt)
     }
 
-    func testRevokeOthersRouteRevokesAllWhenJWTSessionIDMissing() async throws {
+    func testRevokeOthersRouteRejectsWhenJWTSessionIDMissingAndDoesNotMutateSessions() async throws {
         let app = try await makeRevokeOthersApp()
         defer { app.shutdown() }
 
@@ -76,17 +76,14 @@ final class SessionRevokeOthersJWTCoverageTests: XCTestCase {
                 req.headers.replaceOrAdd(name: "x-test-user-id", value: userID.uuidString)
             },
             afterResponse: { response async throws in
-                XCTAssertEqual(response.status, .ok)
-                let payload = try response.content.decode(RevokeOtherSessionsResponseDTO.self)
-                XCTAssertEqual(payload.revokedCount, 2)
-                XCTAssertFalse(payload.keptCurrentSession)
+                XCTAssertEqual(response.status, .unauthorized)
             }
         )
 
         let updatedFirst = try await Session.find(try XCTUnwrap(first.id), on: app.db)
         let updatedSecond = try await Session.find(try XCTUnwrap(second.id), on: app.db)
-        XCTAssertNotNil(updatedFirst?.revokedAt)
-        XCTAssertNotNil(updatedSecond?.revokedAt)
+        XCTAssertNil(updatedFirst?.revokedAt)
+        XCTAssertNil(updatedSecond?.revokedAt)
     }
 
     func testCurrentSessionIdentityExtractsSessionIDFromJWTForRevokeOthersPath() throws {
