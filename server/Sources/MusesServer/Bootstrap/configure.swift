@@ -16,6 +16,8 @@ public func configure(_ app: Application) async throws {
     app.middleware.use(CORSMiddleware())
     app.middleware.use(GlobalRateLimitMiddleware())
     app.middleware.use(SessionTokenAuthMiddleware())
+    // Internal actor-header middleware is disabled by default and requires explicit secret opt-in.
+    // This keeps public traffic from authenticating via spoofed x-actor headers.
     app.middleware.use(AuthenticatedActorMiddleware())
     app.middleware.use(RequestIDMiddleware())
     app.middleware.use(SecurityHeadersMiddleware())
