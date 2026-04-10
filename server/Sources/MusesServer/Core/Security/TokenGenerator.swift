@@ -145,6 +145,44 @@ enum TokenGenerator {
     private static func normalizeRefreshTokenRaw(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    private static func isBase64URLScalar(_ scalar: UnicodeScalar) -> Bool {
+        switch scalar {
+        case "A"..."Z", "a"..."z", "0"..."9", "-", "_":
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func decodeBase64URL(_ encoded: String) -> Data? {
+        var candidate = encoded
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let remainder = candidate.count % 4
+        if remainder > 0 {
+            candidate.append(String(repeating: "=", count: 4 - remainder))
+        }
+        return Data(base64Encoded: candidate)
+    }
+
+    private static func encodeBase64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
+}
+
+struct ParsedRefreshToken: Sendable, Equatable {
+    let version: String
+    let body: String
+    let raw: String
 }
 
 struct RefreshTokenPair: Sendable {
