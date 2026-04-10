@@ -6,12 +6,32 @@ import Vapor
 /// This is intentionally separate from controllers/services so token
 /// construction and hashing rules can be migrated without touching route code.
 enum TokenGenerator {
+    /// Session token entropy for legacy session rows.
+    private static let sessionTokenEntropyBytes = 32
+
     /// Number of random bytes used to build refresh-token entropy.
     /// 32 bytes = 256 bits.
     private static let refreshTokenEntropyBytes = 32
 
     /// Prefix allows format/version migration while preserving backward compatibility.
     private static let refreshTokenPrefix = "rt_v1"
+
+    /// Legacy session token issuance used by current session table.
+    /// Kept for backward compatibility while refresh-family migration is additive.
+    static func makeSessionToken() throws -> String {
+        var bytes = [UInt8](repeating: 0, count: sessionTokenEntropyBytes)
+        var generator = SystemRandomNumberGenerator()
+        for index in bytes.indices {
+            bytes[index] = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
+        }
+        return Data(bytes).base64EncodedString()
+    }
+
+    /// Default session expiry for existing session rows.
+    /// This intentionally preserves pre-refresh-family behavior.
+    static func defaultExpiry() -> Date {
+        Date().addingTimeInterval(60 * 60 * 24 * 30)
+    }
 
     /// Creates a random, opaque refresh token string safe for transport/storage.
     ///

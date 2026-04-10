@@ -2,6 +2,16 @@ import XCTest
 @testable import MusesServer
 
 final class TokenGeneratorTests: XCTestCase {
+    func testMakeSessionTokenReturnsOpaqueNonEmptyValue() throws {
+        let token = try TokenGenerator.makeSessionToken()
+        XCTAssertFalse(token.isEmpty)
+    }
+
+    func testDefaultExpiryIsInFuture() {
+        let expiry = TokenGenerator.defaultExpiry()
+        XCTAssertGreaterThan(expiry, Date())
+    }
+
     func testIssueRefreshTokenUsesExpectedPrefixAndNonEmptyBody() {
         let token = TokenGenerator.issueRefreshToken()
         XCTAssertTrue(token.hasPrefix("rt_v1."))
