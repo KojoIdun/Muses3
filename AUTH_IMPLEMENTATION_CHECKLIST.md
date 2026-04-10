@@ -18,6 +18,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D1 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep middleware chain safe by default. | finished |
 | D1 | `server/Tests/MusesServerTests/SOC2/AuthenticatedActorMiddlewareTests.swift` | Prove spoofed headers cannot auth by default. | finished |
 | D1 | `server/Tests/MusesServerTests/SOC2/InternalActorConfigInteropTests.swift` | Validate AppConfig-driven internal header enable variants and secret enforcement. | finished |
+| D1 | `server/Tests/MusesServerTests/SOC2/InternalActorConfigInteropTests.swift` | Validate AppConfig-driven internal header enable variants and secret enforcement. | finished |
 | D2 | `AUTH_PRODUCTION_READINESS_AUDIT.md` | Lock canonical token contract (JWT+refresh rotation invariants). | finished |
 | D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
 | D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
@@ -126,3 +127,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: JWT issuance now embeds `kid` header and validation supports verification against previous key IDs during rotation windows.
 - D4 progress: JWT validation now uses constant-time signature comparison to reduce side-channel leakage risk.
 - D4 progress: added JWT manager tests for key-id header emission, rotated-key acceptance, unknown-kid rejection, and legacy no-kid fallback validation.
+- D1 progress: internal actor middleware now consumes centralized config parsing and has dedicated interop tests for boolean variants + secret checks.
+
