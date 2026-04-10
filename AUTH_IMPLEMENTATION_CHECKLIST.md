@@ -141,3 +141,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D1 progress: internal actor secret comparison now uses constant-time equality and trims provided header values to reduce timing/leakage and whitespace bypass variance.
 - D1 progress: expanded internal actor middleware tests for secret trimming, missing/blank secret headers, length/near-match mismatches, and invalid actor-id non-authentication.
 - D1 progress: internal actor type header now trims whitespace and falls back to `user` when omitted/blank to avoid empty actor-type context injection.
+- D3 progress: auth guard now rejects malformed “authenticated” contexts (missing actor id or blank actor type) instead of only checking the boolean auth flag.
+- D3 progress: expanded guard tests cover invalid context rejection reasons, route short-circuit behavior, and valid context passthrough.
