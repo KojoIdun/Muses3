@@ -31,6 +31,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
 | D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
 | D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
@@ -81,3 +82,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: refresh now returns signed HS256 access tokens from JWTManager.
 - D6 progress: `/auth/refresh` now has route-level tests proving empty token -> `400` and invalid token -> `401`.
 - D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
+- D6 progress: `/auth/logout` route protection is covered with a direct unauthenticated request test (`401` expected).
+- D6 progress: `/auth/refresh` malformed payload decode path is covered and remains `400`.

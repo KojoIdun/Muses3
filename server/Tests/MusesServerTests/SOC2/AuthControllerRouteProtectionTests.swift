@@ -38,6 +38,28 @@ final class AuthControllerRouteProtectionTests: XCTestCase {
         }
     }
 
+    func testSessionRevokeOthersEndpointRequiresAuthentication() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        try app.register(collection: AuthController())
+
+        try await app.testing().test(.POST, "/auth/sessions/revoke-others") { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+        }
+    }
+
+    func testLogoutEndpointRequiresAuthentication() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        try app.register(collection: AuthController())
+
+        try await app.testing().test(.POST, "/auth/logout") { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+        }
+    }
+
     func testRefreshEndpointReturnsBadRequestForEmptyRefreshToken() async throws {
         let app = Application(.testing)
         defer { app.shutdown() }
@@ -49,6 +71,43 @@ final class AuthControllerRouteProtectionTests: XCTestCase {
             "/auth/refresh",
             beforeRequest: { req in
                 try req.content.encode(["refreshToken": "   "])
+            },
+            afterResponse: { response async in
+                XCTAssertEqual(response.status, .badRequest)
+            }
+        )
+    }
+
+    func testRefreshEndpointReturnsBadRequestWhenPayloadIsMissingRefreshToken() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        try app.register(collection: AuthController())
+
+        try await app.testing().test(
+            .POST,
+            "/auth/refresh",
+            beforeRequest: { req in
+                try req.content.encode(["token": "wrong-field"])
+            },
+            afterResponse: { response async in
+                XCTAssertEqual(response.status, .badRequest)
+            }
+        )
+    }
+
+    func testRefreshEndpointReturnsBadRequestWhenBodyIsInvalidJSON() async throws {
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        try app.register(collection: AuthController())
+
+        try await app.testing().test(
+            .POST,
+            "/auth/refresh",
+            beforeRequest: { req in
+                req.headers.contentType = .json
+                req.body = .init(string: "{")
             },
             afterResponse: { response async in
                 XCTAssertEqual(response.status, .badRequest)
