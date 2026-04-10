@@ -24,16 +24,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | in_progress |
 | D4 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Add JWT bearer middleware actor hydration path. | finished |
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTAccessTokenAuthMiddlewareTests.swift` | Verify valid JWT authenticates and invalid JWT is ignored. | finished |
-| D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | unstarted |
-| D5 | `server/Sources/MusesServer/Modules/Auth/Models/RefreshTokenFamily.swift` | Persist hashed refresh tokens + metadata. | unstarted |
-| D5 | `server/Sources/MusesServer/Core/Security/TokenGenerator.swift` | Add refresh token hashing helper utilities. | unstarted |
+| D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | finished |
+| D5 | `server/Sources/MusesServer/Modules/Auth/Models/RefreshTokenFamily.swift` | Persist hashed refresh tokens + metadata. | finished |
+| D5 | `server/Sources/MusesServer/Core/Security/TokenGenerator.swift` | Add refresh token hashing helper utilities. | finished |
+| D5 | `server/Tests/MusesServerTests/SOC2/TokenGeneratorTests.swift` | Validate refresh token generation/hash/verify helper behavior. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
-<<<<<<< codex/evaluate-auth-flow-for-production-readiness
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
-=======
->>>>>>> ArchitectureRestructuring
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
@@ -44,7 +43,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted |
+| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted 
 | D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | unstarted |
 | D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | unstarted |
 | D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | unstarted |
@@ -73,8 +72,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D6 refresh boundary hardening via controller route tests**.
-- Constraint: keep this round between **50 and 200 LOC**.
+- Next coding target: **D5 refresh-token family scaffolding + hashing utility hardening**.
+- Constraint: keep this round at **200+ LOC**.
 
 ## Round verification notes
 
@@ -88,7 +87,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
 - D6 progress: `/auth/logout` route protection is covered with a direct unauthenticated request test (`401` expected).
 - D6 progress: `/auth/refresh` malformed payload decode path is covered and remains `400`.
-<<<<<<< codex/evaluate-auth-flow-for-production-readiness
 - D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
-=======
->>>>>>> ArchitectureRestructuring
+- D5 progress: added refresh token family model + migration with hashed token storage fields and lineage metadata.
+- D5 progress: added `TokenGenerator` helper for refresh token issuance + bcrypt hashing/verification and dedicated tests.
+- D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
+

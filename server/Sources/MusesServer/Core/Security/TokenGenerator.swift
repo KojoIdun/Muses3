@@ -1,35 +1,68 @@
-import Foundation // Needed for Data and Date
-import Vapor // Provides `ByteBuffer` utilities and secure random bytes via `Application.random`
+import Foundation
+import Vapor
 
-/// Generates secure random tokens for sessions.
-/// We store tokens in the `sessions` table and return them to the client.
-enum TokenGenerator { // Namespace style to avoid accidental state
+/// Utility for generating and verifying refresh-token material.
+///
+/// This is intentionally separate from controllers/services so token
+/// construction and hashing rules can be migrated without touching route code.
+enum TokenGenerator {
+    /// Number of random bytes used to build refresh-token entropy.
+    /// 32 bytes = 256 bits.
+    private static let refreshTokenEntropyBytes = 32
 
-    /// Generates a URL-safe token string.
-    /// - Parameter byteCount: Amount of randomness. 32 bytes is strong for auth tokens.
-    static func makeSessionToken(byteCount: Int = 32) throws -> String { // Throws if randomness generation fails
-        guard byteCount >= 16 else { // Enforce a security minimum to prevent weak tokens
-            throw Abort(.internalServerError, reason: "Token byteCount too small.") // Developer misconfiguration
+    /// Prefix allows format/version migration while preserving backward compatibility.
+    private static let refreshTokenPrefix = "rt_v1"
+
+    /// Creates a random, opaque refresh token string safe for transport/storage.
+    ///
+    /// Format: `rt_v1.<base64url(random_32_bytes)>`
+    static func issueRefreshToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: refreshTokenEntropyBytes)
+        var generator = SystemRandomNumberGenerator()
+        for index in bytes.indices {
+            bytes[index] = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
         }
 
-        // Generate cryptographically secure random bytes.
-        // Vapor's RNG is designed for secure randomness.
-        let bytes = [UInt8].random(count: byteCount) // Produces `byteCount` random bytes
+        let tokenBody = Data(bytes)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
 
-        // Convert to Base64URL (safe for HTTP headers and JSON without escaping issues).
-        // We implement Base64URL by converting base64 then swapping characters.
-        let data = Data(bytes) // Wrap bytes for Base64 encoding
-        var token = data.base64EncodedString() // Standard base64 can contain + / =
-        token = token.replacingOccurrences(of: "+", with: "-") // URL-safe replacement
-        token = token.replacingOccurrences(of: "/", with: "_") // URL-safe replacement
-        token = token.replacingOccurrences(of: "=", with: "") // Remove padding to shorten and simplify token
-
-        return token // This is what we store as `sessions.token` and return to the iOS app
+        return "\(refreshTokenPrefix).\(tokenBody)"
     }
 
-    /// Standard session expiration policy.
-    /// You can change this later without changing DB schema.
-    static func defaultExpiry(from now: Date = Date()) -> Date { // Deterministic default makes logic consistent across endpoints
-        return now.addingTimeInterval(60 * 60 * 24) // 24 hours of inactivity requires a fresh login + verification challenge.
+    /// Hashes a refresh token for database storage.
+    ///
+    /// We never store raw refresh tokens in persistent storage.
+    static func hashRefreshToken(_ refreshToken: String) throws -> String {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        return try Bcrypt.hash(normalized)
     }
+
+    /// Verifies a plaintext token against stored hash.
+    static func verifyRefreshToken(_ refreshToken: String, matches hash: String) throws -> Bool {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else { return false }
+        return try Bcrypt.verify(normalized, created: hash)
+    }
+
+    /// Creates a refresh token pair used by rotate/login issuance flows.
+    ///
+    /// Returns both plaintext token (client response) and hashed token
+    /// (storage value) to ensure storage never persists raw token material.
+    static func issueHashedRefreshTokenPair() throws -> RefreshTokenPair {
+        let plaintextToken = issueRefreshToken()
+        let hashedToken = try hashRefreshToken(plaintextToken)
+        return RefreshTokenPair(plaintextToken: plaintextToken, hashedToken: hashedToken)
+    }
+}
+
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
 }
