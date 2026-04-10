@@ -9,6 +9,10 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D1 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Gate/remove public actor-header trust. | finished |
 | D1 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep middleware chain safe by default. | finished |
 | D1 | `server/Tests/MusesServerTests/SOC2/AuthenticatedActorMiddlewareTests.swift` | Prove spoofed headers cannot auth by default. | finished |
+<<<<<<< codex/evaluate-auth-flow-for-production-readiness
+| D1 | `server/Tests/MusesServerTests/SOC2/InternalActorConfigInteropTests.swift` | Validate AppConfig-driven internal header enable variants and secret enforcement. | finished |
+=======
+>>>>>>> ArchitectureRestructuring
 | D2 | `AUTH_PRODUCTION_READINESS_AUDIT.md` | Lock canonical token contract (JWT+refresh rotation invariants). | finished |
 | D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
 | D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
@@ -112,3 +116,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D16 progress: added route/service tests proving legacy-token rejection and family-path continuity when sunset flag is enabled.
 - D2 progress: centralized auth env parsing in `AppConfig.Auth` and rewired policy/session services to consume typed config values.
 - D2 progress: added config parsing tests covering defaults, clamps, bool variants, and secret normalization.
+<<<<<<< codex/evaluate-auth-flow-for-production-readiness
+- D1 progress: internal actor middleware now consumes centralized config parsing and has dedicated interop tests for boolean variants + secret checks.
+=======
+>>>>>>> ArchitectureRestructuring

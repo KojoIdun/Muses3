@@ -12,8 +12,8 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
     private let sharedSecret: String?
 
     init() {
-        self.enableInternalActorHeaders = Environment.get("ENABLE_INTERNAL_ACTOR_HEADERS") == "true"
-        self.sharedSecret = Environment.get("INTERNAL_ACTOR_SHARED_SECRET")
+        self.enableInternalActorHeaders = AppConfig.Auth.internalActorHeadersEnabled
+        self.sharedSecret = AppConfig.Auth.internalActorSharedSecret
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
