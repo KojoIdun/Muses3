@@ -3,6 +3,17 @@
 Date: 2026-04-09
 Scope: `/server` and `/ios-app`
 
+## Status update (2026-04-10)
+
+The sections below are preserved as the original gap audit snapshot. Current auth implementation has moved forward and should be treated as the source of truth for active execution:
+
+- JWT manager + JWT access middleware are implemented and wired for bearer access-token auth.
+- `/auth/refresh` is refresh-family-only (legacy session-refresh compatibility paths were removed).
+- Legacy refresh feature-flag scaffolding and legacy-focused refresh tests have been removed.
+- `AuthGuardMiddleware` and protected auth route grouping are implemented.
+
+When using this document for planning, prioritize the phased roadmap and current checklist state over the historical blocker wording below.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
@@ -100,7 +111,7 @@ Scope: `/server` and `/ios-app`
 ### Delivery principles
 
 - **No dead ends**: Build shared auth/lifecycle/offline primitives once, then consume in every future feature slice.
-- **Server-first compatibility**: Land backwards-compatible server contracts before client cutover.
+- **Single canonical path**: Keep server auth on one JWT + refresh-family contract; avoid dual-stack behavior.
 - **Progressive enforcement**: Observe -> soft-enforce -> hard-enforce to reduce production risk.
 - **Kill switches**: Every risky enforcement path ships behind flags.
 
@@ -131,26 +142,21 @@ P3 Offline and cross-slice resiliency
 P4 Hardening + observability + strict enforcement
  ├─ D14: Device/session metadata + anomaly hooks
  ├─ D15: Layered session lifetime policy (idle + absolute + step-up)
- └─ D16: Hard-enforcement ship gates and cleanup of legacy paths
+ └─ D16: Hard-enforcement ship gates and cleanup of deprecated auth paths
 ```
 
-### Migration safety order (must-follow)
+### Rollout safety order (must-follow)
 
-1. **Additive schema first**
-   - Add new refresh-family tables and metadata columns.
-   - Keep legacy session behavior untouched.
-2. **Dual-issue phase**
-   - Server issues JWT access + refresh while still accepting legacy session token auth for a controlled window.
-3. **Dual-validate phase**
-   - Middleware accepts both legacy and JWT paths; telemetry records which path was used.
-4. **Client cutover phase**
-   - iOS starts using refresh flow and centralized 401 handling.
-5. **Soft enforcement**
-   - Alert on legacy path usage; deny only in canary env first.
-6. **Hard enforcement**
-   - Disable legacy token acceptance in production.
-7. **Destructive cleanup last**
-   - Drop plaintext/raw token columns and dead legacy middleware only after zero legacy traffic confirmation.
+1. **Schema + contract first**
+   - Keep refresh-family schema and metadata authoritative for rotation.
+2. **JWT-only validation**
+   - Server accepts JWT access + refresh-family tokens only on auth paths.
+3. **Client cutover phase**
+   - iOS uses refresh flow + centralized 401 handling.
+4. **Progressive rollout**
+   - Canary -> ramp with auth SLO monitoring.
+5. **Cleanup**
+   - Remove dead auth code and stale migration notes once rollout is stable.
 
 ### Phase-by-phase plan with ship gates
 
@@ -232,13 +238,13 @@ P4 Hardening + observability + strict enforcement
 - Add device/session metadata and anomaly hooks.
 - Implement layered session policy (idle timeout + absolute max + step-up).
 - Enforce strict transport/CORS/proxy trust assumptions.
-- Remove legacy auth paths and plaintext token remnants.
+- Remove deprecated auth paths and plaintext token remnants.
 
 **Dependencies**
 - Phases 1–3 stable in production canary.
 
 **Ship gate**
-- Zero legacy auth traffic for defined soak window.
+- Zero deprecated auth-path traffic for defined soak window.
 - Security checklist pass:
   - Hashed token persistence only,
   - JWT-only auth path,
@@ -259,11 +265,11 @@ P4 Hardening + observability + strict enforcement
 
 ### Rollout strategy by environment
 
-1. **Dev**: full dual-stack enabled (legacy + JWT) with verbose telemetry.
-2. **Staging**: canary users on JWT refresh path only; legacy still accepted for fallback.
-3. **Prod canary (1–5%)**: enforce JWT path for canary cohort; monitor auth failure SLOs.
+1. **Dev**: JWT + refresh-family-only with verbose telemetry.
+2. **Staging**: canary users on production-equivalent JWT refresh path.
+3. **Prod canary (1–5%)**: monitor auth failure SLOs.
 4. **Prod ramp**: 25% -> 50% -> 100% with rollback checkpoints.
-5. **Legacy sunset**: disable legacy acceptance, then run destructive cleanup migrations.
+5. **Post-soak cleanup**: remove stale docs/tests/migrations tied to deprecated paths.
 
 ### Operational ship metrics (required)
 
@@ -277,14 +283,12 @@ P4 Hardening + observability + strict enforcement
 ### Rollback plan (must exist before hard enforcement)
 
 - Feature flags:
-  - `AUTH_ACCEPT_LEGACY_TOKEN` (server)
   - `AUTH_ENABLE_REFRESH_ROTATION` (server)
   - `IOS_AUTH_USE_REFRESH_FLOW` (client)
 - Emergency rollback sequence:
-  1. Re-enable legacy acceptance.
-  2. Disable strict reuse revocation if false positives spike.
-  3. Disable client auto-refresh retry loop.
-  4. Keep audit logging on for forensic traceability.
+  1. Disable strict reuse revocation if false positives spike.
+  2. Disable client auto-refresh retry loop.
+  3. Keep audit logging on for forensic traceability.
 
 ## Detailed execution playbooks by phase (what to do to finish each item)
 
@@ -488,12 +492,12 @@ P4 Hardening + observability + strict enforcement
 **Done when**
 - Session lifetime behavior is explicit, test-covered, and configurable.
 
-#### D16. Strict enforcement + legacy cleanup
+#### D16. Strict enforcement + cleanup
 **What to implement**
-- Complete removal of legacy auth paths after safe cutover.
+- Complete removal of deprecated auth paths after safe cutover.
 
 **How to complete**
-1. Verify zero legacy traffic for defined soak window.
+1. Verify zero deprecated-path traffic for defined soak window.
 2. Flip flags to JWT-only + rotated refresh enforcement.
 3. Drop deprecated token columns/middleware/routes.
 4. Keep rollback path documented until post-soak closure.
@@ -527,7 +531,7 @@ P4 Hardening + observability + strict enforcement
 ### Phase 4 deliverables
 - Session metadata + anomaly detection hooks.
 - Layered session lifetime policy activated.
-- Legacy path removal + post-cutover validation report.
+- Deprecated-path removal + post-cutover validation report.
 
 ## Phase exit criteria template (use before promotion)
 

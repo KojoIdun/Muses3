@@ -4,7 +4,6 @@ import XCTest
 final class AppConfigAuthTests: XCTestCase {
     override func tearDown() {
         unsetenv("MAX_CONCURRENT_SESSIONS")
-        unsetenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH")
         unsetenv("AUTH_REFRESH_FAMILY_MAX_AGE_SECONDS")
         unsetenv("AUTH_CLOCK_SKEW_SECONDS")
         unsetenv("ENABLE_INTERNAL_ACTOR_HEADERS")
@@ -31,38 +30,6 @@ final class AppConfigAuthTests: XCTestCase {
     func testMaxConcurrentSessionsUsesConfiguredValue() {
         setenv("MAX_CONCURRENT_SESSIONS", "12", 1)
         XCTAssertEqual(AppConfig.Auth.maxConcurrentSessions, 12)
-    }
-
-    func testDisableLegacySessionRefreshDefaultsFalse() {
-        unsetenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH")
-        XCTAssertFalse(AppConfig.Auth.disableLegacySessionRefresh)
-    }
-
-    func testDisableLegacySessionRefreshParsesTrueVariants() {
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "true", 1)
-        XCTAssertTrue(AppConfig.Auth.disableLegacySessionRefresh)
-
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "1", 1)
-        XCTAssertTrue(AppConfig.Auth.disableLegacySessionRefresh)
-
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "yes", 1)
-        XCTAssertTrue(AppConfig.Auth.disableLegacySessionRefresh)
-    }
-
-    func testDisableLegacySessionRefreshParsesFalseVariants() {
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "false", 1)
-        XCTAssertFalse(AppConfig.Auth.disableLegacySessionRefresh)
-
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "0", 1)
-        XCTAssertFalse(AppConfig.Auth.disableLegacySessionRefresh)
-
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "no", 1)
-        XCTAssertFalse(AppConfig.Auth.disableLegacySessionRefresh)
-    }
-
-    func testDisableLegacySessionRefreshUnknownValueFallsBackToDefaultFalse() {
-        setenv("AUTH_DISABLE_LEGACY_SESSION_REFRESH", "maybe", 1)
-        XCTAssertFalse(AppConfig.Auth.disableLegacySessionRefresh)
     }
 
     func testRefreshFamilyMaxAgeUsesDefaultAndMinimumClamp() {

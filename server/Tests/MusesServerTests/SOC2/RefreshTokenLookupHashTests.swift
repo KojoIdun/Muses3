@@ -86,36 +86,6 @@ final class RefreshTokenLookupHashTests: XCTestCase {
         XCTAssertEqual(matched?.familyID, issued.familyID)
     }
 
-    func testFindActiveMatchFallsBackToLegacyRowsWithoutLookupHash() async throws {
-        let app = try await makeLookupApp()
-        defer { app.shutdown() }
-
-        let user = try await createLookupUser(on: app.db, username: "lookup-legacy")
-        let request = Request(application: app, on: app.eventLoopGroup.next())
-
-        let pair = try TokenGenerator.issueHashedRefreshTokenPair()
-        let familyID = UUID()
-
-        let legacyRow = RefreshTokenFamily(
-            userID: try XCTUnwrap(user.id),
-            familyID: familyID,
-            tokenHash: pair.hashedToken,
-            tokenLookupHash: nil,
-            issuedAt: Date(),
-            expiresAt: Date().addingTimeInterval(3600)
-        )
-        try await legacyRow.save(on: app.db)
-
-        let matched = try await RefreshTokenFamilyStore.findActiveMatch(
-            refreshToken: pair.plaintextToken,
-            req: request
-        )
-
-        XCTAssertNotNil(matched)
-        XCTAssertEqual(matched?.familyID, familyID)
-        XCTAssertNil(matched?.tokenLookupHash)
-    }
-
     func testFindActiveMatchReturnsNilWhenLookupHashMatchesButBcryptDoesNot() async throws {
         let app = try await makeLookupApp()
         defer { app.shutdown() }
