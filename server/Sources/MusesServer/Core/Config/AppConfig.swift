@@ -3,6 +3,38 @@ import Vapor
 
 enum AppConfig {
     enum Auth {
+        enum JWT {
+            static var issuer: String {
+                normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
+            }
+
+            static var audience: String {
+                normalizedString(Environment.get("JWT_AUDIENCE")) ?? "muses-ios"
+            }
+
+            static var accessTokenTTLSeconds: Int {
+                let fallback = 900
+                guard let parsed = Environment.get("JWT_ACCESS_TTL_SECONDS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(60, parsed)
+            }
+
+            static var activeSigningSecret: String {
+                normalizedString(Environment.get("JWT_SIGNING_SECRET")) ?? "dev-signing-secret-change-me"
+            }
+
+            static var activeKeyID: String {
+                normalizedString(Environment.get("JWT_ACTIVE_KID")) ?? "default"
+            }
+
+            /// Optional comma-separated `kid:secret` mappings used during
+            /// verification-only windows when rotating active keys.
+            static var previousSecretsByKeyID: [String: String] {
+                parseKeySecretMap(Environment.get("JWT_PREVIOUS_SIGNING_SECRETS"))
+            }
+        }
+
         /// Maximum number of concurrently active legacy sessions per user.
         static var maxConcurrentSessions: Int {
             let fallback = 5
@@ -65,5 +97,38 @@ enum AppConfig {
         }
 
         return defaultValue
+    }
+
+    private static func normalizedString(_ raw: String?) -> String? {
+        guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+            normalized.isEmpty == false
+        else {
+            return nil
+        }
+        return normalized
+    }
+
+    /// Parses comma-separated `kid:secret` pairs.
+    /// Invalid, blank, or duplicate-kid entries are ignored.
+    private static func parseKeySecretMap(_ raw: String?) -> [String: String] {
+        guard let raw, raw.isEmpty == false else {
+            return [:]
+        }
+
+        var parsed: [String: String] = [:]
+
+        for entry in raw.split(separator: ",") {
+            let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { continue }
+
+            let kid = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let secret = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard kid.isEmpty == false, secret.isEmpty == false else { continue }
+            guard parsed[kid] == nil else { continue }
+
+            parsed[kid] = secret
+        }
+
+        return parsed
     }
 }

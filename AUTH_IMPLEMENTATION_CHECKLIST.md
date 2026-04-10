@@ -2,6 +2,14 @@
 
 Signal states: `unstarted` | `in_progress` | `finished`
 
+## Signal dashboard (updated each round)
+
+| Signal | Meaning this round | Example items |
+|---|---|---|
+| unstarted | Not yet implemented in codebase this phase. | D7 Redis limiter, D8–D14 iOS/client rollout |
+| in_progress | Partial implementation exists; still needs hardening/follow-up. | D3 route grouping cleanup, D4 JWT key rotation polish, D15 lifetime layering |
+| finished | Implemented with tests and no known functional gaps for current phase. | D1 internal-header gate, D5 refresh family model/store, most D6 route/service coverage |
+
 ## Phase 0 — Threat controls + architecture lock
 
 | ID | File | Action | Status |
@@ -9,10 +17,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D1 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Gate/remove public actor-header trust. | finished |
 | D1 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep middleware chain safe by default. | finished |
 | D1 | `server/Tests/MusesServerTests/SOC2/AuthenticatedActorMiddlewareTests.swift` | Prove spoofed headers cannot auth by default. | finished |
-<<<<<<< codex/evaluate-auth-flow-for-production-readiness
 | D1 | `server/Tests/MusesServerTests/SOC2/InternalActorConfigInteropTests.swift` | Validate AppConfig-driven internal header enable variants and secret enforcement. | finished |
-=======
->>>>>>> ArchitectureRestructuring
+| D1 | `server/Tests/MusesServerTests/SOC2/InternalActorConfigInteropTests.swift` | Validate AppConfig-driven internal header enable variants and secret enforcement. | finished |
 | D2 | `AUTH_PRODUCTION_READINESS_AUDIT.md` | Lock canonical token contract (JWT+refresh rotation invariants). | finished |
 | D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
 | D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
@@ -83,7 +89,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D2 centralized auth config hardening and env parsing validation**.
+- Next coding target: **D4 JWT key-rotation hardening + config centralization**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round verification notes
@@ -116,7 +122,10 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D16 progress: added route/service tests proving legacy-token rejection and family-path continuity when sunset flag is enabled.
 - D2 progress: centralized auth env parsing in `AppConfig.Auth` and rewired policy/session services to consume typed config values.
 - D2 progress: added config parsing tests covering defaults, clamps, bool variants, and secret normalization.
-<<<<<<< codex/evaluate-auth-flow-for-production-readiness
 - D1 progress: internal actor middleware now consumes centralized config parsing and has dedicated interop tests for boolean variants + secret checks.
-=======
->>>>>>> ArchitectureRestructuring
+- D4 progress: JWT config env parsing now routes through `AppConfig.Auth.JWT` (issuer/audience/ttl/active secret/active kid/previous key map).
+- D4 progress: JWT issuance now embeds `kid` header and validation supports verification against previous key IDs during rotation windows.
+- D4 progress: JWT validation now uses constant-time signature comparison to reduce side-channel leakage risk.
+- D4 progress: added JWT manager tests for key-id header emission, rotated-key acceptance, unknown-kid rejection, and legacy no-kid fallback validation.
+- D1 progress: internal actor middleware now consumes centralized config parsing and has dedicated interop tests for boolean variants + secret checks.
+

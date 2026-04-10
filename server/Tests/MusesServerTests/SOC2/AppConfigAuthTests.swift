@@ -9,6 +9,12 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_CLOCK_SKEW_SECONDS")
         unsetenv("ENABLE_INTERNAL_ACTOR_HEADERS")
         unsetenv("INTERNAL_ACTOR_SHARED_SECRET")
+        unsetenv("JWT_ISSUER")
+        unsetenv("JWT_AUDIENCE")
+        unsetenv("JWT_ACCESS_TTL_SECONDS")
+        unsetenv("JWT_SIGNING_SECRET")
+        unsetenv("JWT_ACTIVE_KID")
+        unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
         super.tearDown()
     }
 
@@ -117,5 +123,67 @@ final class AppConfigAuthTests: XCTestCase {
 
         setenv("AUTH_CLOCK_SKEW_SECONDS", "abc", 1)
         XCTAssertEqual(AppConfig.Auth.clockSkewSeconds, 120)
+    }
+
+    func testJWTDefaultsWhenUnset() {
+        unsetenv("JWT_ISSUER")
+        unsetenv("JWT_AUDIENCE")
+        unsetenv("JWT_ACCESS_TTL_SECONDS")
+        unsetenv("JWT_SIGNING_SECRET")
+        unsetenv("JWT_ACTIVE_KID")
+        unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
+
+        XCTAssertEqual(AppConfig.Auth.JWT.issuer, "muses-server")
+        XCTAssertEqual(AppConfig.Auth.JWT.audience, "muses-ios")
+        XCTAssertEqual(AppConfig.Auth.JWT.accessTokenTTLSeconds, 900)
+        XCTAssertEqual(AppConfig.Auth.JWT.activeSigningSecret, "dev-signing-secret-change-me")
+        XCTAssertEqual(AppConfig.Auth.JWT.activeKeyID, "default")
+        XCTAssertTrue(AppConfig.Auth.JWT.previousSecretsByKeyID.isEmpty)
+    }
+
+    func testJWTValuesTrimAndClamp() {
+        setenv("JWT_ISSUER", "  issuer-prod ", 1)
+        setenv("JWT_AUDIENCE", " ios-prod  ", 1)
+        setenv("JWT_ACCESS_TTL_SECONDS", "30", 1)
+        setenv("JWT_SIGNING_SECRET", " secure-secret ", 1)
+        setenv("JWT_ACTIVE_KID", " kid-v2 ", 1)
+
+        XCTAssertEqual(AppConfig.Auth.JWT.issuer, "issuer-prod")
+        XCTAssertEqual(AppConfig.Auth.JWT.audience, "ios-prod")
+        XCTAssertEqual(AppConfig.Auth.JWT.accessTokenTTLSeconds, 60)
+        XCTAssertEqual(AppConfig.Auth.JWT.activeSigningSecret, "secure-secret")
+        XCTAssertEqual(AppConfig.Auth.JWT.activeKeyID, "kid-v2")
+    }
+
+    func testJWTInvalidTTLUsesFallback() {
+        setenv("JWT_ACCESS_TTL_SECONDS", "not-an-int", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.accessTokenTTLSeconds, 900)
+    }
+
+    func testJWTPreviousSecretsParsingSupportsMultiplePairs() {
+        setenv(
+            "JWT_PREVIOUS_SIGNING_SECRETS",
+            "kid-v1:secret-one,kid-v0:secret-two",
+            1
+        )
+
+        let map = AppConfig.Auth.JWT.previousSecretsByKeyID
+        XCTAssertEqual(map["kid-v1"], "secret-one")
+        XCTAssertEqual(map["kid-v0"], "secret-two")
+        XCTAssertEqual(map.count, 2)
+    }
+
+    func testJWTPreviousSecretsParsingIgnoresInvalidAndDuplicateEntries() {
+        setenv(
+            "JWT_PREVIOUS_SIGNING_SECRETS",
+            "kid-a:secret-a,missing-colon, :secret-b,kid-a:duplicate,kid-b:secret-b,",
+            1
+        )
+
+        let map = AppConfig.Auth.JWT.previousSecretsByKeyID
+        XCTAssertEqual(map["kid-a"], "secret-a")
+        XCTAssertEqual(map["kid-b"], "secret-b")
+        XCTAssertNil(map["missing-colon"])
+        XCTAssertEqual(map.count, 2)
     }
 }
