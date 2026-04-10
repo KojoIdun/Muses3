@@ -121,3 +121,8 @@ struct ParsedRefreshToken: Sendable, Equatable {
     let body: String
     let raw: String
 }
+
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
+}
