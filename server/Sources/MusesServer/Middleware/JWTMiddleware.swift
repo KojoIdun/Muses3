@@ -66,12 +66,27 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
 /// - Validation failures are intentionally non-throwing here so legacy session-token
 ///   middleware can still authenticate during migration windows.
 struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
+    private let config: JWTManager.Configuration
+    private let allowedClockSkewSeconds: Int
+
+    init(
+        config: JWTManager.Configuration = JWTManager.configuration(),
+        allowedClockSkewSeconds: Int = Int(AppConfig.Auth.clockSkewSeconds)
+    ) {
+        self.config = config
+        self.allowedClockSkewSeconds = max(0, allowedClockSkewSeconds)
+    }
+
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         guard let token = request.headers.bearerAuthorization?.token, token.isEmpty == false else {
             return try await next.respond(to: request)
         }
 
-        if let claims = try? JWTManager.validateAccessToken(token),
+        if let claims = try? JWTManager.validateAccessToken(
+            token,
+            config: config,
+            allowedClockSkewSeconds: allowedClockSkewSeconds
+        ),
            let userID = UUID(uuidString: claims.sub) {
             request.authenticatedActor = AuthenticatedActor(id: userID, type: "user", isAuthenticated: true)
             var correlation = request.correlationContext

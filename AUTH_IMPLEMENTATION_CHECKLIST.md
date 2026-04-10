@@ -128,3 +128,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: added JWT manager tests for key-id header emission, rotated-key acceptance, unknown-kid rejection, and legacy no-kid fallback validation.
 - D4 progress: JWT validation now rejects unsupported `alg`/`typ` headers (`HS256` + `JWT` required) to prevent permissive header downgrade acceptance.
 - D4 progress: added header-validation tests for malformed headers, invalid base64, unsupported `alg`/`typ`, and `iat` skew boundaries.
+- D4 progress: JWT access-token middleware now accepts injected JWT config + skew parameters (with non-negative skew clamp) for deterministic behavior.
+- D4 progress: expanded middleware tests for invalid issuer/subject/header algorithms, correlation-source hydration, and skew override behavior.
