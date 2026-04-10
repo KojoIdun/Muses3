@@ -105,6 +105,27 @@ enum GeneratedTelemetryCatalog {
         "background.job.duration",
         "network.request.started",
         "network.request.completed",
+        "analytics.pipeline.started",
+        "analytics.pipeline.completed",
+        "analytics.pipeline.failed",
+        "account_center.view.started",
+        "account_center.view.completed",
+        "account_center.view.failed",
+        "account_center.update.started",
+        "account_center.update.completed",
+        "account_center.update.failed",
+        "help_learn.fetch.started",
+        "help_learn.fetch.completed",
+        "help_learn.fetch.failed",
+        "near_you.discover.started",
+        "near_you.discover.completed",
+        "near_you.discover.failed",
+        "bookmarks.save.started",
+        "bookmarks.save.completed",
+        "bookmarks.save.failed",
+        "bookmarks.open.started",
+        "bookmarks.open.completed",
+        "bookmarks.open.failed",
     ]
 
     static let errorCodes: [String] = [
@@ -125,6 +146,13 @@ enum GeneratedTelemetryCatalog {
         "REALTIME_CONNECTION_FAILED",
         "OFFLINE_QUEUE_REPLAY_FAILED",
         "ROUTE_RESOLUTION_FAILED",
+        "ANALYTICS_PIPELINE_FAILED",
+        "ACCOUNT_CENTER_VIEW_FAILED",
+        "ACCOUNT_CENTER_UPDATE_FAILED",
+        "HELP_LEARN_FETCH_FAILED",
+        "NEAR_YOU_DISCOVERY_FAILED",
+        "BOOKMARK_SAVE_FAILED",
+        "BOOKMARK_OPEN_FAILED",
     ]
 
     static let allowedEventNames: Set<String> = Set(eventNames)
