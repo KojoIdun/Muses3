@@ -130,3 +130,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: added header-validation tests for malformed headers, invalid base64, unsupported `alg`/`typ`, and `iat` skew boundaries.
 - D4 progress: JWT access-token middleware now accepts injected JWT config + skew parameters (with non-negative skew clamp) for deterministic behavior.
 - D4 progress: expanded middleware tests for invalid issuer/subject/header algorithms, correlation-source hydration, and skew override behavior.
+- D4 progress: JWT claim validation now rejects malformed `sub`/`sid`, invalid `ver`, and malformed scope entries before issuer/audience/time checks.
+- D4 progress: added claim-validation tests and middleware coverage proving structurally invalid-but-signed JWTs do not authenticate actors.

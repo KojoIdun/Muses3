@@ -44,6 +44,10 @@ enum JWTManager {
         case malformedToken
         case unsupportedAlgorithm
         case unsupportedType
+        case invalidSubject
+        case invalidSession
+        case invalidVersion
+        case invalidScope
         case issuerMismatch
         case audienceMismatch
         case expired
@@ -150,6 +154,19 @@ enum JWTManager {
         config: Configuration = configuration(),
         allowedClockSkewSeconds: Int = 30
     ) throws {
+        guard UUID(uuidString: claims.sub) != nil else {
+            throw ValidationError.invalidSubject
+        }
+        guard UUID(uuidString: claims.sid) != nil else {
+            throw ValidationError.invalidSession
+        }
+        guard claims.ver >= 1 else {
+            throw ValidationError.invalidVersion
+        }
+        guard isScopeValid(claims.scope) else {
+            throw ValidationError.invalidScope
+        }
+
         if claims.iss != config.issuer { throw ValidationError.issuerMismatch }
         if claims.aud != config.audience { throw ValidationError.audienceMismatch }
 
@@ -225,6 +242,23 @@ enum JWTManager {
         guard typ == "JWT" else {
             throw ValidationError.unsupportedType
         }
+    }
+
+    private static func isScopeValid(_ scope: [String]) -> Bool {
+        guard scope.isEmpty == false else {
+            return true
+        }
+
+        for rawScope in scope {
+            let normalized = rawScope.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard normalized.isEmpty == false else {
+                return false
+            }
+            guard normalized.count <= 128 else {
+                return false
+            }
+        }
+        return true
     }
 
     private struct AccessTokenHeader: Codable {
