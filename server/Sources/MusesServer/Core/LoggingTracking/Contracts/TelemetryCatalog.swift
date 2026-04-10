@@ -35,6 +35,10 @@ enum TelemetryCatalog {
             return "authentication"
         case let value where value.hasPrefix("navigation."),
              let value where value.hasPrefix("app.lifecycle."),
+             let value where value.hasPrefix("account_center."),
+             let value where value.hasPrefix("help_learn."),
+             let value where value.hasPrefix("bookmarks."),
+             let value where value.hasPrefix("analytics."),
              let value where value.hasPrefix("observability."),
              let value where value.hasPrefix("network.request."),
              let value where value.hasPrefix("network.reachability."),
@@ -52,7 +56,8 @@ enum TelemetryCatalog {
         case let value where value.hasPrefix("feed."):
             return "feed"
         case let value where value.hasPrefix("search."),
-             let value where value.hasPrefix("explore."):
+             let value where value.hasPrefix("explore."),
+             let value where value.hasPrefix("near_you."):
             return "explore_search"
         case let value where value.hasPrefix("media."):
             return "moodboard_media"

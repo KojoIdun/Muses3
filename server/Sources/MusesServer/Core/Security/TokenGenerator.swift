@@ -45,6 +45,8 @@ enum TokenGenerator {
         for index in bytes.indices {
             bytes[index] = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
         }
+        return Data(base64Encoded: candidate)
+    }
 
         let tokenBody = Data(bytes)
             .base64EncodedString()
@@ -137,6 +139,28 @@ enum TokenGenerator {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
+}
+
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
+}
+
+struct ParsedRefreshToken: Sendable, Equatable {
+    let version: String
+    let body: String
+    let raw: String
+}
+
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
+}
+
+struct ParsedRefreshToken: Sendable, Equatable {
+    let version: String
+    let body: String
+    let raw: String
 }
 
 struct RefreshTokenPair: Sendable {
