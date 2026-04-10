@@ -31,6 +31,7 @@ enum RefreshTokenFamilyStore {
 
         return IssuedRefreshToken(
             plaintextToken: pair.plaintextToken,
+            userID: userID,
             familyID: row.familyID,
             recordID: row.id,
             expiresAt: row.expiresAt
@@ -125,6 +126,7 @@ enum RefreshTokenFamilyStore {
 
 struct IssuedRefreshToken: Sendable {
     let plaintextToken: String
+    let userID: UUID
     let familyID: UUID
     let recordID: UUID?
     let expiresAt: Date

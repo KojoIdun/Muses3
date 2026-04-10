@@ -215,26 +215,44 @@ enum SessionSecurityService {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
 
-        guard let existingSession = try await Session.query(on: req.db)
+        if let existingSession = try await Session.query(on: req.db)
             .filter(\.$token == normalized)
             .filter(\.$expiresAt > Date())
             .filter(\.$revokedAt == nil)
-            .first()
-        else {
-            throw Abort(.unauthorized, reason: "Invalid refresh token")
+            .first() {
+            existingSession.revokedAt = Date()
+            existingSession.revokedReason = "refresh_rotated"
+            try await existingSession.save(on: req.db)
+
+            let userID = existingSession.$user.id
+            let newSession = try await issueSession(userID: userID, req: req)
+
+            let sessionID = newSession.id ?? UUID()
+            let accessToken = try JWTManager.issueAccessToken(
+                userID: userID,
+                sessionID: sessionID,
+                scope: ["auth:full"]
+            )
+            let claims = try JWTManager.validateAccessToken(accessToken)
+
+            return RefreshSessionResponseDTO(
+                accessToken: accessToken,
+                accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+                refreshToken: newSession.token,
+                refreshTokenExpiresAt: newSession.expiresAt
+            )
         }
 
-        existingSession.revokedAt = Date()
-        existingSession.revokedReason = "refresh_rotated"
-        try await existingSession.save(on: req.db)
+        // Additive D6 path: allow hashed refresh-family tokens during migration.
+        let rotatedFamilyToken = try await rotateRefreshFamilyToken(
+            refreshToken: normalized,
+            req: req
+        )
 
-        let userID = existingSession.$user.id
-        let newSession = try await issueSession(userID: userID, req: req)
-
-        let sessionID = newSession.id ?? UUID()
+        let familySessionID = rotatedFamilyToken.recordID ?? UUID()
         let accessToken = try JWTManager.issueAccessToken(
-            userID: userID,
-            sessionID: sessionID,
+            userID: rotatedFamilyToken.userID,
+            sessionID: familySessionID,
             scope: ["auth:full"]
         )
         let claims = try JWTManager.validateAccessToken(accessToken)
@@ -242,8 +260,8 @@ enum SessionSecurityService {
         return RefreshSessionResponseDTO(
             accessToken: accessToken,
             accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
-            refreshToken: newSession.token,
-            refreshTokenExpiresAt: newSession.expiresAt
+            refreshToken: rotatedFamilyToken.plaintextToken,
+            refreshTokenExpiresAt: rotatedFamilyToken.expiresAt
         )
     }
 
