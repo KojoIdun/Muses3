@@ -151,3 +151,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Signal update (unstarted): D7 Redis-backed token-bucket limiter remains unstarted in this server branch.
 - Signal update (in_progress): D4 rotation hardening remains in progress pending live key-rotation ops rollout validation.
 - Signal update (finished): D5 refresh-token parser canonical-length enforcement + canonicalization tests are finished for current phase.
+- Signal update (unstarted): D10 iOS secure storage rollout remains unstarted in this server-only round.
+- Signal update (in_progress): D15 session lifetime policy layering remains in progress pending per-device telemetry thresholds.
+- Signal update (finished): D5 abuse-resistance guardrails (raw length cap + oversized/malformed fast-fail coverage) finished this round.

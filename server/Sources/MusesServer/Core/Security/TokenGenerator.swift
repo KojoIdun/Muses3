@@ -18,6 +18,9 @@ enum TokenGenerator {
     private static let refreshTokenPrefix = "rt_v1"
     /// 32-byte entropy encoded as unpadded base64url is always 43 characters.
     private static let refreshTokenBodyExactLength = 43
+    /// Defensive cap to avoid pathological token-size parsing attempts.
+    /// Canonical token is 49 chars (`rt_v1.` + 43-char body); this leaves room for future minor growth.
+    private static let refreshTokenRawMaxLength = 128
 
     /// Legacy session token issuance used by current session table.
     /// Kept for backward compatibility while refresh-family migration is additive.
@@ -45,8 +48,6 @@ enum TokenGenerator {
         for index in bytes.indices {
             bytes[index] = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
         }
-        return Data(base64Encoded: candidate)
-    }
 
         let tokenBody = Data(bytes)
             .base64EncodedString()
@@ -99,6 +100,7 @@ enum TokenGenerator {
     static func parseRefreshToken(_ raw: String) -> ParsedRefreshToken? {
         let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard normalized.isEmpty == false else { return nil }
+        guard normalized.utf8.count <= refreshTokenRawMaxLength else { return nil }
 
         let components = normalized.split(separator: ".", omittingEmptySubsequences: false)
         guard components.count == 2 else { return nil }
@@ -139,28 +141,6 @@ enum TokenGenerator {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
-}
-
-struct RefreshTokenPair: Sendable {
-    let plaintextToken: String
-    let hashedToken: String
-}
-
-struct ParsedRefreshToken: Sendable, Equatable {
-    let version: String
-    let body: String
-    let raw: String
-}
-
-struct RefreshTokenPair: Sendable {
-    let plaintextToken: String
-    let hashedToken: String
-}
-
-struct ParsedRefreshToken: Sendable, Equatable {
-    let version: String
-    let body: String
-    let raw: String
 }
 
 struct RefreshTokenPair: Sendable {
