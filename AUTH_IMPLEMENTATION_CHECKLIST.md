@@ -14,6 +14,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | finished |
 | D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | in_progress |
 | D3 | `server/Tests/MusesServerTests/SOC2/AuthGuardMiddlewareTests.swift` | Verify guard rejects anonymous and allows authenticated actors. | finished |
+| D3 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Verify protected auth session routes reject anonymous requests. | finished |
 
 ## Phase 1 — Server auth core (JWT + refresh rotation)
 
@@ -65,3 +66,9 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 - Next coding target: **D4 JWTManager implementation skeleton + tests seed**.
 - Constraint: keep this round between **50 and 200 LOC**.
+
+## Round verification notes
+
+- Route protection work now applies middleware grouping at auth session route registration.
+- Controller-level duplicate authentication guards removed for grouped session routes.
+- Added explicit route protection tests for `/auth/sessions`, `/auth/sessions/revoke`, and `/auth/sessions/revoke-all`.
