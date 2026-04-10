@@ -1,0 +1,539 @@
+# Auth Production Readiness Audit (Server + iOS)
+
+Date: 2026-04-09
+Scope: `/server` and `/ios-app`
+
+## Critical blockers
+
+1. **Header-based actor spoofing is enabled globally**
+   - `AuthenticatedActorMiddleware` trusts `x-actor-id` and `x-actor-type` from request headers and marks the request authenticated.
+   - This middleware is applied globally in `configure.swift`.
+   - This allows request forgery/impersonation unless an upstream trusted gateway strips and injects these headers.
+
+2. **JWT auth path is not implemented**
+   - `JWTManager.swift` is empty.
+   - `JWTMiddleware.swift` contains only the header actor middleware (not JWT verification).
+   - Current auth model is opaque bearer session token stored in DB, not JWT.
+
+3. **Auth guard middleware is not implemented**
+   - `AuthGuardMiddleware.swift` is empty.
+   - Route-level hard protection consistency cannot be guaranteed from middleware.
+
+4. **No refresh-token / rotation flow**
+   - Session model is single opaque token with expiry.
+   - No refresh endpoint, no rotation strategy, no token family/reuse-detection semantics.
+
+5. **Session token appears stored in plaintext at rest**
+   - `sessions.token` stored as raw string (unique indexed), not hashed.
+   - DB compromise would expose active bearer tokens.
+
+6. **Auth-specific rate limit middleware exists but is not wired**
+   - `AuthRateLimitMiddleware` + `AuthRateLimitStore` implemented.
+   - Not registered in bootstrap path.
+
+## High-priority gaps
+
+1. **In-memory rate limiting only (single-node semantics)**
+   - `GlobalRateLimiter` uses in-memory actor store.
+   - Multi-instance deployments will have per-instance limits and inconsistent enforcement.
+
+2. **App lifecycle manager is stubbed**
+   - `AppLifecycleManager.swift` has no implementation.
+   - No centralized auth/session + network behavior on background/foreground transitions.
+
+3. **Offline queue abstraction is stubbed**
+   - `PlatformCore/Storage/OfflineQueue.swift` is empty.
+   - There are retry stores and offline telemetry events, but no cohesive queue orchestration layer shown.
+
+4. **No explicit session restoration flow at app launch**
+   - Session manager persists token, but no clear bootstrap restore/revalidate flow is visible.
+   - `Muses3App` initializes `SessionManager(initialSession: nil)` and routes from runtime session state.
+
+5. **No automatic handling for 401 to force teardown/reauth**
+   - API client maps 401/403 to errors.
+   - No visible central policy to end local session on unauthorized responses.
+
+6. **No explicit logout endpoint in auth controller**
+   - Session revoke endpoints exist, but no simple `POST /auth/logout` for current session invalidation and client contract symmetry.
+
+## Medium-priority hardening opportunities
+
+1. **Token binding/device metadata**
+   - Session list has created/lastSeen/revoked fields, but no visible user-agent/device fingerprint/IP metadata used for anomaly detection.
+
+2. **CSRF not applicable for bearer-mobile pattern, but CORS/transport trust assumptions should be explicit**
+   - Ensure no cookie auth fallback and enforce HTTPS-only ingress/proxy headers at edge.
+
+3. **Background behavior is observability-focused, not auth/offline-queue focused**
+   - `scenePhase` hooks currently call observability lifecycle methods.
+   - No visible auth refresh/revalidation or queue replay trigger tied to lifecycle transitions.
+
+4. **Session expiry policy may be simplistic**
+   - Static 24-hour expiry in token generator.
+   - Consider idle timeout + absolute max + risk-based step-up.
+
+## What appears present and good
+
+1. **Server-side session revocation model exists** (revoke one/others/all).
+2. **Session concurrency limit exists** (`MAX_CONCURRENT_SESSIONS`).
+3. **Verification flows include cooldown + max-attempt protections**.
+4. **Client token storage uses Keychain instead of UserDefaults**.
+5. **Client attaches bearer token only when endpoint requires authorization**.
+
+## Production-readiness minimum checklist (suggested order)
+
+1. Remove or strictly gate header-based actor authentication to trusted internal environments only.
+2. Implement one canonical auth strategy:
+   - Either keep opaque DB-backed sessions and remove JWT stubs, or
+   - Implement verified JWT + refresh token flow with rotation.
+3. Hash session tokens in DB (store token hash only, compare hash on inbound token).
+4. Wire auth-specific rate limits on sensitive routes (login/verify/resend/signup start).
+5. Move global rate limiting to shared store (Redis) for multi-instance consistency.
+6. Implement `AuthGuardMiddleware` and apply systematically to protected routes.
+7. Add explicit lifecycle orchestration for background/foreground (session validation + replay scheduling).
+8. Build/finish offline queue orchestration (enqueue, replay policy, dead-letter handling, observability).
+9. Add startup session restore + revalidation flow.
+10. Add centralized 401 policy (clear session, route to auth, optionally attempt refresh if designed).
+
+## Phased execution roadmap (JWT + rotating refresh)
+
+### Delivery principles
+
+- **No dead ends**: Build shared auth/lifecycle/offline primitives once, then consume in every future feature slice.
+- **Server-first compatibility**: Land backwards-compatible server contracts before client cutover.
+- **Progressive enforcement**: Observe -> soft-enforce -> hard-enforce to reduce production risk.
+- **Kill switches**: Every risky enforcement path ships behind flags.
+
+### Sequencing dependency graph
+
+```text
+P0 Threat controls + architecture decision
+ ├─ D1: Remove header spoofing trust
+ ├─ D2: Canonical token architecture contract
+ └─ D3: Route protection model (AuthGuard + route groups)
+        ↓
+P1 Server auth core (JWT + refresh rotation)
+ ├─ D4: JWT manager + JWT middleware
+ ├─ D5: Refresh family schema + hashed refresh persistence
+ ├─ D6: /auth/refresh + /auth/logout + reuse detection
+ └─ D7: Auth/global rate limiting on shared Redis
+        ↓
+P2 Client auth core
+ ├─ D8: Session bootstrap restore/revalidate
+ ├─ D9: Centralized 401 handling + single-flight refresh
+ └─ D10: Lifecycle manager implementation (foreground/background auth orchestration)
+        ↓
+P3 Offline and cross-slice resiliency
+ ├─ D11: Unified offline queue coordinator + idempotency envelope
+ ├─ D12: Replay gating on valid auth + dead-letter policy
+ └─ D13: Shared authenticated API client abstraction for all slices
+        ↓
+P4 Hardening + observability + strict enforcement
+ ├─ D14: Device/session metadata + anomaly hooks
+ ├─ D15: Layered session lifetime policy (idle + absolute + step-up)
+ └─ D16: Hard-enforcement ship gates and cleanup of legacy paths
+```
+
+### Migration safety order (must-follow)
+
+1. **Additive schema first**
+   - Add new refresh-family tables and metadata columns.
+   - Keep legacy session behavior untouched.
+2. **Dual-issue phase**
+   - Server issues JWT access + refresh while still accepting legacy session token auth for a controlled window.
+3. **Dual-validate phase**
+   - Middleware accepts both legacy and JWT paths; telemetry records which path was used.
+4. **Client cutover phase**
+   - iOS starts using refresh flow and centralized 401 handling.
+5. **Soft enforcement**
+   - Alert on legacy path usage; deny only in canary env first.
+6. **Hard enforcement**
+   - Disable legacy token acceptance in production.
+7. **Destructive cleanup last**
+   - Drop plaintext/raw token columns and dead legacy middleware only after zero legacy traffic confirmation.
+
+### Phase-by-phase plan with ship gates
+
+#### Phase 0 (Week 1): Threat controls + architecture lock
+
+**Scope**
+- Disable external trust of `x-actor-id`/`x-actor-type`.
+- Finalize canonical JWT + rotating refresh contract.
+- Implement/authenticate route grouping policy baseline.
+
+**Dependencies**
+- None.
+
+**Ship gate**
+- Security regression tests pass:
+  - Header spoofing cannot authenticate requests.
+  - Protected routes reject anonymous traffic.
+- Architecture RFC approved (claim set, token TTLs, rotation invariants, reuse behavior).
+
+#### Phase 1 (Weeks 2–3): Server auth core
+
+**Scope**
+- Implement JWTManager and JWT verification middleware.
+- Add refresh token family schema with hashed token persistence.
+- Implement `/auth/refresh`, `/auth/logout`, reuse detection revoking token family.
+- Move rate limiting to Redis and wire auth-specific limiter to sensitive endpoints.
+
+**Dependencies**
+- Phase 0 complete.
+
+**Ship gate**
+- Contract tests pass for:
+  - Login -> access+refresh issue,
+  - Refresh rotation,
+  - Replay/reuse detection family revocation,
+  - Logout invalidates active family.
+- Load tests show consistent rate limiting across multi-instance deployment.
+- Key rotation smoke test passes (active + previous key window).
+
+#### Phase 2 (Weeks 3–4): iOS auth core cutover
+
+**Scope**
+- Implement session bootstrap restore/revalidate at launch.
+- Implement centralized 401 handling with single-flight refresh and one retry.
+- Implement `AppLifecycleManager` orchestration for auth checks on foreground/background.
+- Wire forced signout behavior on refresh failure.
+
+**Dependencies**
+- Phase 1 endpoints and contracts stable.
+
+**Ship gate**
+- Mobile integration tests pass for:
+  - Cold start with valid refresh,
+  - Expired/revoked refresh -> deterministic signout,
+  - Concurrent 401s trigger one refresh only,
+  - Foreground resume recovers via refresh.
+- No navigation deadlocks on auth transitions.
+
+#### Phase 3 (Weeks 4–5): Offline + idempotency resiliency
+
+**Scope**
+- Implement unified offline queue coordinator.
+- Add idempotency envelope support for replayable writes.
+- Gate replay on valid auth and connectivity.
+- Add dead-letter handling with diagnostics and operator visibility.
+
+**Dependencies**
+- Phase 2 lifecycle + auth state hooks.
+
+**Ship gate**
+- Replay correctness tests pass:
+  - No duplicate server-side writes under retries,
+  - Failed operations progress to dead-letter with reason,
+  - Queue survives background/foreground + app restart.
+
+#### Phase 4 (Weeks 5–6): Hardening + strict enforcement
+
+**Scope**
+- Add device/session metadata and anomaly hooks.
+- Implement layered session policy (idle timeout + absolute max + step-up).
+- Enforce strict transport/CORS/proxy trust assumptions.
+- Remove legacy auth paths and plaintext token remnants.
+
+**Dependencies**
+- Phases 1–3 stable in production canary.
+
+**Ship gate**
+- Zero legacy auth traffic for defined soak window.
+- Security checklist pass:
+  - Hashed token persistence only,
+  - JWT-only auth path,
+  - Redis-backed rate limits active,
+  - Route guard coverage complete.
+- Incident rollback runbook validated in staging.
+
+### Cross-slice compatibility blueprint
+
+- **Single Auth SDK surface on iOS**
+  - Future slices use one authenticated client wrapper (token attach, refresh/retry, telemetry).
+- **Single server route-security template**
+  - Future modules declare public/authenticated/privileged groups explicitly.
+- **Shared idempotency contract**
+  - Any future replayable write endpoint accepts idempotency key and deterministic conflict response.
+- **Shared auth observability schema**
+  - Token refresh, reuse detection, forced signout, replay outcomes all emit standard events.
+
+### Rollout strategy by environment
+
+1. **Dev**: full dual-stack enabled (legacy + JWT) with verbose telemetry.
+2. **Staging**: canary users on JWT refresh path only; legacy still accepted for fallback.
+3. **Prod canary (1–5%)**: enforce JWT path for canary cohort; monitor auth failure SLOs.
+4. **Prod ramp**: 25% -> 50% -> 100% with rollback checkpoints.
+5. **Legacy sunset**: disable legacy acceptance, then run destructive cleanup migrations.
+
+### Operational ship metrics (required)
+
+- Login success rate, refresh success rate, forced signout rate.
+- Reuse-detection incidents and false positive rate.
+- 401 retry recovery rate (client).
+- Offline replay success/failure/dead-letter rates.
+- Rate-limit trigger rates by endpoint and actor type.
+- P95/P99 auth endpoint latency under load.
+
+### Rollback plan (must exist before hard enforcement)
+
+- Feature flags:
+  - `AUTH_ACCEPT_LEGACY_TOKEN` (server)
+  - `AUTH_ENABLE_REFRESH_ROTATION` (server)
+  - `IOS_AUTH_USE_REFRESH_FLOW` (client)
+- Emergency rollback sequence:
+  1. Re-enable legacy acceptance.
+  2. Disable strict reuse revocation if false positives spike.
+  3. Disable client auto-refresh retry loop.
+  4. Keep audit logging on for forensic traceability.
+
+## Detailed execution playbooks by phase (what to do to finish each item)
+
+### Phase 0 detailed playbook (Threat controls + architecture lock)
+
+#### D1. Remove header spoofing trust
+**What to implement**
+- Delete external authentication behavior that reads `x-actor-id` / `x-actor-type` from request headers.
+- Keep actor injection only for explicitly internal routes, protected by private network controls and signed service credentials.
+
+**How to complete**
+1. In middleware, remove header parsing for external request pipeline.
+2. Add `InternalServiceAuthMiddleware` (separate route group only) if service impersonation is needed.
+3. Add regression tests proving spoofed headers do not authenticate public requests.
+
+**Done when**
+- Public routes ignore actor headers.
+- Security tests fail if header spoofing is reintroduced.
+
+#### D2. Canonical auth contract RFC
+**What to implement**
+- A signed-off contract describing JWT access token claims, refresh rotation semantics, reuse detection policy, TTLs, and revocation model.
+
+**How to complete**
+1. Define claim schema (`sub`, `sid`, `jti`, `iat`, `exp`, `scope`, `ver`).
+2. Define refresh family invariants (one-time refresh token, family revocation on reuse).
+3. Define error contract and client behaviors (`invalid_token`, `token_expired`, `refresh_reuse_detected`).
+4. Publish RFC in repo docs and link to implementation tickets.
+
+**Done when**
+- Backend + iOS teams have one approved contract and no conflicting interpretations.
+
+#### D3. Route protection model baseline
+**What to implement**
+- Deterministic route grouping with explicit auth guard coverage.
+
+**How to complete**
+1. Define route registration helpers: `public`, `authenticated`, `privileged`.
+2. Mount all existing routes through one helper (no direct bypass registration).
+3. Add route-audit test that enumerates route table and asserts required middleware per group.
+
+**Done when**
+- Every protected endpoint is programmatically validated as guarded.
+
+### Phase 1 detailed playbook (Server auth core)
+
+#### D4. JWT manager + middleware
+**What to implement**
+- Production JWT issue/verify path with key rotation support.
+
+**How to complete**
+1. Implement signer/verifier with active + previous key IDs.
+2. Enforce issuer/audience/algorithm validation and clock-skew tolerance.
+3. Hydrate request auth context from verified claims only.
+4. Add key-rotation operational docs and startup checks for missing keys.
+
+**Done when**
+- Valid JWTs authenticate; forged/expired/mismatched JWTs are rejected in tests.
+
+#### D5. Refresh family schema + hashed persistence
+**What to implement**
+- Add DB tables for refresh token families/events and hash-based token lookup.
+
+**How to complete**
+1. Add migration for `refresh_token_families` and `refresh_token_events`.
+2. Persist refresh token hash + metadata, never plaintext.
+3. Add indexes for user/family/token-jti lookup paths.
+4. Add data-retention policy fields (`revoked_at`, `reason`, `expires_at`).
+
+**Done when**
+- DB contains no raw refresh token values and refresh operations are index-backed.
+
+#### D6. `/auth/refresh` + `/auth/logout` + reuse detection
+**What to implement**
+- Rotation endpoint, logout endpoint, and replay-reuse incident handling.
+
+**How to complete**
+1. `/auth/refresh`: verify presented refresh token hash, rotate to new token, issue new JWT.
+2. Atomically mark old token consumed before minting new one.
+3. If consumed token reused, revoke entire family and emit security audit event.
+4. `/auth/logout`: revoke current family/token idempotently.
+
+**Done when**
+- Rotation, logout, and reuse revocation pass integration tests including concurrency races.
+
+#### D7. Redis-backed rate limiting + auth endpoint wiring
+**What to implement**
+- Shared, multi-instance consistent limiter for both global and auth-sensitive endpoints.
+
+**How to complete**
+1. Implement Redis atomic counters with TTL windows.
+2. Wire auth limiter policies to login/verify/resend/signup/refresh.
+3. Return consistent limit headers and retry hints.
+4. Add per-endpoint policy table and operational tuning knobs via env/config.
+
+**Done when**
+- Horizontal scaling no longer changes rate-limit behavior.
+
+### Phase 2 detailed playbook (iOS auth cutover)
+
+#### D8. Session bootstrap restore/revalidate
+**What to implement**
+- Deterministic app-launch auth restoration using refresh revalidation.
+
+**How to complete**
+1. Add `SessionBootstrapService` that runs before root-route finalization.
+2. On cold start: read secure token material, call refresh endpoint, create runtime session on success.
+3. On failure: clear auth storage and route to landing.
+4. Handle offline startup with explicit temporary state (`authPendingRevalidation`).
+
+**Done when**
+- Launch behavior is deterministic for valid, expired, revoked, and offline states.
+
+#### D9. Centralized 401 handling + single-flight refresh
+**What to implement**
+- Shared transport policy that handles unauthorized errors uniformly.
+
+**How to complete**
+1. Add one single-flight refresh coordinator to dedupe concurrent 401 refresh attempts.
+2. Retry each failed request at most once after successful refresh.
+3. If refresh fails, terminate session and route to auth.
+4. Instrument with metrics for recovery rate and loop prevention.
+
+**Done when**
+- Concurrent unauthorized bursts do not trigger refresh storms or infinite retries.
+
+#### D10. AppLifecycleManager orchestration
+**What to implement**
+- Central lifecycle brain for auth checks, queue replay gating, and telemetry sync.
+
+**How to complete**
+1. On foreground: check token staleness, refresh if needed, then replay eligible operations.
+2. On background: flush telemetry, persist queue state, stop replay workers safely.
+3. Integrate scenePhase callbacks to this manager only (single orchestration path).
+
+**Done when**
+- Lifecycle behavior is consistent regardless of entry screen.
+
+### Phase 3 detailed playbook (Offline + resiliency)
+
+#### D11. Unified offline queue coordinator
+**What to implement**
+- One queue abstraction for retryable client operations.
+
+**How to complete**
+1. Define operation envelope (`operationName`, `payload`, `idempotencyKey`, `attemptCount`, `nextRetryAt`).
+2. Implement enqueue/dequeue/retry/backoff/dead-letter flows.
+3. Back with persistent store already present in platform storage.
+
+**Done when**
+- All retryable auth-adjacent client writes pass through one queue API.
+
+#### D12. Replay gating + dead-letter policy
+**What to implement**
+- Safe replay semantics tied to auth/connectivity validity.
+
+**How to complete**
+1. Replay only when network reachable and auth state valid.
+2. Use bounded retries with exponential backoff and jitter.
+3. On terminal failure, move to dead-letter with structured reason code.
+4. Surface dead-letter diagnostics in internal debug tooling.
+
+**Done when**
+- No silent drop of queued operations and no unbounded retry loops.
+
+#### D13. Shared authenticated client abstraction for future slices
+**What to implement**
+- A reusable iOS transport layer for all future features.
+
+**How to complete**
+1. Build `AuthenticatedAPIClient` wrapper exposing standardized request API.
+2. Encapsulate token attach, 401 handling, refresh, retry, telemetry, idempotency headers.
+3. Migrate current auth slice calls first, then require all new slices to use wrapper.
+
+**Done when**
+- New feature slices can onboard without re-implementing auth/network control flow.
+
+### Phase 4 detailed playbook (Hardening + strict enforcement)
+
+#### D14. Device/session metadata + anomaly hooks
+**What to implement**
+- Trusted metadata for account security and user session visibility.
+
+**How to complete**
+1. Capture device/app/version/ip-hash metadata at login and refresh.
+2. Track last-seen deltas and suspicious change events.
+3. Add anomaly audit events and optional user notifications for unusual sign-ins.
+
+**Done when**
+- Session inventory and anomaly signals are available for security operations.
+
+#### D15. Layered session lifetime policy
+**What to implement**
+- Idle timeout + absolute max lifetime + optional step-up challenges.
+
+**How to complete**
+1. Enforce absolute and idle boundaries in refresh endpoint.
+2. Add policy version to claims/session metadata for future migration.
+3. Add step-up hook API for sensitive operations.
+
+**Done when**
+- Session lifetime behavior is explicit, test-covered, and configurable.
+
+#### D16. Strict enforcement + legacy cleanup
+**What to implement**
+- Complete removal of legacy auth paths after safe cutover.
+
+**How to complete**
+1. Verify zero legacy traffic for defined soak window.
+2. Flip flags to JWT-only + rotated refresh enforcement.
+3. Drop deprecated token columns/middleware/routes.
+4. Keep rollback path documented until post-soak closure.
+
+**Done when**
+- Production uses only hardened auth path, with no stale compatibility code.
+
+## Per-phase checklist of deliverables
+
+### Phase 0 deliverables
+- Security tests for header spoofing.
+- Auth contract RFC merged.
+- Route-group auth coverage test merged.
+
+### Phase 1 deliverables
+- JWT issue/verify implementation.
+- Refresh family tables + migration runbook.
+- Refresh/logout endpoints + reuse-detection audits.
+- Redis limiter deployment and policy table.
+
+### Phase 2 deliverables
+- Session bootstrap service integrated at launch.
+- 401 single-flight refresh behavior in shared client path.
+- Lifecycle manager controlling foreground/background auth behavior.
+
+### Phase 3 deliverables
+- Offline queue coordinator + replay policy.
+- Idempotency key propagation for replayable writes.
+- Dead-letter introspection + telemetry dashboards.
+
+### Phase 4 deliverables
+- Session metadata + anomaly detection hooks.
+- Layered session lifetime policy activated.
+- Legacy path removal + post-cutover validation report.
+
+## Phase exit criteria template (use before promotion)
+
+For each phase, promotion requires:
+1. **Implementation complete**: all listed deliverables merged.
+2. **Automated verification**: unit/integration/security tests green.
+3. **Operational readiness**: dashboards + alerts + runbooks updated.
+4. **Rollback ready**: feature flags and rollback sequence tested in staging.
+5. **Sign-off**: backend lead, iOS lead, and security reviewer approval.
