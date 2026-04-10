@@ -1,0 +1,134 @@
+# Auth Implementation Checklist (Aligned to Audit D1–D16)
+
+Signal states: `unstarted` | `in_progress` | `finished`
+
+## Signal dashboard (updated each round)
+
+| Signal | Meaning this round | Example items |
+|---|---|---|
+| unstarted | Not yet implemented in codebase this phase. | D7 Redis limiter, D8–D14 iOS/client rollout |
+| in_progress | Partial implementation exists; still needs hardening/follow-up. | D3 route grouping cleanup, D4 JWT key rotation polish, D15 lifetime layering |
+| finished | Implemented with tests and no known functional gaps for current phase. | D1 internal-header gate, D5 refresh family model/store, most D6 route/service coverage |
+
+## Phase 0 — Threat controls + architecture lock
+
+| ID | File | Action | Status |
+|---|---|---|---|
+| D1 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Gate/remove public actor-header trust. | finished |
+| D1 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep middleware chain safe by default. | finished |
+| D1 | `server/Tests/MusesServerTests/SOC2/AuthenticatedActorMiddlewareTests.swift` | Prove spoofed headers cannot auth by default. | finished |
+| D1 | `server/Tests/MusesServerTests/SOC2/InternalActorConfigInteropTests.swift` | Validate AppConfig-driven internal header enable variants and secret enforcement. | finished |
+| D2 | `AUTH_PRODUCTION_READINESS_AUDIT.md` | Lock canonical token contract (JWT+refresh rotation invariants). | finished |
+| D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
+| D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
+| D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | finished |
+| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | in_progress |
+| D3 | `server/Tests/MusesServerTests/SOC2/AuthGuardMiddlewareTests.swift` | Verify guard rejects anonymous and allows authenticated actors. | finished |
+| D3 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Verify protected auth session routes reject anonymous requests. | finished |
+
+## Phase 1 — Server auth core (JWT + refresh rotation)
+
+| ID | File | Action | Status |
+|---|---|---|---|
+| D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | in_progress |
+| D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | in_progress |
+| D4 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Add JWT bearer middleware actor hydration path. | finished |
+| D4 | `server/Tests/MusesServerTests/SOC2/JWTAccessTokenAuthMiddlewareTests.swift` | Verify valid JWT authenticates and invalid JWT is ignored. | finished |
+| D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | finished |
+| D5 | `server/Sources/MusesServer/Modules/Auth/Models/RefreshTokenFamily.swift` | Persist hashed refresh tokens + metadata. | finished |
+| D5 | `server/Sources/MusesServer/Core/Security/TokenGenerator.swift` | Add refresh token hashing helper utilities. | finished |
+| D5 | `server/Sources/MusesServer/Modules/Auth/Services/RefreshTokenFamilyStore.swift` | Add store helpers for issuing/matching/revoking hashed refresh families. | finished |
+| D5 | `server/Tests/MusesServerTests/SOC2/TokenGeneratorTests.swift` | Validate refresh token generation/hash/verify helper behavior. | finished |
+| D5 | `server/Tests/MusesServerTests/SOC2/RefreshTokenFamilyStoreTests.swift` | Validate family store issue/match/rotation/reuse/revoke semantics. | finished |
+| D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
+| D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
+| D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceRefreshFamilyTests.swift` | Validate additive refresh-family rotation/reuse/revoke helpers in service layer. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceUnifiedRefreshTests.swift` | Validate unified `rotateSessionTokens` behavior across legacy + family paths. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshFamilyRouteTests.swift` | Validate `/auth/refresh` route behavior for legacy-first + family fallback semantics. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes both legacy sessions and refresh-family rows without cross-user side effects. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
+| D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
+| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
+
+## Phase 2 — iOS auth core cutover
+
+| ID | File | Action | Status |
+|---|---|---|---|
+| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted |
+| D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | unstarted |
+| D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | unstarted |
+| D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | unstarted |
+| D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | unstarted |
+
+## Phase 3 — Offline/resiliency + cross-slice client abstraction
+
+| ID | File | Action | Status |
+|---|---|---|---|
+| D11 | `ios-app/Muses3/PlatformCore/Storage/OfflineQueue.swift` | Implement unified queue abstraction. | unstarted |
+| D11 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueCoordinator.swift` | Add replay coordinator. | unstarted |
+| D12 | `ios-app/Muses3/Infrastructure/Storage/ClientLocalPersistenceStores.swift` | Wire retry/dead-letter policy integration. | unstarted |
+| D12 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueTelemetry.swift` | Emit replay/dead-letter telemetry for diagnostics. | unstarted |
+| D13 | `ios-app/Muses3/Infrastructure/Networking/Core/AuthenticatedAPIClient.swift` | Shared authenticated client wrapper for all slices. | unstarted |
+
+## Phase 4 — Hardening + strict enforcement
+
+| ID | File | Action | Status |
+|---|---|---|---|
+| D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | unstarted |
+| D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | unstarted |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | in_progress |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | in_progress |
+| D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
+| D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Remove legacy auth compatibility switches post-soak. | in_progress |
+| D16 | `server/Tests/MusesServerTests/SOC2/AuthLegacySunsetTests.swift` | Prove legacy path rejection after enforcement. | finished |
+
+## Current round objective
+
+- Next coding target: **D4 JWT key-rotation hardening + config centralization**.
+- Constraint: keep this round at **200+ LOC**.
+
+## Round verification notes
+
+- Route protection work now applies middleware grouping at auth session route registration.
+- Controller-level duplicate authentication guards removed for grouped session routes.
+- Added explicit route protection tests for `/auth/sessions`, `/auth/sessions/revoke`, and `/auth/sessions/revoke-all`.
+
+- D6 progress: refresh rotation now revokes prior session token and issues a replacement session token.
+- D6 progress: refresh now returns signed HS256 access tokens from JWTManager.
+- D6 progress: `/auth/refresh` now has route-level tests proving empty token -> `400` and invalid token -> `401`.
+- D6 progress: invalid refresh attempts are proven non-mutating for existing sessions in controller-level route tests.
+- D6 progress: `/auth/logout` route protection is covered with a direct unauthenticated request test (`401` expected).
+- D6 progress: `/auth/refresh` malformed payload decode path is covered and remains `400`.
+- D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
+- D5 progress: added refresh token family model + migration with hashed token storage fields and lineage metadata.
+- D5 progress: added `TokenGenerator` helper for refresh token issuance + bcrypt hashing/verification and dedicated tests.
+- D5 progress: retained legacy `makeSessionToken` + `defaultExpiry` helpers so current session issuance paths remain backward compatible.
+- D5 progress: added `RefreshTokenFamilyStore` persistence helpers and coverage for issue/match/reuse/revoke flows.
+- D6 progress: added additive service helpers for refresh-family rotate/revoke while preserving legacy rotation endpoint behavior.
+- D6 progress: added service-level refresh-family tests for whitespace/invalid/expired/reuse/revoke scenarios.
+- D6 progress: `rotateSessionTokens` now supports legacy session tokens first, then additive hashed-family fallback.
+- D6 progress: added unified refresh tests proving legacy compatibility and family fallback behavior.
+- D6 progress: added route-level refresh tests proving legacy-first precedence and family fallback through `/auth/refresh`.
+- D6 progress: logout now revokes active refresh-family rows for the authenticated user during migration overlap.
+- D6 progress: added logout coverage tests for service + route paths and cross-user non-interference.
+- D15 progress: introduced `AuthPolicy` for expiration + absolute lifetime checks with explicit skew-aware boundaries.
+- D15 progress: refresh-family rotation now enforces absolute lineage lifetime and flags families as compromised when exceeded.
+- D16 progress: added explicit legacy refresh disable flag handling (`AUTH_DISABLE_LEGACY_SESSION_REFRESH`).
+- D16 progress: added route/service tests proving legacy-token rejection and family-path continuity when sunset flag is enabled.
+- D2 progress: centralized auth env parsing in `AppConfig.Auth` and rewired policy/session services to consume typed config values.
+- D2 progress: added config parsing tests covering defaults, clamps, bool variants, and secret normalization.
+- D1 progress: internal actor middleware now consumes centralized config parsing and has dedicated interop tests for boolean variants + secret checks.
+- D4 progress: JWT config env parsing now routes through `AppConfig.Auth.JWT` (issuer/audience/ttl/active secret/active kid/previous key map).
+- D4 progress: JWT issuance now embeds `kid` header and validation supports verification against previous key IDs during rotation windows.
+- D4 progress: JWT validation now uses constant-time signature comparison to reduce side-channel leakage risk.
+- D4 progress: added JWT manager tests for key-id header emission, rotated-key acceptance, unknown-kid rejection, and legacy no-kid fallback validation.
+- D4 progress: JWT validation now rejects unsupported `alg`/`typ` headers (`HS256` + `JWT` required) to prevent permissive header downgrade acceptance.
+- D4 progress: added header-validation tests for malformed headers, invalid base64, unsupported `alg`/`typ`, and `iat` skew boundaries.
+- D4 progress: JWT access-token middleware now accepts injected JWT config + skew parameters (with non-negative skew clamp) for deterministic behavior.
+- D4 progress: expanded middleware tests for invalid issuer/subject/header algorithms, correlation-source hydration, and skew override behavior.
+- D4 progress: JWT claim validation now rejects malformed `sub`/`sid`, invalid `ver`, and malformed scope entries before issuer/audience/time checks.
+- D4 progress: added claim-validation tests and middleware coverage proving structurally invalid-but-signed JWTs do not authenticate actors.
