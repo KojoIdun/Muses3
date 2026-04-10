@@ -252,13 +252,14 @@ enum SessionSecurityService {
         currentToken: String?,
         req: Request
     ) async throws -> LogoutResponseDTO {
-        guard let currentToken, currentToken.isEmpty == false else {
+        let normalizedToken = currentToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let normalizedToken, normalizedToken.isEmpty == false else {
             return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
         }
 
         let sessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
-            .filter(\.$token == currentToken)
+            .filter(\.$token == normalizedToken)
             .filter(\.$revokedAt == nil)
             .all()
 
