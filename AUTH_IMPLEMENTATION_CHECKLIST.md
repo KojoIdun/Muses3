@@ -34,6 +34,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceRefreshFamilyTests.swift` | Validate additive refresh-family rotation/reuse/revoke helpers in service layer. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceUnifiedRefreshTests.swift` | Validate unified `rotateSessionTokens` behavior across legacy + family paths. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshFamilyRouteTests.swift` | Validate `/auth/refresh` route behavior for legacy-first + family fallback semantics. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
@@ -99,3 +100,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: added service-level refresh-family tests for whitespace/invalid/expired/reuse/revoke scenarios.
 - D6 progress: `rotateSessionTokens` now supports legacy session tokens first, then additive hashed-family fallback.
 - D6 progress: added unified refresh tests proving legacy compatibility and family fallback behavior.
+- D6 progress: added route-level refresh tests proving legacy-first precedence and family fallback through `/auth/refresh`.
