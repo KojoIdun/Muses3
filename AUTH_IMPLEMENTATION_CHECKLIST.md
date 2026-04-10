@@ -32,6 +32,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
+| D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshEndpointBehaviorTests.swift` | Validate refresh endpoint success, chained rotation, expiry rejection, and malformed input paths. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/refresh` boundary behavior and no invalid-input side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
@@ -42,7 +43,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted |
+| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted 
 | D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | unstarted |
 | D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | unstarted |
 | D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | unstarted |
@@ -89,3 +90,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
 - D5 progress: added refresh token family model + migration with hashed token storage fields and lineage metadata.
 - D5 progress: added `TokenGenerator` helper for refresh token issuance + bcrypt hashing/verification and dedicated tests.
+- D6 progress: refresh endpoint behavior tests now cover success rotation, chained token rotation, and expired-token rejection.
+
