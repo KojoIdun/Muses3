@@ -205,4 +205,83 @@ enum SessionSecurityService {
 
         return String(filtered.prefix(64)).replacingOccurrences(of: " ", with: "_")
     }
+
+    static func rotateSessionTokens(
+        refreshToken: String,
+        req: Request
+    ) async throws -> RefreshSessionResponseDTO {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        guard let existingSession = try await Session.query(on: req.db)
+            .filter(\.$token == normalized)
+            .filter(\.$expiresAt > Date())
+            .filter(\.$revokedAt == nil)
+            .first()
+        else {
+            throw Abort(.unauthorized, reason: "Invalid refresh token")
+        }
+
+        existingSession.revokedAt = Date()
+        existingSession.revokedReason = "refresh_rotated"
+        try await existingSession.save(on: req.db)
+
+        let userID = existingSession.$user.id
+        let newSession = try await issueSession(userID: userID, req: req)
+
+        let sessionID = newSession.id ?? UUID()
+        let claims = JWTManager.makeAccessClaims(
+            userID: userID,
+            sessionID: sessionID,
+            scope: ["auth:full"]
+        )
+        let accessToken = try makeUnsignedAccessTokenPlaceholder(from: claims)
+
+        return RefreshSessionResponseDTO(
+            accessToken: accessToken,
+            accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+            refreshToken: newSession.token,
+            refreshTokenExpiresAt: newSession.expiresAt
+        )
+    }
+
+    static func logoutCurrentSession(
+        userID: UUID,
+        currentToken: String?,
+        req: Request
+    ) async throws -> LogoutResponseDTO {
+        guard let currentToken, currentToken.isEmpty == false else {
+            return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
+        }
+
+        let sessions = try await Session.query(on: req.db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$token == currentToken)
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for session in sessions {
+            session.revokedAt = Date()
+            session.revokedReason = "user_requested_logout"
+            try await session.save(on: req.db)
+        }
+
+        return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
+    }
+
+    /// Temporary access-token placeholder until JWT signing lands.
+    /// Encodes validated claim payload as base64url JSON to preserve DTO contract.
+    private static func makeUnsignedAccessTokenPlaceholder(
+        from claims: JWTManager.AccessTokenClaims
+    ) throws -> String {
+        let encoder = JSONEncoder()
+        let payload = try encoder.encode(claims)
+        var token = payload.base64EncodedString()
+        token = token.replacingOccurrences(of: "+", with: "-")
+        token = token.replacingOccurrences(of: "/", with: "_")
+        token = token.replacingOccurrences(of: "=", with: "")
+        return "dev.\(token)"
+    }
 }
