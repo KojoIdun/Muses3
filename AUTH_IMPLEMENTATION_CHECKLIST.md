@@ -132,3 +132,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: expanded middleware tests for invalid issuer/subject/header algorithms, correlation-source hydration, and skew override behavior.
 - D4 progress: JWT claim validation now rejects malformed `sub`/`sid`, invalid `ver`, and malformed scope entries before issuer/audience/time checks.
 - D4 progress: added claim-validation tests and middleware coverage proving structurally invalid-but-signed JWTs do not authenticate actors.
+- D4 progress: JWT middleware now preserves pre-authenticated actors and correlation sources instead of overwriting identity when an earlier middleware already authenticated the request.
+- D4 progress: added middleware-ordering tests proving internal/service actor context is not clobbered by downstream JWT middleware.
