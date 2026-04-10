@@ -11,8 +11,9 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D1 | `server/Tests/MusesServerTests/SOC2/AuthenticatedActorMiddlewareTests.swift` | Prove spoofed headers cannot auth by default. | finished |
 | D2 | `AUTH_PRODUCTION_READINESS_AUDIT.md` | Lock canonical token contract (JWT+refresh rotation invariants). | finished |
 | D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | unstarted |
-| D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | unstarted |
-| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | unstarted |
+| D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | finished |
+| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | in_progress |
+| D3 | `server/Tests/MusesServerTests/SOC2/AuthGuardMiddlewareTests.swift` | Verify guard rejects anonymous and allows authenticated actors. | finished |
 
 ## Phase 1 — Server auth core (JWT + refresh rotation)
 
