@@ -2,6 +2,11 @@ import Fluent
 import Vapor
 
 enum SessionSecurityService {
+    struct CurrentSessionIdentity: Sendable {
+        let bearerToken: String?
+        let sessionID: UUID?
+    }
+
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
         let maxSessions = AppConfig.Auth.maxConcurrentSessions
 
@@ -117,13 +122,23 @@ enum SessionSecurityService {
     }
 
 
-    static func currentSessionToken(from req: Request) -> String? {
-        req.headers.bearerAuthorization?.token.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func currentSessionIdentity(from req: Request) -> CurrentSessionIdentity {
+        let token = req.headers.bearerAuthorization?.token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token, token.isEmpty == false else {
+            return CurrentSessionIdentity(bearerToken: nil, sessionID: nil)
+        }
+
+        guard let claims = try? JWTManager.validateAccessToken(token) else {
+            return CurrentSessionIdentity(bearerToken: token, sessionID: nil)
+        }
+
+        let sessionID = UUID(uuidString: claims.sid)
+        return CurrentSessionIdentity(bearerToken: token, sessionID: sessionID)
     }
 
     static func revokeOtherSessions(
         userID: UUID,
-        currentToken: String?,
+        currentSessionID: UUID?,
         reason: String?,
         req: Request
     ) async throws -> RevokeOtherSessionsResponseDTO {
@@ -138,7 +153,7 @@ enum SessionSecurityService {
         var keptCurrent = false
 
         for session in sessions {
-            if let currentToken, session.token == currentToken {
+            if let currentSessionID, session.id == currentSessionID {
                 keptCurrent = true
                 continue
             }
@@ -237,17 +252,16 @@ enum SessionSecurityService {
 
     static func logoutCurrentSession(
         userID: UUID,
-        currentToken: String?,
+        currentSessionID: UUID?,
         req: Request
     ) async throws -> LogoutResponseDTO {
-        let normalizedToken = currentToken?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let normalizedToken, normalizedToken.isEmpty == false else {
+        guard let currentSessionID else {
             return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
         }
 
         let sessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
-            .filter(\.$token == normalizedToken)
+            .filter(\.$id == currentSessionID)
             .filter(\.$revokedAt == nil)
             .all()
 

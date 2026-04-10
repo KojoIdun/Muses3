@@ -227,10 +227,10 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     /// Handles POST /auth/logout.
     func logout(req: Request) async throws -> LogoutResponseDTO {
         let actor = req.authenticatedActor
-        let currentToken = SessionSecurityService.currentSessionToken(from: req)
+        let current = SessionSecurityService.currentSessionIdentity(from: req)
         return try await SessionSecurityService.logoutCurrentSession(
             userID: actor.id,
-            currentToken: currentToken,
+            currentSessionID: current.sessionID,
             req: req
         )
     }
@@ -260,10 +260,10 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     func revokeOtherSessions(req: Request) async throws -> RevokeOtherSessionsResponseDTO {
         let actor = req.authenticatedActor
 
-        let currentToken = SessionSecurityService.currentSessionToken(from: req)
+        let current = SessionSecurityService.currentSessionIdentity(from: req)
         return try await SessionSecurityService.revokeOtherSessions(
             userID: actor.id,
-            currentToken: currentToken,
+            currentSessionID: current.sessionID,
             reason: "user_requested_revoke_others",
             req: req
         )

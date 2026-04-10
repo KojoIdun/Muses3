@@ -89,6 +89,21 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Next coding target: **D4 JWT key-rotation hardening + config centralization**.
 - Constraint: keep this round at **200+ LOC**.
 
+## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No Redis limiter code paths were touched in this round. |
+| in_progress | D6 revoke/logout alignment remains in progress while end-to-end CI execution is pending. | Session service/controller now extract current session identity from JWT and use `sid` for revoke/logout paths. |
+| finished | D6 no-legacy-current-token dependence for revoke-others/logout is implemented for authenticated JWT requests. | New tests cover JWT `sid` keep-current behavior for revoke-others and session-id-based logout behavior. |
+
+## Round non-breakage proof checklist (must update each round)
+
+- [x] Added/updated regression tests that encode this round’s behavior change.
+- [x] Verified revoke-others/logout now use JWT session identity (`sid`) instead of legacy bearer-token equality checks.
+- [x] Kept canonical auth contract as JWT access + refresh-family-only flow.
+- [x] Logged explicit signal-state movement for this round (`unstarted`, `in_progress`, `finished`).
+
 ## Round verification notes
 
 - Route protection work now applies middleware grouping at auth session route registration.
@@ -157,3 +172,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Signal update (unstarted): D13 mobile device-attestation enforcement remains unstarted in this backend-only phase.
 - Signal update (in_progress): D6 endpoint migration telemetry review remains in progress.
 - Signal update (finished): Legacy refresh compatibility paths were removed; `/auth/refresh` is refresh-family-only.
+- Round proof (2026-04-10): Revoke-others/logout now derive current-session identity from JWT `sid` when present.
+- Round proof (2026-04-10): Added JWT session-id route coverage proving keep-current behavior for revoke-others and deterministic no-session-id fallback behavior.

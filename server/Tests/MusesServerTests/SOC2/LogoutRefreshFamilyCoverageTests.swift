@@ -5,7 +5,7 @@ import FluentSQLiteDriver
 @testable import MusesServer
 
 final class LogoutRefreshFamilyCoverageTests: XCTestCase {
-    func testLogoutCurrentSessionRevokesLegacySessionAndFamilyRows() async throws {
+    func testLogoutCurrentSessionRevokesSessionIDAndFamilyRows() async throws {
         let app = try await makeLogoutCoverageApp(registerRoutes: false)
         defer { app.shutdown() }
 
@@ -28,7 +28,7 @@ final class LogoutRefreshFamilyCoverageTests: XCTestCase {
 
         let response = try await SessionSecurityService.logoutCurrentSession(
             userID: try XCTUnwrap(user.id),
-            currentToken: "logout-token",
+            currentSessionID: try XCTUnwrap(legacy.id),
             req: request
         )
 
@@ -53,7 +53,7 @@ final class LogoutRefreshFamilyCoverageTests: XCTestCase {
 
         let response = try await SessionSecurityService.logoutCurrentSession(
             userID: try XCTUnwrap(user.id),
-            currentToken: "logout-token",
+            currentSessionID: UUID(),
             req: request
         )
 
@@ -77,7 +77,7 @@ final class LogoutRefreshFamilyCoverageTests: XCTestCase {
 
         let response = try await SessionSecurityService.logoutCurrentSession(
             userID: try XCTUnwrap(user.id),
-            currentToken: "not-a-legacy-token",
+            currentSessionID: UUID(),
             req: request
         )
 
@@ -88,6 +88,30 @@ final class LogoutRefreshFamilyCoverageTests: XCTestCase {
             .filter(\.$user.$id == try XCTUnwrap(user.id))
             .all()
         XCTAssertTrue(familyRows.allSatisfy { $0.revokedAt != nil })
+    }
+
+    func testLogoutCurrentSessionReturnsNoCurrentTokenWhenJWTSessionIDMissing() async throws {
+        let app = try await makeLogoutCoverageApp(registerRoutes: false)
+        defer { app.shutdown() }
+
+        let user = try await createLogoutUser(on: app.db, username: "logout-jwt-missing")
+        let request = Request(application: app, on: app.eventLoopGroup.next())
+
+        _ = try await RefreshTokenFamilyStore.issueToken(
+            userID: try XCTUnwrap(user.id),
+            familyID: UUID(),
+            expiresAt: Date().addingTimeInterval(3600),
+            req: request
+        )
+
+        let response = try await SessionSecurityService.logoutCurrentSession(
+            userID: try XCTUnwrap(user.id),
+            currentSessionID: nil,
+            req: request
+        )
+
+        XCTAssertTrue(response.loggedOut)
+        XCTAssertEqual(response.reason, "no_current_token")
     }
 
     func testLogoutRouteLeavesNoActiveFamilyRowsForAuthenticatedUser() async throws {

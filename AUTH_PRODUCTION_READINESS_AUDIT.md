@@ -14,6 +14,15 @@ The sections below are preserved as the original gap audit snapshot. Current aut
 
 When using this document for planning, prioritize the phased roadmap and current checklist state over the historical blocker wording below.
 
+## Round execution note (2026-04-10, JWT session-id alignment for session management)
+
+To keep protected session-management endpoints aligned with JWT-only auth behavior:
+
+- Current-session derivation should come from validated JWT claims (`sid`) rather than bearer-token string equality against `sessions.token`.
+- `/auth/sessions/revoke-others` should keep only the authenticated current session when JWT `sid` is available.
+- `/auth/logout` should revoke by authenticated session id and revoke refresh-family rows for the same user.
+- Missing/invalid JWT session identity should degrade deterministically without reintroducing legacy token-match fallback behavior.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
