@@ -1,0 +1,145 @@
+import Fluent
+import Vapor
+
+/// Persistence helper for hashed refresh-token family records.
+///
+/// This store is additive for now: it can be used by login/refresh flows
+/// without changing the current session token response contract.
+enum RefreshTokenFamilyStore {
+    /// Creates and stores a new refresh-token family row and returns plaintext token.
+    @discardableResult
+    static func issueToken(
+        userID: UUID,
+        familyID: UUID = UUID(),
+        expiresAt: Date,
+        req: Request
+    ) async throws -> IssuedRefreshToken {
+        let pair = try TokenGenerator.issueHashedRefreshTokenPair()
+
+        let row = RefreshTokenFamily(
+            userID: userID,
+            familyID: familyID,
+            tokenHash: pair.hashedToken,
+            issuedAt: Date(),
+            expiresAt: expiresAt,
+            revokedAt: nil,
+            replacedByFamilyID: nil,
+            reuseDetectedAt: nil
+        )
+
+        try await row.save(on: req.db)
+
+        return IssuedRefreshToken(
+            plaintextToken: pair.plaintextToken,
+            userID: userID,
+            familyID: row.familyID,
+            recordID: row.id,
+            expiresAt: row.expiresAt
+        )
+    }
+
+    /// Matches an incoming plaintext refresh token against active family rows.
+    ///
+    /// The query first narrows by unexpired + non-revoked rows, then performs
+    /// hash verification in-memory.
+    static func findActiveMatch(
+        refreshToken: String,
+        req: Request
+    ) async throws -> RefreshTokenFamily? {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else { return nil }
+
+        let candidates = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$expiresAt > Date())
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for candidate in candidates {
+            if try TokenGenerator.verifyRefreshToken(normalized, matches: candidate.tokenHash) {
+                return candidate
+            }
+        }
+
+        return nil
+    }
+
+    /// Marks a token row as rotated and links it to replacement family ID.
+    static func markRotated(
+        _ row: RefreshTokenFamily,
+        replacementFamilyID: UUID,
+        revokedAt: Date = Date(),
+        req: Request
+    ) async throws {
+        row.revokedAt = revokedAt
+        row.replacedByFamilyID = replacementFamilyID
+        try await row.save(on: req.db)
+    }
+
+    /// Marks all rows in a family as compromised/reused.
+    ///
+    /// Returns affected row count for diagnostics and telemetry assertions.
+    @discardableResult
+    static func markReuseDetected(
+        familyID: UUID,
+        detectedAt: Date = Date(),
+        req: Request
+    ) async throws -> Int {
+        let familyRows = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$familyID == familyID)
+            .all()
+
+        for row in familyRows {
+            if row.reuseDetectedAt == nil {
+                row.reuseDetectedAt = detectedAt
+            }
+            if row.revokedAt == nil {
+                row.revokedAt = detectedAt
+            }
+            try await row.save(on: req.db)
+        }
+
+        return familyRows.count
+    }
+
+    /// Returns the first-issued timestamp for a token family lineage.
+    static func oldestIssuedAt(
+        familyID: UUID,
+        req: Request
+    ) async throws -> Date? {
+        let firstRow = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$familyID == familyID)
+            .sort(\.$issuedAt, .ascending)
+            .first()
+        return firstRow?.issuedAt
+    }
+
+    /// Revokes all active rows for a user.
+    ///
+    /// This is designed for logout-all / account-security flows.
+    @discardableResult
+    static func revokeAllForUser(
+        userID: UUID,
+        reasonTimestamp: Date = Date(),
+        req: Request
+    ) async throws -> Int {
+        let rows = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for row in rows {
+            row.revokedAt = reasonTimestamp
+            try await row.save(on: req.db)
+        }
+
+        return rows.count
+    }
+}
+
+struct IssuedRefreshToken: Sendable {
+    let plaintextToken: String
+    let userID: UUID
+    let familyID: UUID
+    let recordID: UUID?
+    let expiresAt: Date
+}
