@@ -68,4 +68,50 @@ final class JWTManagerTests: XCTestCase {
             )
         )
     }
+
+    func testIssueAndValidateAccessTokenRoundTrip() throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "test-secret"
+        )
+
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!,
+            sessionID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!,
+            scope: ["auth:full"],
+            now: Date(timeIntervalSince1970: 1_700_000_000),
+            config: config
+        )
+
+        let claims = try JWTManager.validateAccessToken(
+            token,
+            now: Date(timeIntervalSince1970: 1_700_000_100),
+            config: config
+        )
+
+        XCTAssertEqual(claims.sub, "33333333-3333-3333-3333-333333333333")
+        XCTAssertEqual(claims.aud, "muses-ios")
+    }
+
+    func testValidateAccessTokenRejectsTamperedSignature() {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "test-secret"
+        )
+
+        let token = try! JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: config
+        )
+        let tampered = token + "x"
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(tampered, config: config))
+    }
+
 }

@@ -232,12 +232,12 @@ enum SessionSecurityService {
         let newSession = try await issueSession(userID: userID, req: req)
 
         let sessionID = newSession.id ?? UUID()
-        let claims = JWTManager.makeAccessClaims(
+        let accessToken = try JWTManager.issueAccessToken(
             userID: userID,
             sessionID: sessionID,
             scope: ["auth:full"]
         )
-        let accessToken = try makeUnsignedAccessTokenPlaceholder(from: claims)
+        let claims = try JWTManager.validateAccessToken(accessToken)
 
         return RefreshSessionResponseDTO(
             accessToken: accessToken,
@@ -271,17 +271,4 @@ enum SessionSecurityService {
         return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
     }
 
-    /// Temporary access-token placeholder until JWT signing lands.
-    /// Encodes validated claim payload as base64url JSON to preserve DTO contract.
-    private static func makeUnsignedAccessTokenPlaceholder(
-        from claims: JWTManager.AccessTokenClaims
-    ) throws -> String {
-        let encoder = JSONEncoder()
-        let payload = try encoder.encode(claims)
-        var token = payload.base64EncodedString()
-        token = token.replacingOccurrences(of: "+", with: "-")
-        token = token.replacingOccurrences(of: "/", with: "_")
-        token = token.replacingOccurrences(of: "=", with: "")
-        return "dev.\(token)"
-    }
 }
