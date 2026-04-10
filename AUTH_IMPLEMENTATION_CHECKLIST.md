@@ -134,3 +134,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: added claim-validation tests and middleware coverage proving structurally invalid-but-signed JWTs do not authenticate actors.
 - D4 progress: JWT middleware now preserves pre-authenticated actors and correlation sources instead of overwriting identity when an earlier middleware already authenticated the request.
 - D4 progress: added middleware-ordering tests proving internal/service actor context is not clobbered by downstream JWT middleware.
+- D5 progress: refresh-token hashing/verification now enforces token format parsing (`rt_v1.<base64url>`) before expensive hash operations.
+- D5 progress: added refresh token format validation tests covering parser behavior, invalid token fast-fail matching, and whitespace-normalized valid matching.

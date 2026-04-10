@@ -48,6 +48,7 @@ enum RefreshTokenFamilyStore {
     ) async throws -> RefreshTokenFamily? {
         let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard normalized.isEmpty == false else { return nil }
+        guard let parsed = TokenGenerator.parseRefreshToken(normalized) else { return nil }
 
         let candidates = try await RefreshTokenFamily.query(on: req.db)
             .filter(\.$expiresAt > Date())
@@ -55,7 +56,7 @@ enum RefreshTokenFamilyStore {
             .all()
 
         for candidate in candidates {
-            if try TokenGenerator.verifyRefreshToken(normalized, matches: candidate.tokenHash) {
+            if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
                 return candidate
             }
         }
