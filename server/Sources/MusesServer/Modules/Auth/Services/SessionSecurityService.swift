@@ -215,7 +215,36 @@ enum SessionSecurityService {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
 
-        throw Abort(.notImplemented, reason: "Refresh token rotation is not implemented yet")
+        guard let existingSession = try await Session.query(on: req.db)
+            .filter(\.$token == normalized)
+            .filter(\.$expiresAt > Date())
+            .filter(\.$revokedAt == nil)
+            .first()
+        else {
+            throw Abort(.unauthorized, reason: "Invalid refresh token")
+        }
+
+        existingSession.revokedAt = Date()
+        existingSession.revokedReason = "refresh_rotated"
+        try await existingSession.save(on: req.db)
+
+        let userID = existingSession.$user.id
+        let newSession = try await issueSession(userID: userID, req: req)
+
+        let sessionID = newSession.id ?? UUID()
+        let claims = JWTManager.makeAccessClaims(
+            userID: userID,
+            sessionID: sessionID,
+            scope: ["auth:full"]
+        )
+        let accessToken = try makeUnsignedAccessTokenPlaceholder(from: claims)
+
+        return RefreshSessionResponseDTO(
+            accessToken: accessToken,
+            accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+            refreshToken: newSession.token,
+            refreshTokenExpiresAt: newSession.expiresAt
+        )
     }
 
     static func logoutCurrentSession(
@@ -240,5 +269,19 @@ enum SessionSecurityService {
         }
 
         return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
+    }
+
+    /// Temporary access-token placeholder until JWT signing lands.
+    /// Encodes validated claim payload as base64url JSON to preserve DTO contract.
+    private static func makeUnsignedAccessTokenPlaceholder(
+        from claims: JWTManager.AccessTokenClaims
+    ) throws -> String {
+        let encoder = JSONEncoder()
+        let payload = try encoder.encode(claims)
+        var token = payload.base64EncodedString()
+        token = token.replacingOccurrences(of: "+", with: "-")
+        token = token.replacingOccurrences(of: "/", with: "_")
+        token = token.replacingOccurrences(of: "=", with: "")
+        return "dev.\(token)"
     }
 }

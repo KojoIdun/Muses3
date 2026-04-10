@@ -72,3 +72,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Route protection work now applies middleware grouping at auth session route registration.
 - Controller-level duplicate authentication guards removed for grouped session routes.
 - Added explicit route protection tests for `/auth/sessions`, `/auth/sessions/revoke`, and `/auth/sessions/revoke-all`.
+
+- D6 progress: refresh rotation now revokes prior session token and issues a replacement session token.
+- D6 progress: access token is currently a temporary unsigned placeholder pending full JWT signing integration.
