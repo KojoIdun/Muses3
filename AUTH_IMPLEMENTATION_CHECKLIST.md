@@ -10,7 +10,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D1 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep middleware chain safe by default. | finished |
 | D1 | `server/Tests/MusesServerTests/SOC2/AuthenticatedActorMiddlewareTests.swift` | Prove spoofed headers cannot auth by default. | finished |
 | D2 | `AUTH_PRODUCTION_READINESS_AUDIT.md` | Lock canonical token contract (JWT+refresh rotation invariants). | finished |
-| D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | unstarted |
+| D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
+| D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
 | D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | finished |
 | D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | in_progress |
 | D3 | `server/Tests/MusesServerTests/SOC2/AuthGuardMiddlewareTests.swift` | Verify guard rejects anonymous and allows authenticated actors. | finished |
@@ -78,7 +79,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D16 legacy refresh-path sunset gating + enforcement evidence**.
+- Next coding target: **D2 centralized auth config hardening and env parsing validation**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round verification notes
@@ -109,3 +110,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D15 progress: refresh-family rotation now enforces absolute lineage lifetime and flags families as compromised when exceeded.
 - D16 progress: added explicit legacy refresh disable flag handling (`AUTH_DISABLE_LEGACY_SESSION_REFRESH`).
 - D16 progress: added route/service tests proving legacy-token rejection and family-path continuity when sunset flag is enabled.
+- D2 progress: centralized auth env parsing in `AppConfig.Auth` and rewired policy/session services to consume typed config values.
+- D2 progress: added config parsing tests covering defaults, clamps, bool variants, and secret normalization.

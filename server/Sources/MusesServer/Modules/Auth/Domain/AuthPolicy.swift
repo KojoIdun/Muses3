@@ -9,21 +9,13 @@ enum AuthPolicy {
     /// Maximum lifetime for a refresh-token family lineage.
     /// Default: 30 days.
     static var refreshFamilyAbsoluteLifetime: TimeInterval {
-        let fallback: TimeInterval = 60 * 60 * 24 * 30
-        guard let configured = Environment.get("AUTH_REFRESH_FAMILY_MAX_AGE_SECONDS").flatMap(Double.init) else {
-            return fallback
-        }
-        return max(60, configured)
+        AppConfig.Auth.refreshFamilyMaxAgeSeconds
     }
 
     /// Allowed clock skew for comparing expiration/lifetime windows.
     /// Default: 120 seconds.
     static var clockSkewAllowance: TimeInterval {
-        let fallback: TimeInterval = 120
-        guard let configured = Environment.get("AUTH_CLOCK_SKEW_SECONDS").flatMap(Double.init) else {
-            return fallback
-        }
-        return max(0, configured)
+        AppConfig.Auth.clockSkewSeconds
     }
 
     /// Returns true only when the lineage age is still within allowed bounds.

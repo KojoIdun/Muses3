@@ -3,12 +3,11 @@ import Vapor
 
 enum SessionSecurityService {
     static func isLegacySessionRefreshEnabled() -> Bool {
-        let raw = Environment.get("AUTH_DISABLE_LEGACY_SESSION_REFRESH")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return raw != "1" && raw != "true" && raw != "yes"
+        AppConfig.Auth.disableLegacySessionRefresh == false
     }
 
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
-        let maxSessions = max(1, Environment.get("MAX_CONCURRENT_SESSIONS").flatMap(Int.init) ?? 5)
+        let maxSessions = AppConfig.Auth.maxConcurrentSessions
 
         let activeSessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
