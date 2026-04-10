@@ -205,4 +205,162 @@ enum SessionSecurityService {
 
         return String(filtered.prefix(64)).replacingOccurrences(of: " ", with: "_")
     }
+
+    static func rotateSessionTokens(
+        refreshToken: String,
+        req: Request
+    ) async throws -> RefreshSessionResponseDTO {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        if let existingSession = try await Session.query(on: req.db)
+            .filter(\.$token == normalized)
+            .filter(\.$expiresAt > Date())
+            .filter(\.$revokedAt == nil)
+            .first() {
+            existingSession.revokedAt = Date()
+            existingSession.revokedReason = "refresh_rotated"
+            try await existingSession.save(on: req.db)
+
+            let userID = existingSession.$user.id
+            let newSession = try await issueSession(userID: userID, req: req)
+
+            let sessionID = newSession.id ?? UUID()
+            let accessToken = try JWTManager.issueAccessToken(
+                userID: userID,
+                sessionID: sessionID,
+                scope: ["auth:full"]
+            )
+            let claims = try JWTManager.validateAccessToken(accessToken)
+
+            return RefreshSessionResponseDTO(
+                accessToken: accessToken,
+                accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+                refreshToken: newSession.token,
+                refreshTokenExpiresAt: newSession.expiresAt
+            )
+        }
+
+        // Additive D6 path: allow hashed refresh-family tokens during migration.
+        let rotatedFamilyToken = try await rotateRefreshFamilyToken(
+            refreshToken: normalized,
+            req: req
+        )
+
+        let familySessionID = rotatedFamilyToken.recordID ?? UUID()
+        let accessToken = try JWTManager.issueAccessToken(
+            userID: rotatedFamilyToken.userID,
+            sessionID: familySessionID,
+            scope: ["auth:full"]
+        )
+        let claims = try JWTManager.validateAccessToken(accessToken)
+
+        return RefreshSessionResponseDTO(
+            accessToken: accessToken,
+            accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
+            refreshToken: rotatedFamilyToken.plaintextToken,
+            refreshTokenExpiresAt: rotatedFamilyToken.expiresAt
+        )
+    }
+
+    static func logoutCurrentSession(
+        userID: UUID,
+        currentToken: String?,
+        req: Request
+    ) async throws -> LogoutResponseDTO {
+        let normalizedToken = currentToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let normalizedToken, normalizedToken.isEmpty == false else {
+            return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
+        }
+
+        let sessions = try await Session.query(on: req.db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$token == normalizedToken)
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for session in sessions {
+            session.revokedAt = Date()
+            session.revokedReason = "user_requested_logout"
+            try await session.save(on: req.db)
+        }
+
+        // Additive migration behavior: revoke active hashed refresh-family rows too.
+        let revokedFamilyCount = try await revokeRefreshFamiliesForUser(
+            userID: userID,
+            req: req
+        )
+
+        let reason: String
+        if sessions.isEmpty && revokedFamilyCount == 0 {
+            reason = "already_logged_out"
+        } else {
+            reason = "user_requested_logout"
+        }
+
+        return LogoutResponseDTO(loggedOut: true, reason: reason)
+    }
+
+    /// Additive D5 helper for rotating hashed refresh-family tokens.
+    ///
+    /// This is intentionally separate from legacy session-token rotation while
+    /// migration is in progress.
+    static func rotateRefreshFamilyToken(
+        refreshToken: String,
+        req: Request
+    ) async throws -> IssuedRefreshToken {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        guard let activeMatch = try await RefreshTokenFamilyStore.findActiveMatch(
+            refreshToken: normalized,
+            req: req
+        ) else {
+            throw Abort(.unauthorized, reason: "Invalid refresh token")
+        }
+
+        if activeMatch.reuseDetectedAt != nil || activeMatch.revokedAt != nil {
+            _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                familyID: activeMatch.familyID,
+                req: req
+            )
+            throw Abort(.unauthorized, reason: "Refresh token reuse detected")
+        }
+
+        guard activeMatch.expiresAt > Date() else {
+            throw Abort(.unauthorized, reason: "Refresh token expired")
+        }
+
+        let rotated = try await RefreshTokenFamilyStore.issueToken(
+            userID: activeMatch.$user.id,
+            familyID: activeMatch.familyID,
+            expiresAt: activeMatch.expiresAt,
+            req: req
+        )
+
+        try await RefreshTokenFamilyStore.markRotated(
+            activeMatch,
+            replacementFamilyID: rotated.familyID,
+            req: req
+        )
+
+        return rotated
+    }
+
+    /// Additive D5 helper to revoke every hashed refresh-family token for user.
+    @discardableResult
+    static func revokeRefreshFamiliesForUser(
+        userID: UUID,
+        req: Request
+    ) async throws -> Int {
+        try await RefreshTokenFamilyStore.revokeAllForUser(
+            userID: userID,
+            req: req
+        )
+    }
+
 }
