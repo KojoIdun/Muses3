@@ -1,0 +1,300 @@
+import Foundation
+import XCTest
+import Crypto
+@testable import MusesServer
+
+final class JWTManagerTests: XCTestCase {
+    func testMakeAccessClaimsUsesConfiguredIssuerAudienceAndTTL() {
+        let config = JWTManager.Configuration(
+            issuer: "issuer-a",
+            audience: "audience-a",
+            accessTokenTTLSeconds: 600,
+            signingSecret: "test-secret"
+        )
+
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let claims = JWTManager.makeAccessClaims(
+            userID: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+            sessionID: UUID(uuidString: "22222222-2222-2222-2222-222222222222")!,
+            scope: ["auth:read"],
+            now: now,
+            version: 2,
+            config: config
+        )
+
+        XCTAssertEqual(claims.iss, "issuer-a")
+        XCTAssertEqual(claims.aud, "audience-a")
+        XCTAssertEqual(claims.iat, 1_700_000_000)
+        XCTAssertEqual(claims.exp, 1_700_000_600)
+        XCTAssertEqual(claims.ver, 2)
+    }
+
+    func testValidateRejectsIssuerMismatch() {
+        let claims = JWTManager.AccessTokenClaims(
+            sub: UUID().uuidString,
+            sid: UUID().uuidString,
+            iss: "wrong-issuer",
+            aud: "muses-ios",
+            iat: 1_700_000_000,
+            exp: 1_700_000_900,
+            scope: ["auth:read"],
+            ver: 1
+        )
+
+        XCTAssertThrowsError(
+            try JWTManager.validate(
+                claims: claims,
+                now: Date(timeIntervalSince1970: 1_700_000_100),
+                config: .init(
+                    issuer: "muses-server",
+                    audience: "muses-ios",
+                    accessTokenTTLSeconds: 900,
+                    signingSecret: "test-secret"
+                )
+            )
+        )
+    }
+
+    func testValidateRejectsExpiredClaims() {
+        let claims = JWTManager.AccessTokenClaims(
+            sub: UUID().uuidString,
+            sid: UUID().uuidString,
+            iss: "muses-server",
+            aud: "muses-ios",
+            iat: 1_700_000_000,
+            exp: 1_700_000_010,
+            scope: ["auth:read"],
+            ver: 1
+        )
+
+        XCTAssertThrowsError(
+            try JWTManager.validate(
+                claims: claims,
+                now: Date(timeIntervalSince1970: 1_700_000_100),
+                config: .init(
+                    issuer: "muses-server",
+                    audience: "muses-ios",
+                    accessTokenTTLSeconds: 900,
+                    signingSecret: "test-secret"
+                )
+            )
+        )
+    }
+
+    func testIssueAndValidateAccessTokenRoundTrip() throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "test-secret"
+        )
+
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!,
+            sessionID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!,
+            scope: ["auth:full"],
+            now: Date(timeIntervalSince1970: 1_700_000_000),
+            config: config
+        )
+
+        let claims = try JWTManager.validateAccessToken(
+            token,
+            now: Date(timeIntervalSince1970: 1_700_000_100),
+            config: config
+        )
+
+        XCTAssertEqual(claims.sub, "33333333-3333-3333-3333-333333333333")
+        XCTAssertEqual(claims.aud, "muses-ios")
+    }
+
+    func testValidateAccessTokenRejectsTamperedSignature() {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "test-secret"
+        )
+
+        let token = try! JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: config
+        )
+        let tampered = token + "x"
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(tampered, config: config))
+    }
+
+    func testIssuedTokenContainsConfiguredKeyIDHeader() throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-v3"
+        )
+
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: config
+        )
+
+        let parts = token.split(separator: ".")
+        XCTAssertEqual(parts.count, 3)
+
+        let headerJSON = try decodeJWTPart(String(parts[0]))
+        XCTAssertTrue(headerJSON.contains(#""kid":"kid-v3""#))
+        XCTAssertTrue(headerJSON.contains(#""alg":"HS256""#))
+    }
+
+    func testValidateAccessTokenAcceptsRotatedPreviousKey() throws {
+        let legacyConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "legacy-secret",
+            signingKeyID: "kid-v1"
+        )
+        let rotatedConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-v2",
+            previousSecretsByKeyID: ["kid-v1": "legacy-secret"]
+        )
+
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(uuidString: "55555555-5555-5555-5555-555555555555")!,
+            sessionID: UUID(uuidString: "66666666-6666-6666-6666-666666666666")!,
+            scope: ["auth:read"],
+            now: Date(timeIntervalSince1970: 1_700_000_000),
+            config: legacyConfig
+        )
+
+        let claims = try JWTManager.validateAccessToken(
+            token,
+            now: Date(timeIntervalSince1970: 1_700_000_100),
+            config: rotatedConfig
+        )
+
+        XCTAssertEqual(claims.sub, "55555555-5555-5555-5555-555555555555")
+        XCTAssertEqual(claims.sid, "66666666-6666-6666-6666-666666666666")
+    }
+
+    func testValidateAccessTokenRejectsUnknownKidWhenSecretDoesNotMatch() throws {
+        let legacyConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "legacy-secret",
+            signingKeyID: "kid-old"
+        )
+        let rotatedConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-new",
+            previousSecretsByKeyID: [:]
+        )
+
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:read"],
+            config: legacyConfig
+        )
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(token, config: rotatedConfig)) { error in
+            guard case JWTManager.ValidationError.signatureMismatch = error else {
+                return XCTFail("Expected signatureMismatch, got \(error)")
+            }
+        }
+    }
+
+    func testValidateAccessTokenWithoutKidFallsBackToActiveSecret() throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "fallback-secret",
+            signingKeyID: "kid-current"
+        )
+        let token = try issueTokenWithoutKidHeader(
+            userID: UUID(uuidString: "77777777-7777-7777-7777-777777777777")!,
+            sessionID: UUID(uuidString: "88888888-8888-8888-8888-888888888888")!,
+            scope: ["auth:legacy"],
+            config: config,
+            now: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+
+        let claims = try JWTManager.validateAccessToken(
+            token,
+            now: Date(timeIntervalSince1970: 1_700_000_001),
+            config: config
+        )
+
+        XCTAssertEqual(claims.sub, "77777777-7777-7777-7777-777777777777")
+        XCTAssertEqual(claims.scope, ["auth:legacy"])
+    }
+
+    private func decodeJWTPart(_ encoded: String) throws -> String {
+        var candidate = encoded
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let remainder = candidate.count % 4
+        if remainder > 0 {
+            candidate.append(String(repeating: "=", count: 4 - remainder))
+        }
+
+        guard let data = Data(base64Encoded: candidate) else {
+            XCTFail("Unable to decode base64 URL data")
+            return ""
+        }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private func issueTokenWithoutKidHeader(
+        userID: UUID,
+        sessionID: UUID,
+        scope: [String],
+        config: JWTManager.Configuration,
+        now: Date
+    ) throws -> String {
+        let claims = JWTManager.makeAccessClaims(
+            userID: userID,
+            sessionID: sessionID,
+            scope: scope,
+            now: now,
+            config: config
+        )
+
+        let headerData = try JSONSerialization.data(
+            withJSONObject: ["alg": "HS256", "typ": "JWT"],
+            options: [.sortedKeys]
+        )
+        let payloadData = try JSONEncoder().encode(claims)
+        let encodedHeader = base64URLEncode(headerData)
+        let encodedPayload = base64URLEncode(payloadData)
+        let signingInput = "\(encodedHeader).\(encodedPayload)"
+        let signature = hmacSHA256(input: signingInput, secret: config.signingSecret)
+        return "\(signingInput).\(signature)"
+    }
+
+    private func hmacSHA256(input: String, secret: String) -> String {
+        let key = SymmetricKey(data: Data(secret.utf8))
+        let signature = HMAC<SHA256>.authenticationCode(for: Data(input.utf8), using: key)
+        return base64URLEncode(Data(signature))
+    }
+
+    private func base64URLEncode(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
