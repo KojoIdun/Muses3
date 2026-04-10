@@ -90,13 +90,20 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
 struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
     private let config: JWTManager.Configuration
     private let allowedClockSkewSeconds: Int
+    private let requiredAnyScope: Set<String>
 
     init(
         config: JWTManager.Configuration = JWTManager.configuration(),
-        allowedClockSkewSeconds: Int = Int(AppConfig.Auth.clockSkewSeconds)
+        allowedClockSkewSeconds: Int = Int(AppConfig.Auth.clockSkewSeconds),
+        requiredAnyScope: [String] = []
     ) {
         self.config = config
         self.allowedClockSkewSeconds = max(0, allowedClockSkewSeconds)
+        self.requiredAnyScope = Set(
+            requiredAnyScope
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { $0.isEmpty == false }
+        )
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
@@ -113,6 +120,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             config: config,
             allowedClockSkewSeconds: allowedClockSkewSeconds
         ),
+           scopeAllowed(claims.scope),
            let userID = UUID(uuidString: claims.sub) {
             request.authenticatedActor = AuthenticatedActor(id: userID, type: "user", isAuthenticated: true)
             var correlation = request.correlationContext
@@ -129,18 +137,14 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
         return try await next.respond(to: request)
     }
 
-    private func internalSecretMatches(_ request: Request) -> Bool {
-        guard
-            let configured = sharedSecret?.trimmingCharacters(in: .whitespacesAndNewlines),
-            configured.isEmpty == false
-        else {
-            return false
-        }
+    private func scopeAllowed(_ scopes: [String]) -> Bool {
+        guard requiredAnyScope.isEmpty == false else { return true }
 
-        guard let provided = request.headers.first(name: "x-internal-actor-secret") else {
-            return false
-        }
-
-        return provided == configured
+        let normalizedScopes = Set(
+            scopes
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { $0.isEmpty == false }
+        )
+        return requiredAnyScope.isDisjoint(with: normalizedScopes) == false
     }
 }

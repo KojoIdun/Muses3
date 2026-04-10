@@ -144,3 +144,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D3 progress: auth guard now rejects malformed “authenticated” contexts (missing actor id or blank actor type) instead of only checking the boolean auth flag.
 - D3 progress: expanded guard tests cover invalid context rejection reasons, route short-circuit behavior, and valid context passthrough.
 - D3 progress: auth guard now supports optional allowed-actor-type constraints (`403` on disallowed types) with normalized matching for case/whitespace.
+- D4 progress: JWT auth middleware now supports optional scope gating (`requiredAnyScope`) so endpoints can opt into scope-based actor hydration while preserving non-throwing behavior.
+- D4 progress: added scope middleware tests for match/no-match behavior, normalization, unrestricted defaults, malformed bearer handling, and pre-auth short-circuit precedence.
