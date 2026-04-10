@@ -205,4 +205,40 @@ enum SessionSecurityService {
 
         return String(filtered.prefix(64)).replacingOccurrences(of: " ", with: "_")
     }
+
+    static func rotateSessionTokens(
+        refreshToken: String,
+        req: Request
+    ) async throws -> RefreshSessionResponseDTO {
+        let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else {
+            throw Abort(.badRequest, reason: "Refresh token is required")
+        }
+
+        throw Abort(.notImplemented, reason: "Refresh token rotation is not implemented yet")
+    }
+
+    static func logoutCurrentSession(
+        userID: UUID,
+        currentToken: String?,
+        req: Request
+    ) async throws -> LogoutResponseDTO {
+        guard let currentToken, currentToken.isEmpty == false else {
+            return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
+        }
+
+        let sessions = try await Session.query(on: req.db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$token == currentToken)
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for session in sessions {
+            session.revokedAt = Date()
+            session.revokedReason = "user_requested_logout"
+            try await session.save(on: req.db)
+        }
+
+        return LogoutResponseDTO(loggedOut: true, reason: sessions.isEmpty ? "already_logged_out" : "user_requested_logout")
+    }
 }

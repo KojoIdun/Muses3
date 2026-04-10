@@ -20,6 +20,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         auth.post("login", use: login) // POST /auth/login is the primary credential-entry endpoint.
         auth.post("verify", use: verify) // POST /auth/verify completes verification and issues session on success.
         auth.post("resend", use: resend) // POST /auth/resend sends a fresh verification code while cooldown rules are enforced in services.
+        auth.post("refresh", use: refreshSession) // POST /auth/refresh rotates refresh token and returns a new access token pair.
         auth.post("signup", "start", use: signupStart) // POST /auth/signup/start creates a signup draft and sends the first verification code.
         auth.post("signup", "verify", use: signupVerify) // POST /auth/signup/verify confirms the draft-bound identifier code and advances signup.
         auth.post("signup", "resend", use: signupResendCode) // POST /auth/signup/resend sends a fresh draft-bound verification code with cooldown enforcement.
@@ -37,6 +38,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         protectedAuth.post("sessions", "revoke", use: revokeSession)
         protectedAuth.post("sessions", "revoke-others", use: revokeOtherSessions)
         protectedAuth.post("sessions", "revoke-all", use: revokeAllSessions)
+        protectedAuth.post("logout", use: logout) // POST /auth/logout revokes the current authenticated session token.
 
     }
 
@@ -62,6 +64,16 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
                 req: req // Pass full request for access to req.db and future request-scoped services.
             )
         }
+    }
+
+
+    /// Handles POST /auth/refresh.
+    func refreshSession(req: Request) async throws -> RefreshSessionResponseDTO {
+        let payload = try req.content.decode(RefreshSessionRequestDTO.self)
+        return try await SessionSecurityService.rotateSessionTokens(
+            refreshToken: payload.refreshToken,
+            req: req
+        )
     }
 
     /// Handles POST /auth/resend.
@@ -210,6 +222,18 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         }
     }
 
+
+
+    /// Handles POST /auth/logout.
+    func logout(req: Request) async throws -> LogoutResponseDTO {
+        let actor = req.authenticatedActor
+        let currentToken = SessionSecurityService.currentSessionToken(from: req)
+        return try await SessionSecurityService.logoutCurrentSession(
+            userID: actor.id,
+            currentToken: currentToken,
+            req: req
+        )
+    }
 
     /// Handles GET /auth/sessions.
     func listSessions(req: Request) async throws -> ListSessionsResponseDTO {
