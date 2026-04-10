@@ -42,6 +42,8 @@ enum JWTManager {
 
     enum ValidationError: Error {
         case malformedToken
+        case unsupportedAlgorithm
+        case unsupportedType
         case issuerMismatch
         case audienceMismatch
         case expired
@@ -105,6 +107,7 @@ enum JWTManager {
         else {
             throw ValidationError.malformedToken
         }
+        try validateHeader(header)
 
         let signingSecret = resolveVerificationSecret(header: header, config: config)
         let expectedSignature = hmacSHA256(input: signingInput, secret: signingSecret)
@@ -169,7 +172,10 @@ enum JWTManager {
         header: AccessTokenHeader,
         config: Configuration
     ) -> String {
-        guard let kid = header.kid, kid.isEmpty == false else {
+        guard
+            let kid = header.kid?.trimmingCharacters(in: .whitespacesAndNewlines),
+            kid.isEmpty == false
+        else {
             return config.signingSecret
         }
         if kid == config.signingKeyID {
@@ -207,6 +213,18 @@ enum JWTManager {
             candidate.append(String(repeating: "=", count: 4 - remainder))
         }
         return Data(base64Encoded: candidate)
+    }
+
+    private static func validateHeader(_ header: AccessTokenHeader) throws {
+        let alg = header.alg?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typ = header.typ?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard alg == "HS256" else {
+            throw ValidationError.unsupportedAlgorithm
+        }
+        guard typ == "JWT" else {
+            throw ValidationError.unsupportedType
+        }
     }
 
     private struct AccessTokenHeader: Codable {
