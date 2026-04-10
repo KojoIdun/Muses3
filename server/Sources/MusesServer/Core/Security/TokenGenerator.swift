@@ -128,6 +128,47 @@ enum TokenGenerator {
         }
         return Data(base64Encoded: candidate)
     }
+
+    static func lookupHash(forRefreshToken raw: String) -> String? {
+        guard let parsed = parseRefreshToken(raw) else { return nil }
+        let digest = SHA256.hash(data: Data(parsed.raw.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func parseRefreshToken(_ raw: String) -> ParsedRefreshToken? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else { return nil }
+
+        let components = normalized.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count == 2 else { return nil }
+        guard String(components[0]) == refreshTokenPrefix else { return nil }
+
+        let body = String(components[1])
+        guard body.count >= refreshTokenBodyMinLength else { return nil }
+        guard body.unicodeScalars.allSatisfy(isBase64URLScalar) else { return nil }
+
+        return ParsedRefreshToken(version: refreshTokenPrefix, body: body, raw: normalized)
+    }
+
+    private static func isBase64URLScalar(_ scalar: UnicodeScalar) -> Bool {
+        switch scalar {
+        case "A"..."Z", "a"..."z", "0"..."9", "-", "_":
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
+}
+
+struct ParsedRefreshToken: Sendable, Equatable {
+    let version: String
+    let body: String
+    let raw: String
 }
 
 struct RefreshTokenPair: Sendable {
