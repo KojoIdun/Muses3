@@ -16,7 +16,8 @@ enum TokenGenerator {
 
     /// Prefix allows format/version migration while preserving backward compatibility.
     private static let refreshTokenPrefix = "rt_v1"
-    private static let refreshTokenBodyMinLength = 40
+    /// 32-byte entropy encoded as unpadded base64url is always 43 characters.
+    private static let refreshTokenBodyExactLength = 43
 
     /// Legacy session token issuance used by current session table.
     /// Kept for backward compatibility while refresh-family migration is additive.
@@ -44,6 +45,8 @@ enum TokenGenerator {
         for index in bytes.indices {
             bytes[index] = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
         }
+        return Data(base64Encoded: candidate)
+    }
 
         let tokenBody = Data(bytes)
             .base64EncodedString()
@@ -102,9 +105,10 @@ enum TokenGenerator {
         guard String(components[0]) == refreshTokenPrefix else { return nil }
 
         let body = String(components[1])
-        guard body.count >= refreshTokenBodyMinLength else { return nil }
+        guard body.count == refreshTokenBodyExactLength else { return nil }
         guard body.unicodeScalars.allSatisfy(isBase64URLScalar) else { return nil }
         guard let decoded = decodeBase64URL(body), decoded.count == refreshTokenEntropyBytes else { return nil }
+        guard encodeBase64URL(decoded) == body else { return nil }
 
         return ParsedRefreshToken(version: refreshTokenPrefix, body: body, raw: normalized)
     }
@@ -129,35 +133,23 @@ enum TokenGenerator {
         return Data(base64Encoded: candidate)
     }
 
-    static func lookupHash(forRefreshToken raw: String) -> String? {
-        guard let parsed = parseRefreshToken(raw) else { return nil }
-        let digest = SHA256.hash(data: Data(parsed.raw.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+    private static func encodeBase64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
+}
 
-    static func parseRefreshToken(_ raw: String) -> ParsedRefreshToken? {
-        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard normalized.isEmpty == false else { return nil }
+struct RefreshTokenPair: Sendable {
+    let plaintextToken: String
+    let hashedToken: String
+}
 
-        let components = normalized.split(separator: ".", omittingEmptySubsequences: false)
-        guard components.count == 2 else { return nil }
-        guard String(components[0]) == refreshTokenPrefix else { return nil }
-
-        let body = String(components[1])
-        guard body.count >= refreshTokenBodyMinLength else { return nil }
-        guard body.unicodeScalars.allSatisfy(isBase64URLScalar) else { return nil }
-
-        return ParsedRefreshToken(version: refreshTokenPrefix, body: body, raw: normalized)
-    }
-
-    private static func isBase64URLScalar(_ scalar: UnicodeScalar) -> Bool {
-        switch scalar {
-        case "A"..."Z", "a"..."z", "0"..."9", "-", "_":
-            return true
-        default:
-            return false
-        }
-    }
+struct ParsedRefreshToken: Sendable, Equatable {
+    let version: String
+    let body: String
+    let raw: String
 }
 
 struct RefreshTokenPair: Sendable {

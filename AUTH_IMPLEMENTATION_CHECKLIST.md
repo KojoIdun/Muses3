@@ -148,3 +148,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: added scope middleware tests for match/no-match behavior, normalization, unrestricted defaults, malformed bearer handling, and pre-auth short-circuit precedence.
 - D5 progress: refresh token parser now requires base64url decode to exactly 32 bytes of entropy (not just charset/length checks) to reject structurally valid-but-noncanonical tokens.
 - D5 progress: added parser security tests for entropy-size mismatch, malformed base64url bodies, padding/non-url-safe characters, and hash/verify fast-fail behavior.
+- Signal update (unstarted): D7 Redis-backed token-bucket limiter remains unstarted in this server branch.
+- Signal update (in_progress): D4 rotation hardening remains in progress pending live key-rotation ops rollout validation.
+- Signal update (finished): D5 refresh-token parser canonical-length enforcement + canonicalization tests are finished for current phase.
