@@ -15,11 +15,13 @@ enum RefreshTokenFamilyStore {
         req: Request
     ) async throws -> IssuedRefreshToken {
         let pair = try TokenGenerator.issueHashedRefreshTokenPair()
+        let lookupHash = TokenGenerator.lookupHash(forRefreshToken: pair.plaintextToken)
 
         let row = RefreshTokenFamily(
             userID: userID,
             familyID: familyID,
             tokenHash: pair.hashedToken,
+            tokenLookupHash: lookupHash,
             issuedAt: Date(),
             expiresAt: expiresAt,
             revokedAt: nil,
@@ -49,13 +51,29 @@ enum RefreshTokenFamilyStore {
         let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard normalized.isEmpty == false else { return nil }
         guard let parsed = TokenGenerator.parseRefreshToken(normalized) else { return nil }
+        guard let lookupHash = TokenGenerator.lookupHash(forRefreshToken: parsed.raw) else { return nil }
 
-        let candidates = try await RefreshTokenFamily.query(on: req.db)
+        // Preferred path: indexed lookup hash candidate set.
+        let indexedCandidates = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$tokenLookupHash == lookupHash)
             .filter(\.$expiresAt > Date())
             .filter(\.$revokedAt == nil)
             .all()
 
-        for candidate in candidates {
+        for candidate in indexedCandidates {
+            if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
+                return candidate
+            }
+        }
+
+        // Legacy fallback for rows created before lookup-hash migration/backfill.
+        let legacyCandidates = try await RefreshTokenFamily.query(on: req.db)
+            .filter(\.$tokenLookupHash == nil)
+            .filter(\.$expiresAt > Date())
+            .filter(\.$revokedAt == nil)
+            .all()
+
+        for candidate in legacyCandidates {
             if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
                 return candidate
             }

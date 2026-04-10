@@ -136,3 +136,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - D4 progress: added middleware-ordering tests proving internal/service actor context is not clobbered by downstream JWT middleware.
 - D5 progress: refresh-token hashing/verification now enforces token format parsing (`rt_v1.<base64url>`) before expensive hash operations.
 - D5 progress: added refresh token format validation tests covering parser behavior, invalid token fast-fail matching, and whitespace-normalized valid matching.
+- D5 progress: added refresh token lookup-hash support to narrow active candidate selection before bcrypt verification while retaining legacy null-hash fallback.
+- D5 progress: added lookup-hash migration + tests for deterministic hash behavior, persisted lookup values, indexed match path, and legacy fallback rows.

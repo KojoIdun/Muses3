@@ -1,5 +1,6 @@
 import Foundation
 import Vapor
+import Crypto
 
 /// Utility for generating and verifying refresh-token material.
 ///
@@ -86,6 +87,12 @@ enum TokenGenerator {
         return RefreshTokenPair(plaintextToken: plaintextToken, hashedToken: hashedToken)
     }
 
+    static func lookupHash(forRefreshToken raw: String) -> String? {
+        guard let parsed = parseRefreshToken(raw) else { return nil }
+        let digest = SHA256.hash(data: Data(parsed.raw.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
     static func parseRefreshToken(_ raw: String) -> ParsedRefreshToken? {
         let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard normalized.isEmpty == false else { return nil }
@@ -120,9 +127,4 @@ struct ParsedRefreshToken: Sendable, Equatable {
     let version: String
     let body: String
     let raw: String
-}
-
-struct RefreshTokenPair: Sendable {
-    let plaintextToken: String
-    let hashedToken: String
 }

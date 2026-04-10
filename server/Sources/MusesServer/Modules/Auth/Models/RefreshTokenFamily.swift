@@ -24,6 +24,11 @@ final class RefreshTokenFamily: Model {
     @Field(key: "token_hash")
     var tokenHash: String
 
+    /// Fast lookup hash derived from plaintext refresh token.
+    /// Used to narrow candidate rows before bcrypt verification.
+    @OptionalField(key: "token_lookup_hash")
+    var tokenLookupHash: String?
+
     /// Server-authoritative issue timestamp.
     @Field(key: "issued_at")
     var issuedAt: Date
@@ -55,6 +60,7 @@ final class RefreshTokenFamily: Model {
         userID: UUID,
         familyID: UUID = UUID(),
         tokenHash: String,
+        tokenLookupHash: String? = nil,
         issuedAt: Date = Date(),
         expiresAt: Date,
         revokedAt: Date? = nil,
@@ -65,6 +71,7 @@ final class RefreshTokenFamily: Model {
         self.$user.id = userID
         self.familyID = familyID
         self.tokenHash = tokenHash
+        self.tokenLookupHash = tokenLookupHash
         self.issuedAt = issuedAt
         self.expiresAt = expiresAt
         self.revokedAt = revokedAt
