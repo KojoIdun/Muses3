@@ -29,6 +29,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Missing/invalid JWT `sid` is treated as unauthorized rather than a permissive fallback path.
 - Non-authenticatable bearer inputs must be non-mutating for session + refresh-family state.
 
+### Issuance update (2026-04-11)
+
+- Login and verification success flows now issue a JWT access token plus refresh-family token bundle.
+- Response payload includes explicit access/refresh expirations so clients can follow server-authoritative token lifetimes.
+- Backward-compatible token fields currently mirror access-token values while client rollout completes.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

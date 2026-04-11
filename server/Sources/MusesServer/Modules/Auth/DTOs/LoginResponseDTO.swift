@@ -30,6 +30,26 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// This is nil whenever login is not yet complete and no session exists.
     let expiresAt: Date?
 
+    /// JWT access token for authenticated API calls.
+    ///
+    /// This is nil whenever verification is still required.
+    let accessToken: String?
+
+    /// Authoritative server expiration for the JWT access token.
+    ///
+    /// This is nil whenever verification is still required.
+    let accessTokenExpiresAt: Date?
+
+    /// Refresh-family token used to rotate and mint fresh JWT access tokens.
+    ///
+    /// This is nil whenever verification is still required.
+    let refreshToken: String?
+
+    /// Authoritative server expiration for the refresh-family token.
+    ///
+    /// This is nil whenever verification is still required.
+    let refreshTokenExpiresAt: Date?
+
     /// Tells the client whether the user must still complete a verification step.
     ///
     /// When true:
@@ -55,4 +75,32 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     let verificationResendAvailableAt: Date?
 
     let availableVerificationTypes: [String]?
+
+    init(
+        userId: UUID,
+        token: String?,
+        expiresAt: Date?,
+        accessToken: String? = nil,
+        accessTokenExpiresAt: Date? = nil,
+        refreshToken: String? = nil,
+        refreshTokenExpiresAt: Date? = nil,
+        verificationRequired: Bool,
+        verificationType: String?,
+        verificationExpiresAt: Date?,
+        verificationResendAvailableAt: Date?,
+        availableVerificationTypes: [String]?
+    ) {
+        self.userId = userId
+        self.token = token
+        self.expiresAt = expiresAt
+        self.accessToken = accessToken
+        self.accessTokenExpiresAt = accessTokenExpiresAt
+        self.refreshToken = refreshToken
+        self.refreshTokenExpiresAt = refreshTokenExpiresAt
+        self.verificationRequired = verificationRequired
+        self.verificationType = verificationType
+        self.verificationExpiresAt = verificationExpiresAt
+        self.verificationResendAvailableAt = verificationResendAvailableAt
+        self.availableVerificationTypes = availableVerificationTypes
+    }
 }

@@ -6,6 +6,14 @@ enum SessionSecurityService {
         let sessionID: UUID?
     }
 
+    struct IssuedAuthSessionBundle: Sendable {
+        let sessionID: UUID
+        let accessToken: String
+        let accessTokenExpiresAt: Date
+        let refreshToken: String
+        let refreshTokenExpiresAt: Date
+    }
+
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
         let maxSessions = AppConfig.Auth.maxConcurrentSessions
 
@@ -55,6 +63,34 @@ enum SessionSecurityService {
         )
 
         return session
+    }
+
+    static func issueAuthSessionBundle(userID: UUID, req: Request) async throws -> IssuedAuthSessionBundle {
+        let session = try await issueSession(userID: userID, req: req)
+        let sessionID = try unwrapSessionID(session.id)
+
+        let refreshToken = try await RefreshTokenFamilyStore.issueToken(
+            userID: userID,
+            familyID: UUID(),
+            expiresAt: TokenGenerator.defaultExpiry(),
+            req: req
+        )
+
+        let accessToken = try JWTManager.issueAccessToken(
+            userID: userID,
+            sessionID: sessionID,
+            scope: ["auth:full"]
+        )
+        let claims = try JWTManager.validateAccessToken(accessToken)
+        let accessTokenExpiresAt = Date(timeIntervalSince1970: TimeInterval(claims.exp))
+
+        return IssuedAuthSessionBundle(
+            sessionID: sessionID,
+            accessToken: accessToken,
+            accessTokenExpiresAt: accessTokenExpiresAt,
+            refreshToken: refreshToken.plaintextToken,
+            refreshTokenExpiresAt: refreshToken.expiresAt
+        )
     }
 
     static func listSessions(for userID: UUID, req: Request) async throws -> ListSessionsResponseDTO {
@@ -362,4 +398,11 @@ enum SessionSecurityService {
         )
     }
 
+}
+
+private func unwrapSessionID(_ id: UUID?) throws -> UUID {
+    guard let id else {
+        throw Abort(.internalServerError, reason: "Session identifier missing after issuance")
+    }
+    return id
 }

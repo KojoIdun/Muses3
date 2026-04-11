@@ -105,6 +105,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D6 endpoint hardening remains in progress pending full CI execution in unrestricted network environment. | Added strict missing-`sid` rejection behavior and route/service tests for non-mutating unauthorized responses. |
 | finished | D6 revoke-others/logout now require JWT-derived session identity and reject non-JWT bearer inputs. | New coverage proves unauthorized responses for missing/invalid JWT session identity with no state mutation. |
 
+## Round signal updates (2026-04-11, login/verify JWT bundle issuance pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter or middleware files changed in this round. |
+| in_progress | D6 auth-response contract cutover remains in progress while mobile-client consumption is validated. | Login/verify success payload now includes JWT + refresh-family fields while retaining compatibility fields. |
+| finished | D6 server-side issuance now mints JWT access + refresh-family bundle at login/verify success. | Added `issueAuthSessionBundle` and tests proving session + refresh-family issuance and JWT `sid` coherence. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -184,3 +192,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-10): Added JWT session-id route coverage proving keep-current behavior for revoke-others and deterministic no-session-id fallback behavior.
 - Round proof (2026-04-10): Revoke-others/logout now reject missing JWT session-id (`sid`) with `401` instead of degrading to permissive fallbacks.
 - Round proof (2026-04-10): Added logout/revoke-others mutation-safety coverage proving unauthorized requests do not revoke sessions or refresh-family rows.
+- Round proof (2026-04-11): Login/verify success paths now issue JWT access + refresh-family bundles and expose token-expiry fields in `LoginResponseDTO`.
+- Round proof (2026-04-11): Added bundle issuance regression tests proving session creation, refresh-family persistence, and JWT `sid` alignment with session IDs.
