@@ -257,16 +257,18 @@ struct VerificationService { // Stateless namespace-style service is appropriate
             try await user.save(on: db) // Persist the verification-state change so it survives future requests and server restarts.
         } 
 
-        let session = try await SessionSecurityService.issueSession(userID: userID, req: req)
-        let token = session.token
-        let expiresAt = session.expiresAt
+        let issued = try await SessionSecurityService.issueAuthSessionBundle(userID: userID, req: req)
 
         try await req.application.auditService.record(AuditDescriptor(action: "auth.verification.complete", targetType: "user", targetID: userID.uuidString, result: "success", actorUserID: userID, actorType: "user", before: normalizedType == VerificationPolicyService.emailType ? ["email_verified": "false"] : ["phone_verified": "false"], after: normalizedType == VerificationPolicyService.emailType ? ["email_verified": "true"] : ["phone_verified": "true"], metadata: ["channel": normalizedType, "session_issued": "true"]), on: req)
 
         return LoginResponseDTO( // Return the same response shape used by login so the client auth pipeline stays simple.
             userId: userID, // The client needs the user ID for authenticated state.
-            token: token, // The client needs the token to make future authenticated requests.
-            expiresAt: expiresAt, // Return the server-authoritative session expiry so the client runtime can mirror server lifetime exactly.
+            token: issued.accessToken, // Backward-compatible field now mirrors JWT access token.
+            expiresAt: issued.accessTokenExpiresAt, // Backward-compatible field now mirrors JWT access-token expiry.
+            accessToken: issued.accessToken,
+            accessTokenExpiresAt: issued.accessTokenExpiresAt,
+            refreshToken: issued.refreshToken,
+            refreshTokenExpiresAt: issued.refreshTokenExpiresAt,
             verificationRequired: false, // Verification is complete, so the client can enter the main application.
             verificationType: nil, // No verification screen is needed anymore because verification has completed.
             verificationExpiresAt: nil, // There is no active pending challenge after successful verification completion.

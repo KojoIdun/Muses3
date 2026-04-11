@@ -2,8 +2,16 @@ import Fluent
 import Vapor
 
 enum SessionSecurityService {
-    static func isLegacySessionRefreshEnabled() -> Bool {
-        AppConfig.Auth.disableLegacySessionRefresh == false
+    struct CurrentSessionIdentity: Sendable {
+        let sessionID: UUID?
+    }
+
+    struct IssuedAuthSessionBundle: Sendable {
+        let sessionID: UUID
+        let accessToken: String
+        let accessTokenExpiresAt: Date
+        let refreshToken: String
+        let refreshTokenExpiresAt: Date
     }
 
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
@@ -55,6 +63,34 @@ enum SessionSecurityService {
         )
 
         return session
+    }
+
+    static func issueAuthSessionBundle(userID: UUID, req: Request) async throws -> IssuedAuthSessionBundle {
+        let session = try await issueSession(userID: userID, req: req)
+        let sessionID = try unwrapSessionID(session.id)
+
+        let refreshToken = try await RefreshTokenFamilyStore.issueToken(
+            userID: userID,
+            familyID: UUID(),
+            expiresAt: TokenGenerator.defaultExpiry(),
+            req: req
+        )
+
+        let accessToken = try JWTManager.issueAccessToken(
+            userID: userID,
+            sessionID: sessionID,
+            scope: ["auth:full"]
+        )
+        let claims = try JWTManager.validateAccessToken(accessToken)
+        let accessTokenExpiresAt = Date(timeIntervalSince1970: TimeInterval(claims.exp))
+
+        return IssuedAuthSessionBundle(
+            sessionID: sessionID,
+            accessToken: accessToken,
+            accessTokenExpiresAt: accessTokenExpiresAt,
+            refreshToken: refreshToken.plaintextToken,
+            refreshTokenExpiresAt: refreshToken.expiresAt
+        )
     }
 
     static func listSessions(for userID: UUID, req: Request) async throws -> ListSessionsResponseDTO {
@@ -121,16 +157,29 @@ enum SessionSecurityService {
     }
 
 
-    static func currentSessionToken(from req: Request) -> String? {
-        req.headers.bearerAuthorization?.token.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func currentSessionIdentity(from req: Request) -> CurrentSessionIdentity {
+        let token = req.headers.bearerAuthorization?.token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token, token.isEmpty == false else {
+            return CurrentSessionIdentity(sessionID: nil)
+        }
+
+        guard let claims = try? JWTManager.validateAccessToken(token) else {
+            return CurrentSessionIdentity(sessionID: nil)
+        }
+
+        let sessionID = UUID(uuidString: claims.sid)
+        return CurrentSessionIdentity(sessionID: sessionID)
     }
 
     static func revokeOtherSessions(
         userID: UUID,
-        currentToken: String?,
+        currentSessionID: UUID?,
         reason: String?,
         req: Request
     ) async throws -> RevokeOtherSessionsResponseDTO {
+        guard currentSessionID != nil else {
+            throw Abort(.unauthorized, reason: "Current JWT session is required")
+        }
         let normalizedReason = normalizeRevocationReason(reason)
 
         let sessions = try await Session.query(on: req.db)
@@ -142,7 +191,7 @@ enum SessionSecurityService {
         var keptCurrent = false
 
         for session in sessions {
-            if let currentToken, session.token == currentToken {
+            if let currentSessionID, session.id == currentSessionID {
                 keptCurrent = true
                 continue
             }
@@ -218,38 +267,6 @@ enum SessionSecurityService {
         guard normalized.isEmpty == false else {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
-
-        if isLegacySessionRefreshEnabled() {
-            if let existingSession = try await Session.query(on: req.db)
-                .filter(\.$token == normalized)
-                .filter(\.$expiresAt > Date())
-                .filter(\.$revokedAt == nil)
-                .first() {
-                existingSession.revokedAt = Date()
-                existingSession.revokedReason = "refresh_rotated"
-                try await existingSession.save(on: req.db)
-
-                let userID = existingSession.$user.id
-                let newSession = try await issueSession(userID: userID, req: req)
-
-                let sessionID = newSession.id ?? UUID()
-                let accessToken = try JWTManager.issueAccessToken(
-                    userID: userID,
-                    sessionID: sessionID,
-                    scope: ["auth:full"]
-                )
-                let claims = try JWTManager.validateAccessToken(accessToken)
-
-                return RefreshSessionResponseDTO(
-                    accessToken: accessToken,
-                    accessTokenExpiresAt: Date(timeIntervalSince1970: TimeInterval(claims.exp)),
-                    refreshToken: newSession.token,
-                    refreshTokenExpiresAt: newSession.expiresAt
-                )
-            }
-        }
-
-        // Additive D6 path: allow hashed refresh-family tokens during migration.
         let rotatedFamilyToken = try await rotateRefreshFamilyToken(
             refreshToken: normalized,
             req: req
@@ -273,17 +290,16 @@ enum SessionSecurityService {
 
     static func logoutCurrentSession(
         userID: UUID,
-        currentToken: String?,
+        currentSessionID: UUID?,
         req: Request
     ) async throws -> LogoutResponseDTO {
-        let normalizedToken = currentToken?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let normalizedToken, normalizedToken.isEmpty == false else {
-            return LogoutResponseDTO(loggedOut: true, reason: "no_current_token")
+        guard let currentSessionID else {
+            throw Abort(.unauthorized, reason: "Current JWT session is required")
         }
 
         let sessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
-            .filter(\.$token == normalizedToken)
+            .filter(\.$id == currentSessionID)
             .filter(\.$revokedAt == nil)
             .all()
 
@@ -309,10 +325,7 @@ enum SessionSecurityService {
         return LogoutResponseDTO(loggedOut: true, reason: reason)
     }
 
-    /// Additive D5 helper for rotating hashed refresh-family tokens.
-    ///
-    /// This is intentionally separate from legacy session-token rotation while
-    /// migration is in progress.
+    /// Rotates hashed refresh-family tokens.
     static func rotateRefreshFamilyToken(
         refreshToken: String,
         req: Request
@@ -374,7 +387,6 @@ enum SessionSecurityService {
         return rotated
     }
 
-    /// Additive D5 helper to revoke every hashed refresh-family token for user.
     @discardableResult
     static func revokeRefreshFamiliesForUser(
         userID: UUID,
@@ -386,4 +398,11 @@ enum SessionSecurityService {
         )
     }
 
+}
+
+private func unwrapSessionID(_ id: UUID?) throws -> UUID {
+    guard let id else {
+        throw Abort(.internalServerError, reason: "Session identifier missing after issuance")
+    }
+    return id
 }

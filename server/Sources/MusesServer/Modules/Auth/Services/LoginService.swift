@@ -141,16 +141,18 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         // MARK: - No verification needed → create session
 
-        let session = try await SessionSecurityService.issueSession(userID: userId, req: req)
-        let token = session.token
-        let expiresAt = session.expiresAt
+        let issued = try await SessionSecurityService.issueAuthSessionBundle(userID: userId, req: req)
 
         try await req.application.auditService.record(AuditDescriptor(action: "auth.login", targetType: "user", targetID: userId.uuidString, result: "success", actorUserID: userId, actorType: "user", metadata: ["session_issued": "true"]), on: req)
 
         return LoginResponseDTO(
             userId: userId, // Provide the user ID for client-side authenticated state.
-            token: token, // Provide the issued session token for subsequent authenticated requests.
-            expiresAt: expiresAt, // Return the server-authoritative session expiry so the client does not have to guess.
+            token: issued.accessToken, // Backward-compatible field now mirrors JWT access token.
+            expiresAt: issued.accessTokenExpiresAt, // Backward-compatible field now mirrors JWT access-token expiry.
+            accessToken: issued.accessToken,
+            accessTokenExpiresAt: issued.accessTokenExpiresAt,
+            refreshToken: issued.refreshToken,
+            refreshTokenExpiresAt: issued.refreshTokenExpiresAt,
             verificationRequired: false, // Fully verified user can enter the app immediately.
             verificationType: nil, // No verification screen is needed because login is complete.
             verificationExpiresAt: nil,

@@ -35,18 +35,13 @@ enum AppConfig {
             }
         }
 
-        /// Maximum number of concurrently active legacy sessions per user.
+        /// Maximum number of concurrently active sessions per user.
         static var maxConcurrentSessions: Int {
             let fallback = 5
             guard let parsed = Environment.get("MAX_CONCURRENT_SESSIONS").flatMap(Int.init) else {
                 return fallback
             }
             return max(1, parsed)
-        }
-
-        /// Feature flag used during D16 cutover.
-        static var disableLegacySessionRefresh: Bool {
-            parseBool(Environment.get("AUTH_DISABLE_LEGACY_SESSION_REFRESH"), defaultValue: false)
         }
 
         /// Absolute age cap for a refresh-family lineage in seconds.
