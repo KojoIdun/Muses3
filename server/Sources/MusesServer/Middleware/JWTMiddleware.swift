@@ -91,6 +91,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
     enum BearerValidationFailureMode: Equatable {
         case passthrough
         case unauthorized
+        case unauthorizedTokenOnly
     }
 
     private let config: JWTManager.Configuration
@@ -108,6 +109,8 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 return .passthrough
             case .unauthorized:
                 return .unauthorized
+            case .unauthorizedTokenOnly:
+                return .unauthorizedTokenOnly
             }
         }()
     ) {
@@ -151,7 +154,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             )
             request.correlationContext = correlation
         } catch {
-            if bearerValidationFailureMode == .unauthorized {
+            if shouldRejectValidationFailure(error) {
                 throw Abort(.unauthorized, reason: "Invalid bearer token")
             }
         }
@@ -168,5 +171,22 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 .filter { $0.isEmpty == false }
         )
         return requiredAnyScope.isDisjoint(with: normalizedScopes) == false
+    }
+
+    private func shouldRejectValidationFailure(_ error: Error) -> Bool {
+        switch bearerValidationFailureMode {
+        case .passthrough:
+            return false
+        case .unauthorized:
+            return true
+        case .unauthorizedTokenOnly:
+            let kind = JWTManager.classifyValidationFailure(error)
+            switch kind {
+            case .tokenIntegrity, .configuration:
+                return true
+            case .tokenClaims, .tokenTiming, .unknown:
+                return false
+            }
+        }
     }
 }

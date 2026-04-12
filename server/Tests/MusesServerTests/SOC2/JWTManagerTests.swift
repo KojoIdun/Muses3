@@ -324,6 +324,95 @@ final class JWTManagerTests: XCTestCase {
         }
     }
 
+    func testClassifyValidationFailureMapsTokenIntegrityErrors() {
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.malformedToken),
+            .tokenIntegrity
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.unsupportedAlgorithm),
+            .tokenIntegrity
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.unsupportedType),
+            .tokenIntegrity
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidKeyID),
+            .tokenIntegrity
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.unknownKeyID),
+            .tokenIntegrity
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.signatureMismatch),
+            .tokenIntegrity
+        )
+    }
+
+    func testClassifyValidationFailureMapsClaimsErrors() {
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidSubject),
+            .tokenClaims
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidSession),
+            .tokenClaims
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidVersion),
+            .tokenClaims
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidScope),
+            .tokenClaims
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.issuerMismatch),
+            .tokenClaims
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.audienceMismatch),
+            .tokenClaims
+        )
+    }
+
+    func testClassifyValidationFailureMapsTimingErrors() {
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.expired),
+            .tokenTiming
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.notYetValid),
+            .tokenTiming
+        )
+    }
+
+    func testClassifyValidationFailureMapsConfigurationErrors() {
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidSigningSecret),
+            .configuration
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidPreviousKeyID),
+            .configuration
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.invalidPreviousSigningSecret),
+            .configuration
+        )
+    }
+
+    func testClassifyValidationFailureMapsUnknownErrors() {
+        struct NonJWTError: Error {}
+
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(NonJWTError()),
+            .unknown
+        )
+    }
+
     private func decodeJWTPart(_ encoded: String) throws -> String {
         var candidate = encoded
             .replacingOccurrences(of: "-", with: "+")

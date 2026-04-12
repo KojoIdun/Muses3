@@ -7,6 +7,7 @@ enum AppConfig {
             enum BearerValidationFailureMode: String, Equatable {
                 case passthrough
                 case unauthorized
+                case unauthorizedTokenOnly
             }
 
             static var issuer: String {
@@ -52,6 +53,10 @@ enum AppConfig {
                 switch raw {
                 case BearerValidationFailureMode.unauthorized.rawValue, "reject":
                     return .unauthorized
+                case "invalid_token_only", "token_only":
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.unauthorizedTokenOnly.rawValue:
+                    return .unauthorizedTokenOnly
                 case BearerValidationFailureMode.passthrough.rawValue:
                     return .passthrough
                 default:

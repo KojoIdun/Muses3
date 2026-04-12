@@ -185,6 +185,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D4 deployment hardening remains in progress pending rollout choice for bearer-failure mode (`passthrough` vs `unauthorized`). | Added runtime-configurable `JWT_BEARER_FAILURE_MODE` parsing and middleware handling for explicit 401 behavior during rollout. |
 | finished | D4 middleware now supports deterministic strict-failure behavior for invalid bearer JWTs when enabled. | Added middleware tests proving malformed/signature-invalid/config-invalid bearer tokens return `401` in unauthorized mode while scope mismatch remains anonymous for compatibility. |
 
+## Round signal updates (2026-04-12, token-only bearer enforcement classification pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 rollout hardening remains in progress pending production policy choice between global strict and token-only strict bearer rejection. | Added explicit `unauthorizedTokenOnly` mode and JWT failure-kind classification for controlled enforcement during migration. |
+| finished | D4 middleware can now reject only integrity/config-invalid bearer tokens while preserving anonymous fallback for claim/timing mismatches. | Added middleware + manager regression tests covering token-only strict behavior and deterministic validation-failure classification mapping. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -200,6 +208,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added refresh sid-correlation + replay-guard contract tests and fail-fast missing-recordID guard in rotation path.
 - [x] Added middleware fail-closed tests proving invalid JWT config cannot authenticate requests.
 - [x] Added configurable bearer-failure mode with regression tests proving default passthrough compatibility is preserved.
+- [x] Added token-only strict bearer mode proving claim/timing mismatches remain non-breaking anonymous passthrough.
 
 ## Round verification notes
 
@@ -286,3 +295,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): Refresh JWT `sid` is now asserted to match persisted active refresh row identity in both service and route flows; replay attempts are proven to leave no active family rows.
 - Round proof (2026-04-12): JWT middleware now has explicit fail-closed regressions for invalid configuration states (blank active secret, invalid previous-key map entries) with anonymous passthrough.
 - Round proof (2026-04-12): JWT middleware now supports env-driven bearer failure enforcement (`JWT_BEARER_FAILURE_MODE`), with tests proving strict `401` behavior on token/config validation failures and anonymous compatibility for scope mismatch/default mode.
+- Round proof (2026-04-12): JWT validation failures are now classified by kind and middleware token-only strict mode (`unauthorizedTokenOnly`) enforces `401` for integrity/config failures while keeping claim/timing mismatches anonymous for rollout-safe behavior.

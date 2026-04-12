@@ -60,6 +60,14 @@ enum JWTManager {
         case signatureMismatch
     }
 
+    enum ValidationFailureKind: Equatable {
+        case tokenIntegrity
+        case tokenClaims
+        case tokenTiming
+        case configuration
+        case unknown
+    }
+
     static func configuration() -> Configuration {
         return Configuration(
             issuer: AppConfig.Auth.JWT.issuer,
@@ -136,6 +144,23 @@ enum JWTManager {
         let claims = try JSONDecoder().decode(AccessTokenClaims.self, from: payload)
         try validate(claims: claims, now: now, config: validatedConfig, allowedClockSkewSeconds: allowedClockSkewSeconds)
         return claims
+    }
+
+    static func classifyValidationFailure(_ error: Error) -> ValidationFailureKind {
+        guard let validationError = error as? ValidationError else {
+            return .unknown
+        }
+
+        switch validationError {
+        case .malformedToken, .unsupportedAlgorithm, .unsupportedType, .invalidKeyID, .unknownKeyID, .signatureMismatch:
+            return .tokenIntegrity
+        case .invalidSubject, .invalidSession, .invalidVersion, .invalidScope, .issuerMismatch, .audienceMismatch:
+            return .tokenClaims
+        case .expired, .notYetValid:
+            return .tokenTiming
+        case .invalidSigningSecret, .invalidPreviousKeyID, .invalidPreviousSigningSecret:
+            return .configuration
+        }
     }
 
     static func makeAccessClaims(

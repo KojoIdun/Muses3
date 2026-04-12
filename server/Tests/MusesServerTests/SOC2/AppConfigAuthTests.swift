@@ -184,4 +184,19 @@ final class AppConfigAuthTests: XCTestCase {
         setenv("JWT_BEARER_FAILURE_MODE", "whatever", 1)
         XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
     }
+
+    func testJWTBearerFailureModeAcceptsInvalidTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "invalid_token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsEnumLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorizedTokenOnly", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
 }

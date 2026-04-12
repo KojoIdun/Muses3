@@ -80,6 +80,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - JWT middleware now supports strict `401` responses for invalid bearer JWTs (malformed/signature/config validation failures) when mode is set to `unauthorized`/`reject`.
 - Added regression tests proving scope-mismatch behavior remains anonymous to preserve composable route-level authorization patterns.
 
+### Token-only strict bearer update (2026-04-12)
+
+- Added `unauthorizedTokenOnly` mode to support incremental rollout where only token-integrity and JWT-configuration failures produce `401`.
+- Added explicit JWT validation-failure classification in `JWTManager` to separate integrity/config failures from claim/timing failures.
+- Added middleware regression coverage proving token-only strict mode preserves anonymous behavior for issuer/timing mismatches while still rejecting malformed/signature-invalid/config-invalid tokens.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
