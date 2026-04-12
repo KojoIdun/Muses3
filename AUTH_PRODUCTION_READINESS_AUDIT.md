@@ -49,6 +49,11 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Added route-level regression coverage for `/auth/login` and `/auth/verify` to assert legacy response keys (`token`, `expiresAt`) remain absent at HTTP boundary payloads.
 - Coverage includes both authenticated success and verification-required login paths to prevent accidental legacy-key reintroduction during service/controller refactors.
 
+### JWT key-id validation update (2026-04-12)
+
+- JWT verification now treats invalid key IDs as `invalidKeyID` and unknown but well-formed key IDs as `unknownKeyID`.
+- Verifier no longer falls back to active signing secret when token header specifies an unknown key ID, preventing silent key-mismatch acceptance.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
