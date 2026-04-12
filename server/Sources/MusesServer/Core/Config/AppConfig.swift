@@ -474,6 +474,12 @@ enum AppConfig {
         static var trustForwardedForHeader: Bool {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR"), defaultValue: true)
         }
+
+        /// Emits explicit bypass marker headers for global exempt paths.
+        /// Defaults false to preserve existing response headers by default.
+        static var emitBypassHeaders: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS"), defaultValue: false)
+        }
     }
 
     private static func parseBool(_ raw: String?, defaultValue: Bool) -> Bool {

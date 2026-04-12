@@ -3,7 +3,11 @@ import Vapor
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         if AppConfig.RateLimit.enabled == false || isExempt(path: request.url.path) {
-            return try await next.respond(to: request)
+            let response = try await next.respond(to: request)
+            if AppConfig.RateLimit.enabled, isExempt(path: request.url.path), AppConfig.RateLimit.emitBypassHeaders {
+                response.headers.replaceOrAdd(name: "X-RateLimit-Bypass", value: "true")
+            }
+            return response
         }
 
         let subject = rateLimitSubject(for: request)

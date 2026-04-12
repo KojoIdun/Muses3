@@ -12,6 +12,7 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX")
         unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         super.tearDown()
     }
 
@@ -25,6 +26,7 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX")
         unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
 
         XCTAssertTrue(AppConfig.RateLimit.enabled)
         XCTAssertEqual(AppConfig.RateLimit.defaultLimitPerWindow, 120)
@@ -140,6 +142,7 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
 
     func testGlobalRateLimitForwardedHeaderTrustDefaultsToTrue() {
         unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         XCTAssertTrue(AppConfig.RateLimit.trustForwardedForHeader)
     }
 
@@ -149,6 +152,25 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
 
         setenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
         XCTAssertTrue(AppConfig.RateLimit.trustForwardedForHeader)
+    }
+
+
+    func testGlobalRateLimitBypassHeaderEmissionDefaultsFalse() {
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
+    }
+
+    func testGlobalRateLimitBypassHeaderEmissionParsesBooleanValues() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        XCTAssertTrue(AppConfig.RateLimit.emitBypassHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "false", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
+    }
+
+    func testGlobalRateLimitBypassHeaderEmissionFallsBackForUnknownValue() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "maybe", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
     }
 
 }
