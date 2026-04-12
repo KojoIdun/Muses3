@@ -4,6 +4,24 @@ import Vapor
 enum AppConfig {
     enum Auth {
         enum JWT {
+            enum BearerValidationFailureMode: String, Equatable {
+                case passthrough
+                case unauthorized
+                case unauthorizedTokenOnly
+            }
+
+            enum FailureTelemetryLevel: String, Equatable {
+                case none
+                case kind
+                case kindAndCode
+            }
+
+            enum StartupValidationMode: String, Equatable {
+                case off
+                case warn
+                case fail
+            }
+
             static var issuer: String {
                 normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
             }
@@ -32,6 +50,201 @@ enum AppConfig {
             /// verification-only windows when rotating active keys.
             static var previousSecretsByKeyID: [String: String] {
                 parseKeySecretMap(Environment.get("JWT_PREVIOUS_SIGNING_SECRETS"))
+            }
+
+            /// Determines middleware behavior when a bearer token is present but JWT validation fails.
+            /// - passthrough: leave request anonymous and continue chain (default for compatibility).
+            /// - unauthorized: fail request with 401 to avoid ambiguous anonymous fallback for malformed/stale tokens.
+            static var bearerValidationFailureMode: BearerValidationFailureMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_BEARER_FAILURE_MODE"))?.lowercased()
+                else {
+                    return .passthrough
+                }
+
+                switch raw {
+                case BearerValidationFailureMode.unauthorized.rawValue, "reject":
+                    return .unauthorized
+                case "invalid_token_only", "token_only":
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.unauthorizedTokenOnly.rawValue:
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.passthrough.rawValue:
+                    return .passthrough
+                default:
+                    return .passthrough
+                }
+            }
+
+            /// Controls JWT bearer validation failure telemetry metadata granularity:
+            /// - none: suppress failure kind/code metadata
+            /// - kind: emit only normalized failure kind
+            /// - kindAndCode: emit kind + specific error code (default)
+            static var failureTelemetryLevel: FailureTelemetryLevel {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_FAILURE_TELEMETRY_LEVEL"))?.lowercased()
+                else {
+                    return .kindAndCode
+                }
+
+                switch raw {
+                case FailureTelemetryLevel.none.rawValue, "off":
+                    return .none
+                case FailureTelemetryLevel.kind.rawValue:
+                    return .kind
+                case FailureTelemetryLevel.kindAndCode.rawValue, "detailed", "full":
+                    return .kindAndCode
+                default:
+                    return .kindAndCode
+                }
+            }
+
+            /// Controls startup-time JWT configuration validation behavior.
+            /// - off: skip proactive validation
+            /// - warn: log configuration failures but allow startup
+            /// - fail: abort startup on configuration failure
+            static var startupValidationMode: StartupValidationMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_STARTUP_VALIDATION_MODE"))?.lowercased()
+                else {
+                    return .warn
+                }
+
+                switch raw {
+                case StartupValidationMode.off.rawValue, "disabled":
+                    return .off
+                case StartupValidationMode.warn.rawValue, "log":
+                    return .warn
+                case StartupValidationMode.fail.rawValue, "strict", "enforce":
+                    return .fail
+                default:
+                    return .warn
+                }
+            }
+        }
+
+        enum RateLimit {
+
+        enum SubjectMode: String, Equatable {
+            case actorThenForwarded
+            case actorThenRemoteOnly
+            case remoteOnly
+        }
+            enum Profile: String, Equatable {
+                case conservative
+                case strict
+                case custom
+            }
+
+            /// Enables auth-route limiter middleware for public auth endpoints.
+            ///
+            /// Default is `false` to preserve behavior in environments that have not
+            /// opted into auth-rate limiting at route registration yet.
+            static var enabled: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_ENABLED"), defaultValue: false)
+            }
+
+            /// Optional profile for shipping starter auth-rate-limit policies.
+            /// - conservative: lower-friction defaults for gradual rollout
+            /// - strict: tighter login/signup controls for elevated abuse windows
+            /// - custom: requires explicit `AUTH_RATE_LIMIT_POLICIES`
+            static var profile: Profile {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_PROFILE"))?.lowercased() else {
+                    return .conservative
+                }
+
+                switch raw {
+                case Profile.conservative.rawValue:
+                    return .conservative
+                case Profile.strict.rawValue:
+                    return .strict
+                case Profile.custom.rawValue:
+                    return .custom
+                default:
+                    return .conservative
+                }
+            }
+
+            /// Effective policy map source used by auth route-limiter middleware.
+            ///
+            /// Precedence:
+            /// 1) explicit `AUTH_RATE_LIMIT_POLICIES`
+            /// 2) profile-derived defaults (unless profile is `custom`)
+            static var effectivePoliciesRaw: String? {
+                if let configured = policiesRaw {
+                    return configured
+                }
+
+                switch profile {
+                case .custom:
+                    return nil
+                case .conservative:
+                    return conservativePoliciesRaw
+                case .strict:
+                    return strictPoliciesRaw
+                }
+            }
+
+            private static var conservativePoliciesRaw: String {
+                [
+                    "/auth/login=8/60",
+                    "/auth/verify=8/60",
+                    "/auth/resend=4/300",
+                    "/auth/signup/start=4/300",
+                    "/auth/signup/resend=4/300"
+                ].joined(separator: ",")
+            }
+
+            private static var strictPoliciesRaw: String {
+                [
+                    "/auth/login=4/60",
+                    "/auth/verify=4/60",
+                    "/auth/resend=2/300",
+                    "/auth/signup/start=2/300",
+                    "/auth/signup/verify=3/300",
+                    "/auth/signup/resend=2/300",
+                    "/auth/signup/username/check=8/300"
+                ].joined(separator: ",")
+            }
+
+            /// Default limiter budget for auth routes when no per-path override exists.
+            static var maxRequests: Int {
+                let fallback = 10
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_REQUESTS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(1, parsed)
+            }
+
+            /// Default limiter rolling window in seconds.
+            static var windowSeconds: TimeInterval {
+                let fallback: TimeInterval = 60
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_WINDOW_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(1, parsed)
+            }
+
+            /// Comma-separated per-path overrides in the format:
+            /// `/auth/login=5/60,/auth/signup/*=20/300`
+            static var policiesRaw: String? {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
+            }
+
+            /// The middleware selector backend (`in_memory` default, `redis` optional).
+            static var backend: String {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_BACKEND")) ?? "in_memory"
+            }
+
+            /// Optional Redis URL for future distributed limiter backing store.
+            static var redisURL: String? {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_URL"))
+            }
+
+            /// Optional Redis key prefix (or default if omitted).
+            static var redisKeyPrefix: String {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX"))
+                    ?? AuthRateLimitRedisConfiguration.defaultKeyPrefix
             }
         }
 
@@ -74,6 +287,115 @@ enum AppConfig {
                 return nil
             }
             return value
+        }
+    }
+
+    enum RateLimit {
+
+        enum SubjectMode: String, Equatable {
+            case actorThenForwarded
+            case actorThenRemoteOnly
+            case remoteOnly
+        }
+        static var enabled: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_ENABLED"), defaultValue: true)
+        }
+
+        static var defaultLimitPerWindow: Int {
+            let fallback = 120
+            guard let parsed = Environment.get("GLOBAL_RATE_LIMIT_PER_WINDOW").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(1, parsed)
+        }
+
+        static var defaultWindowSeconds: Int {
+            let fallback = 60
+            guard let parsed = Environment.get("GLOBAL_RATE_LIMIT_WINDOW_SECONDS").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(1, parsed)
+        }
+
+        /// Comma-separated literal or prefix (`*`) path exemptions from global limiter.
+        /// Example: `/health,/compliance/*`
+        static var exemptPaths: [String] {
+            guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_EXEMPT_PATHS")) else {
+                return ["/health"]
+            }
+
+            let parsed = parseExemptPaths(raw)
+            return parsed.isEmpty ? ["/health"] : parsed
+        }
+
+        private static func parseExemptPaths(_ raw: String) -> [String] {
+            var output: [String] = []
+            var seen: Set<String> = []
+
+            for entry in raw.split(separator: ",", omittingEmptySubsequences: true) {
+                var candidate = String(entry).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard candidate.isEmpty == false else { continue }
+
+                let isPrefix = candidate.hasSuffix("*")
+                if isPrefix {
+                    candidate = String(candidate.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard candidate.isEmpty == false else { continue }
+                }
+
+                if candidate.hasPrefix("/") == false {
+                    candidate = "/\(candidate)"
+                }
+
+                if candidate.count > 1 {
+                    while candidate.hasSuffix("/") {
+                        candidate.removeLast()
+                    }
+                }
+
+                let normalized = isPrefix ? "\(candidate)*" : candidate
+                if seen.contains(normalized) {
+                    continue
+                }
+
+                seen.insert(normalized)
+                output.append(normalized)
+            }
+
+            return output
+        }
+
+        static var backend: String {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_BACKEND")) ?? "in_memory"
+        }
+
+        static var redisURL: String? {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"))
+        }
+
+        static var redisKeyPrefix: String {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX"))
+                ?? GlobalRateLimitRedisConfiguration.defaultKeyPrefix
+        }
+
+        static var subjectMode: SubjectMode {
+            guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_SUBJECT_MODE"))?.lowercased() else {
+                return .actorThenForwarded
+            }
+
+            switch raw {
+            case SubjectMode.actorThenForwarded.rawValue.lowercased(), "actor_forwarded", "default":
+                return .actorThenForwarded
+            case SubjectMode.actorThenRemoteOnly.rawValue.lowercased(), "actor_remote", "remote_no_forwarded":
+                return .actorThenRemoteOnly
+            case SubjectMode.remoteOnly.rawValue.lowercased(), "remote_only":
+                return .remoteOnly
+            default:
+                return .actorThenForwarded
+            }
+        }
+
+        static var trustForwardedForHeader: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR"), defaultValue: true)
         }
     }
 

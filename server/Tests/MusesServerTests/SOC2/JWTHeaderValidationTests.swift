@@ -108,6 +108,49 @@ final class JWTHeaderValidationTests: XCTestCase {
         XCTAssertEqual(claims.aud, baseConfig.audience)
     }
 
+    func testValidateRejectsKidWithIllegalCharacters() throws {
+        let token = try issueToken(
+            header: ["alg": "HS256", "typ": "JWT", "kid": "kid with spaces"],
+            secret: baseConfig.signingSecret,
+            config: baseConfig
+        )
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(token, config: baseConfig)) { error in
+            guard case JWTManager.ValidationError.invalidKeyID = error else {
+                return XCTFail("Expected invalidKeyID, got \(error)")
+            }
+        }
+    }
+
+    func testValidateRejectsUnknownKidBeforeSignatureFallback() throws {
+        let unknownKidToken = try issueToken(
+            header: ["alg": "HS256", "typ": "JWT", "kid": "kid-unknown"],
+            secret: baseConfig.signingSecret,
+            config: baseConfig
+        )
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(unknownKidToken, config: baseConfig)) { error in
+            guard case JWTManager.ValidationError.unknownKeyID = error else {
+                return XCTFail("Expected unknownKeyID, got \(error)")
+            }
+        }
+    }
+
+    func testValidateRejectsOversizedKid() throws {
+        let oversizedKid = String(repeating: "a", count: 129)
+        let token = try issueToken(
+            header: ["alg": "HS256", "typ": "JWT", "kid": oversizedKid],
+            secret: baseConfig.signingSecret,
+            config: baseConfig
+        )
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(token, config: baseConfig)) { error in
+            guard case JWTManager.ValidationError.invalidKeyID = error else {
+                return XCTFail("Expected invalidKeyID, got \(error)")
+            }
+        }
+    }
+
     func testValidateRejectsMalformedHeaderPayload() throws {
         let payloadClaims = JWTManager.makeAccessClaims(
             userID: UUID(),

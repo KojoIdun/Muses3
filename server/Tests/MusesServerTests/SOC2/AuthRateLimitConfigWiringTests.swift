@@ -1,0 +1,158 @@
+import XCTest
+import XCTVapor
+@testable import MusesServer
+
+final class AuthRateLimitConfigWiringTests: XCTestCase {
+    override func tearDown() {
+        unsetenv("AUTH_RATE_LIMIT_ENABLED")
+        unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
+        unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+        unsetenv("AUTH_RATE_LIMIT_BACKEND")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+        super.tearDown()
+    }
+
+    private func configuredMiddlewareIfEnabled() -> AuthRateLimitMiddleware? {
+        guard AppConfig.Auth.RateLimit.enabled else {
+            return nil
+        }
+
+        return AuthRateLimitMiddleware(
+            store: AuthRateLimitBackendSelector.makeStore(logger: .init(label: "auth.rate-limit.config.tests")),
+            maxRequests: AppConfig.Auth.RateLimit.maxRequests,
+            windowSeconds: AppConfig.Auth.RateLimit.windowSeconds,
+            pathPolicies: AuthRateLimitMiddleware.parsePolicies(AppConfig.Auth.RateLimit.effectivePoliciesRaw)
+        )
+    }
+
+    func testDisabledConfigDoesNotApplyLimiterMiddleware() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "false", 1)
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Remaining"))
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Remaining"))
+        })
+    }
+
+    func testEnabledConfigAppliesLimiterMiddleware() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+            let payload = try response.content.decode([String: String].self)
+            XCTAssertEqual(payload["error"], "auth_rate_limit_exceeded")
+        })
+    }
+
+    func testEnabledConfigSupportsPolicyOverride() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_POLICIES", "/auth/login=2/60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testEnabledConservativeProfileAppliesDefaultPolicyForLogin() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_PROFILE", "conservative", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "100", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        for _ in 0..<8 {
+            try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+                XCTAssertEqual(response.status, .ok)
+            })
+        }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testEnabledStrictProfileAppliesStricterPolicyForLogin() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "100", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        for _ in 0..<4 {
+            try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+                XCTAssertEqual(response.status, .ok)
+            })
+        }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+}
