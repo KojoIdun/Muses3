@@ -446,3 +446,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): JWT failure telemetry granularity is now configurable (`JWT_FAILURE_TELEMETRY_LEVEL` none/kind/kindAndCode); tests prove metadata shaping only and no auth decision regressions.
 - Round proof (2026-04-12): JWT startup validation now runs during bootstrap with configurable strictness (`JWT_STARTUP_VALIDATION_MODE`), and tests prove off/warn compatibility plus deterministic fail-mode blocking on invalid config.
 - Round proof (2026-04-12): Auth limiter now returns stable decision metadata headers (`X-Auth-RateLimit-Remaining`, `X-Auth-RateLimit-Reset`, `Retry-After`) and supports per-path policy parsing without breaking default middleware behavior.
+- Round proof (2026-04-12): Global limiter bypass-header observability coverage expanded to prove compatibility invariants for disabled limiter, exact/wildcard exempt matches, and non-exempt 429 responses.
+
+## Round signal updates (2026-04-12, global bypass-header compatibility proof expansion pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed/global Redis limiter migration remains unstarted for concrete Redis persistence. | No new Redis adapter or distributed counter implementation was added in `Core/Security/RateLimiter.swift`; current runtime behavior still uses existing in-memory/deferred store path. |
+| in_progress | D7 global limiter rollout proof is in progress with expanded compatibility and header-shape regression assertions. | Added additional SOC2 tests for disabled-limiter behavior, wildcard/trailing-slash exempt matching under bypass emission, and non-exempt 429 header/payload invariants. |
+| finished | D7 bypass-header observability controls are now regression-proven to be non-breaking by default and scoped-only when enabled. | Added explicit tests proving (1) default/off config emits no bypass header, (2) disabled limiter never emits bypass header even if emission flag is true, and (3) non-exempt paths never receive bypass headers, including 429 responses. |
+
+## Round non-breakage proof checklist (2026-04-12, global bypass-header compatibility proof expansion)
+
+- [x] Added regression tests that encode this round’s behavior expansion for global bypass-header observability.
+- [x] Proved default compatibility: unset `GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS` keeps bypass headers disabled.
+- [x] Proved disabled-mode compatibility: `GLOBAL_RATE_LIMIT_ENABLED=false` emits no bypass header even when bypass emission is enabled.
+- [x] Proved enforced-route compatibility: non-exempt success and `429` responses continue without `X-RateLimit-Bypass` leakage.
+- [x] Proved path normalization compatibility for observability mode: exact trailing-slash and wildcard exempt routes emit bypass marker only when explicitly enabled.
+- [x] Preserved payload contract on throttled responses (`{"error":"rate_limit_exceeded"}` and `Retry-After`) while adding observability-only assertions.
+- [x] Extended boolean-alias parsing tests for global bypass-header config (`1/yes/on` and `0/no/off`) to prove parser compatibility with existing `AppConfig.parseBool` conventions.
+- [x] Added mutation-safety regression for invalid exempt wildcard config (`*`) proving bypass header is not emitted and limiter enforcement remains deterministic.
+- [x] Added forwarded-header coexistence regression proving bypass observability does not alter subject-key limiter behavior.

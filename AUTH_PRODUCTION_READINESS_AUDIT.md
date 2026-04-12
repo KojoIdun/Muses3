@@ -705,3 +705,13 @@ For each phase, promotion requires:
 3. **Operational readiness**: dashboards + alerts + runbooks updated.
 4. **Rollback ready**: feature flags and rollback sequence tested in staging.
 5. **Sign-off**: backend lead, iOS lead, and security reviewer approval.
+
+### Global bypass-header compatibility proof expansion (2026-04-12)
+
+- Expanded global limiter regression coverage to prove bypass observability remains opt-in and non-breaking.
+- Added disabled-mode proof that bypass headers are never emitted when global limiting is off, even if bypass emission config is enabled.
+- Added exact trailing-slash and wildcard exempt-route proof that `X-RateLimit-Bypass: true` appears only for exempt requests when explicitly enabled.
+- Added non-exempt throttling proof that `X-RateLimit-Bypass` is absent on both allowed and `429` responses while existing throttle payload/header contract remains intact (`Retry-After`, `{"error":"rate_limit_exceeded"}`).
+- Added boolean alias coverage for bypass-header config parsing so rollout env values align with existing app-config conventions (`true/false`, `1/0`, `yes/no`, `on/off`).
+- Added regression proving invalid wildcard-only exempt config does not create false-positive bypass observability markers.
+- Added regression proving forwarded-header subject derivation behavior remains unchanged by bypass observability settings.

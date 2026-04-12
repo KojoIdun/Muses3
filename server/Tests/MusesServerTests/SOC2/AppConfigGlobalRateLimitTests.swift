@@ -168,6 +168,28 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
     }
 
+    func testGlobalRateLimitBypassHeaderEmissionParsesTruthyAliases() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "1", 1)
+        XCTAssertTrue(AppConfig.RateLimit.emitBypassHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "yes", 1)
+        XCTAssertTrue(AppConfig.RateLimit.emitBypassHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "on", 1)
+        XCTAssertTrue(AppConfig.RateLimit.emitBypassHeaders)
+    }
+
+    func testGlobalRateLimitBypassHeaderEmissionParsesFalsyAliases() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "0", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "no", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "off", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
+    }
+
     func testGlobalRateLimitBypassHeaderEmissionFallsBackForUnknownValue() {
         setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "maybe", 1)
         XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
