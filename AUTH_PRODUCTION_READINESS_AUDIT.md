@@ -64,6 +64,11 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - JWT issue/verify paths now validate active signing secret and previous-key map configuration before processing tokens.
 - Invalid previous-key identifiers/secrets now fail fast with explicit errors to prevent ambiguous runtime fallback behavior during rotation windows.
 
+### Refresh sid-correlation update (2026-04-12)
+
+- Refresh rotation now fails fast if rotated refresh-row id is unavailable instead of silently minting JWTs with synthetic fallback IDs.
+- Added contract tests that assert refresh-issued JWT `sid` correlates to the active persisted refresh-family row id and that replayed refresh tokens leave no active family rows.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

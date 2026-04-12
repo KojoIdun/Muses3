@@ -161,6 +161,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D4 key-rotation rollout hardening remains in progress pending production canary validation. | Added JWT configuration validation for signing secret + previous key map normalization/validation and expanded dedicated tests. |
 | finished | D4 JWT config now fails fast on invalid signing/previous-key configuration before token acceptance paths proceed. | New `JWTConfigurationValidationTests` cover blank secrets, invalid previous-key IDs, blank previous secrets, trimmed-map acceptance, and duplicate-key skip behavior. |
 
+## Round signal updates (2026-04-12, refresh sid-correlation + replay-guard contract pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 refresh contract hardening remains in progress pending unrestricted CI execution. | Added sid-correlation and replay-guard assertions at service + route boundaries for refresh bundle issuance. |
+| finished | D6 refresh JWT `sid` now fails fast when rotated refresh row id is missing and is regression-proven to correlate with active row identity. | `rotateAuthTokenBundle` now rejects missing `recordID` and new tests assert JWT sid == active refresh row id plus replay non-active guarantees. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -173,6 +181,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added JWT key-id strictness tests proving unknown/invalid `kid` values reject deterministically without active-secret fallback.
 - [x] Removed legacy-named refresh rotation entrypoint usage and added refresh bundle contract tests to prove non-breakage.
 - [x] Added JWT configuration validation tests proving invalid signing/previous-key config is rejected deterministically.
+- [x] Added refresh sid-correlation + replay-guard contract tests and fail-fast missing-recordID guard in rotation path.
 
 ## Round verification notes
 
@@ -256,3 +265,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): JWT verifier now rejects unknown key IDs with `unknownKeyID` and invalid key IDs with `invalidKeyID` instead of attempting active-secret fallback.
 - Round proof (2026-04-12): Refresh rotation now uses `rotateAuthTokenBundle` naming consistently across controller/service/tests; added route/service contract tests proving JWT+refresh response shape and invalid-token non-mutation behavior.
 - Round proof (2026-04-12): JWT configuration is now validated before issue/verify paths; invalid active secret or invalid previous-key configuration fails fast with explicit validation errors.
+- Round proof (2026-04-12): Refresh JWT `sid` is now asserted to match persisted active refresh row identity in both service and route flows; replay attempts are proven to leave no active family rows.

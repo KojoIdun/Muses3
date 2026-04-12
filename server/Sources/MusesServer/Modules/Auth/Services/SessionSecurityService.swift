@@ -272,7 +272,9 @@ enum SessionSecurityService {
             req: req
         )
 
-        let familySessionID = rotatedFamilyToken.recordID ?? UUID()
+        guard let familySessionID = rotatedFamilyToken.recordID else {
+            throw Abort(.internalServerError, reason: "Refresh token row identifier missing after rotation")
+        }
         let accessToken = try JWTManager.issueAccessToken(
             userID: rotatedFamilyToken.userID,
             sessionID: familySessionID,
