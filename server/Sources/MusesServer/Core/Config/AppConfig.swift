@@ -10,6 +10,12 @@ enum AppConfig {
                 case unauthorizedTokenOnly
             }
 
+            enum FailureTelemetryLevel: String, Equatable {
+                case none
+                case kind
+                case kindAndCode
+            }
+
             static var issuer: String {
                 normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
             }
@@ -61,6 +67,29 @@ enum AppConfig {
                     return .passthrough
                 default:
                     return .passthrough
+                }
+            }
+
+            /// Controls JWT bearer validation failure telemetry metadata granularity:
+            /// - none: suppress failure kind/code metadata
+            /// - kind: emit only normalized failure kind
+            /// - kindAndCode: emit kind + specific error code (default)
+            static var failureTelemetryLevel: FailureTelemetryLevel {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_FAILURE_TELEMETRY_LEVEL"))?.lowercased()
+                else {
+                    return .kindAndCode
+                }
+
+                switch raw {
+                case FailureTelemetryLevel.none.rawValue, "off":
+                    return .none
+                case FailureTelemetryLevel.kind.rawValue:
+                    return .kind
+                case FailureTelemetryLevel.kindAndCode.rawValue, "detailed", "full":
+                    return .kindAndCode
+                default:
+                    return .kindAndCode
                 }
             }
         }

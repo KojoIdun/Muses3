@@ -209,6 +209,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D4 telemetry adoption remains in progress pending alert routing on granular JWT failure codes. | Added stable per-error JWT failure code mapping and middleware logging metadata emission for those codes. |
 | finished | D4 JWT failure-code taxonomy is now explicit and regression-proven for manager + middleware telemetry paths. | Added `validationFailureCode` mappings and dedicated middleware test coverage validating failure-code emission across malformed/claim/timing/config scenarios. |
 
+## Round signal updates (2026-04-12, JWT telemetry-level control pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 observability rollout remains in progress pending production choice of JWT telemetry granularity (`none` vs `kind` vs `kindAndCode`). | Added env-driven telemetry level parsing and middleware-level metadata shaping controls. |
+| finished | D4 JWT failure telemetry granularity controls are now implemented and regression-proven. | Added config + middleware tests proving suppression/partial/full metadata emission without auth behavior changes. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -227,6 +235,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added token-only strict bearer mode proving claim/timing mismatches remain non-breaking anonymous passthrough.
 - [x] Added JWT failure metadata logging while preserving anonymous behavior semantics for non-rejected paths.
 - [x] Added granular JWT failure-code metadata without changing existing auth decision outcomes.
+- [x] Added JWT telemetry-level controls that preserve bearer rejection/passthrough semantics across modes.
 
 ## Round verification notes
 
@@ -316,3 +325,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): JWT validation failures are now classified by kind and middleware token-only strict mode (`unauthorizedTokenOnly`) enforces `401` for integrity/config failures while keeping claim/timing mismatches anonymous for rollout-safe behavior.
 - Round proof (2026-04-12): JWT bearer validation failures now emit stable logging metadata (`jwt_validation_failure_kind`, `jwt_bearer_failure_mode`) and tests prove non-breaking passthrough/authentication semantics are unchanged.
 - Round proof (2026-04-12): JWT bearer failure telemetry now includes stable per-error codes (`jwt_validation_failure_code`), with manager/middleware tests proving consistent mappings and unchanged rejection/passthrough behavior.
+- Round proof (2026-04-12): JWT failure telemetry granularity is now configurable (`JWT_FAILURE_TELEMETRY_LEVEL` none/kind/kindAndCode); tests prove metadata shaping only and no auth decision regressions.

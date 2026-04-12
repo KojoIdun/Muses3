@@ -98,6 +98,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - JWT middleware now records `jwt_validation_failure_code` alongside existing failure kind/mode metadata.
 - Added regression tests proving failure-code emission and confirming existing rejection/passthrough behavior remains unchanged.
 
+### JWT telemetry-level control update (2026-04-12)
+
+- Added `JWT_FAILURE_TELEMETRY_LEVEL` parsing with supported levels: `none`, `kind`, and `kindAndCode` (`full`/`detailed` alias).
+- JWT middleware now shapes failure metadata according to the configured telemetry level while preserving bearer auth decision logic.
+- Added config + middleware regression tests proving telemetry suppression/partial/full emission behavior without changing authentication outcomes.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

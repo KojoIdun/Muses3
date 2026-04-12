@@ -171,6 +171,90 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
         })
     }
 
+    func testFailureTelemetryLevelNoneSuppressesKindAndCode() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "telemetry-secret"
+        )
+        let app = makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .passthrough,
+                failureTelemetryLevel: .none
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "telemetry-probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: "bad")
+        }, afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            let payload = try response.content.decode(TelemetryProbeResponse.self)
+            XCTAssertFalse(payload.isAuthenticated)
+            XCTAssertNil(payload.jwtFailureKind)
+            XCTAssertNil(payload.jwtFailureCode)
+            XCTAssertEqual(payload.jwtFailureMode, "passthrough")
+        })
+    }
+
+    func testFailureTelemetryLevelKindEmitsKindWithoutCode() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "telemetry-secret"
+        )
+        let app = makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .passthrough,
+                failureTelemetryLevel: .kind
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "telemetry-probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: "bad")
+        }, afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            let payload = try response.content.decode(TelemetryProbeResponse.self)
+            XCTAssertFalse(payload.isAuthenticated)
+            XCTAssertEqual(payload.jwtFailureKind, "token_integrity")
+            XCTAssertNil(payload.jwtFailureCode)
+            XCTAssertEqual(payload.jwtFailureMode, "passthrough")
+        })
+    }
+
+    func testFailureTelemetryLevelKindAndCodeEmitsBothValues() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "telemetry-secret"
+        )
+        let app = makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .passthrough,
+                failureTelemetryLevel: .kindAndCode
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "telemetry-probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: "bad")
+        }, afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            let payload = try response.content.decode(TelemetryProbeResponse.self)
+            XCTAssertFalse(payload.isAuthenticated)
+            XCTAssertEqual(payload.jwtFailureKind, "token_integrity")
+            XCTAssertEqual(payload.jwtFailureCode, "malformed_token")
+            XCTAssertEqual(payload.jwtFailureMode, "passthrough")
+        })
+    }
+
     private func issueToken(
         header: [String: String],
         claims: JWTManager.AccessTokenClaims,

@@ -94,10 +94,17 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
         case unauthorizedTokenOnly
     }
 
+    enum FailureTelemetryLevel: Equatable {
+        case none
+        case kind
+        case kindAndCode
+    }
+
     private let config: JWTManager.Configuration
     private let allowedClockSkewSeconds: Int
     private let requiredAnyScope: Set<String>
     private let bearerValidationFailureMode: BearerValidationFailureMode
+    private let failureTelemetryLevel: FailureTelemetryLevel
 
     init(
         config: JWTManager.Configuration = JWTManager.configuration(),
@@ -112,6 +119,16 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             case .unauthorizedTokenOnly:
                 return .unauthorizedTokenOnly
             }
+        }(),
+        failureTelemetryLevel: FailureTelemetryLevel = {
+            switch AppConfig.Auth.JWT.failureTelemetryLevel {
+            case .none:
+                return .none
+            case .kind:
+                return .kind
+            case .kindAndCode:
+                return .kindAndCode
+            }
         }()
     ) {
         self.config = config
@@ -122,6 +139,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 .filter { $0.isEmpty == false }
         )
         self.bearerValidationFailureMode = bearerValidationFailureMode
+        self.failureTelemetryLevel = failureTelemetryLevel
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
@@ -157,11 +175,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             let failureKind = JWTManager.classifyValidationFailure(error)
             let failureCode = JWTManager.validationFailureCode(error)
             var logging = request.loggingContext
-            logging = logging.merging([
-                "jwt_validation_failure_kind": failureKind.telemetryLabel,
-                "jwt_validation_failure_code": failureCode,
-                "jwt_bearer_failure_mode": failureModeLabel
-            ])
+            logging = logging.merging(makeFailureMetadata(kind: failureKind, code: failureCode))
             request.loggingContext = logging
 
             if shouldRejectValidationFailure(error) {
@@ -208,6 +222,27 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             return "unauthorized"
         case .unauthorizedTokenOnly:
             return "unauthorized_token_only"
+        }
+    }
+
+    private func makeFailureMetadata(
+        kind: JWTManager.ValidationFailureKind,
+        code: String
+    ) -> [String: String] {
+        var metadata: [String: String] = [
+            "jwt_bearer_failure_mode": failureModeLabel
+        ]
+
+        switch failureTelemetryLevel {
+        case .none:
+            return metadata
+        case .kind:
+            metadata["jwt_validation_failure_kind"] = kind.telemetryLabel
+            return metadata
+        case .kindAndCode:
+            metadata["jwt_validation_failure_kind"] = kind.telemetryLabel
+            metadata["jwt_validation_failure_code"] = code
+            return metadata
         }
     }
 }

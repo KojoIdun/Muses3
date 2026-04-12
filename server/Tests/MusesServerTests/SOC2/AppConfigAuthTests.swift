@@ -15,6 +15,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("JWT_ACTIVE_KID")
         unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
         unsetenv("JWT_BEARER_FAILURE_MODE")
+        unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
         super.tearDown()
     }
 
@@ -198,5 +199,39 @@ final class AppConfigAuthTests: XCTestCase {
     func testJWTBearerFailureModeAcceptsEnumLiteral() {
         setenv("JWT_BEARER_FAILURE_MODE", "unauthorizedTokenOnly", 1)
         XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTFailureTelemetryLevelDefaultsToKindAndCode() {
+        unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsNoneAndAlias() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "none", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .none)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "off", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .none)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsKind() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "kind", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kind)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsKindAndCodeAliases() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "kindAndCode", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "full", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "detailed", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTFailureTelemetryLevelFallsBackForUnknownValue() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "nope", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
     }
 }
