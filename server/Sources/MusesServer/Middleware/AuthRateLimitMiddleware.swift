@@ -41,7 +41,11 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
         if isExempt(path: path) {
-            return try await next.respond(to: req)
+            let response = try await next.respond(to: req)
+            if AppConfig.Auth.RateLimit.emitBypassHeaders {
+                response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass", value: "true")
+            }
+            return response
         }
 
         let subject = rateLimitSubject(for: req)

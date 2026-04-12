@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth limiter exemption controls + path normalization hardening**.
+- Next coding target: **D7 auth limiter exempt-route bypass observability controls**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -314,6 +314,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 auth limiter rollout now includes exemption-path parsing and normalized exact/prefix bypass controls. | Added `AUTH_RATE_LIMIT_EXEMPT_PATHS` parsing/normalization in config and middleware bypass matching with exact/prefix handling. |
 | finished | D7 auth limiter exemption behavior is now regression-covered for default empty, wildcard-sanitized, exact, and prefix cases. | Added config + middleware tests proving exempt routes bypass limiter and invalid wildcard config does not disable enforcement. |
 
+
+## Round signal updates (2026-04-12, auth limiter bypass-header control pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete distributed Redis persistence remains unstarted. | Auth/global distributed stores remain deferred-shim mode while rollout scaffolding lands. |
+| in_progress | D7 auth limiter rollout now includes optional exempt-route bypass observability headers. | Added `AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS` config and middleware behavior for explicit bypass header emission on exempt routes. |
+| finished | D7 bypass observability behavior is regression-covered without changing default header contract. | Added config + middleware tests proving default no-bypass-header behavior, opt-in bypass header emission, and no bypass header leakage to non-exempt routes. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -344,6 +353,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added global limiter subject-mode + forwarded-header trust controls with regression tests proving default compatibility and deterministic behavior across trust/mode settings.
 - [x] Added auth limiter subject-mode + forwarded-header trust controls with regression tests proving default remote-only compatibility and deterministic forwarded/trust-disabled behavior.
 - [x] Added auth limiter exemption parsing + normalized matching with regression tests proving exempt bypass and invalid-config non-breakage behavior.
+- [x] Added opt-in auth limiter bypass-header emission with tests proving default header-shape compatibility and no bypass-header leakage on non-exempt routes.
 
 ## Round verification notes
 

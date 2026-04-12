@@ -172,6 +172,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Auth limiter middleware now supports normalized exact/prefix exemption checks before evaluating limiter buckets.
 - Added regressions proving exempt-route bypass behavior and safe fallback enforcement when exemption config is invalid.
 
+### Auth limiter bypass-header observability update (2026-04-12)
+
+- Added optional exempt-route bypass observability header control (`AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS`) for staged diagnostics.
+- Auth limiter now emits `X-Auth-RateLimit-Bypass: true` only for exempt-route bypasses when explicitly enabled.
+- Added regressions proving default header-shape compatibility and no bypass-header leakage onto non-exempt enforced routes.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

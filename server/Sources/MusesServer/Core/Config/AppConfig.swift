@@ -317,6 +317,12 @@ enum AppConfig {
             static var trustForwardedForHeader: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR"), defaultValue: false)
             }
+
+            /// Emits explicit bypass marker headers for exempt auth paths.
+            /// Defaults false to preserve prior response-header shape by default.
+            static var emitBypassHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS"), defaultValue: false)
+            }
         }
 
         /// Maximum number of concurrently active sessions per user.

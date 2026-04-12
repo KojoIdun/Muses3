@@ -28,6 +28,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         super.tearDown()
     }
 
@@ -296,6 +297,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
 
         XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
         XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
@@ -430,6 +432,7 @@ final class AppConfigAuthTests: XCTestCase {
 
     func testAuthRateLimitForwardedTrustDefaultsFalse() {
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         XCTAssertFalse(AppConfig.Auth.RateLimit.trustForwardedForHeader)
     }
 
@@ -455,6 +458,32 @@ final class AppConfigAuthTests: XCTestCase {
     func testAuthRateLimitExemptPathsSkipsInvalidWildcardOnlyEntry() {
         setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "*,/auth/health", 1)
         XCTAssertEqual(AppConfig.Auth.RateLimit.exemptPaths, ["/auth/health"])
+    }
+
+
+    func testAuthRateLimitBypassHeaderEmissionDefaultsFalse() {
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassHeaders)
+    }
+
+    func testAuthRateLimitBypassHeaderEmissionParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "false", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassHeaders)
+    }
+
+
+    func testAuthRateLimitBypassHeaderEmissionFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "sometimes", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassHeaders)
+    }
+
+
+    func testAuthRateLimitBypassHeaderEmissionAcceptsOnAlias() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "on", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassHeaders)
     }
 
 }
