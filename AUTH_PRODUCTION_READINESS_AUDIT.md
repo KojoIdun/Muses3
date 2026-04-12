@@ -166,6 +166,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Added auth forwarded-header trust toggle (`AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR`) with default false to avoid implicit spoofable-header dependence.
 - Added regressions proving default remote-only compatibility and deterministic behavior for forwarded trusted and trust-disabled modes.
 
+### Auth limiter exemption normalization update (2026-04-12)
+
+- Added auth limiter exemption-path parsing (`AUTH_RATE_LIMIT_EXEMPT_PATHS`) with normalization/dedup safeguards (leading slash normalization, trailing slash trimming, wildcard sanitation).
+- Auth limiter middleware now supports normalized exact/prefix exemption checks before evaluating limiter buckets.
+- Added regressions proving exempt-route bypass behavior and safe fallback enforcement when exemption config is invalid.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

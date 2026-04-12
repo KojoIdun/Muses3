@@ -39,8 +39,12 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
 
-        let subject = rateLimitSubject(for: req)
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
+        if isExempt(path: path) {
+            return try await next.respond(to: req)
+        }
+
+        let subject = rateLimitSubject(for: req)
         let key = "\(subject)|\(path)" // Combine to enforce limits per network subject per endpoint.
         let policy = policy(for: path)
 
@@ -88,6 +92,42 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             .split(separator: ",", omittingEmptySubsequences: true)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .first(where: { $0.isEmpty == false })
+    }
+
+    private func isExempt(path: String) -> Bool {
+        let normalizedPath = normalizePath(path)
+
+        for exempt in AppConfig.Auth.RateLimit.exemptPaths {
+            if exempt.hasSuffix("*") {
+                let prefix = normalizePath(String(exempt.dropLast()))
+                if normalizedPath.hasPrefix(prefix) {
+                    return true
+                }
+                continue
+            }
+
+            if normalizePath(exempt) == normalizedPath {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    private func normalizePath(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "/" }
+        if value.hasPrefix("/") == false {
+            value = "/\(value)"
+        }
+
+        if value.count > 1 {
+            while value.hasSuffix("/") {
+                value.removeLast()
+            }
+        }
+
+        return value
     }
 
     private func policy(for path: String) -> Policy {

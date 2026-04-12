@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth limiter subject-mode + forwarded-header trust hardening**.
+- Next coding target: **D7 auth limiter exemption controls + path normalization hardening**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -305,6 +305,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 auth limiter rollout now includes subject-key strategy and forwarded-header trust controls. | Added `AUTH_RATE_LIMIT_SUBJECT_MODE` and `AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR` and wired middleware subject derivation accordingly. |
 | finished | D7 auth limiter non-breaking subject behavior is now regression-covered across remote-only and forwarded modes. | Added app-config and middleware wiring tests proving default remote behavior compatibility plus forwarded-trusted and trust-disabled outcomes. |
 
+
+## Round signal updates (2026-04-12, auth limiter exemption normalization pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed persistence remains unstarted. | Auth/global distributed backends remain deferred-shim mode in this phase. |
+| in_progress | D7 auth limiter rollout now includes exemption-path parsing and normalized exact/prefix bypass controls. | Added `AUTH_RATE_LIMIT_EXEMPT_PATHS` parsing/normalization in config and middleware bypass matching with exact/prefix handling. |
+| finished | D7 auth limiter exemption behavior is now regression-covered for default empty, wildcard-sanitized, exact, and prefix cases. | Added config + middleware tests proving exempt routes bypass limiter and invalid wildcard config does not disable enforcement. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -334,6 +343,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Hardened global limiter exemption parsing/matching with normalization + regression tests proving path-safety changes do not break default or exempt behavior contracts.
 - [x] Added global limiter subject-mode + forwarded-header trust controls with regression tests proving default compatibility and deterministic behavior across trust/mode settings.
 - [x] Added auth limiter subject-mode + forwarded-header trust controls with regression tests proving default remote-only compatibility and deterministic forwarded/trust-disabled behavior.
+- [x] Added auth limiter exemption parsing + normalized matching with regression tests proving exempt bypass and invalid-config non-breakage behavior.
 
 ## Round verification notes
 

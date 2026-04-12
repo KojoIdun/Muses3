@@ -21,6 +21,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
         unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_EXEMPT_PATHS")
         unsetenv("AUTH_RATE_LIMIT_PROFILE")
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
@@ -288,6 +289,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
         unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_EXEMPT_PATHS")
         unsetenv("AUTH_RATE_LIMIT_PROFILE")
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
@@ -369,6 +371,7 @@ final class AppConfigAuthTests: XCTestCase {
 
     func testAuthRateLimitEffectivePoliciesUsesConservativeProfileByDefault() {
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_EXEMPT_PATHS")
         unsetenv("AUTH_RATE_LIMIT_PROFILE")
 
         XCTAssertEqual(
@@ -379,6 +382,7 @@ final class AppConfigAuthTests: XCTestCase {
 
     func testAuthRateLimitEffectivePoliciesUsesStrictProfileWhenConfigured() {
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_EXEMPT_PATHS")
         setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
 
         XCTAssertEqual(
@@ -396,6 +400,7 @@ final class AppConfigAuthTests: XCTestCase {
 
     func testAuthRateLimitEffectivePoliciesIsNilForCustomProfileWithoutConfig() {
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_EXEMPT_PATHS")
         setenv("AUTH_RATE_LIMIT_PROFILE", "custom", 1)
 
         XCTAssertNil(AppConfig.Auth.RateLimit.effectivePoliciesRaw)
@@ -434,6 +439,22 @@ final class AppConfigAuthTests: XCTestCase {
 
         setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "false", 1)
         XCTAssertFalse(AppConfig.Auth.RateLimit.trustForwardedForHeader)
+    }
+
+
+    func testAuthRateLimitExemptPathsDefaultsToEmpty() {
+        unsetenv("AUTH_RATE_LIMIT_EXEMPT_PATHS")
+        XCTAssertTrue(AppConfig.Auth.RateLimit.exemptPaths.isEmpty)
+    }
+
+    func testAuthRateLimitExemptPathsNormalizeAndDeduplicateEntries() {
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "auth/public, /auth/public/, /auth/public/*, /auth/public/*", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.exemptPaths, ["/auth/public", "/auth/public*"])
+    }
+
+    func testAuthRateLimitExemptPathsSkipsInvalidWildcardOnlyEntry() {
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "*,/auth/health", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.exemptPaths, ["/auth/health"])
     }
 
 }

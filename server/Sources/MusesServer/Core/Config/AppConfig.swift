@@ -236,6 +236,49 @@ enum AppConfig {
                 normalizedString(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
             }
 
+            /// Optional auth-limiter exemption paths (exact or prefix `*`).
+            /// Example: `/auth/health,/auth/public/*`
+            static var exemptPaths: [String] {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_EXEMPT_PATHS")) else {
+                    return []
+                }
+
+                return parseExemptPaths(raw)
+            }
+
+            private static func parseExemptPaths(_ raw: String) -> [String] {
+                var output: [String] = []
+                var seen: Set<String> = []
+
+                for entry in raw.split(separator: ",", omittingEmptySubsequences: true) {
+                    var candidate = String(entry).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard candidate.isEmpty == false else { continue }
+
+                    let isPrefix = candidate.hasSuffix("*")
+                    if isPrefix {
+                        candidate = String(candidate.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard candidate.isEmpty == false else { continue }
+                    }
+
+                    if candidate.hasPrefix("/") == false {
+                        candidate = "/\(candidate)"
+                    }
+
+                    if candidate.count > 1 {
+                        while candidate.hasSuffix("/") {
+                            candidate.removeLast()
+                        }
+                    }
+
+                    let normalized = isPrefix ? "\(candidate)*" : candidate
+                    guard seen.contains(normalized) == false else { continue }
+                    seen.insert(normalized)
+                    output.append(normalized)
+                }
+
+                return output
+            }
+
             /// The middleware selector backend (`in_memory` default, `redis` optional).
             static var backend: String {
                 normalizedString(Environment.get("AUTH_RATE_LIMIT_BACKEND")) ?? "in_memory"
