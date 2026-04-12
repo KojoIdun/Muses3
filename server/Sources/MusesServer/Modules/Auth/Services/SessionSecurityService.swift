@@ -45,7 +45,7 @@ enum SessionSecurityService {
             }
         }
 
-        let token = try TokenGenerator.makeSessionToken()
+        let token = TokenGenerator.issueSessionHandle()
         let expiresAt = TokenGenerator.defaultExpiry()
         let session = Session(userID: userID, token: token, expiresAt: expiresAt, lastSeenAt: Date())
         try await session.save(on: req.db)
