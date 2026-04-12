@@ -104,6 +104,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - JWT middleware now shapes failure metadata according to the configured telemetry level while preserving bearer auth decision logic.
 - Added config + middleware regression tests proving telemetry suppression/partial/full emission behavior without changing authentication outcomes.
 
+### JWT startup validation control update (2026-04-12)
+
+- Added `JWT_STARTUP_VALIDATION_MODE` (`off`/`warn`/`fail`) to control proactive startup-time JWT configuration validation.
+- Bootstrap now validates JWT configuration at startup using the selected mode, enabling deterministic fail-fast in strict environments.
+- Added tests proving off/warn compatibility and fail-mode blocking for invalid signing/previous-key configuration.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

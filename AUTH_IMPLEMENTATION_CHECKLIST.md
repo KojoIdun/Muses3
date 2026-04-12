@@ -217,6 +217,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D4 observability rollout remains in progress pending production choice of JWT telemetry granularity (`none` vs `kind` vs `kindAndCode`). | Added env-driven telemetry level parsing and middleware-level metadata shaping controls. |
 | finished | D4 JWT failure telemetry granularity controls are now implemented and regression-proven. | Added config + middleware tests proving suppression/partial/full metadata emission without auth behavior changes. |
 
+## Round signal updates (2026-04-12, JWT startup validation control pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 operational rollout remains in progress pending environment-by-environment choice of startup validation strictness. | Added env-driven startup validation mode parsing (`off`/`warn`/`fail`) and bootstrap wiring to execute JWT config validation at startup. |
+| finished | D4 proactive JWT config startup validation is now implemented with deterministic strict-fail semantics. | Added startup validation tests proving warn/off non-blocking behavior and fail-mode deterministic throws for invalid signing/previous-key config. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -236,6 +244,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added JWT failure metadata logging while preserving anonymous behavior semantics for non-rejected paths.
 - [x] Added granular JWT failure-code metadata without changing existing auth decision outcomes.
 - [x] Added JWT telemetry-level controls that preserve bearer rejection/passthrough semantics across modes.
+- [x] Added JWT startup validation controls while preserving compatibility (`warn` default, `off` supported) and deterministic strict mode (`fail`).
 
 ## Round verification notes
 
@@ -326,3 +335,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): JWT bearer validation failures now emit stable logging metadata (`jwt_validation_failure_kind`, `jwt_bearer_failure_mode`) and tests prove non-breaking passthrough/authentication semantics are unchanged.
 - Round proof (2026-04-12): JWT bearer failure telemetry now includes stable per-error codes (`jwt_validation_failure_code`), with manager/middleware tests proving consistent mappings and unchanged rejection/passthrough behavior.
 - Round proof (2026-04-12): JWT failure telemetry granularity is now configurable (`JWT_FAILURE_TELEMETRY_LEVEL` none/kind/kindAndCode); tests prove metadata shaping only and no auth decision regressions.
+- Round proof (2026-04-12): JWT startup validation now runs during bootstrap with configurable strictness (`JWT_STARTUP_VALIDATION_MODE`), and tests prove off/warn compatibility plus deterministic fail-mode blocking on invalid config.

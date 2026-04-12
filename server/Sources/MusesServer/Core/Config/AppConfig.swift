@@ -16,6 +16,12 @@ enum AppConfig {
                 case kindAndCode
             }
 
+            enum StartupValidationMode: String, Equatable {
+                case off
+                case warn
+                case fail
+            }
+
             static var issuer: String {
                 normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
             }
@@ -90,6 +96,29 @@ enum AppConfig {
                     return .kindAndCode
                 default:
                     return .kindAndCode
+                }
+            }
+
+            /// Controls startup-time JWT configuration validation behavior.
+            /// - off: skip proactive validation
+            /// - warn: log configuration failures but allow startup
+            /// - fail: abort startup on configuration failure
+            static var startupValidationMode: StartupValidationMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_STARTUP_VALIDATION_MODE"))?.lowercased()
+                else {
+                    return .warn
+                }
+
+                switch raw {
+                case StartupValidationMode.off.rawValue, "disabled":
+                    return .off
+                case StartupValidationMode.warn.rawValue, "log":
+                    return .warn
+                case StartupValidationMode.fail.rawValue, "strict", "enforce":
+                    return .fail
+                default:
+                    return .warn
                 }
             }
         }

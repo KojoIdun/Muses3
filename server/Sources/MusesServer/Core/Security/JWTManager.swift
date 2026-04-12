@@ -4,6 +4,12 @@ import Crypto
 
 /// JWT manager for access-token issuance and validation.
 enum JWTManager {
+    enum StartupValidationMode: Equatable {
+        case off
+        case warn
+        case fail
+    }
+
     struct Configuration: Sendable {
         let issuer: String
         let audience: String
@@ -218,6 +224,41 @@ enum JWTManager {
             return "not_yet_valid"
         case .signatureMismatch:
             return "signature_mismatch"
+        }
+    }
+
+    static func validateConfigurationAtStartup(
+        mode: StartupValidationMode,
+        logger: Logger,
+        config: Configuration = configuration()
+    ) throws {
+        guard mode != .off else { return }
+
+        do {
+            _ = try validatedConfiguration(config)
+        } catch {
+            let code = validationFailureCode(error)
+            var metadata: Logger.Metadata = [
+                "jwt_config_error_code": .string(code),
+                "jwt_startup_validation_mode": .string(startupValidationModeLabel(mode))
+            ]
+            metadata["jwt_startup_validation_status"] = .string(mode == .fail ? "startup_blocked" : "startup_warning")
+            logger.critical("JWT configuration validation failed during startup", metadata: metadata)
+
+            if mode == .fail {
+                throw error
+            }
+        }
+    }
+
+    private static func startupValidationModeLabel(_ mode: StartupValidationMode) -> String {
+        switch mode {
+        case .off:
+            return "off"
+        case .warn:
+            return "warn"
+        case .fail:
+            return "fail"
         }
     }
 

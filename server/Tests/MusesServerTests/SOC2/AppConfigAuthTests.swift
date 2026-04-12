@@ -16,6 +16,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
         unsetenv("JWT_BEARER_FAILURE_MODE")
         unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
+        unsetenv("JWT_STARTUP_VALIDATION_MODE")
         super.tearDown()
     }
 
@@ -233,5 +234,42 @@ final class AppConfigAuthTests: XCTestCase {
     func testJWTFailureTelemetryLevelFallsBackForUnknownValue() {
         setenv("JWT_FAILURE_TELEMETRY_LEVEL", "nope", 1)
         XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTStartupValidationModeDefaultsToWarn() {
+        unsetenv("JWT_STARTUP_VALIDATION_MODE")
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testJWTStartupValidationModeSupportsOffAndAlias() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "off", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .off)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "disabled", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .off)
+    }
+
+    func testJWTStartupValidationModeSupportsWarnAndAlias() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "warn", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "log", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testJWTStartupValidationModeSupportsFailAliases() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "fail", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "strict", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "enforce", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+    }
+
+    func testJWTStartupValidationModeFallsBackForUnknownValue() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "maybe", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
     }
 }
