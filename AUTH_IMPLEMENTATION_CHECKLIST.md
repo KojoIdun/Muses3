@@ -121,6 +121,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D6 auth-response contract cutover remains in progress while downstream clients adopt JWT-only response keys. | Removed `token`/`expiresAt` from `LoginResponseDTO` and updated login/verify service construction paths accordingly. |
 | finished | D6 server auth contract no longer emits legacy session-token response fields. | Added DTO encoding tests proving `token` and `expiresAt` keys are absent while JWT/refresh keys remain authoritative. |
 
+## Round signal updates (2026-04-12, internal session-handle de-legacy pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 session data-model hardening remains in progress while schema naming cleanup is deferred. | Session rows now use explicit internal session-handle issuance semantics but still persist in existing `sessions.token` column for migration safety. |
+| finished | D6 removed legacy “session token bearer” semantics from server issuance helpers and tests. | `TokenGenerator` now issues/validates `ssh_v1` internal session handles and `SessionSecurityService` consumes that path. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -128,6 +136,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Kept canonical auth contract as JWT access + refresh-family-only flow.
 - [x] Logged explicit signal-state movement for this round (`unstarted`, `in_progress`, `finished`).
 - [x] Removed login/verify legacy response fields (`token`, `expiresAt`) and added regression coverage proving absence.
+- [x] Replaced legacy-named session-token issuance helper with internal session-handle issuance + parser invariants tests.
 
 ## Round verification notes
 
@@ -205,3 +214,5 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-11): Added bundle issuance regression tests proving session creation, refresh-family persistence, and JWT `sid` alignment with session IDs.
 - Round proof (2026-04-12): Login/verify response DTO removed legacy `token`/`expiresAt` fields; payload shape is JWT + refresh-family-only.
 - Round proof (2026-04-12): Added DTO payload encoding tests that assert legacy response keys are absent and JWT keys remain stable for authenticated and verification-required paths.
+- Round proof (2026-04-12): Session row issuance now uses `ssh_v1` internal handles (`issueSessionHandle`) rather than legacy-named session-token helper semantics.
+- Round proof (2026-04-12): Added parser/format isolation tests proving session handles and refresh tokens cannot be cross-parsed.

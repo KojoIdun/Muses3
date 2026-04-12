@@ -7,8 +7,13 @@ import Crypto
 /// This is intentionally separate from controllers/services so token
 /// construction and hashing rules can be migrated without touching route code.
 enum TokenGenerator {
-    /// Session token entropy for session rows.
-    private static let sessionTokenEntropyBytes = 32
+    /// Internal session-handle entropy for `sessions.token` row identity.
+    /// This value is never returned as a bearer credential.
+    private static let sessionHandleEntropyBytes = 32
+    /// Prefix scopes session-handle format/version for future migrations.
+    private static let sessionHandlePrefix = "ssh_v1"
+    /// 32-byte entropy encoded as unpadded base64url is always 43 characters.
+    private static let sessionHandleBodyExactLength = 43
 
     /// Number of random bytes used to build refresh-token entropy.
     /// 32 bytes = 256 bits.
@@ -24,14 +29,39 @@ enum TokenGenerator {
     /// Absolute hard cap applied before normalization to prevent expensive processing on adversarial input.
     private static let refreshTokenInputHardLimit = 4096
 
-    /// Session token issuance used by the current session table.
-    static func makeSessionToken() throws -> String {
-        var bytes = [UInt8](repeating: 0, count: sessionTokenEntropyBytes)
+    /// Issues an internal session row handle for `sessions.token`.
+    ///
+    /// This handle is only used for durable row identity + uniqueness;
+    /// client-facing bearer auth is JWT access + refresh-family only.
+    /// Format: `ssh_v1.<base64url(random_32_bytes)>`
+    static func issueSessionHandle() -> String {
+        var bytes = [UInt8](repeating: 0, count: sessionHandleEntropyBytes)
         var generator = SystemRandomNumberGenerator()
         for index in bytes.indices {
             bytes[index] = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
         }
-        return Data(bytes).base64EncodedString()
+
+        let body = encodeBase64URL(Data(bytes))
+        return "\(sessionHandlePrefix).\(body)"
+    }
+
+    /// Parses and validates a session handle.
+    static func parseSessionHandle(_ raw: String) -> ParsedSessionHandle? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.isEmpty == false else { return nil }
+        guard normalized.utf8.count <= refreshTokenRawMaxLength else { return nil }
+
+        let components = normalized.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count == 2 else { return nil }
+        guard String(components[0]) == sessionHandlePrefix else { return nil }
+
+        let body = String(components[1])
+        guard body.count == sessionHandleBodyExactLength else { return nil }
+        guard body.unicodeScalars.allSatisfy(isBase64URLScalar) else { return nil }
+        guard let decoded = decodeBase64URL(body), decoded.count == sessionHandleEntropyBytes else { return nil }
+        guard encodeBase64URL(decoded) == body else { return nil }
+
+        return ParsedSessionHandle(version: sessionHandlePrefix, body: body, raw: normalized)
     }
 
     /// Default session expiry for session rows.
@@ -156,6 +186,12 @@ struct RefreshTokenPair: Sendable {
 }
 
 struct ParsedRefreshToken: Sendable, Equatable {
+    let version: String
+    let body: String
+    let raw: String
+}
+
+struct ParsedSessionHandle: Sendable, Equatable {
     let version: String
     let body: String
     let raw: String
