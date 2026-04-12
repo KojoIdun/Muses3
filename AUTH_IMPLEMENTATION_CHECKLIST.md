@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 global limiter subject-key controls + forwarded-header trust hardening**.
+- Next coding target: **D7 auth limiter subject-mode + forwarded-header trust hardening**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -296,6 +296,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 global limiter rollout now includes configurable subject-key strategy and forwarded-header trust control. | Added `GLOBAL_RATE_LIMIT_SUBJECT_MODE` and `GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR` plus middleware subject derivation logic for actor/remote/forwarded modes. |
 | finished | D7 subject derivation non-breakage behavior is now regression-covered across default, remote-only, and trust-disabled configurations. | Added config + middleware tests proving forwarded-header trust behavior, remote-only behavior, and existing default behavior compatibility. |
 
+
+## Round signal updates (2026-04-12, auth limiter subject-mode hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete distributed Redis-backed limiter persistence remains unstarted. | Auth/global backends still use deferred Redis shims for rollout safety. |
+| in_progress | D7 auth limiter rollout now includes subject-key strategy and forwarded-header trust controls. | Added `AUTH_RATE_LIMIT_SUBJECT_MODE` and `AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR` and wired middleware subject derivation accordingly. |
+| finished | D7 auth limiter non-breaking subject behavior is now regression-covered across remote-only and forwarded modes. | Added app-config and middleware wiring tests proving default remote behavior compatibility plus forwarded-trusted and trust-disabled outcomes. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -324,6 +333,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Centralized global limiter config + exemption parsing in `AppConfig` and proved non-breaking behavior with middleware/config regressions (disabled/exempt/enforced paths).
 - [x] Hardened global limiter exemption parsing/matching with normalization + regression tests proving path-safety changes do not break default or exempt behavior contracts.
 - [x] Added global limiter subject-mode + forwarded-header trust controls with regression tests proving default compatibility and deterministic behavior across trust/mode settings.
+- [x] Added auth limiter subject-mode + forwarded-header trust controls with regression tests proving default remote-only compatibility and deterministic forwarded/trust-disabled behavior.
 
 ## Round verification notes
 

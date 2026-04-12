@@ -39,9 +39,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
 
-        let ip = req.remoteAddress?.ipAddress ?? "unknown" // Use client IP if available; fallback keeps behavior deterministic.
+        let subject = rateLimitSubject(for: req)
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
-        let key = "\(ip)|\(path)" // Combine to enforce limits per IP per endpoint.
+        let key = "\(subject)|\(path)" // Combine to enforce limits per network subject per endpoint.
         let policy = policy(for: path)
 
         let decision = await store.evaluate( // Ask actor store if this request is allowed under the configured policy.
@@ -63,6 +63,31 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Remaining", value: String(decision.remaining))
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
         return response
+    }
+
+    private func rateLimitSubject(for req: Request) -> String {
+        switch AppConfig.Auth.RateLimit.subjectMode {
+        case .remoteOnly:
+            return req.remoteAddress?.ipAddress ?? "unknown"
+        case .forwardedOrRemote:
+            if AppConfig.Auth.RateLimit.trustForwardedForHeader,
+               let forwarded = trustedForwardedIP(from: req)
+            {
+                return forwarded
+            }
+            return req.remoteAddress?.ipAddress ?? "unknown"
+        }
+    }
+
+    private func trustedForwardedIP(from req: Request) -> String? {
+        guard let raw = req.headers.first(name: "X-Forwarded-For") else {
+            return nil
+        }
+
+        return raw
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { $0.isEmpty == false })
     }
 
     private func policy(for path: String) -> Policy {

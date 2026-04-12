@@ -25,6 +25,8 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+        unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         super.tearDown()
     }
 
@@ -290,6 +292,8 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+        unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
 
         XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
         XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
@@ -395,6 +399,41 @@ final class AppConfigAuthTests: XCTestCase {
         setenv("AUTH_RATE_LIMIT_PROFILE", "custom", 1)
 
         XCTAssertNil(AppConfig.Auth.RateLimit.effectivePoliciesRaw)
+    }
+
+
+    func testAuthRateLimitSubjectModeDefaultsToRemoteOnly() {
+        unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .remoteOnly)
+    }
+
+    func testAuthRateLimitSubjectModeSupportsForwardedAliases() {
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "forwarded", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .forwardedOrRemote)
+
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "xff", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .forwardedOrRemote)
+
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "remote_only", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .remoteOnly)
+    }
+
+    func testAuthRateLimitSubjectModeFallsBackForUnknownValues() {
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "nope", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .remoteOnly)
+    }
+
+    func testAuthRateLimitForwardedTrustDefaultsFalse() {
+        unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        XCTAssertFalse(AppConfig.Auth.RateLimit.trustForwardedForHeader)
+    }
+
+    func testAuthRateLimitForwardedTrustParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.trustForwardedForHeader)
+
+        setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "false", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.trustForwardedForHeader)
     }
 
 }

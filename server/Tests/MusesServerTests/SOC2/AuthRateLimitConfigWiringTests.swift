@@ -12,6 +12,8 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+        unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         super.tearDown()
     }
 
@@ -151,6 +153,108 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         }
 
         try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+
+    func testRemoteOnlySubjectModeIgnoresForwardedHeader() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "remote_only", 1)
+        setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.10"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.11"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testForwardedSubjectModeUsesForwardedHeaderWhenTrusted() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "forwarded", 1)
+        setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.20"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.21"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+    }
+
+    func testForwardedSubjectModeIgnoredWhenTrustDisabled() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "forwarded", 1)
+        setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "false", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.30"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.31"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+
+    func testForwardedSubjectModeUsesFirstIPWhenHeaderIsCommaSeparated() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "forwarded", 1)
+        setenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.40, 198.51.100.41"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "auth/login", headers: ["X-Forwarded-For": "198.51.100.40"], afterResponse: { response async throws in
             XCTAssertEqual(response.status, .tooManyRequests)
         })
     }

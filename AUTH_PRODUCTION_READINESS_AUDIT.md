@@ -160,6 +160,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Added explicit forwarded-header trust control (`GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR`) so deployments can disable `X-Forwarded-For` influence when edge trust is not guaranteed.
 - Added regressions proving default behavior compatibility plus deterministic enforcement under trust-disabled and remote-only modes.
 
+### Auth limiter subject-mode update (2026-04-12)
+
+- Added auth limiter subject derivation controls (`AUTH_RATE_LIMIT_SUBJECT_MODE`) to support staged rollout between remote-only and forwarded-header-aware subject keying.
+- Added auth forwarded-header trust toggle (`AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR`) with default false to avoid implicit spoofable-header dependence.
+- Added regressions proving default remote-only compatibility and deterministic behavior for forwarded trusted and trust-disabled modes.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

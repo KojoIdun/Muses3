@@ -136,6 +136,11 @@ enum AppConfig {
                 case custom
             }
 
+            enum SubjectMode: String, Equatable {
+                case remoteOnly
+                case forwardedOrRemote
+            }
+
             /// Enables auth-route limiter middleware for public auth endpoints.
             ///
             /// Default is `false` to preserve behavior in environments that have not
@@ -245,6 +250,29 @@ enum AppConfig {
             static var redisKeyPrefix: String {
                 normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX"))
                     ?? AuthRateLimitRedisConfiguration.defaultKeyPrefix
+            }
+
+            /// Defines how auth limiter keys derive client network identity.
+            /// Default remains remote-only to preserve existing behavior.
+            static var subjectMode: SubjectMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_SUBJECT_MODE"))?.lowercased() else {
+                    return .remoteOnly
+                }
+
+                switch raw {
+                case SubjectMode.remoteOnly.rawValue.lowercased(), "remote_only":
+                    return .remoteOnly
+                case SubjectMode.forwardedOrRemote.rawValue.lowercased(), "forwarded", "xff":
+                    return .forwardedOrRemote
+                default:
+                    return .remoteOnly
+                }
+            }
+
+            /// Trusts `X-Forwarded-For` when subject mode is forwarded-enabled.
+            /// Defaults false to avoid spoofable-header dependence in public deployments.
+            static var trustForwardedForHeader: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR"), defaultValue: false)
             }
         }
 
