@@ -70,7 +70,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     /// Handles POST /auth/refresh.
     func refreshSession(req: Request) async throws -> RefreshSessionResponseDTO {
         let payload = try req.content.decode(RefreshSessionRequestDTO.self)
-        return try await SessionSecurityService.rotateSessionTokens(
+        return try await SessionSecurityService.rotateAuthTokenBundle(
             refreshToken: payload.refreshToken,
             req: req
         )

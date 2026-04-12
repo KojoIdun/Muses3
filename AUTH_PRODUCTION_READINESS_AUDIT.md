@@ -54,6 +54,11 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - JWT verification now treats invalid key IDs as `invalidKeyID` and unknown but well-formed key IDs as `unknownKeyID`.
 - Verifier no longer falls back to active signing secret when token header specifies an unknown key ID, preventing silent key-mismatch acceptance.
 
+### Refresh bundle contract update (2026-04-12)
+
+- Refresh rotation service entrypoint has been renamed to `rotateAuthTokenBundle` to reflect JWT+refresh-family semantics and avoid legacy session-token naming drift.
+- Added refresh bundle contract coverage asserting service + route outputs remain JWT/refresh-only and invalid refresh attempts remain non-mutating.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
