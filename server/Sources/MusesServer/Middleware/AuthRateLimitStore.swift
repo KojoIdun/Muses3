@@ -6,16 +6,45 @@ struct AuthRateLimitDecision: Sendable, Equatable {
     let resetAt: Date
 }
 
+protocol AuthRateLimitEvaluating: Sendable {
+    func evaluate(
+        key: String,
+        maxRequests: Int,
+        windowSeconds: TimeInterval,
+        now: Date
+    ) async -> AuthRateLimitDecision
+}
+
+extension AuthRateLimitEvaluating {
+    func evaluate(
+        key: String,
+        maxRequests: Int,
+        windowSeconds: TimeInterval
+    ) async -> AuthRateLimitDecision {
+        await evaluate(
+            key: key,
+            maxRequests: maxRequests,
+            windowSeconds: windowSeconds,
+            now: Date()
+        )
+    }
+
+    func isAllowed(key: String, maxRequests: Int, windowSeconds: TimeInterval) async -> Bool {
+        let decision = await evaluate(
+            key: key,
+            maxRequests: maxRequests,
+            windowSeconds: windowSeconds,
+            now: Date()
+        )
+        return decision.allowed
+    }
+}
+
 /// Actor that stores rate-limit timestamps in a concurrency-safe way.
 /// Swift 6 requires shared mutable state to be isolated; actors provide that isolation.
-actor AuthRateLimitStore { // Actor guarantees only one task mutates the state at a time.
+actor AuthRateLimitStore: AuthRateLimitEvaluating { // Actor guarantees only one task mutates the state at a time.
 
     private var hits: [String: [Date]] = [:] // Per-key rolling timestamp history used to enforce request limits.
-
-    /// Returns true if the request is allowed under the given rate limit rules.
-    func isAllowed(key: String, maxRequests: Int, windowSeconds: TimeInterval) -> Bool { // Pure business rule; no Vapor types here.
-        evaluate(key: key, maxRequests: maxRequests, windowSeconds: windowSeconds).allowed
-    }
 
     /// Returns a decision including remaining capacity and reset timestamp.
     func evaluate(
@@ -42,5 +71,31 @@ actor AuthRateLimitStore { // Actor guarantees only one task mutates the state a
         hits[key] = timestamps // Persist updated history.
         let remaining = max(0, effectiveLimit - timestamps.count)
         return AuthRateLimitDecision(allowed: true, remaining: remaining, resetAt: resetAt)
+    }
+}
+
+/// Temporary shim backend used while Redis wiring lands.
+///
+/// This keeps backend-selection semantics and observability stable without changing
+/// runtime limiter behavior in environments that have not rolled out Redis yet.
+actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
+    private let fallback: AuthRateLimitStore
+
+    init(fallback: AuthRateLimitStore = AuthRateLimitStore()) {
+        self.fallback = fallback
+    }
+
+    func evaluate(
+        key: String,
+        maxRequests: Int,
+        windowSeconds: TimeInterval,
+        now: Date
+    ) async -> AuthRateLimitDecision {
+        await fallback.evaluate(
+            key: key,
+            maxRequests: maxRequests,
+            windowSeconds: windowSeconds,
+            now: now
+        )
     }
 }

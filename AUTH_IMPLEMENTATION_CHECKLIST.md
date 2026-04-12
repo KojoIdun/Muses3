@@ -51,7 +51,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes refresh-family rows without cross-user side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
 | D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
-| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
+| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies + backend wiring. | in_progress |
 
 ## Phase 2 — iOS auth core cutover
 
@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D4 JWT key-rotation hardening + config centralization**.
+- Next coding target: **D7 Redis limiter migration scaffolding + backend-safe rollout controls**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -233,6 +233,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 auth endpoint policy rollout is now in progress. | Added per-path/prefix auth limiter policy parsing + middleware policy resolution with response headers for remaining/reset/retry. |
 | finished | D7 middleware-level auth limiter decision contract is now implemented and regression-proven. | Added `AuthRateLimitDecision`, middleware decision headers, 429 payload contract, and dedicated policy tests for default/exact/prefix behavior. |
 
+
+## Round signal updates (2026-04-12, auth limiter backend-configuration hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed/global Redis limiter in `Core/Security/RateLimiter.swift` remains unstarted. | No `GlobalRateLimiter` backend replacement landed in this round; current global path remains in-memory actor storage. |
+| in_progress | D7 auth limiter backend rollout is now in progress with explicit Redis configuration parsing and deferred adapter path. | Added auth limiter backend configuration (`AUTH_RATE_LIMIT_REDIS_URL`, key prefix) and middleware store abstraction so Redis rollout can be staged without route behavior drift. |
+| finished | D7 non-breaking backend selection contract is now regression-covered for unset/malformed/trimmed env inputs and Redis-requested fallback/deferred behavior. | Added backend-selection tests for in-memory aliases, Redis config normalization, missing-URL fallback, and middleware default-initializer behavior when Redis is requested. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -254,6 +263,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added JWT telemetry-level controls that preserve bearer rejection/passthrough semantics across modes.
 - [x] Added JWT startup validation controls while preserving compatibility (`warn` default, `off` supported) and deterministic strict mode (`fail`).
 - [x] Added auth rate-limit policy parsing/headers with regression tests proving existing endpoints still return deterministic success/429 payload contracts.
+- [x] Added backend-selection abstraction + Redis config parsing for auth limiter while preserving current in-memory decision semantics and route response contracts.
 
 ## Round verification notes
 

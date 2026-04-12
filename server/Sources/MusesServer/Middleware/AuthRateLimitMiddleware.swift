@@ -13,12 +13,12 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let windowSeconds: TimeInterval
     }
 
-    private let store: AuthRateLimitStore // Actor-backed store ensures concurrency-safe shared state under Swift 6.
+    private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
     private let pathPolicies: [String: Policy] // Optional per-path auth limiter overrides loaded from env.
 
-    init(store: AuthRateLimitStore, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
+    init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
         self.maxRequests = maxRequests // Save max request count.
         self.windowSeconds = windowSeconds // Save window duration.
@@ -26,7 +26,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     init(
-        store: AuthRateLimitStore = AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
+        store: any AuthRateLimitEvaluating = AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
         maxRequests: Int = 10,
         windowSeconds: TimeInterval = 60,
         pathPolicies: [String: Policy] = AuthRateLimitMiddleware.parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES"))

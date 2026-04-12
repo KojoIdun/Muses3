@@ -116,6 +116,14 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Middleware responses now include deterministic auth limiter decision headers (`X-Auth-RateLimit-Remaining`, `X-Auth-RateLimit-Reset`) and `Retry-After` on `429`.
 - Added middleware/store regression tests proving default policy behavior, exact/prefix overrides, and stable `429` payload contract.
 
+
+### Auth limiter backend rollout update (2026-04-12)
+
+- Added explicit auth limiter backend selection parsing with Redis-intent configuration normalization (`AUTH_RATE_LIMIT_REDIS_URL`, `AUTH_RATE_LIMIT_REDIS_KEY_PREFIX`).
+- Auth limiter middleware now depends on a backend abstraction so current in-memory behavior is preserved while Redis adapter implementation is staged.
+- When Redis is requested without URL, server logs a deterministic fallback reason and remains on in-memory behavior to avoid startup/request-path breakage.
+- When Redis configuration is present, backend selection enters a deferred-Redis shim mode that currently mirrors in-memory semantics until the concrete Redis storage adapter lands.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
