@@ -136,6 +136,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Added explicit policy precedence for middleware wiring: `AUTH_RATE_LIMIT_POLICIES` overrides profile presets, while `custom` profile without explicit policies yields no profile defaults.
 - Added regression tests proving conservative/strict profile threshold behavior and explicit override precedence while preserving default-off compatibility.
 
+### Global limiter backend parity update (2026-04-12)
+
+- Added global limiter backend selector and Redis-intent config normalization (`GLOBAL_RATE_LIMIT_BACKEND`, `GLOBAL_RATE_LIMIT_REDIS_URL`, `GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX`).
+- Global limiter now supports deterministic fallback when Redis backend is requested without URL and a deferred-Redis shim mode when URL is present.
+- Added regression tests for backend parsing, Redis config normalization, deferred/fallback behavior, and header contract stability to prove non-breaking in-memory parity.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

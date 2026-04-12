@@ -50,7 +50,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes refresh-family rows without cross-user side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
-| D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
+| D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | in_progress |
 | D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies + backend wiring. | in_progress |
 
 ## Phase 2 — iOS auth core cutover
@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth limiter profile presets + config precedence hardening**.
+- Next coding target: **D7 global limiter backend parity + Redis-deferred selector path**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -260,6 +260,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 auth limiter rollout now includes profile-based policy presets with explicit precedence controls. | Added `AUTH_RATE_LIMIT_PROFILE` with conservative/strict/custom parsing and middleware wiring now consumes `effectivePoliciesRaw` (`configured` > `profile` > none for custom). |
 | finished | D7 non-breaking route rollout behavior is now regression-covered across disabled/default and profile-enabled modes. | Added tests proving default-off compatibility, conservative/strict profile enforcement thresholds, and explicit policy override precedence. |
 
+
+## Round signal updates (2026-04-12, global limiter backend-selector parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis storage adapter implementation remains unstarted for global and auth limiter backends. | Both global/auth Redis paths are currently deferred shims that intentionally mirror in-memory behavior. |
+| in_progress | D7 global limiter migration is now in progress with backend selection + Redis config normalization and deferred adapter fallback. | `GlobalRateLimiter` now routes through `GlobalRateLimiterStoreSelector` with env-configurable backend and deterministic fallback/deferred logging behavior. |
+| finished | D7 non-breaking global limiter backend contract is now regression-covered. | Added tests for global backend parsing, Redis config normalization, missing-URL fallback, deferred-Redis behavior, and header contract stability. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -284,6 +293,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added backend-selection abstraction + Redis config parsing for auth limiter while preserving current in-memory decision semantics and route response contracts.
 - [x] Added config-gated auth route-limiter wiring (default off) with regression tests proving disabled compatibility and enabled enforcement behavior.
 - [x] Added auth limiter profile presets + precedence rules while keeping default-off behavior unchanged and regression-proven across profile and override paths.
+- [x] Added global limiter backend abstraction + deferred Redis selector path with regression tests while preserving existing in-memory enforcement semantics.
 
 ## Round verification notes
 
