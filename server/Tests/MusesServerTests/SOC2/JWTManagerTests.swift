@@ -413,6 +413,14 @@ final class JWTManagerTests: XCTestCase {
         )
     }
 
+    func testValidationFailureKindTelemetryLabelsAreStable() {
+        XCTAssertEqual(JWTManager.ValidationFailureKind.tokenIntegrity.telemetryLabel, "token_integrity")
+        XCTAssertEqual(JWTManager.ValidationFailureKind.tokenClaims.telemetryLabel, "token_claims")
+        XCTAssertEqual(JWTManager.ValidationFailureKind.tokenTiming.telemetryLabel, "token_timing")
+        XCTAssertEqual(JWTManager.ValidationFailureKind.configuration.telemetryLabel, "configuration")
+        XCTAssertEqual(JWTManager.ValidationFailureKind.unknown.telemetryLabel, "unknown")
+    }
+
     private func decodeJWTPart(_ encoded: String) throws -> String {
         var candidate = encoded
             .replacingOccurrences(of: "-", with: "+")

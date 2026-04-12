@@ -9,6 +9,8 @@ final class JWTAccessTokenAuthMiddlewareTests: XCTestCase {
         let actorID: String?
         let actorType: String
         let source: String?
+        let jwtFailureKind: String?
+        let jwtFailureMode: String?
     }
 
     private func makeApp(
@@ -21,7 +23,9 @@ final class JWTAccessTokenAuthMiddlewareTests: XCTestCase {
                 isAuthenticated: req.authenticatedActor.isAuthenticated,
                 actorID: req.authenticatedActor.id?.uuidString,
                 actorType: req.authenticatedActor.type,
-                source: req.correlationContext.source
+                source: req.correlationContext.source,
+                jwtFailureKind: req.loggingContext.metadata["jwt_validation_failure_kind"],
+                jwtFailureMode: req.loggingContext.metadata["jwt_bearer_failure_mode"]
             )
         }
         return app
@@ -55,6 +59,8 @@ final class JWTAccessTokenAuthMiddlewareTests: XCTestCase {
             XCTAssertEqual(payload.actorID, userID.uuidString)
             XCTAssertEqual(payload.actorType, "user")
             XCTAssertEqual(payload.source, "jwt_access_token")
+            XCTAssertNil(payload.jwtFailureKind)
+            XCTAssertNil(payload.jwtFailureMode)
         })
     }
 
@@ -75,6 +81,8 @@ final class JWTAccessTokenAuthMiddlewareTests: XCTestCase {
             XCTAssertNil(payload.actorID)
             XCTAssertEqual(payload.actorType, "anonymous")
             XCTAssertNil(payload.source)
+            XCTAssertNil(payload.jwtFailureKind)
+            XCTAssertNil(payload.jwtFailureMode)
         })
     }
 
@@ -97,6 +105,249 @@ final class JWTAccessTokenAuthMiddlewareTests: XCTestCase {
             XCTAssertNil(payload.actorID)
             XCTAssertEqual(payload.actorType, "anonymous")
             XCTAssertNil(payload.source)
+            XCTAssertEqual(payload.jwtFailureKind, "token_integrity")
+            XCTAssertEqual(payload.jwtFailureMode, "passthrough")
+        })
+    }
+
+    func testMalformedBearerJWTReturnsUnauthorizedWhenFailureModeUnauthorized() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "jwt-test-secret"
+        )
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .unauthorized
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: "bad.token.value")
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+        })
+    }
+
+    func testMalformedBearerJWTIncludesFailureMetadataInPassthroughMode() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "jwt-test-secret"
+        )
+        let app = try makeApp(middleware: JWTAccessTokenAuthMiddleware(config: config))
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: "broken-token")
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .ok)
+            let payload = try response.content.decode(ProbeResponse.self)
+            XCTAssertEqual(payload.jwtFailureKind, "token_integrity")
+            XCTAssertEqual(payload.jwtFailureMode, "passthrough")
+            XCTAssertFalse(payload.isAuthenticated)
+        })
+    }
+
+    func testInvalidSignatureReturnsUnauthorizedWhenFailureModeUnauthorized() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "jwt-test-secret"
+        )
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .unauthorized
+            )
+        )
+        defer { app.shutdown() }
+
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: config
+        )
+        let tampered = token + "x"
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: tampered)
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+        })
+    }
+
+    func testInvalidConfigReturnsUnauthorizedWhenFailureModeUnauthorized() async throws {
+        let validConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-active"
+        )
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: validConfig
+        )
+        let invalidConfig = JWTManager.Configuration(
+            issuer: validConfig.issuer,
+            audience: validConfig.audience,
+            accessTokenTTLSeconds: validConfig.accessTokenTTLSeconds,
+            signingSecret: "   ",
+            signingKeyID: validConfig.signingKeyID
+        )
+
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: invalidConfig,
+                bearerValidationFailureMode: .unauthorized
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: token)
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+        })
+    }
+
+    func testMalformedBearerJWTReturnsUnauthorizedInTokenOnlyMode() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "jwt-test-secret"
+        )
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .unauthorizedTokenOnly
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: "bad.token")
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .unauthorized)
+        })
+    }
+
+    func testExpiredBearerFallsBackToAnonymousInTokenOnlyMode() async throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 60,
+            signingSecret: "jwt-test-secret"
+        )
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: config,
+                bearerValidationFailureMode: .unauthorizedTokenOnly
+            )
+        )
+        defer { app.shutdown() }
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            now: Date(timeIntervalSince1970: 1_700_000_000),
+            config: config
+        )
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: token)
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .ok)
+            let payload = try response.content.decode(ProbeResponse.self)
+            XCTAssertFalse(payload.isAuthenticated)
+            XCTAssertEqual(payload.actorType, "anonymous")
+            XCTAssertEqual(payload.jwtFailureKind, "token_timing")
+            XCTAssertEqual(payload.jwtFailureMode, "unauthorized_token_only")
+        })
+    }
+
+    func testIssuerMismatchFallsBackToAnonymousInTokenOnlyMode() async throws {
+        let validateConfig = JWTManager.Configuration(
+            issuer: "expected-issuer",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "jwt-test-secret"
+        )
+        let issuerConfig = JWTManager.Configuration(
+            issuer: "other-issuer",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "jwt-test-secret"
+        )
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: validateConfig,
+                bearerValidationFailureMode: .unauthorizedTokenOnly
+            )
+        )
+        defer { app.shutdown() }
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: issuerConfig
+        )
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: token)
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .ok)
+            let payload = try response.content.decode(ProbeResponse.self)
+            XCTAssertFalse(payload.isAuthenticated)
+            XCTAssertEqual(payload.actorType, "anonymous")
+            XCTAssertEqual(payload.jwtFailureKind, "token_claims")
+            XCTAssertEqual(payload.jwtFailureMode, "unauthorized_token_only")
+        })
+    }
+
+    func testInvalidConfigReturnsUnauthorizedInTokenOnlyMode() async throws {
+        let validConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-active"
+        )
+        let invalidConfig = JWTManager.Configuration(
+            issuer: validConfig.issuer,
+            audience: validConfig.audience,
+            accessTokenTTLSeconds: validConfig.accessTokenTTLSeconds,
+            signingSecret: "   ",
+            signingKeyID: validConfig.signingKeyID
+        )
+        let token = try JWTManager.issueAccessToken(
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            config: validConfig
+        )
+        let app = try makeApp(
+            middleware: JWTAccessTokenAuthMiddleware(
+                config: invalidConfig,
+                bearerValidationFailureMode: .unauthorizedTokenOnly
+            )
+        )
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "probe", beforeRequest: { req in
+            req.headers.bearerAuthorization = BearerAuthorization(token: token)
+        }, afterResponse: { response async in
+            XCTAssertEqual(response.status, .unauthorized)
         })
     }
 

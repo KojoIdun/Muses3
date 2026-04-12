@@ -86,6 +86,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Added explicit JWT validation-failure classification in `JWTManager` to separate integrity/config failures from claim/timing failures.
 - Added middleware regression coverage proving token-only strict mode preserves anonymous behavior for issuer/timing mismatches while still rejecting malformed/signature-invalid/config-invalid tokens.
 
+### JWT failure telemetry metadata update (2026-04-12)
+
+- JWT validation failure kinds now expose stable telemetry labels for logging/analytics consumption.
+- JWT middleware now writes `jwt_validation_failure_kind` and `jwt_bearer_failure_mode` into request logging metadata when bearer validation fails.
+- Added regression coverage proving metadata values for malformed/claim/timing failures while preserving existing auth passthrough semantics where configured.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

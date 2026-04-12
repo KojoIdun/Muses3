@@ -154,6 +154,14 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             )
             request.correlationContext = correlation
         } catch {
+            let failureKind = JWTManager.classifyValidationFailure(error)
+            var logging = request.loggingContext
+            logging = logging.merging([
+                "jwt_validation_failure_kind": failureKind.telemetryLabel,
+                "jwt_bearer_failure_mode": failureModeLabel
+            ])
+            request.loggingContext = logging
+
             if shouldRejectValidationFailure(error) {
                 throw Abort(.unauthorized, reason: "Invalid bearer token")
             }
@@ -187,6 +195,17 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             case .tokenClaims, .tokenTiming, .unknown:
                 return false
             }
+        }
+    }
+
+    private var failureModeLabel: String {
+        switch bearerValidationFailureMode {
+        case .passthrough:
+            return "passthrough"
+        case .unauthorized:
+            return "unauthorized"
+        case .unauthorizedTokenOnly:
+            return "unauthorized_token_only"
         }
     }
 }

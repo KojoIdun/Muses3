@@ -66,6 +66,21 @@ enum JWTManager {
         case tokenTiming
         case configuration
         case unknown
+
+        var telemetryLabel: String {
+            switch self {
+            case .tokenIntegrity:
+                return "token_integrity"
+            case .tokenClaims:
+                return "token_claims"
+            case .tokenTiming:
+                return "token_timing"
+            case .configuration:
+                return "configuration"
+            case .unknown:
+                return "unknown"
+            }
+        }
     }
 
     static func configuration() -> Configuration {
