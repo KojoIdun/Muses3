@@ -68,15 +68,46 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     }
 
     private func rateLimitSubject(for request: Request) -> String {
-        if request.authenticatedActor.isAuthenticated {
-            return "user:\(request.authenticatedActor.id.uuidString)"
+        switch AppConfig.RateLimit.subjectMode {
+        case .actorThenForwarded:
+            if request.authenticatedActor.isAuthenticated {
+                return "user:\(request.authenticatedActor.id.uuidString)"
+            }
+            if AppConfig.RateLimit.trustForwardedForHeader,
+               let forwarded = trustedForwardedIP(from: request)
+            {
+                return "ip:\(forwarded)"
+            }
+            if let remote = request.remoteAddress?.ipAddress {
+                return "ip:\(remote)"
+            }
+            return "anon:unknown"
+
+        case .actorThenRemoteOnly:
+            if request.authenticatedActor.isAuthenticated {
+                return "user:\(request.authenticatedActor.id.uuidString)"
+            }
+            if let remote = request.remoteAddress?.ipAddress {
+                return "ip:\(remote)"
+            }
+            return "anon:unknown"
+
+        case .remoteOnly:
+            if let remote = request.remoteAddress?.ipAddress {
+                return "ip:\(remote)"
+            }
+            return "anon:unknown"
         }
-        if let forwarded = request.headers.first(name: "X-Forwarded-For") {
-            return "ip:\(forwarded)"
+    }
+
+    private func trustedForwardedIP(from request: Request) -> String? {
+        guard let forwarded = request.headers.first(name: "X-Forwarded-For") else {
+            return nil
         }
-        if let remote = request.remoteAddress?.ipAddress {
-            return "ip:\(remote)"
-        }
-        return "anon:unknown"
+
+        return forwarded
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { $0.isEmpty == false })
     }
 }

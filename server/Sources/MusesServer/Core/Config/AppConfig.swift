@@ -124,6 +124,12 @@ enum AppConfig {
         }
 
         enum RateLimit {
+
+        enum SubjectMode: String, Equatable {
+            case actorThenForwarded
+            case actorThenRemoteOnly
+            case remoteOnly
+        }
             enum Profile: String, Equatable {
                 case conservative
                 case strict
@@ -285,6 +291,12 @@ enum AppConfig {
     }
 
     enum RateLimit {
+
+        enum SubjectMode: String, Equatable {
+            case actorThenForwarded
+            case actorThenRemoteOnly
+            case remoteOnly
+        }
         static var enabled: Bool {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_ENABLED"), defaultValue: true)
         }
@@ -363,6 +375,27 @@ enum AppConfig {
         static var redisKeyPrefix: String {
             normalizedString(Environment.get("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX"))
                 ?? GlobalRateLimitRedisConfiguration.defaultKeyPrefix
+        }
+
+        static var subjectMode: SubjectMode {
+            guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_SUBJECT_MODE"))?.lowercased() else {
+                return .actorThenForwarded
+            }
+
+            switch raw {
+            case SubjectMode.actorThenForwarded.rawValue.lowercased(), "actor_forwarded", "default":
+                return .actorThenForwarded
+            case SubjectMode.actorThenRemoteOnly.rawValue.lowercased(), "actor_remote", "remote_no_forwarded":
+                return .actorThenRemoteOnly
+            case SubjectMode.remoteOnly.rawValue.lowercased(), "remote_only":
+                return .remoteOnly
+            default:
+                return .actorThenForwarded
+            }
+        }
+
+        static var trustForwardedForHeader: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR"), defaultValue: true)
         }
     }
 

@@ -8,6 +8,8 @@ final class GlobalRateLimitMiddlewareConfigTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_PER_WINDOW")
         unsetenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS")
         unsetenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS")
+        unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         super.tearDown()
     }
 
@@ -186,6 +188,86 @@ final class GlobalRateLimitMiddlewareConfigTests: XCTestCase {
             XCTAssertEqual(response.status, .ok)
         })
         try await app.testing().test(.GET, "limited", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+
+    func testDefaultSubjectModeUsesForwardedHeaderWhenTrusted() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
+        setenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.10"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.11"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+    }
+
+    func testForwardedHeaderIgnoredWhenTrustDisabled() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        setenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE", "actorThenForwarded", 1)
+        setenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "false", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.20"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.21"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testRemoteOnlySubjectModeIgnoresForwardedHeader() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        setenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE", "remote_only", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.30"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.31"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+
+    func testForwardedHeaderUsesFirstIPWhenCommaSeparated() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        setenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.40, 198.51.100.41"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "198.51.100.40"], afterResponse: { response async throws in
             XCTAssertEqual(response.status, .tooManyRequests)
         })
     }

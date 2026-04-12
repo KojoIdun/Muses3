@@ -10,6 +10,8 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_BACKEND")
         unsetenv("GLOBAL_RATE_LIMIT_REDIS_URL")
         unsetenv("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX")
+        unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         super.tearDown()
     }
 
@@ -21,6 +23,8 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_BACKEND")
         unsetenv("GLOBAL_RATE_LIMIT_REDIS_URL")
         unsetenv("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX")
+        unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
 
         XCTAssertTrue(AppConfig.RateLimit.enabled)
         XCTAssertEqual(AppConfig.RateLimit.defaultLimitPerWindow, 120)
@@ -110,6 +114,41 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
     func testGlobalRateLimitExemptPathsNormalizePrefixEntriesWithMissingSlash() {
         setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "compliance*,operations/*", 1)
         XCTAssertEqual(AppConfig.RateLimit.exemptPaths, ["/compliance*", "/operations*"])
+    }
+
+
+    func testGlobalRateLimitSubjectModeDefaultsToActorThenForwarded() {
+        unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
+        XCTAssertEqual(AppConfig.RateLimit.subjectMode, .actorThenForwarded)
+    }
+
+    func testGlobalRateLimitSubjectModeSupportsAliases() {
+        setenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE", "actor_forwarded", 1)
+        XCTAssertEqual(AppConfig.RateLimit.subjectMode, .actorThenForwarded)
+
+        setenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE", "actor_remote", 1)
+        XCTAssertEqual(AppConfig.RateLimit.subjectMode, .actorThenRemoteOnly)
+
+        setenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE", "remote_only", 1)
+        XCTAssertEqual(AppConfig.RateLimit.subjectMode, .remoteOnly)
+    }
+
+    func testGlobalRateLimitSubjectModeFallsBackForUnknownValue() {
+        setenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE", "surprise", 1)
+        XCTAssertEqual(AppConfig.RateLimit.subjectMode, .actorThenForwarded)
+    }
+
+    func testGlobalRateLimitForwardedHeaderTrustDefaultsToTrue() {
+        unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
+        XCTAssertTrue(AppConfig.RateLimit.trustForwardedForHeader)
+    }
+
+    func testGlobalRateLimitForwardedHeaderTrustParsesBooleanValues() {
+        setenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "false", 1)
+        XCTAssertFalse(AppConfig.RateLimit.trustForwardedForHeader)
+
+        setenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR", "true", 1)
+        XCTAssertTrue(AppConfig.RateLimit.trustForwardedForHeader)
     }
 
 }

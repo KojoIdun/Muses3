@@ -154,6 +154,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Global limiter middleware now normalizes request + exemption paths before exact/prefix checks to avoid mismatch drift from trailing-slash variants.
 - Added regressions proving malformed wildcard entries are ignored, duplicate exemptions collapse safely, and exempt routes remain pass-through under normalized matching.
 
+### Global limiter subject-mode update (2026-04-12)
+
+- Added configurable global limiter subject derivation strategy (`GLOBAL_RATE_LIMIT_SUBJECT_MODE`) to support safer rollout between forwarded-header-aware and remote-only subject keying.
+- Added explicit forwarded-header trust control (`GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR`) so deployments can disable `X-Forwarded-For` influence when edge trust is not guaranteed.
+- Added regressions proving default behavior compatibility plus deterministic enforcement under trust-disabled and remote-only modes.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
