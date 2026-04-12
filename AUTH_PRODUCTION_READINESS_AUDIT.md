@@ -33,7 +33,16 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 
 - Login and verification success flows now issue a JWT access token plus refresh-family token bundle.
 - Response payload includes explicit access/refresh expirations so clients can follow server-authoritative token lifetimes.
-- Backward-compatible token fields currently mirror access-token values while client rollout completes.
+
+### Contract update (2026-04-12)
+
+- Login/verify auth response payload is now JWT-only (`accessToken`, `accessTokenExpiresAt`, `refreshToken`, `refreshTokenExpiresAt`) with no legacy `token`/`expiresAt` mirrors.
+- Regression coverage now asserts legacy response keys are absent so future rounds do not reintroduce old session-token response behavior.
+
+### Session model update (2026-04-12)
+
+- Session-row issuance no longer relies on legacy bearer-token semantics; server now mints explicit internal `ssh_v1` session handles for `sessions.token`.
+- Added format/parsing tests to prove internal session handles are structurally distinct from refresh-family tokens and legacy token shapes.
 
 ## Critical blockers
 
