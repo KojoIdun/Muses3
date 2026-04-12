@@ -60,7 +60,7 @@ final class SessionAuthBundleTests: XCTestCase {
             req: request
         )
 
-        let rotated = try await SessionSecurityService.rotateSessionTokens(
+        let rotated = try await SessionSecurityService.rotateAuthTokenBundle(
             refreshToken: bundle.refreshToken,
             req: request
         )
