@@ -33,7 +33,36 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 
 - Login and verification success flows now issue a JWT access token plus refresh-family token bundle.
 - Response payload includes explicit access/refresh expirations so clients can follow server-authoritative token lifetimes.
-- Backward-compatible token fields currently mirror access-token values while client rollout completes.
+
+### Contract update (2026-04-12)
+
+- Login/verify auth response payload is now JWT-only (`accessToken`, `accessTokenExpiresAt`, `refreshToken`, `refreshTokenExpiresAt`) with no legacy `token`/`expiresAt` mirrors.
+- Regression coverage now asserts legacy response keys are absent so future rounds do not reintroduce old session-token response behavior.
+
+### Session model update (2026-04-12)
+
+- Session-row issuance no longer relies on legacy bearer-token semantics; server now mints explicit internal `ssh_v1` session handles for `sessions.token`.
+- Added format/parsing tests to prove internal session handles are structurally distinct from refresh-family tokens and legacy token shapes.
+
+### Route-contract validation update (2026-04-12)
+
+- Added route-level regression coverage for `/auth/login` and `/auth/verify` to assert legacy response keys (`token`, `expiresAt`) remain absent at HTTP boundary payloads.
+- Coverage includes both authenticated success and verification-required login paths to prevent accidental legacy-key reintroduction during service/controller refactors.
+
+### JWT key-id validation update (2026-04-12)
+
+- JWT verification now treats invalid key IDs as `invalidKeyID` and unknown but well-formed key IDs as `unknownKeyID`.
+- Verifier no longer falls back to active signing secret when token header specifies an unknown key ID, preventing silent key-mismatch acceptance.
+
+### Refresh bundle contract update (2026-04-12)
+
+- Refresh rotation service entrypoint has been renamed to `rotateAuthTokenBundle` to reflect JWT+refresh-family semantics and avoid legacy session-token naming drift.
+- Added refresh bundle contract coverage asserting service + route outputs remain JWT/refresh-only and invalid refresh attempts remain non-mutating.
+
+### JWT configuration validation update (2026-04-12)
+
+- JWT issue/verify paths now validate active signing secret and previous-key map configuration before processing tokens.
+- Invalid previous-key identifiers/secrets now fail fast with explicit errors to prevent ambiguous runtime fallback behavior during rotation windows.
 
 ## Critical blockers
 
