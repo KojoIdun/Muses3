@@ -1,5 +1,6 @@
 import Foundation // Required for UUID and basic Swift value types used by decoded payloads and route handlers.
 import Fluent // Required because request-scoped database access is used indirectly through services that rely on req.db.
+import Logging // Required for explicit auth rate-limit backend selection logger labels when middleware is enabled.
 import Vapor // Required for RouteCollection, Request decoding, HTTP status responses, and Vapor routing APIs.
 
 /// Controller responsible for authentication endpoints.
@@ -16,23 +17,24 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     func boot(routes: any RoutesBuilder) throws { // Uses your existing `any RoutesBuilder` style so integration with current project remains stable.
 
         let auth = routes.grouped("auth") // Group all auth endpoints under /auth so route organization stays consistent and predictable.
+        let publicAuth = authPublicRateLimitGroup(from: auth)
 
-        auth.post("login", use: login) // POST /auth/login is the primary credential-entry endpoint.
-        auth.post("verify", use: verify) // POST /auth/verify completes verification and issues session on success.
-        auth.post("resend", use: resend) // POST /auth/resend sends a fresh verification code while cooldown rules are enforced in services.
-        auth.post("refresh", use: refreshSession) // POST /auth/refresh rotates refresh token and returns a new access token pair.
-        auth.post("signup", "start", use: signupStart) // POST /auth/signup/start creates a signup draft and sends the first verification code.
-        auth.post("signup", "verify", use: signupVerify) // POST /auth/signup/verify confirms the draft-bound identifier code and advances signup.
-        auth.post("signup", "resend", use: signupResendCode) // POST /auth/signup/resend sends a fresh draft-bound verification code with cooldown enforcement.
-        auth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.
-        auth.post("signup", "password", use: signupPassword)
-        auth.post("signup", "display-name", use: signupDisplayName) // POST /auth/signup/display-name validates and stores a non-unique display name for the active signup draft.
-        auth.post("signup", "location", use: signupLocation) // POST /auth/signup/location stores explicit location permission choice and optional coarse location data for the active draft.
-        auth.post("signup", "role", use: signupRole) // POST /auth/signup/role stores selected role and advances to interests.
-        auth.post("signup", "interests", use: signupInterests) // POST /auth/signup/interests stores selected fashion interests and advances to profile photo.
-        auth.post("signup", "profile-photo", use: signupProfilePhoto) // POST /auth/signup/profile-photo stores optional profile-photo state and advances to guidelines.
-        auth.post("signup", "guidelines", "accept", use: signupAcceptGuidelines) // POST /auth/signup/guidelines/accept captures legal acceptance and finalizes draft->user promotion.
-        auth.post("signup", "back", use: signupBack) // POST /auth/signup/back rolls the draft backward by one step and reverts step-owned data.
+        publicAuth.post("login", use: login) // POST /auth/login is the primary credential-entry endpoint.
+        publicAuth.post("verify", use: verify) // POST /auth/verify completes verification and issues session on success.
+        publicAuth.post("resend", use: resend) // POST /auth/resend sends a fresh verification code while cooldown rules are enforced in services.
+        publicAuth.post("refresh", use: refreshSession) // POST /auth/refresh rotates refresh token and returns a new access token pair.
+        publicAuth.post("signup", "start", use: signupStart) // POST /auth/signup/start creates a signup draft and sends the first verification code.
+        publicAuth.post("signup", "verify", use: signupVerify) // POST /auth/signup/verify confirms the draft-bound identifier code and advances signup.
+        publicAuth.post("signup", "resend", use: signupResendCode) // POST /auth/signup/resend sends a fresh draft-bound verification code with cooldown enforcement.
+        publicAuth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.
+        publicAuth.post("signup", "password", use: signupPassword)
+        publicAuth.post("signup", "display-name", use: signupDisplayName) // POST /auth/signup/display-name validates and stores a non-unique display name for the active signup draft.
+        publicAuth.post("signup", "location", use: signupLocation) // POST /auth/signup/location stores explicit location permission choice and optional coarse location data for the active draft.
+        publicAuth.post("signup", "role", use: signupRole) // POST /auth/signup/role stores selected role and advances to interests.
+        publicAuth.post("signup", "interests", use: signupInterests) // POST /auth/signup/interests stores selected fashion interests and advances to profile photo.
+        publicAuth.post("signup", "profile-photo", use: signupProfilePhoto) // POST /auth/signup/profile-photo stores optional profile-photo state and advances to guidelines.
+        publicAuth.post("signup", "guidelines", "accept", use: signupAcceptGuidelines) // POST /auth/signup/guidelines/accept captures legal acceptance and finalizes draft->user promotion.
+        publicAuth.post("signup", "back", use: signupBack) // POST /auth/signup/back rolls the draft backward by one step and reverts step-owned data.
         let protectedAuth = auth.grouped(AuthGuardMiddleware())
         protectedAuth.get("sessions", use: listSessions)
         protectedAuth.post("sessions", "revoke", use: revokeSession)
@@ -70,7 +72,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     /// Handles POST /auth/refresh.
     func refreshSession(req: Request) async throws -> RefreshSessionResponseDTO {
         let payload = try req.content.decode(RefreshSessionRequestDTO.self)
-        return try await SessionSecurityService.rotateSessionTokens(
+        return try await SessionSecurityService.rotateAuthTokenBundle(
             refreshToken: payload.refreshToken,
             req: req
         )
@@ -293,6 +295,20 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         )
 
         return RevokeSessionsResponseDTO(revokedCount: revokedCount, reason: "user_requested_revoke_all")
+    }
+
+    private func authPublicRateLimitGroup(from auth: any RoutesBuilder) -> any RoutesBuilder {
+        guard AppConfig.Auth.RateLimit.enabled else {
+            return auth
+        }
+
+        let limiter = AuthRateLimitMiddleware(
+            store: AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
+            maxRequests: AppConfig.Auth.RateLimit.maxRequests,
+            windowSeconds: AppConfig.Auth.RateLimit.windowSeconds,
+            pathPolicies: AuthRateLimitMiddleware.parsePolicies(AppConfig.Auth.RateLimit.policiesRaw)
+        )
+        return auth.grouped(limiter)
     }
 
     private func withControllerTelemetry<T>(req: Request, action: String, operation: () async throws -> T) async throws -> T {
