@@ -123,6 +123,56 @@ enum AppConfig {
             }
         }
 
+        enum RateLimit {
+            /// Enables auth-route limiter middleware for public auth endpoints.
+            ///
+            /// Default is `false` to preserve behavior in environments that have not
+            /// opted into auth-rate limiting at route registration yet.
+            static var enabled: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_ENABLED"), defaultValue: false)
+            }
+
+            /// Default limiter budget for auth routes when no per-path override exists.
+            static var maxRequests: Int {
+                let fallback = 10
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_REQUESTS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(1, parsed)
+            }
+
+            /// Default limiter rolling window in seconds.
+            static var windowSeconds: TimeInterval {
+                let fallback: TimeInterval = 60
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_WINDOW_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(1, parsed)
+            }
+
+            /// Comma-separated per-path overrides in the format:
+            /// `/auth/login=5/60,/auth/signup/*=20/300`
+            static var policiesRaw: String? {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
+            }
+
+            /// The middleware selector backend (`in_memory` default, `redis` optional).
+            static var backend: String {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_BACKEND")) ?? "in_memory"
+            }
+
+            /// Optional Redis URL for future distributed limiter backing store.
+            static var redisURL: String? {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_URL"))
+            }
+
+            /// Optional Redis key prefix (or default if omitted).
+            static var redisKeyPrefix: String {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX"))
+                    ?? AuthRateLimitRedisConfiguration.defaultKeyPrefix
+            }
+        }
+
         /// Maximum number of concurrently active sessions per user.
         static var maxConcurrentSessions: Int {
             let fallback = 5

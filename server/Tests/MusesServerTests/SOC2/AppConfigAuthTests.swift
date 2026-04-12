@@ -17,6 +17,13 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("JWT_BEARER_FAILURE_MODE")
         unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
         unsetenv("JWT_STARTUP_VALIDATION_MODE")
+        unsetenv("AUTH_RATE_LIMIT_ENABLED")
+        unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
+        unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_BACKEND")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
         super.tearDown()
     }
 
@@ -272,4 +279,67 @@ final class AppConfigAuthTests: XCTestCase {
         setenv("JWT_STARTUP_VALIDATION_MODE", "maybe", 1)
         XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
     }
+
+    func testAuthRateLimitDefaultsWhenUnset() {
+        unsetenv("AUTH_RATE_LIMIT_ENABLED")
+        unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
+        unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_BACKEND")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+
+        XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.windowSeconds, 60)
+        XCTAssertNil(AppConfig.Auth.RateLimit.policiesRaw)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.backend, "in_memory")
+        XCTAssertNil(AppConfig.Auth.RateLimit.redisURL)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "muses:auth:ratelimit")
+    }
+
+    func testAuthRateLimitEnabledParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.enabled)
+
+        setenv("AUTH_RATE_LIMIT_ENABLED", "1", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.enabled)
+
+        setenv("AUTH_RATE_LIMIT_ENABLED", "off", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
+    }
+
+    func testAuthRateLimitNumericConfigClampsToMinimums() {
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "0", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "0", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.windowSeconds, 1)
+    }
+
+    func testAuthRateLimitNumericConfigUsesFallbackForInvalidValues() {
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "abc", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "def", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.windowSeconds, 60)
+    }
+
+    func testAuthRateLimitPoliciesAndBackendTrimValues() {
+        setenv("AUTH_RATE_LIMIT_POLICIES", "  /auth/login=2/60  ", 1)
+        setenv("AUTH_RATE_LIMIT_BACKEND", "  redis  ", 1)
+        setenv("AUTH_RATE_LIMIT_REDIS_URL", "  redis://localhost:6379/0  ", 1)
+        setenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX", "  prod:auth:rate  ", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.policiesRaw, "/auth/login=2/60")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.backend, "redis")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisURL, "redis://localhost:6379/0")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "prod:auth:rate")
+    }
+
+    func testAuthRateLimitRedisKeyPrefixDefaultsWhenBlank() {
+        setenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX", "   ", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "muses:auth:ratelimit")
+    }
+
 }

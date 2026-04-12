@@ -124,6 +124,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - When Redis is requested without URL, server logs a deterministic fallback reason and remains on in-memory behavior to avoid startup/request-path breakage.
 - When Redis configuration is present, backend selection enters a deferred-Redis shim mode that currently mirrors in-memory semantics until the concrete Redis storage adapter lands.
 
+### Auth route-limiter wiring update (2026-04-12)
+
+- Added config-driven auth limiter wiring controls in app config (`AUTH_RATE_LIMIT_ENABLED`, default/policy window/limit values, backend/Redis env normalization).
+- Auth controller now applies auth limiter middleware to public `/auth/*` routes only when explicitly enabled, keeping existing behavior unchanged by default.
+- Added regression tests proving default-off compatibility and deterministic enabled-mode enforcement with policy overrides.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
