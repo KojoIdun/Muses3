@@ -185,7 +185,7 @@ final class JWTManagerTests: XCTestCase {
         XCTAssertEqual(claims.sid, "66666666-6666-6666-6666-666666666666")
     }
 
-    func testValidateAccessTokenRejectsUnknownKidWhenSecretDoesNotMatch() throws {
+    func testValidateAccessTokenRejectsUnknownKidWithUnknownKeyID() throws {
         let legacyConfig = JWTManager.Configuration(
             issuer: "muses-server",
             audience: "muses-ios",
@@ -210,8 +210,8 @@ final class JWTManagerTests: XCTestCase {
         )
 
         XCTAssertThrowsError(try JWTManager.validateAccessToken(token, config: rotatedConfig)) { error in
-            guard case JWTManager.ValidationError.signatureMismatch = error else {
-                return XCTFail("Expected signatureMismatch, got \(error)")
+            guard case JWTManager.ValidationError.unknownKeyID = error else {
+                return XCTFail("Expected unknownKeyID, got \(error)")
             }
         }
     }
@@ -240,6 +240,88 @@ final class JWTManagerTests: XCTestCase {
 
         XCTAssertEqual(claims.sub, "77777777-7777-7777-7777-777777777777")
         XCTAssertEqual(claims.scope, ["auth:legacy"])
+    }
+
+    func testIssueAccessTokenRejectsInvalidSigningKeyID() {
+        let invalidConfig = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid with spaces"
+        )
+
+        XCTAssertThrowsError(
+            try JWTManager.issueAccessToken(
+                userID: UUID(),
+                sessionID: UUID(),
+                scope: ["auth:full"],
+                config: invalidConfig
+            )
+        ) { error in
+            guard case JWTManager.ValidationError.invalidKeyID = error else {
+                return XCTFail("Expected invalidKeyID, got \(error)")
+            }
+        }
+    }
+
+    func testValidateAccessTokenRejectsUnknownKidEvenIfSignatureMatchesActiveSecret() throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-active",
+            previousSecretsByKeyID: [:]
+        )
+
+        let token = try issueTokenWithExplicitHeader(
+            header: ["alg": "HS256", "typ": "JWT", "kid": "kid-unknown"],
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            secret: config.signingSecret,
+            config: config,
+            now: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+
+        XCTAssertThrowsError(
+            try JWTManager.validateAccessToken(
+                token,
+                now: Date(timeIntervalSince1970: 1_700_000_001),
+                config: config
+            )
+        ) { error in
+            guard case JWTManager.ValidationError.unknownKeyID = error else {
+                return XCTFail("Expected unknownKeyID, got \(error)")
+            }
+        }
+    }
+
+    func testValidateAccessTokenRejectsInvalidKidCharacters() throws {
+        let config = JWTManager.Configuration(
+            issuer: "muses-server",
+            audience: "muses-ios",
+            accessTokenTTLSeconds: 900,
+            signingSecret: "active-secret",
+            signingKeyID: "kid-active"
+        )
+
+        let token = try issueTokenWithExplicitHeader(
+            header: ["alg": "HS256", "typ": "JWT", "kid": "kid invalid"],
+            userID: UUID(),
+            sessionID: UUID(),
+            scope: ["auth:full"],
+            secret: config.signingSecret,
+            config: config,
+            now: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+
+        XCTAssertThrowsError(try JWTManager.validateAccessToken(token, config: config)) { error in
+            guard case JWTManager.ValidationError.invalidKeyID = error else {
+                return XCTFail("Expected invalidKeyID, got \(error)")
+            }
+        }
     }
 
     private func decodeJWTPart(_ encoded: String) throws -> String {
@@ -282,6 +364,35 @@ final class JWTManagerTests: XCTestCase {
         let encodedPayload = base64URLEncode(payloadData)
         let signingInput = "\(encodedHeader).\(encodedPayload)"
         let signature = hmacSHA256(input: signingInput, secret: config.signingSecret)
+        return "\(signingInput).\(signature)"
+    }
+
+    private func issueTokenWithExplicitHeader(
+        header: [String: String],
+        userID: UUID,
+        sessionID: UUID,
+        scope: [String],
+        secret: String,
+        config: JWTManager.Configuration,
+        now: Date
+    ) throws -> String {
+        let claims = JWTManager.makeAccessClaims(
+            userID: userID,
+            sessionID: sessionID,
+            scope: scope,
+            now: now,
+            config: config
+        )
+
+        let headerData = try JSONSerialization.data(
+            withJSONObject: header,
+            options: [.sortedKeys]
+        )
+        let payloadData = try JSONEncoder().encode(claims)
+        let encodedHeader = base64URLEncode(headerData)
+        let encodedPayload = base64URLEncode(payloadData)
+        let signingInput = "\(encodedHeader).\(encodedPayload)"
+        let signature = hmacSHA256(input: signingInput, secret: secret)
         return "\(signingInput).\(signature)"
     }
 

@@ -44,6 +44,11 @@ enum JWTManager {
         case malformedToken
         case unsupportedAlgorithm
         case unsupportedType
+        case invalidKeyID
+        case unknownKeyID
+        case invalidSigningSecret
+        case invalidPreviousKeyID
+        case invalidPreviousSigningSecret
         case invalidSubject
         case invalidSession
         case invalidVersion
@@ -74,23 +79,29 @@ enum JWTManager {
         version: Int = 1,
         config: Configuration = configuration()
     ) throws -> String {
+        let validatedConfig = try validatedConfiguration(config)
+
+        guard isKeyIDValid(validatedConfig.signingKeyID) else {
+            throw ValidationError.invalidKeyID
+        }
+
         let claims = makeAccessClaims(
             userID: userID,
             sessionID: sessionID,
             scope: scope,
             now: now,
             version: version,
-            config: config
+            config: validatedConfig
         )
 
         let headerData = try JSONEncoder().encode([
             "alg": "HS256",
             "typ": "JWT",
-            "kid": config.signingKeyID
+            "kid": validatedConfig.signingKeyID
         ])
         let payloadData = try JSONEncoder().encode(claims)
         let signingInput = "\(base64URLEncode(headerData)).\(base64URLEncode(payloadData))"
-        let signature = hmacSHA256(input: signingInput, secret: config.signingSecret)
+        let signature = hmacSHA256(input: signingInput, secret: validatedConfig.signingSecret)
 
         return "\(signingInput).\(signature)"
     }
@@ -101,6 +112,8 @@ enum JWTManager {
         config: Configuration = configuration(),
         allowedClockSkewSeconds: Int = 30
     ) throws -> AccessTokenClaims {
+        let validatedConfig = try validatedConfiguration(config)
+
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3 else { throw ValidationError.malformedToken }
 
@@ -113,7 +126,7 @@ enum JWTManager {
         }
         try validateHeader(header)
 
-        let signingSecret = resolveVerificationSecret(header: header, config: config)
+        let signingSecret = try resolveVerificationSecret(header: header, config: validatedConfig)
         let expectedSignature = hmacSHA256(input: signingInput, secret: signingSecret)
         guard constantTimeEquals(expectedSignature, String(parts[2])) else {
             throw ValidationError.signatureMismatch
@@ -121,7 +134,7 @@ enum JWTManager {
 
         guard let payload = base64URLDecode(String(parts[1])) else { throw ValidationError.malformedToken }
         let claims = try JSONDecoder().decode(AccessTokenClaims.self, from: payload)
-        try validate(claims: claims, now: now, config: config, allowedClockSkewSeconds: allowedClockSkewSeconds)
+        try validate(claims: claims, now: now, config: validatedConfig, allowedClockSkewSeconds: allowedClockSkewSeconds)
         return claims
     }
 
@@ -188,17 +201,22 @@ enum JWTManager {
     private static func resolveVerificationSecret(
         header: AccessTokenHeader,
         config: Configuration
-    ) -> String {
-        guard
-            let kid = header.kid?.trimmingCharacters(in: .whitespacesAndNewlines),
-            kid.isEmpty == false
-        else {
+    ) throws -> String {
+        guard let kid = normalizedKeyID(header.kid) else {
             return config.signingSecret
         }
+        guard isKeyIDValid(kid) else {
+            throw ValidationError.invalidKeyID
+        }
+
         if kid == config.signingKeyID {
             return config.signingSecret
         }
-        return config.previousSecretsByKeyID[kid] ?? config.signingSecret
+
+        if let previous = config.previousSecretsByKeyID[kid] {
+            return previous
+        }
+        throw ValidationError.unknownKeyID
     }
 
     private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
@@ -242,6 +260,10 @@ enum JWTManager {
         guard typ == "JWT" else {
             throw ValidationError.unsupportedType
         }
+
+        if let kid = normalizedKeyID(header.kid), isKeyIDValid(kid) == false {
+            throw ValidationError.invalidKeyID
+        }
     }
 
     private static func isScopeValid(_ scope: [String]) -> Bool {
@@ -259,6 +281,56 @@ enum JWTManager {
             }
         }
         return true
+    }
+
+    private static func normalizedKeyID(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func isKeyIDValid(_ kid: String) -> Bool {
+        guard kid.count <= 128 else { return false }
+        return kid.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "A"..."Z", "a"..."z", "0"..."9", "-", "_", ".":
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    private static func validatedConfiguration(_ config: Configuration) throws -> Configuration {
+        let activeSecret = config.signingSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard activeSecret.isEmpty == false else {
+            throw ValidationError.invalidSigningSecret
+        }
+
+        var normalizedPrevious: [String: String] = [:]
+        for (rawKeyID, rawSecret) in config.previousSecretsByKeyID {
+            let keyID = rawKeyID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard keyID.isEmpty == false, isKeyIDValid(keyID) else {
+                throw ValidationError.invalidPreviousKeyID
+            }
+            let secret = rawSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard secret.isEmpty == false else {
+                throw ValidationError.invalidPreviousSigningSecret
+            }
+            if keyID == config.signingKeyID {
+                continue
+            }
+            normalizedPrevious[keyID] = secret
+        }
+
+        return Configuration(
+            issuer: config.issuer,
+            audience: config.audience,
+            accessTokenTTLSeconds: config.accessTokenTTLSeconds,
+            signingSecret: activeSecret,
+            signingKeyID: config.signingKeyID,
+            previousSecretsByKeyID: normalizedPrevious
+        )
     }
 
     private struct AccessTokenHeader: Codable {

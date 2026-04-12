@@ -2,7 +2,7 @@ import Fluent // Provides `Model`, property wrappers, and DB mapping used by Flu
 import Vapor // Common Vapor module import for server-side projects (and future DTO conversions)
 
 /// Database model for `sessions`.
-/// Each row represents an issued login token for a user.
+/// Each row represents an authenticated device/session record for a user.
 final class Session: Model {
 
     /// The database table name.
@@ -17,12 +17,12 @@ final class Session: Model {
     @Parent(key: "user_id")
     var user: User
 
-    /// The raw token string returned to the client.
-    /// This must be unique so we can look up sessions by token.
+    /// Internal session row handle.
+    /// This value is not a client bearer credential.
     @Field(key: "token")
     var token: String
 
-    /// When this token expires (server-side authority).
+    /// When this session expires (server-side authority).
     @Field(key: "expires_at")
     var expiresAt: Date
 
@@ -45,11 +45,11 @@ final class Session: Model {
     /// Required empty initializer for Fluent.
     init() {}
 
-    /// Convenience initializer used when issuing a new session token at login.
+    /// Convenience initializer used when issuing a new session row at login.
     init(
         id: UUID? = nil, // Allows tests/seeds to inject an ID; normally nil so Fluent sets it
         userID: UUID, // Required: session must belong to a specific user
-        token: String, // Required: generated token we return to the app
+        token: String, // Required: generated internal session-handle value
         expiresAt: Date, // Required: server-defined expiry time
         revokedAt: Date? = nil,
         revokedReason: String? = nil,
@@ -57,8 +57,8 @@ final class Session: Model {
     ) {
         self.id = id // Assign provided ID (or nil) for Fluent lifecycle
         self.$user.id = userID // Set parent relation foreign key without needing the full User loaded
-        self.token = token // Store the issued token
-        self.expiresAt = expiresAt // Store expiry time so old tokens can be rejected
+        self.token = token // Store internal row handle for uniqueness/audit correlation
+        self.expiresAt = expiresAt // Store expiry time so stale sessions can be rejected
         self.revokedAt = revokedAt
         self.revokedReason = revokedReason
         self.lastSeenAt = lastSeenAt
