@@ -4,6 +4,18 @@ import Vapor
 enum AppConfig {
     enum Auth {
         enum JWT {
+            enum BearerValidationFailureMode: String, Equatable {
+                case passthrough
+                case unauthorized
+                case unauthorizedTokenOnly
+            }
+
+            enum FailureTelemetryLevel: String, Equatable {
+                case none
+                case kind
+                case kindAndCode
+            }
+
             static var issuer: String {
                 normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
             }
@@ -32,6 +44,53 @@ enum AppConfig {
             /// verification-only windows when rotating active keys.
             static var previousSecretsByKeyID: [String: String] {
                 parseKeySecretMap(Environment.get("JWT_PREVIOUS_SIGNING_SECRETS"))
+            }
+
+            /// Determines middleware behavior when a bearer token is present but JWT validation fails.
+            /// - passthrough: leave request anonymous and continue chain (default for compatibility).
+            /// - unauthorized: fail request with 401 to avoid ambiguous anonymous fallback for malformed/stale tokens.
+            static var bearerValidationFailureMode: BearerValidationFailureMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_BEARER_FAILURE_MODE"))?.lowercased()
+                else {
+                    return .passthrough
+                }
+
+                switch raw {
+                case BearerValidationFailureMode.unauthorized.rawValue, "reject":
+                    return .unauthorized
+                case "invalid_token_only", "token_only":
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.unauthorizedTokenOnly.rawValue:
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.passthrough.rawValue:
+                    return .passthrough
+                default:
+                    return .passthrough
+                }
+            }
+
+            /// Controls JWT bearer validation failure telemetry metadata granularity:
+            /// - none: suppress failure kind/code metadata
+            /// - kind: emit only normalized failure kind
+            /// - kindAndCode: emit kind + specific error code (default)
+            static var failureTelemetryLevel: FailureTelemetryLevel {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_FAILURE_TELEMETRY_LEVEL"))?.lowercased()
+                else {
+                    return .kindAndCode
+                }
+
+                switch raw {
+                case FailureTelemetryLevel.none.rawValue, "off":
+                    return .none
+                case FailureTelemetryLevel.kind.rawValue:
+                    return .kind
+                case FailureTelemetryLevel.kindAndCode.rawValue, "detailed", "full":
+                    return .kindAndCode
+                default:
+                    return .kindAndCode
+                }
             }
         }
 
