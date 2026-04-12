@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth route-limiter rollout gating + config-driven wiring**.
+- Next coding target: **D7 auth limiter profile presets + config precedence hardening**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -251,6 +251,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 auth route-limiter rollout is now config-gated and in progress with explicit opt-in behavior. | Added `AppConfig.Auth.RateLimit` parsing and auth-controller wiring that applies middleware only when `AUTH_RATE_LIMIT_ENABLED=true`. |
 | finished | D7 non-breaking rollout guardrails are now regression-covered for default-off and enabled-policy behavior. | Added config wiring tests proving disabled mode keeps prior behavior and enabled mode enforces deterministic 429 semantics with policy overrides. |
 
+
+## Round signal updates (2026-04-12, auth limiter profile-preset hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed/global limiter migration for `GlobalRateLimiter` remains unstarted. | No changes were made to `Core/Security/RateLimiter.swift` backend storage implementation in this pass. |
+| in_progress | D7 auth limiter rollout now includes profile-based policy presets with explicit precedence controls. | Added `AUTH_RATE_LIMIT_PROFILE` with conservative/strict/custom parsing and middleware wiring now consumes `effectivePoliciesRaw` (`configured` > `profile` > none for custom). |
+| finished | D7 non-breaking route rollout behavior is now regression-covered across disabled/default and profile-enabled modes. | Added tests proving default-off compatibility, conservative/strict profile enforcement thresholds, and explicit policy override precedence. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -274,6 +283,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added auth rate-limit policy parsing/headers with regression tests proving existing endpoints still return deterministic success/429 payload contracts.
 - [x] Added backend-selection abstraction + Redis config parsing for auth limiter while preserving current in-memory decision semantics and route response contracts.
 - [x] Added config-gated auth route-limiter wiring (default off) with regression tests proving disabled compatibility and enabled enforcement behavior.
+- [x] Added auth limiter profile presets + precedence rules while keeping default-off behavior unchanged and regression-proven across profile and override paths.
 
 ## Round verification notes
 

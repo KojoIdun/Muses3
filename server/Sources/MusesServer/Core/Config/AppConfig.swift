@@ -124,12 +124,81 @@ enum AppConfig {
         }
 
         enum RateLimit {
+            enum Profile: String, Equatable {
+                case conservative
+                case strict
+                case custom
+            }
+
             /// Enables auth-route limiter middleware for public auth endpoints.
             ///
             /// Default is `false` to preserve behavior in environments that have not
             /// opted into auth-rate limiting at route registration yet.
             static var enabled: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_ENABLED"), defaultValue: false)
+            }
+
+            /// Optional profile for shipping starter auth-rate-limit policies.
+            /// - conservative: lower-friction defaults for gradual rollout
+            /// - strict: tighter login/signup controls for elevated abuse windows
+            /// - custom: requires explicit `AUTH_RATE_LIMIT_POLICIES`
+            static var profile: Profile {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_PROFILE"))?.lowercased() else {
+                    return .conservative
+                }
+
+                switch raw {
+                case Profile.conservative.rawValue:
+                    return .conservative
+                case Profile.strict.rawValue:
+                    return .strict
+                case Profile.custom.rawValue:
+                    return .custom
+                default:
+                    return .conservative
+                }
+            }
+
+            /// Effective policy map source used by auth route-limiter middleware.
+            ///
+            /// Precedence:
+            /// 1) explicit `AUTH_RATE_LIMIT_POLICIES`
+            /// 2) profile-derived defaults (unless profile is `custom`)
+            static var effectivePoliciesRaw: String? {
+                if let configured = policiesRaw {
+                    return configured
+                }
+
+                switch profile {
+                case .custom:
+                    return nil
+                case .conservative:
+                    return conservativePoliciesRaw
+                case .strict:
+                    return strictPoliciesRaw
+                }
+            }
+
+            private static var conservativePoliciesRaw: String {
+                [
+                    "/auth/login=8/60",
+                    "/auth/verify=8/60",
+                    "/auth/resend=4/300",
+                    "/auth/signup/start=4/300",
+                    "/auth/signup/resend=4/300"
+                ].joined(separator: ",")
+            }
+
+            private static var strictPoliciesRaw: String {
+                [
+                    "/auth/login=4/60",
+                    "/auth/verify=4/60",
+                    "/auth/resend=2/300",
+                    "/auth/signup/start=2/300",
+                    "/auth/signup/verify=3/300",
+                    "/auth/signup/resend=2/300",
+                    "/auth/signup/username/check=8/300"
+                ].joined(separator: ",")
             }
 
             /// Default limiter budget for auth routes when no per-path override exists.

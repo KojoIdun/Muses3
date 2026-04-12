@@ -8,6 +8,7 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
         unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
@@ -23,7 +24,7 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
             store: AuthRateLimitBackendSelector.makeStore(logger: .init(label: "auth.rate-limit.config.tests")),
             maxRequests: AppConfig.Auth.RateLimit.maxRequests,
             windowSeconds: AppConfig.Auth.RateLimit.windowSeconds,
-            pathPolicies: AuthRateLimitMiddleware.parsePolicies(AppConfig.Auth.RateLimit.policiesRaw)
+            pathPolicies: AuthRateLimitMiddleware.parsePolicies(AppConfig.Auth.RateLimit.effectivePoliciesRaw)
         )
     }
 
@@ -101,4 +102,57 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
             XCTAssertEqual(response.status, .tooManyRequests)
         })
     }
+
+    func testEnabledConservativeProfileAppliesDefaultPolicyForLogin() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_PROFILE", "conservative", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "100", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        for _ in 0..<8 {
+            try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+                XCTAssertEqual(response.status, .ok)
+            })
+        }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testEnabledStrictProfileAppliesStricterPolicyForLogin() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "100", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        for _ in 0..<4 {
+            try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+                XCTAssertEqual(response.status, .ok)
+            })
+        }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
 }

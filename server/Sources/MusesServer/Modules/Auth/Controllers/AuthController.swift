@@ -302,11 +302,22 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
             return auth
         }
 
+        let backendLogger = Logger(label: "auth.rate_limit.backend")
+        let effectivePoliciesRaw = AppConfig.Auth.RateLimit.effectivePoliciesRaw
+        backendLogger.notice(
+            "Auth public route limiter enabled",
+            metadata: [
+                "auth_rate_limit_profile": .string(AppConfig.Auth.RateLimit.profile.rawValue),
+                "auth_rate_limit_backend": .string(AppConfig.Auth.RateLimit.backend),
+                "auth_rate_limit_policy_source": .string(effectivePoliciesRaw == nil ? "default" : "configured_or_profile")
+            ]
+        )
+
         let limiter = AuthRateLimitMiddleware(
-            store: AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
+            store: AuthRateLimitBackendSelector.makeStore(logger: backendLogger),
             maxRequests: AppConfig.Auth.RateLimit.maxRequests,
             windowSeconds: AppConfig.Auth.RateLimit.windowSeconds,
-            pathPolicies: AuthRateLimitMiddleware.parsePolicies(AppConfig.Auth.RateLimit.policiesRaw)
+            pathPolicies: AuthRateLimitMiddleware.parsePolicies(effectivePoliciesRaw)
         )
         return auth.grouped(limiter)
     }

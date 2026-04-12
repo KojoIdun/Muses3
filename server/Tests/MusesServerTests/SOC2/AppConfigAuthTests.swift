@@ -21,6 +21,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
         unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
@@ -285,6 +286,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
         unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
         unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
         unsetenv("AUTH_RATE_LIMIT_BACKEND")
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
@@ -340,6 +342,59 @@ final class AppConfigAuthTests: XCTestCase {
     func testAuthRateLimitRedisKeyPrefixDefaultsWhenBlank() {
         setenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX", "   ", 1)
         XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "muses:auth:ratelimit")
+    }
+
+
+    func testAuthRateLimitProfileDefaultsToConservative() {
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .conservative)
+    }
+
+    func testAuthRateLimitProfileSupportsStrictAndCustom() {
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .strict)
+
+        setenv("AUTH_RATE_LIMIT_PROFILE", "custom", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .custom)
+    }
+
+    func testAuthRateLimitProfileFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_PROFILE", "nope", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .conservative)
+    }
+
+    func testAuthRateLimitEffectivePoliciesUsesConservativeProfileByDefault() {
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+
+        XCTAssertEqual(
+            AppConfig.Auth.RateLimit.effectivePoliciesRaw,
+            "/auth/login=8/60,/auth/verify=8/60,/auth/resend=4/300,/auth/signup/start=4/300,/auth/signup/resend=4/300"
+        )
+    }
+
+    func testAuthRateLimitEffectivePoliciesUsesStrictProfileWhenConfigured() {
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+
+        XCTAssertEqual(
+            AppConfig.Auth.RateLimit.effectivePoliciesRaw,
+            "/auth/login=4/60,/auth/verify=4/60,/auth/resend=2/300,/auth/signup/start=2/300,/auth/signup/verify=3/300,/auth/signup/resend=2/300,/auth/signup/username/check=8/300"
+        )
+    }
+
+    func testAuthRateLimitEffectivePoliciesUsesExplicitConfigOverProfile() {
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+        setenv("AUTH_RATE_LIMIT_POLICIES", "/auth/login=2/60", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.effectivePoliciesRaw, "/auth/login=2/60")
+    }
+
+    func testAuthRateLimitEffectivePoliciesIsNilForCustomProfileWithoutConfig() {
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        setenv("AUTH_RATE_LIMIT_PROFILE", "custom", 1)
+
+        XCTAssertNil(AppConfig.Auth.RateLimit.effectivePoliciesRaw)
     }
 
 }

@@ -130,6 +130,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Auth controller now applies auth limiter middleware to public `/auth/*` routes only when explicitly enabled, keeping existing behavior unchanged by default.
 - Added regression tests proving default-off compatibility and deterministic enabled-mode enforcement with policy overrides.
 
+### Auth limiter profile preset update (2026-04-12)
+
+- Added auth limiter profile presets (`conservative`, `strict`, `custom`) via `AUTH_RATE_LIMIT_PROFILE` with deterministic fallback to conservative.
+- Added explicit policy precedence for middleware wiring: `AUTH_RATE_LIMIT_POLICIES` overrides profile presets, while `custom` profile without explicit policies yields no profile defaults.
+- Added regression tests proving conservative/strict profile threshold behavior and explicit override precedence while preserving default-off compatibility.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
