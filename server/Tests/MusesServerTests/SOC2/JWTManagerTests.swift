@@ -421,6 +421,35 @@ final class JWTManagerTests: XCTestCase {
         XCTAssertEqual(JWTManager.ValidationFailureKind.unknown.telemetryLabel, "unknown")
     }
 
+    func testValidationFailureCodeMapsAllKnownValidationErrors() {
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.malformedToken), "malformed_token")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.unsupportedAlgorithm), "unsupported_algorithm")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.unsupportedType), "unsupported_type")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidKeyID), "invalid_key_id")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.unknownKeyID), "unknown_key_id")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidSigningSecret), "invalid_signing_secret")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidPreviousKeyID), "invalid_previous_key_id")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidPreviousSigningSecret), "invalid_previous_signing_secret")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidSubject), "invalid_subject")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidSession), "invalid_session")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidVersion), "invalid_version")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidScope), "invalid_scope")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.issuerMismatch), "issuer_mismatch")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.audienceMismatch), "audience_mismatch")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.expired), "expired")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.notYetValid), "not_yet_valid")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.signatureMismatch), "signature_mismatch")
+    }
+
+    func testValidationFailureCodeReturnsUnknownForNonJWTError() {
+        struct NonJWTError: Error {}
+
+        XCTAssertEqual(
+            JWTManager.validationFailureCode(NonJWTError()),
+            "unknown_error"
+        )
+    }
+
     private func decodeJWTPart(_ encoded: String) throws -> String {
         var candidate = encoded
             .replacingOccurrences(of: "-", with: "+")

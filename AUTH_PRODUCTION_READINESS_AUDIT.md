@@ -92,6 +92,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - JWT middleware now writes `jwt_validation_failure_kind` and `jwt_bearer_failure_mode` into request logging metadata when bearer validation fails.
 - Added regression coverage proving metadata values for malformed/claim/timing failures while preserving existing auth passthrough semantics where configured.
 
+### JWT failure-code telemetry update (2026-04-12)
+
+- Added stable JWT validation failure-code mapping (e.g., `malformed_token`, `issuer_mismatch`, `expired`, `invalid_previous_signing_secret`) for analytics/alert routing.
+- JWT middleware now records `jwt_validation_failure_code` alongside existing failure kind/mode metadata.
+- Added regression tests proving failure-code emission and confirming existing rejection/passthrough behavior remains unchanged.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

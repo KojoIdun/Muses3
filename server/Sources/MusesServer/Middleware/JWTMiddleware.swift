@@ -155,9 +155,11 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             request.correlationContext = correlation
         } catch {
             let failureKind = JWTManager.classifyValidationFailure(error)
+            let failureCode = JWTManager.validationFailureCode(error)
             var logging = request.loggingContext
             logging = logging.merging([
                 "jwt_validation_failure_kind": failureKind.telemetryLabel,
+                "jwt_validation_failure_code": failureCode,
                 "jwt_bearer_failure_mode": failureModeLabel
             ])
             request.loggingContext = logging

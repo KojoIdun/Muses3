@@ -10,6 +10,7 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
         let actorType: String
         let source: String?
         let jwtFailureKind: String?
+        let jwtFailureCode: String?
         let jwtFailureMode: String?
     }
 
@@ -22,6 +23,7 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
                 actorType: req.authenticatedActor.type,
                 source: req.correlationContext.source,
                 jwtFailureKind: req.loggingContext.metadata["jwt_validation_failure_kind"],
+                jwtFailureCode: req.loggingContext.metadata["jwt_validation_failure_code"],
                 jwtFailureMode: req.loggingContext.metadata["jwt_bearer_failure_mode"]
             )
         }
@@ -45,6 +47,7 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
             XCTAssertEqual(payload.actorType, "anonymous")
             XCTAssertNil(payload.source)
             XCTAssertNil(payload.jwtFailureKind)
+            XCTAssertNil(payload.jwtFailureCode)
             XCTAssertNil(payload.jwtFailureMode)
         })
     }
@@ -75,6 +78,7 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
             XCTAssertEqual(payload.actorType, "user")
             XCTAssertEqual(payload.source, "jwt_access_token")
             XCTAssertNil(payload.jwtFailureKind)
+            XCTAssertNil(payload.jwtFailureCode)
             XCTAssertNil(payload.jwtFailureMode)
         })
     }
@@ -97,6 +101,7 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
             XCTAssertFalse(payload.isAuthenticated)
             XCTAssertEqual(payload.actorType, "anonymous")
             XCTAssertEqual(payload.jwtFailureKind, "token_integrity")
+            XCTAssertEqual(payload.jwtFailureCode, "malformed_token")
             XCTAssertEqual(payload.jwtFailureMode, "passthrough")
         })
     }
@@ -131,6 +136,7 @@ final class JWTAccessTokenFailureTelemetryTests: XCTestCase {
             XCTAssertFalse(payload.isAuthenticated)
             XCTAssertEqual(payload.actorType, "anonymous")
             XCTAssertEqual(payload.jwtFailureKind, "token_timing")
+            XCTAssertEqual(payload.jwtFailureCode, "expired")
             XCTAssertEqual(payload.jwtFailureMode, "unauthorized_token_only")
         })
     }

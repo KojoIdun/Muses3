@@ -178,6 +178,49 @@ enum JWTManager {
         }
     }
 
+    static func validationFailureCode(_ error: Error) -> String {
+        guard let validationError = error as? ValidationError else {
+            return "unknown_error"
+        }
+
+        switch validationError {
+        case .malformedToken:
+            return "malformed_token"
+        case .unsupportedAlgorithm:
+            return "unsupported_algorithm"
+        case .unsupportedType:
+            return "unsupported_type"
+        case .invalidKeyID:
+            return "invalid_key_id"
+        case .unknownKeyID:
+            return "unknown_key_id"
+        case .invalidSigningSecret:
+            return "invalid_signing_secret"
+        case .invalidPreviousKeyID:
+            return "invalid_previous_key_id"
+        case .invalidPreviousSigningSecret:
+            return "invalid_previous_signing_secret"
+        case .invalidSubject:
+            return "invalid_subject"
+        case .invalidSession:
+            return "invalid_session"
+        case .invalidVersion:
+            return "invalid_version"
+        case .invalidScope:
+            return "invalid_scope"
+        case .issuerMismatch:
+            return "issuer_mismatch"
+        case .audienceMismatch:
+            return "audience_mismatch"
+        case .expired:
+            return "expired"
+        case .notYetValid:
+            return "not_yet_valid"
+        case .signatureMismatch:
+            return "signature_mismatch"
+        }
+    }
+
     static func makeAccessClaims(
         userID: UUID,
         sessionID: UUID,
