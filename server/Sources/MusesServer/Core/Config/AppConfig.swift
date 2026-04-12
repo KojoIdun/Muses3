@@ -4,6 +4,12 @@ import Vapor
 enum AppConfig {
     enum Auth {
         enum JWT {
+            enum BearerValidationFailureMode: String, Equatable {
+                case passthrough
+                case unauthorized
+                case unauthorizedTokenOnly
+            }
+
             static var issuer: String {
                 normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
             }
@@ -32,6 +38,30 @@ enum AppConfig {
             /// verification-only windows when rotating active keys.
             static var previousSecretsByKeyID: [String: String] {
                 parseKeySecretMap(Environment.get("JWT_PREVIOUS_SIGNING_SECRETS"))
+            }
+
+            /// Determines middleware behavior when a bearer token is present but JWT validation fails.
+            /// - passthrough: leave request anonymous and continue chain (default for compatibility).
+            /// - unauthorized: fail request with 401 to avoid ambiguous anonymous fallback for malformed/stale tokens.
+            static var bearerValidationFailureMode: BearerValidationFailureMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_BEARER_FAILURE_MODE"))?.lowercased()
+                else {
+                    return .passthrough
+                }
+
+                switch raw {
+                case BearerValidationFailureMode.unauthorized.rawValue, "reject":
+                    return .unauthorized
+                case "invalid_token_only", "token_only":
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.unauthorizedTokenOnly.rawValue:
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.passthrough.rawValue:
+                    return .passthrough
+                default:
+                    return .passthrough
+                }
             }
         }
 

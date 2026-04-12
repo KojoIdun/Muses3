@@ -18,18 +18,6 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// The iOS app converts this into its strong `UserID` domain type.
     let userId: UUID
 
-    /// Opaque session token.
-    ///
-    /// This is:
-    /// - nil when verification is still required
-    /// - non-nil when login or verification completed successfully
-    let token: String?
-
-    /// Authoritative server expiration for the issued session token.
-    ///
-    /// This is nil whenever login is not yet complete and no session exists.
-    let expiresAt: Date?
-
     /// JWT access token for authenticated API calls.
     ///
     /// This is nil whenever verification is still required.
@@ -53,7 +41,7 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
     /// Tells the client whether the user must still complete a verification step.
     ///
     /// When true:
-    /// - token will be nil
+    /// - access/refresh tokens will be nil
     /// - verificationType must describe which screen to route to
     let verificationRequired: Bool
 
@@ -78,8 +66,6 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
 
     init(
         userId: UUID,
-        token: String?,
-        expiresAt: Date?,
         accessToken: String? = nil,
         accessTokenExpiresAt: Date? = nil,
         refreshToken: String? = nil,
@@ -91,8 +77,6 @@ struct LoginResponseDTO: Content, Sendable { // Content allows Vapor JSON encodi
         availableVerificationTypes: [String]?
     ) {
         self.userId = userId
-        self.token = token
-        self.expiresAt = expiresAt
         self.accessToken = accessToken
         self.accessTokenExpiresAt = accessTokenExpiresAt
         self.refreshToken = refreshToken
