@@ -6,6 +6,20 @@ import Vapor // Core Vapor framework
 /// This function runs during server startup and configures
 /// databases, migrations, middleware, and routes.
 public func configure(_ app: Application) async throws {
+    let jwtStartupValidationMode: JWTManager.StartupValidationMode
+    switch AppConfig.Auth.JWT.startupValidationMode {
+    case .off:
+        jwtStartupValidationMode = .off
+    case .warn:
+        jwtStartupValidationMode = .warn
+    case .fail:
+        jwtStartupValidationMode = .fail
+    }
+    try JWTManager.validateConfigurationAtStartup(
+        mode: jwtStartupValidationMode,
+        logger: app.logger
+    )
+
     // MARK: Global Middleware
     /// Global middleware order matters:
     /// 1) request id first so everything downstream can correlate logs/errors,

@@ -15,11 +15,11 @@ final class RefreshRotationTests: XCTestCase {
         let request = Request(application: app, on: app.eventLoopGroup.next())
 
         do {
-            _ = try await SessionSecurityService.rotateSessionTokens(
+            _ = try await SessionSecurityService.rotateAuthTokenBundle(
                 refreshToken: "not-a-real-token",
                 req: request
             )
-            XCTFail("Expected rotateSessionTokens to throw unauthorized for unknown refresh token")
+            XCTFail("Expected rotateAuthTokenBundle to throw unauthorized for unknown refresh token")
         } catch let abort as Abort {
             XCTAssertEqual(abort.status, .unauthorized)
         }
@@ -44,11 +44,11 @@ final class RefreshRotationTests: XCTestCase {
         let request = Request(application: app, on: app.eventLoopGroup.next())
 
         do {
-            _ = try await SessionSecurityService.rotateSessionTokens(
+            _ = try await SessionSecurityService.rotateAuthTokenBundle(
                 refreshToken: "   ",
                 req: request
             )
-            XCTFail("Expected rotateSessionTokens to throw bad request for empty refresh token")
+            XCTFail("Expected rotateAuthTokenBundle to throw bad request for empty refresh token")
         } catch let abort as Abort {
             XCTAssertEqual(abort.status, .badRequest)
         }
