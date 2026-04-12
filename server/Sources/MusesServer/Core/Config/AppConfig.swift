@@ -312,12 +312,44 @@ enum AppConfig {
                 return ["/health"]
             }
 
-            let parsed = raw
-                .split(separator: ",", omittingEmptySubsequences: true)
-                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { $0.isEmpty == false }
-
+            let parsed = parseExemptPaths(raw)
             return parsed.isEmpty ? ["/health"] : parsed
+        }
+
+        private static func parseExemptPaths(_ raw: String) -> [String] {
+            var output: [String] = []
+            var seen: Set<String> = []
+
+            for entry in raw.split(separator: ",", omittingEmptySubsequences: true) {
+                var candidate = String(entry).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard candidate.isEmpty == false else { continue }
+
+                let isPrefix = candidate.hasSuffix("*")
+                if isPrefix {
+                    candidate = String(candidate.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard candidate.isEmpty == false else { continue }
+                }
+
+                if candidate.hasPrefix("/") == false {
+                    candidate = "/\(candidate)"
+                }
+
+                if candidate.count > 1 {
+                    while candidate.hasSuffix("/") {
+                        candidate.removeLast()
+                    }
+                }
+
+                let normalized = isPrefix ? "\(candidate)*" : candidate
+                if seen.contains(normalized) {
+                    continue
+                }
+
+                seen.insert(normalized)
+                output.append(normalized)
+            }
+
+            return output
         }
 
         static var backend: String {

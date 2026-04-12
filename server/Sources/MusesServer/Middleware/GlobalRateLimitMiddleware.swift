@@ -32,21 +32,39 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     }
 
     private func isExempt(path: String) -> Bool {
+        let normalizedPath = normalizePath(path)
+
         for exempt in AppConfig.RateLimit.exemptPaths {
             if exempt.hasSuffix("*") {
-                let prefix = String(exempt.dropLast())
-                if path.hasPrefix(prefix) {
+                let prefix = normalizePath(String(exempt.dropLast()))
+                if normalizedPath.hasPrefix(prefix) {
                     return true
                 }
                 continue
             }
 
-            if exempt == path {
+            if normalizePath(exempt) == normalizedPath {
                 return true
             }
         }
 
         return false
+    }
+
+    private func normalizePath(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "/" }
+        if value.hasPrefix("/") == false {
+            value = "/\(value)"
+        }
+
+        if value.count > 1 {
+            while value.hasSuffix("/") {
+                value.removeLast()
+            }
+        }
+
+        return value
     }
 
     private func rateLimitSubject(for request: Request) -> String {

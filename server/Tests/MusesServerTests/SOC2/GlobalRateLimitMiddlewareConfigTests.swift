@@ -84,4 +84,110 @@ final class GlobalRateLimitMiddlewareConfigTests: XCTestCase {
             XCTAssertEqual(payload["error"], "rate_limit_exceeded")
         })
     }
+
+    func testExemptPathMatchesEvenWhenRequestHasTrailingSlash() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "health/", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
+        })
+
+        try await app.testing().test(.GET, "health/", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
+        })
+    }
+
+    func testPrefixExemptPathMatchesNestedRoute() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/compliance*", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "compliance/status", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
+        })
+
+        try await app.testing().test(.GET, "compliance/status", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
+        })
+    }
+
+
+    func testPrefixExemptDoesNotExemptUnrelatedRoute() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/compliance*", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "limited", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "limited", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testRateLimitSubjectIsolatedByForwardedIPHeader() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "203.0.113.1"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "203.0.113.2"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+
+        try await app.testing().test(.GET, "limited", headers: ["X-Forwarded-For": "203.0.113.1"], afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+
+    func testInvalidExemptConfigFallsBackToDefaultHealthOnly() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "*", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "health", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
+        })
+
+        try await app.testing().test(.GET, "limited", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+        })
+        try await app.testing().test(.GET, "limited", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
 }

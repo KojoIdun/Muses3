@@ -85,4 +85,31 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         setenv("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX", "   ", 1)
         XCTAssertEqual(AppConfig.RateLimit.redisKeyPrefix, "muses:global:ratelimit")
     }
+
+    func testGlobalRateLimitExemptPathsNormalizesMissingLeadingSlashAndTrailingSlash() {
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "health, /compliance/status/, profile/* ", 1)
+        XCTAssertEqual(AppConfig.RateLimit.exemptPaths, ["/health", "/compliance/status", "/profile*"])
+    }
+
+    func testGlobalRateLimitExemptPathsSkipsInvalidWildcardOnlyEntry() {
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "*, /health", 1)
+        XCTAssertEqual(AppConfig.RateLimit.exemptPaths, ["/health"])
+    }
+
+    func testGlobalRateLimitExemptPathsDeduplicatesEntriesAfterNormalization() {
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health,/health/,health,/health/*,/health/*", 1)
+        XCTAssertEqual(AppConfig.RateLimit.exemptPaths, ["/health", "/health*"])
+    }
+
+
+    func testGlobalRateLimitExemptPathsPreserveFirstSeenOrder() {
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/b,/a,/b,/c", 1)
+        XCTAssertEqual(AppConfig.RateLimit.exemptPaths, ["/b", "/a", "/c"])
+    }
+
+    func testGlobalRateLimitExemptPathsNormalizePrefixEntriesWithMissingSlash() {
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "compliance*,operations/*", 1)
+        XCTAssertEqual(AppConfig.RateLimit.exemptPaths, ["/compliance*", "/operations*"])
+    }
+
 }

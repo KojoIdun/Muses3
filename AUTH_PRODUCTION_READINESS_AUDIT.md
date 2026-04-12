@@ -148,6 +148,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Global limiter middleware now supports explicit exempt-path controls (exact + prefix `*`) and disable switch for safe staged rollout.
 - Added regression tests proving disabled passthrough, exempt-path bypass, and deterministic 429 enforcement on non-exempt routes.
 
+### Global limiter exemption normalization update (2026-04-12)
+
+- Added exemption-path normalization and deduplication safeguards for global limiter config parsing (leading slash normalization, trailing slash trimming, wildcard sanitation).
+- Global limiter middleware now normalizes request + exemption paths before exact/prefix checks to avoid mismatch drift from trailing-slash variants.
+- Added regressions proving malformed wildcard entries are ignored, duplicate exemptions collapse safely, and exempt routes remain pass-through under normalized matching.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

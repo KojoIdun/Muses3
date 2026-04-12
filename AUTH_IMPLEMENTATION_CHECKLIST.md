@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 global limiter config centralization + exemption controls**.
+- Next coding target: **D7 global limiter exemption normalization + path-safety hardening**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -278,6 +278,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 global limiter rollout now includes centralized AppConfig parsing and path exemption controls. | Added `AppConfig.RateLimit` (`GLOBAL_RATE_LIMIT_ENABLED`, limit/window, exempt paths, backend/Redis values) and middleware exemption handling. |
 | finished | D7 global limiter non-breaking controls are now regression-covered. | Added config and middleware tests proving default compatibility, disabled passthrough, exempt-path bypass, and enabled 429 behavior. |
 
+
+## Round signal updates (2026-04-12, global limiter exemption normalization hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete distributed Redis persistence remains unstarted. | Global/auth Redis paths still operate via deferred in-memory shims. |
+| in_progress | D7 global limiter rollout now includes exemption normalization safeguards for path matching. | Added normalization/dedup logic for exempt paths and middleware path normalization for exact/prefix matches. |
+| finished | D7 exemption matching non-breakage behavior is now regression-covered for malformed/duplicate/trailing-slash scenarios. | Added config + middleware tests for fallback defaults, wildcard sanitation, dedup, trailing-slash matching, and prefix exemptions. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -304,6 +313,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added auth limiter profile presets + precedence rules while keeping default-off behavior unchanged and regression-proven across profile and override paths.
 - [x] Added global limiter backend abstraction + deferred Redis selector path with regression tests while preserving existing in-memory enforcement semantics.
 - [x] Centralized global limiter config + exemption parsing in `AppConfig` and proved non-breaking behavior with middleware/config regressions (disabled/exempt/enforced paths).
+- [x] Hardened global limiter exemption parsing/matching with normalization + regression tests proving path-safety changes do not break default or exempt behavior contracts.
 
 ## Round verification notes
 
