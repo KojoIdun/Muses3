@@ -2,9 +2,41 @@ import XCTest
 @testable import MusesServer
 
 final class TokenGeneratorTests: XCTestCase {
-    func testMakeSessionTokenReturnsOpaqueNonEmptyValue() throws {
-        let token = try TokenGenerator.makeSessionToken()
-        XCTAssertFalse(token.isEmpty)
+    func testIssueSessionHandleUsesExpectedPrefixAndBodyFormat() {
+        let handle = TokenGenerator.issueSessionHandle()
+        XCTAssertTrue(handle.hasPrefix("ssh_v1."))
+
+        let parsed = TokenGenerator.parseSessionHandle(handle)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.version, "ssh_v1")
+        XCTAssertEqual(parsed?.raw, handle)
+    }
+
+    func testIssueSessionHandleProducesUniqueValuesAcrossCalls() {
+        let first = TokenGenerator.issueSessionHandle()
+        let second = TokenGenerator.issueSessionHandle()
+        XCTAssertNotEqual(first, second)
+    }
+
+    func testParseSessionHandleRejectsLegacySessionTokenShape() {
+        XCTAssertNil(TokenGenerator.parseSessionHandle("legacy-session-token"))
+        XCTAssertNil(TokenGenerator.parseSessionHandle("dGhpcy1pcy1iYXNlNjQ="))
+    }
+
+    func testParseSessionHandleRejectsWrongPrefixAndMalformedBody() {
+        XCTAssertNil(TokenGenerator.parseSessionHandle("rt_v1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+        XCTAssertNil(TokenGenerator.parseSessionHandle("ssh_v1.abc"))
+        XCTAssertNil(TokenGenerator.parseSessionHandle("ssh_v1.invalid+chars________________________________"))
+        XCTAssertNil(TokenGenerator.parseSessionHandle("ssh_v1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+    }
+
+    func testParseSessionHandleRejectsWhitespaceOnlyOrWrappedInput() {
+        XCTAssertNil(TokenGenerator.parseSessionHandle("   "))
+
+        let issued = TokenGenerator.issueSessionHandle()
+        let wrapped = "  \(issued)\n"
+        let parsed = TokenGenerator.parseSessionHandle(wrapped)
+        XCTAssertEqual(parsed?.raw, issued)
     }
 
     func testDefaultExpiryIsInFuture() {
@@ -25,6 +57,14 @@ final class TokenGeneratorTests: XCTestCase {
         let first = TokenGenerator.issueRefreshToken()
         let second = TokenGenerator.issueRefreshToken()
         XCTAssertNotEqual(first, second)
+    }
+
+    func testRefreshAndSessionFormatsDoNotCrossParse() {
+        let refresh = TokenGenerator.issueRefreshToken()
+        let session = TokenGenerator.issueSessionHandle()
+
+        XCTAssertNil(TokenGenerator.parseSessionHandle(refresh))
+        XCTAssertNil(TokenGenerator.parseRefreshToken(session))
     }
 
     func testHashAndVerifyRefreshTokenRoundTrip() throws {
