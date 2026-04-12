@@ -69,6 +69,11 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Refresh rotation now fails fast if rotated refresh-row id is unavailable instead of silently minting JWTs with synthetic fallback IDs.
 - Added contract tests that assert refresh-issued JWT `sid` correlates to the active persisted refresh-family row id and that replayed refresh tokens leave no active family rows.
 
+### Middleware fail-closed validation update (2026-04-12)
+
+- Added middleware boundary regressions proving invalid JWT signing configuration does not authenticate requests.
+- Coverage now explicitly asserts anonymous passthrough for blank active secret and malformed previous-key configuration cases.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
