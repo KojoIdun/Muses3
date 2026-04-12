@@ -263,8 +263,6 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         return LoginResponseDTO( // Return the same response shape used by login so the client auth pipeline stays simple.
             userId: userID, // The client needs the user ID for authenticated state.
-            token: issued.accessToken, // Backward-compatible field now mirrors JWT access token.
-            expiresAt: issued.accessTokenExpiresAt, // Backward-compatible field now mirrors JWT access-token expiry.
             accessToken: issued.accessToken,
             accessTokenExpiresAt: issued.accessTokenExpiresAt,
             refreshToken: issued.refreshToken,

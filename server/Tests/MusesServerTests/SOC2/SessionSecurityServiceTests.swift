@@ -59,7 +59,7 @@ final class SessionSecurityServiceTests: XCTestCase {
 
         let request = Request(application: app, on: app.eventLoopGroup.next())
         await XCTAssertThrowsErrorAsync(
-            try await SessionSecurityService.rotateSessionTokens(refreshToken: "   ", req: request)
+            try await SessionSecurityService.rotateAuthTokenBundle(refreshToken: "   ", req: request)
         )
     }
 

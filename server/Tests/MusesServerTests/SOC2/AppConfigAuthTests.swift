@@ -14,6 +14,9 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("JWT_SIGNING_SECRET")
         unsetenv("JWT_ACTIVE_KID")
         unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
+        unsetenv("JWT_BEARER_FAILURE_MODE")
+        unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
+        unsetenv("JWT_STARTUP_VALIDATION_MODE")
         super.tearDown()
     }
 
@@ -152,5 +155,121 @@ final class AppConfigAuthTests: XCTestCase {
         XCTAssertEqual(map["kid-b"], "secret-b")
         XCTAssertNil(map["missing-colon"])
         XCTAssertEqual(map.count, 2)
+    }
+
+    func testJWTBearerFailureModeDefaultsToPassthrough() {
+        unsetenv("JWT_BEARER_FAILURE_MODE")
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsPassthroughLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "passthrough", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsUnauthorizedLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorized", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeAcceptsRejectAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "reject", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeTrimsAndLowercasesInput() {
+        setenv("JWT_BEARER_FAILURE_MODE", "  UnAuthOrized  ", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeFallsBackForUnknownValues() {
+        setenv("JWT_BEARER_FAILURE_MODE", "whatever", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsInvalidTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "invalid_token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsEnumLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorizedTokenOnly", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTFailureTelemetryLevelDefaultsToKindAndCode() {
+        unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsNoneAndAlias() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "none", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .none)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "off", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .none)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsKind() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "kind", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kind)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsKindAndCodeAliases() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "kindAndCode", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "full", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "detailed", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTFailureTelemetryLevelFallsBackForUnknownValue() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "nope", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTStartupValidationModeDefaultsToWarn() {
+        unsetenv("JWT_STARTUP_VALIDATION_MODE")
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testJWTStartupValidationModeSupportsOffAndAlias() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "off", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .off)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "disabled", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .off)
+    }
+
+    func testJWTStartupValidationModeSupportsWarnAndAlias() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "warn", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "log", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testJWTStartupValidationModeSupportsFailAliases() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "fail", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "strict", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "enforce", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+    }
+
+    func testJWTStartupValidationModeFallsBackForUnknownValue() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "maybe", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
     }
 }
