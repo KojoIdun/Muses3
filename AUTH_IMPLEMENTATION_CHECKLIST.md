@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 global limiter backend parity + Redis-deferred selector path**.
+- Next coding target: **D7 global limiter config centralization + exemption controls**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -269,6 +269,15 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 global limiter migration is now in progress with backend selection + Redis config normalization and deferred adapter fallback. | `GlobalRateLimiter` now routes through `GlobalRateLimiterStoreSelector` with env-configurable backend and deterministic fallback/deferred logging behavior. |
 | finished | D7 non-breaking global limiter backend contract is now regression-covered. | Added tests for global backend parsing, Redis config normalization, missing-URL fallback, deferred-Redis behavior, and header contract stability. |
 
+
+## Round signal updates (2026-04-12, global limiter config centralization + exemption pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete distributed Redis limiter persistence remains unstarted. | Redis backend is still deferred shim mode for both auth and global limiters. |
+| in_progress | D7 global limiter rollout now includes centralized AppConfig parsing and path exemption controls. | Added `AppConfig.RateLimit` (`GLOBAL_RATE_LIMIT_ENABLED`, limit/window, exempt paths, backend/Redis values) and middleware exemption handling. |
+| finished | D7 global limiter non-breaking controls are now regression-covered. | Added config and middleware tests proving default compatibility, disabled passthrough, exempt-path bypass, and enabled 429 behavior. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -294,6 +303,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added config-gated auth route-limiter wiring (default off) with regression tests proving disabled compatibility and enabled enforcement behavior.
 - [x] Added auth limiter profile presets + precedence rules while keeping default-off behavior unchanged and regression-proven across profile and override paths.
 - [x] Added global limiter backend abstraction + deferred Redis selector path with regression tests while preserving existing in-memory enforcement semantics.
+- [x] Centralized global limiter config + exemption parsing in `AppConfig` and proved non-breaking behavior with middleware/config regressions (disabled/exempt/enforced paths).
 
 ## Round verification notes
 

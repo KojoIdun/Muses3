@@ -142,6 +142,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Global limiter now supports deterministic fallback when Redis backend is requested without URL and a deferred-Redis shim mode when URL is present.
 - Added regression tests for backend parsing, Redis config normalization, deferred/fallback behavior, and header contract stability to prove non-breaking in-memory parity.
 
+### Global limiter config centralization update (2026-04-12)
+
+- Added centralized global limiter config parsing in `AppConfig.RateLimit` (`GLOBAL_RATE_LIMIT_ENABLED`, limit/window defaults, exempt-path parsing, backend/Redis env normalization).
+- Global limiter middleware now supports explicit exempt-path controls (exact + prefix `*`) and disable switch for safe staged rollout.
+- Added regression tests proving disabled passthrough, exempt-path bypass, and deterministic 429 enforcement on non-exempt routes.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

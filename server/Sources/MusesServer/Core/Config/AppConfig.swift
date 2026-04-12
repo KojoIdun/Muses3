@@ -284,6 +284,56 @@ enum AppConfig {
         }
     }
 
+    enum RateLimit {
+        static var enabled: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_ENABLED"), defaultValue: true)
+        }
+
+        static var defaultLimitPerWindow: Int {
+            let fallback = 120
+            guard let parsed = Environment.get("GLOBAL_RATE_LIMIT_PER_WINDOW").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(1, parsed)
+        }
+
+        static var defaultWindowSeconds: Int {
+            let fallback = 60
+            guard let parsed = Environment.get("GLOBAL_RATE_LIMIT_WINDOW_SECONDS").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(1, parsed)
+        }
+
+        /// Comma-separated literal or prefix (`*`) path exemptions from global limiter.
+        /// Example: `/health,/compliance/*`
+        static var exemptPaths: [String] {
+            guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_EXEMPT_PATHS")) else {
+                return ["/health"]
+            }
+
+            let parsed = raw
+                .split(separator: ",", omittingEmptySubsequences: true)
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { $0.isEmpty == false }
+
+            return parsed.isEmpty ? ["/health"] : parsed
+        }
+
+        static var backend: String {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_BACKEND")) ?? "in_memory"
+        }
+
+        static var redisURL: String? {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"))
+        }
+
+        static var redisKeyPrefix: String {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX"))
+                ?? GlobalRateLimitRedisConfiguration.defaultKeyPrefix
+        }
+    }
+
     private static func parseBool(_ raw: String?, defaultValue: Bool) -> Bool {
         guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
             normalized.isEmpty == false
