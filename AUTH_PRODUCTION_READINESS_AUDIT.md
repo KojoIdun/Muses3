@@ -74,6 +74,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Added middleware boundary regressions proving invalid JWT signing configuration does not authenticate requests.
 - Coverage now explicitly asserts anonymous passthrough for blank active secret and malformed previous-key configuration cases.
 
+### Configurable bearer-failure enforcement update (2026-04-12)
+
+- Added `JWT_BEARER_FAILURE_MODE` config parsing to allow controlled rollout between compatibility passthrough and strict unauthorized behavior.
+- JWT middleware now supports strict `401` responses for invalid bearer JWTs (malformed/signature/config validation failures) when mode is set to `unauthorized`/`reject`.
+- Added regression tests proving scope-mismatch behavior remains anonymous to preserve composable route-level authorization patterns.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
