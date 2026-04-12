@@ -14,6 +14,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("JWT_SIGNING_SECRET")
         unsetenv("JWT_ACTIVE_KID")
         unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
+        unsetenv("JWT_BEARER_FAILURE_MODE")
         super.tearDown()
     }
 
@@ -152,5 +153,50 @@ final class AppConfigAuthTests: XCTestCase {
         XCTAssertEqual(map["kid-b"], "secret-b")
         XCTAssertNil(map["missing-colon"])
         XCTAssertEqual(map.count, 2)
+    }
+
+    func testJWTBearerFailureModeDefaultsToPassthrough() {
+        unsetenv("JWT_BEARER_FAILURE_MODE")
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsPassthroughLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "passthrough", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsUnauthorizedLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorized", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeAcceptsRejectAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "reject", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeTrimsAndLowercasesInput() {
+        setenv("JWT_BEARER_FAILURE_MODE", "  UnAuthOrized  ", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeFallsBackForUnknownValues() {
+        setenv("JWT_BEARER_FAILURE_MODE", "whatever", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsInvalidTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "invalid_token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsEnumLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorizedTokenOnly", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
     }
 }

@@ -88,14 +88,31 @@ struct AuthenticatedActorMiddleware: AsyncMiddleware {
 /// - Validation failures are intentionally non-throwing to preserve middleware
 ///   composability and avoid converting malformed bearer tokens into transport errors.
 struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
+    enum BearerValidationFailureMode: Equatable {
+        case passthrough
+        case unauthorized
+        case unauthorizedTokenOnly
+    }
+
     private let config: JWTManager.Configuration
     private let allowedClockSkewSeconds: Int
     private let requiredAnyScope: Set<String>
+    private let bearerValidationFailureMode: BearerValidationFailureMode
 
     init(
         config: JWTManager.Configuration = JWTManager.configuration(),
         allowedClockSkewSeconds: Int = Int(AppConfig.Auth.clockSkewSeconds),
-        requiredAnyScope: [String] = []
+        requiredAnyScope: [String] = [],
+        bearerValidationFailureMode: BearerValidationFailureMode = {
+            switch AppConfig.Auth.JWT.bearerValidationFailureMode {
+            case .passthrough:
+                return .passthrough
+            case .unauthorized:
+                return .unauthorized
+            case .unauthorizedTokenOnly:
+                return .unauthorizedTokenOnly
+            }
+        }()
     ) {
         self.config = config
         self.allowedClockSkewSeconds = max(0, allowedClockSkewSeconds)
@@ -104,6 +121,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { $0.isEmpty == false }
         )
+        self.bearerValidationFailureMode = bearerValidationFailureMode
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
@@ -115,13 +133,16 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
             return try await next.respond(to: request)
         }
 
-        if let claims = try? JWTManager.validateAccessToken(
-            token,
-            config: config,
-            allowedClockSkewSeconds: allowedClockSkewSeconds
-        ),
-           scopeAllowed(claims.scope),
-           let userID = UUID(uuidString: claims.sub) {
+        do {
+            let claims = try JWTManager.validateAccessToken(
+                token,
+                config: config,
+                allowedClockSkewSeconds: allowedClockSkewSeconds
+            )
+            guard scopeAllowed(claims.scope), let userID = UUID(uuidString: claims.sub) else {
+                return try await next.respond(to: request)
+            }
+
             request.authenticatedActor = AuthenticatedActor(id: userID, type: "user", isAuthenticated: true)
             var correlation = request.correlationContext
             correlation = CorrelationContext(
@@ -132,6 +153,18 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 source: "jwt_access_token"
             )
             request.correlationContext = correlation
+        } catch {
+            let failureKind = JWTManager.classifyValidationFailure(error)
+            var logging = request.loggingContext
+            logging = logging.merging([
+                "jwt_validation_failure_kind": failureKind.telemetryLabel,
+                "jwt_bearer_failure_mode": failureModeLabel
+            ])
+            request.loggingContext = logging
+
+            if shouldRejectValidationFailure(error) {
+                throw Abort(.unauthorized, reason: "Invalid bearer token")
+            }
         }
 
         return try await next.respond(to: request)
@@ -146,5 +179,33 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 .filter { $0.isEmpty == false }
         )
         return requiredAnyScope.isDisjoint(with: normalizedScopes) == false
+    }
+
+    private func shouldRejectValidationFailure(_ error: Error) -> Bool {
+        switch bearerValidationFailureMode {
+        case .passthrough:
+            return false
+        case .unauthorized:
+            return true
+        case .unauthorizedTokenOnly:
+            let kind = JWTManager.classifyValidationFailure(error)
+            switch kind {
+            case .tokenIntegrity, .configuration:
+                return true
+            case .tokenClaims, .tokenTiming, .unknown:
+                return false
+            }
+        }
+    }
+
+    private var failureModeLabel: String {
+        switch bearerValidationFailureMode {
+        case .passthrough:
+            return "passthrough"
+        case .unauthorized:
+            return "unauthorized"
+        case .unauthorizedTokenOnly:
+            return "unauthorized_token_only"
+        }
     }
 }
