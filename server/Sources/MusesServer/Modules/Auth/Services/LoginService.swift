@@ -147,8 +147,6 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         return LoginResponseDTO(
             userId: userId, // Provide the user ID for client-side authenticated state.
-            token: issued.accessToken, // Backward-compatible field now mirrors JWT access token.
-            expiresAt: issued.accessTokenExpiresAt, // Backward-compatible field now mirrors JWT access-token expiry.
             accessToken: issued.accessToken,
             accessTokenExpiresAt: issued.accessTokenExpiresAt,
             refreshToken: issued.refreshToken,
@@ -209,8 +207,6 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
             return LoginResponseDTO(
                 userId: userID,
-                token: nil,
-                expiresAt: nil,
                 verificationRequired: true,
                 verificationType: nil,
                 verificationExpiresAt: nil,
@@ -257,8 +253,6 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
 
         return LoginResponseDTO(
             userId: userID,
-            token: nil,
-            expiresAt: nil,
             verificationRequired: true,
             verificationType: chosenType,
             verificationExpiresAt: verificationState.expiresAt,

@@ -51,7 +51,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes refresh-family rows without cross-user side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
 | D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | unstarted |
-| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies. | unstarted |
+| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies + backend wiring. | in_progress |
 
 ## Phase 2 — iOS auth core cutover
 
@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D4 JWT key-rotation hardening + config centralization**.
+- Next coding target: **D7 auth limiter profile presets + config precedence hardening**.
 - Constraint: keep this round at **200+ LOC**.
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
@@ -110,8 +110,155 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | Signal | Items updated this round | Evidence |
 |---|---|---|
 | unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter or middleware files changed in this round. |
-| in_progress | D6 auth-response contract cutover remains in progress while mobile-client consumption is validated. | Login/verify success payload now includes JWT + refresh-family fields while retaining compatibility fields. |
+| in_progress | D6 auth-response contract cutover remains in progress while mobile-client consumption is validated. | Login/verify success payload now includes JWT + refresh-family fields and is scheduled to drop legacy response mirrors. |
 | finished | D6 server-side issuance now mints JWT access + refresh-family bundle at login/verify success. | Added `issueAuthSessionBundle` and tests proving session + refresh-family issuance and JWT `sid` coherence. |
+
+## Round signal updates (2026-04-12, login/verify legacy response-field removal pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 auth-response contract cutover remains in progress while downstream clients adopt JWT-only response keys. | Removed `token`/`expiresAt` from `LoginResponseDTO` and updated login/verify service construction paths accordingly. |
+| finished | D6 server auth contract no longer emits legacy session-token response fields. | Added DTO encoding tests proving `token` and `expiresAt` keys are absent while JWT/refresh keys remain authoritative. |
+
+## Round signal updates (2026-04-12, internal session-handle de-legacy pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 session data-model hardening remains in progress while schema naming cleanup is deferred. | Session rows now use explicit internal session-handle issuance semantics but still persist in existing `sessions.token` column for migration safety. |
+| finished | D6 removed legacy “session token bearer” semantics from server issuance helpers and tests. | `TokenGenerator` now issues/validates `ssh_v1` internal session handles and `SessionSecurityService` consumes that path. |
+
+## Round signal updates (2026-04-12, route-level JWT payload contract proof pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 endpoint-contract hardening remains in progress pending unrestricted CI execution. | Added route-level auth payload tests for `/auth/login` and `/auth/verify` covering success + verification-required paths. |
+| finished | D6 legacy response-key removal is now proven at HTTP route boundaries. | New route tests assert `token`/`expiresAt` keys are absent while JWT + refresh-family keys remain authoritative. |
+
+## Round signal updates (2026-04-12, JWT key-id strictness hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 key-rotation hardening remains in progress pending live rollout validation. | Strengthened key-id validation/error behavior and expanded tests for invalid/unknown key-id rejection paths. |
+| finished | D4 verifier no longer falls back to active secret when a token specifies an unknown key-id. | `JWTManager` now returns deterministic `unknownKeyID`/`invalidKeyID` failures and new tests cover fail-fast behavior. |
+
+## Round signal updates (2026-04-12, refresh bundle naming + route-contract pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 refresh-flow hardening remains in progress pending full CI in unrestricted environment. | Rotator entrypoint renamed to `rotateAuthTokenBundle` and call sites/tests migrated off legacy `rotateSessionTokens` naming. |
+| finished | D6 refresh JWT+refresh-family contract is now asserted at both service and route boundaries. | Added refresh bundle contract tests for service issuance, JWT claim structure, route payload shape, and non-mutation on invalid refresh token. |
+
+## Round signal updates (2026-04-12, JWT config validation hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 key-rotation rollout hardening remains in progress pending production canary validation. | Added JWT configuration validation for signing secret + previous key map normalization/validation and expanded dedicated tests. |
+| finished | D4 JWT config now fails fast on invalid signing/previous-key configuration before token acceptance paths proceed. | New `JWTConfigurationValidationTests` cover blank secrets, invalid previous-key IDs, blank previous secrets, trimmed-map acceptance, and duplicate-key skip behavior. |
+
+## Round signal updates (2026-04-12, refresh sid-correlation + replay-guard contract pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 refresh contract hardening remains in progress pending unrestricted CI execution. | Added sid-correlation and replay-guard assertions at service + route boundaries for refresh bundle issuance. |
+| finished | D6 refresh JWT `sid` now fails fast when rotated refresh row id is missing and is regression-proven to correlate with active row identity. | `rotateAuthTokenBundle` now rejects missing `recordID` and new tests assert JWT sid == active refresh row id plus replay non-active guarantees. |
+
+## Round signal updates (2026-04-12, middleware fail-closed invalid JWT-config pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 operational hardening remains in progress while rollout env config linting is completed. | Added middleware-level regression tests asserting invalid JWT config fails closed (anonymous actor) instead of authenticating traffic. |
+| finished | D4 invalid JWT config now has explicit middleware boundary proofs for non-authentication behavior. | New `JWTAccessTokenMiddlewareInvalidConfigTests` cover blank secret, invalid previous key id/secret, and valid-control authentication behavior. |
+
+## Round signal updates (2026-04-12, configurable bearer-failure enforcement pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 deployment hardening remains in progress pending rollout choice for bearer-failure mode (`passthrough` vs `unauthorized`). | Added runtime-configurable `JWT_BEARER_FAILURE_MODE` parsing and middleware handling for explicit 401 behavior during rollout. |
+| finished | D4 middleware now supports deterministic strict-failure behavior for invalid bearer JWTs when enabled. | Added middleware tests proving malformed/signature-invalid/config-invalid bearer tokens return `401` in unauthorized mode while scope mismatch remains anonymous for compatibility. |
+
+## Round signal updates (2026-04-12, token-only bearer enforcement classification pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 rollout hardening remains in progress pending production policy choice between global strict and token-only strict bearer rejection. | Added explicit `unauthorizedTokenOnly` mode and JWT failure-kind classification for controlled enforcement during migration. |
+| finished | D4 middleware can now reject only integrity/config-invalid bearer tokens while preserving anonymous fallback for claim/timing mismatches. | Added middleware + manager regression tests covering token-only strict behavior and deterministic validation-failure classification mapping. |
+
+## Round signal updates (2026-04-12, JWT failure telemetry metadata pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 observability rollout remains in progress pending dashboard/alert binding for JWT failure metadata fields. | Middleware now writes stable failure kind + failure mode metadata into request logging context whenever bearer validation fails. |
+| finished | D4 JWT failure-kind taxonomy is now stable and regression-proven for logging semantics. | Added stable telemetry labels for failure-kind enum plus middleware tests proving metadata values for passthrough/token-only paths. |
+
+## Round signal updates (2026-04-12, JWT failure-code telemetry pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 telemetry adoption remains in progress pending alert routing on granular JWT failure codes. | Added stable per-error JWT failure code mapping and middleware logging metadata emission for those codes. |
+| finished | D4 JWT failure-code taxonomy is now explicit and regression-proven for manager + middleware telemetry paths. | Added `validationFailureCode` mappings and dedicated middleware test coverage validating failure-code emission across malformed/claim/timing/config scenarios. |
+
+## Round signal updates (2026-04-12, JWT telemetry-level control pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 observability rollout remains in progress pending production choice of JWT telemetry granularity (`none` vs `kind` vs `kindAndCode`). | Added env-driven telemetry level parsing and middleware-level metadata shaping controls. |
+| finished | D4 JWT failure telemetry granularity controls are now implemented and regression-proven. | Added config + middleware tests proving suppression/partial/full metadata emission without auth behavior changes. |
+
+## Round signal updates (2026-04-12, JWT startup validation control pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 operational rollout remains in progress pending environment-by-environment choice of startup validation strictness. | Added env-driven startup validation mode parsing (`off`/`warn`/`fail`) and bootstrap wiring to execute JWT config validation at startup. |
+| finished | D4 proactive JWT config startup validation is now implemented with deterministic strict-fail semantics. | Added startup validation tests proving warn/off non-blocking behavior and fail-mode deterministic throws for invalid signing/previous-key config. |
+
+## Round signal updates (2026-04-12, auth rate-limit policy + decision-header pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter storage remains unstarted. | No Redis-backed limiter adapter/source files were introduced in this round. |
+| in_progress | D7 auth endpoint policy rollout is now in progress. | Added per-path/prefix auth limiter policy parsing + middleware policy resolution with response headers for remaining/reset/retry. |
+| finished | D7 middleware-level auth limiter decision contract is now implemented and regression-proven. | Added `AuthRateLimitDecision`, middleware decision headers, 429 payload contract, and dedicated policy tests for default/exact/prefix behavior. |
+
+
+## Round signal updates (2026-04-12, auth limiter backend-configuration hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed/global Redis limiter in `Core/Security/RateLimiter.swift` remains unstarted. | No `GlobalRateLimiter` backend replacement landed in this round; current global path remains in-memory actor storage. |
+| in_progress | D7 auth limiter backend rollout is now in progress with explicit Redis configuration parsing and deferred adapter path. | Added auth limiter backend configuration (`AUTH_RATE_LIMIT_REDIS_URL`, key prefix) and middleware store abstraction so Redis rollout can be staged without route behavior drift. |
+| finished | D7 non-breaking backend selection contract is now regression-covered for unset/malformed/trimmed env inputs and Redis-requested fallback/deferred behavior. | Added backend-selection tests for in-memory aliases, Redis config normalization, missing-URL fallback, and middleware default-initializer behavior when Redis is requested. |
+
+
+## Round signal updates (2026-04-12, auth route-limiter config-gated wiring pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 global distributed limiter migration in `Core/Security/RateLimiter.swift` remains unstarted. | Global limiter backend is still in-memory-only and unchanged in this pass. |
+| in_progress | D7 auth route-limiter rollout is now config-gated and in progress with explicit opt-in behavior. | Added `AppConfig.Auth.RateLimit` parsing and auth-controller wiring that applies middleware only when `AUTH_RATE_LIMIT_ENABLED=true`. |
+| finished | D7 non-breaking rollout guardrails are now regression-covered for default-off and enabled-policy behavior. | Added config wiring tests proving disabled mode keeps prior behavior and enabled mode enforces deterministic 429 semantics with policy overrides. |
+
+
+## Round signal updates (2026-04-12, auth limiter profile-preset hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed/global limiter migration for `GlobalRateLimiter` remains unstarted. | No changes were made to `Core/Security/RateLimiter.swift` backend storage implementation in this pass. |
+| in_progress | D7 auth limiter rollout now includes profile-based policy presets with explicit precedence controls. | Added `AUTH_RATE_LIMIT_PROFILE` with conservative/strict/custom parsing and middleware wiring now consumes `effectivePoliciesRaw` (`configured` > `profile` > none for custom). |
+| finished | D7 non-breaking route rollout behavior is now regression-covered across disabled/default and profile-enabled modes. | Added tests proving default-off compatibility, conservative/strict profile enforcement thresholds, and explicit policy override precedence. |
 
 ## Round non-breakage proof checklist (must update each round)
 
@@ -119,6 +266,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Verified revoke-others/logout now use JWT session identity (`sid`) instead of legacy bearer-token equality checks.
 - [x] Kept canonical auth contract as JWT access + refresh-family-only flow.
 - [x] Logged explicit signal-state movement for this round (`unstarted`, `in_progress`, `finished`).
+- [x] Removed login/verify legacy response fields (`token`, `expiresAt`) and added regression coverage proving absence.
+- [x] Replaced legacy-named session-token issuance helper with internal session-handle issuance + parser invariants tests.
+- [x] Added route-level regression tests proving `/auth/login` and `/auth/verify` payloads never reintroduce legacy response keys.
+- [x] Added JWT key-id strictness tests proving unknown/invalid `kid` values reject deterministically without active-secret fallback.
+- [x] Removed legacy-named refresh rotation entrypoint usage and added refresh bundle contract tests to prove non-breakage.
+- [x] Added JWT configuration validation tests proving invalid signing/previous-key config is rejected deterministically.
+- [x] Added refresh sid-correlation + replay-guard contract tests and fail-fast missing-recordID guard in rotation path.
+- [x] Added middleware fail-closed tests proving invalid JWT config cannot authenticate requests.
+- [x] Added configurable bearer-failure mode with regression tests proving default passthrough compatibility is preserved.
+- [x] Added token-only strict bearer mode proving claim/timing mismatches remain non-breaking anonymous passthrough.
+- [x] Added JWT failure metadata logging while preserving anonymous behavior semantics for non-rejected paths.
+- [x] Added granular JWT failure-code metadata without changing existing auth decision outcomes.
+- [x] Added JWT telemetry-level controls that preserve bearer rejection/passthrough semantics across modes.
+- [x] Added JWT startup validation controls while preserving compatibility (`warn` default, `off` supported) and deterministic strict mode (`fail`).
+- [x] Added auth rate-limit policy parsing/headers with regression tests proving existing endpoints still return deterministic success/429 payload contracts.
+- [x] Added backend-selection abstraction + Redis config parsing for auth limiter while preserving current in-memory decision semantics and route response contracts.
+- [x] Added config-gated auth route-limiter wiring (default off) with regression tests proving disabled compatibility and enabled enforcement behavior.
+- [x] Added auth limiter profile presets + precedence rules while keeping default-off behavior unchanged and regression-proven across profile and override paths.
 
 ## Round verification notes
 
@@ -194,3 +359,20 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-10): Added logout/revoke-others mutation-safety coverage proving unauthorized requests do not revoke sessions or refresh-family rows.
 - Round proof (2026-04-11): Login/verify success paths now issue JWT access + refresh-family bundles and expose token-expiry fields in `LoginResponseDTO`.
 - Round proof (2026-04-11): Added bundle issuance regression tests proving session creation, refresh-family persistence, and JWT `sid` alignment with session IDs.
+- Round proof (2026-04-12): Login/verify response DTO removed legacy `token`/`expiresAt` fields; payload shape is JWT + refresh-family-only.
+- Round proof (2026-04-12): Added DTO payload encoding tests that assert legacy response keys are absent and JWT keys remain stable for authenticated and verification-required paths.
+- Round proof (2026-04-12): Session row issuance now uses `ssh_v1` internal handles (`issueSessionHandle`) rather than legacy-named session-token helper semantics.
+- Round proof (2026-04-12): Added parser/format isolation tests proving session handles and refresh tokens cannot be cross-parsed.
+- Round proof (2026-04-12): Added route-level payload contract tests for `/auth/login` and `/auth/verify` proving legacy `token`/`expiresAt` keys are absent for success and verification-required responses.
+- Round proof (2026-04-12): JWT verifier now rejects unknown key IDs with `unknownKeyID` and invalid key IDs with `invalidKeyID` instead of attempting active-secret fallback.
+- Round proof (2026-04-12): Refresh rotation now uses `rotateAuthTokenBundle` naming consistently across controller/service/tests; added route/service contract tests proving JWT+refresh response shape and invalid-token non-mutation behavior.
+- Round proof (2026-04-12): JWT configuration is now validated before issue/verify paths; invalid active secret or invalid previous-key configuration fails fast with explicit validation errors.
+- Round proof (2026-04-12): Refresh JWT `sid` is now asserted to match persisted active refresh row identity in both service and route flows; replay attempts are proven to leave no active family rows.
+- Round proof (2026-04-12): JWT middleware now has explicit fail-closed regressions for invalid configuration states (blank active secret, invalid previous-key map entries) with anonymous passthrough.
+- Round proof (2026-04-12): JWT middleware now supports env-driven bearer failure enforcement (`JWT_BEARER_FAILURE_MODE`), with tests proving strict `401` behavior on token/config validation failures and anonymous compatibility for scope mismatch/default mode.
+- Round proof (2026-04-12): JWT validation failures are now classified by kind and middleware token-only strict mode (`unauthorizedTokenOnly`) enforces `401` for integrity/config failures while keeping claim/timing mismatches anonymous for rollout-safe behavior.
+- Round proof (2026-04-12): JWT bearer validation failures now emit stable logging metadata (`jwt_validation_failure_kind`, `jwt_bearer_failure_mode`) and tests prove non-breaking passthrough/authentication semantics are unchanged.
+- Round proof (2026-04-12): JWT bearer failure telemetry now includes stable per-error codes (`jwt_validation_failure_code`), with manager/middleware tests proving consistent mappings and unchanged rejection/passthrough behavior.
+- Round proof (2026-04-12): JWT failure telemetry granularity is now configurable (`JWT_FAILURE_TELEMETRY_LEVEL` none/kind/kindAndCode); tests prove metadata shaping only and no auth decision regressions.
+- Round proof (2026-04-12): JWT startup validation now runs during bootstrap with configurable strictness (`JWT_STARTUP_VALIDATION_MODE`), and tests prove off/warn compatibility plus deterministic fail-mode blocking on invalid config.
+- Round proof (2026-04-12): Auth limiter now returns stable decision metadata headers (`X-Auth-RateLimit-Remaining`, `X-Auth-RateLimit-Reset`, `Retry-After`) and supports per-path policy parsing without breaking default middleware behavior.
