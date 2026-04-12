@@ -26,7 +26,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     init(
-        store: AuthRateLimitStore = AuthRateLimitStore(),
+        store: AuthRateLimitStore = AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
         maxRequests: Int = 10,
         windowSeconds: TimeInterval = 60,
         pathPolicies: [String: Policy] = AuthRateLimitMiddleware.parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
