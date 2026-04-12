@@ -153,6 +153,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D6 refresh-flow hardening remains in progress pending full CI in unrestricted environment. | Rotator entrypoint renamed to `rotateAuthTokenBundle` and call sites/tests migrated off legacy `rotateSessionTokens` naming. |
 | finished | D6 refresh JWT+refresh-family contract is now asserted at both service and route boundaries. | Added refresh bundle contract tests for service issuance, JWT claim structure, route payload shape, and non-mutation on invalid refresh token. |
 
+## Round signal updates (2026-04-12, JWT config validation hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 key-rotation rollout hardening remains in progress pending production canary validation. | Added JWT configuration validation for signing secret + previous key map normalization/validation and expanded dedicated tests. |
+| finished | D4 JWT config now fails fast on invalid signing/previous-key configuration before token acceptance paths proceed. | New `JWTConfigurationValidationTests` cover blank secrets, invalid previous-key IDs, blank previous secrets, trimmed-map acceptance, and duplicate-key skip behavior. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -164,6 +172,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added route-level regression tests proving `/auth/login` and `/auth/verify` payloads never reintroduce legacy response keys.
 - [x] Added JWT key-id strictness tests proving unknown/invalid `kid` values reject deterministically without active-secret fallback.
 - [x] Removed legacy-named refresh rotation entrypoint usage and added refresh bundle contract tests to prove non-breakage.
+- [x] Added JWT configuration validation tests proving invalid signing/previous-key config is rejected deterministically.
 
 ## Round verification notes
 
@@ -246,3 +255,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): Added route-level payload contract tests for `/auth/login` and `/auth/verify` proving legacy `token`/`expiresAt` keys are absent for success and verification-required responses.
 - Round proof (2026-04-12): JWT verifier now rejects unknown key IDs with `unknownKeyID` and invalid key IDs with `invalidKeyID` instead of attempting active-secret fallback.
 - Round proof (2026-04-12): Refresh rotation now uses `rotateAuthTokenBundle` naming consistently across controller/service/tests; added route/service contract tests proving JWT+refresh response shape and invalid-token non-mutation behavior.
+- Round proof (2026-04-12): JWT configuration is now validated before issue/verify paths; invalid active secret or invalid previous-key configuration fails fast with explicit validation errors.

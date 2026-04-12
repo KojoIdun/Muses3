@@ -59,6 +59,11 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Refresh rotation service entrypoint has been renamed to `rotateAuthTokenBundle` to reflect JWT+refresh-family semantics and avoid legacy session-token naming drift.
 - Added refresh bundle contract coverage asserting service + route outputs remain JWT/refresh-only and invalid refresh attempts remain non-mutating.
 
+### JWT configuration validation update (2026-04-12)
+
+- JWT issue/verify paths now validate active signing secret and previous-key map configuration before processing tokens.
+- Invalid previous-key identifiers/secrets now fail fast with explicit errors to prevent ambiguous runtime fallback behavior during rotation windows.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**
