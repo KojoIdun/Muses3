@@ -45,7 +45,7 @@ enum SessionSecurityService {
             }
         }
 
-        let token = try TokenGenerator.makeSessionToken()
+        let token = TokenGenerator.issueSessionHandle()
         let expiresAt = TokenGenerator.defaultExpiry()
         let session = Session(userID: userID, token: token, expiresAt: expiresAt, lastSeenAt: Date())
         try await session.save(on: req.db)
@@ -259,7 +259,7 @@ enum SessionSecurityService {
         return String(filtered.prefix(64)).replacingOccurrences(of: " ", with: "_")
     }
 
-    static func rotateSessionTokens(
+    static func rotateAuthTokenBundle(
         refreshToken: String,
         req: Request
     ) async throws -> RefreshSessionResponseDTO {
@@ -272,7 +272,9 @@ enum SessionSecurityService {
             req: req
         )
 
-        let familySessionID = rotatedFamilyToken.recordID ?? UUID()
+        guard let familySessionID = rotatedFamilyToken.recordID else {
+            throw Abort(.internalServerError, reason: "Refresh token row identifier missing after rotation")
+        }
         let accessToken = try JWTManager.issueAccessToken(
             userID: rotatedFamilyToken.userID,
             sessionID: familySessionID,

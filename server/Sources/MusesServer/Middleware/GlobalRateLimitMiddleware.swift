@@ -2,8 +2,17 @@ import Vapor
 
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        if AppConfig.RateLimit.enabled == false || isExempt(path: request.url.path) {
+            return try await next.respond(to: request)
+        }
+
         let subject = rateLimitSubject(for: request)
-        let decision = await GlobalRateLimiter.evaluate(key: subject, req: request)
+        let decision = await GlobalRateLimiter.evaluate(
+            key: subject,
+            req: request,
+            defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
+            defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
+        )
 
         if decision.allowed == false {
             let response = Response(status: .tooManyRequests)
@@ -20,6 +29,24 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             response.headers.replaceOrAdd(name: header.name, value: header.value)
         }
         return response
+    }
+
+    private func isExempt(path: String) -> Bool {
+        for exempt in AppConfig.RateLimit.exemptPaths {
+            if exempt.hasSuffix("*") {
+                let prefix = String(exempt.dropLast())
+                if path.hasPrefix(prefix) {
+                    return true
+                }
+                continue
+            }
+
+            if exempt == path {
+                return true
+            }
+        }
+
+        return false
     }
 
     private func rateLimitSubject(for request: Request) -> String {
