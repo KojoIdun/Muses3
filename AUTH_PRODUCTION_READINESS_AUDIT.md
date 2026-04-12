@@ -110,6 +110,12 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Bootstrap now validates JWT configuration at startup using the selected mode, enabling deterministic fail-fast in strict environments.
 - Added tests proving off/warn compatibility and fail-mode blocking for invalid signing/previous-key configuration.
 
+### Auth rate-limit policy contract update (2026-04-12)
+
+- Auth limiter middleware now supports per-path and prefix policies via parsed policy maps (for staged endpoint-specific throttling).
+- Middleware responses now include deterministic auth limiter decision headers (`X-Auth-RateLimit-Remaining`, `X-Auth-RateLimit-Reset`) and `Retry-After` on `429`.
+- Added middleware/store regression tests proving default policy behavior, exact/prefix overrides, and stable `429` payload contract.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

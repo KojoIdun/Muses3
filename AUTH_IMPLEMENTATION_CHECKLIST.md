@@ -225,6 +225,14 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D4 operational rollout remains in progress pending environment-by-environment choice of startup validation strictness. | Added env-driven startup validation mode parsing (`off`/`warn`/`fail`) and bootstrap wiring to execute JWT config validation at startup. |
 | finished | D4 proactive JWT config startup validation is now implemented with deterministic strict-fail semantics. | Added startup validation tests proving warn/off non-blocking behavior and fail-mode deterministic throws for invalid signing/previous-key config. |
 
+## Round signal updates (2026-04-12, auth rate-limit policy + decision-header pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter storage remains unstarted. | No Redis-backed limiter adapter/source files were introduced in this round. |
+| in_progress | D7 auth endpoint policy rollout is now in progress. | Added per-path/prefix auth limiter policy parsing + middleware policy resolution with response headers for remaining/reset/retry. |
+| finished | D7 middleware-level auth limiter decision contract is now implemented and regression-proven. | Added `AuthRateLimitDecision`, middleware decision headers, 429 payload contract, and dedicated policy tests for default/exact/prefix behavior. |
+
 ## Round non-breakage proof checklist (must update each round)
 
 - [x] Added/updated regression tests that encode this round’s behavior change.
@@ -245,6 +253,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added granular JWT failure-code metadata without changing existing auth decision outcomes.
 - [x] Added JWT telemetry-level controls that preserve bearer rejection/passthrough semantics across modes.
 - [x] Added JWT startup validation controls while preserving compatibility (`warn` default, `off` supported) and deterministic strict mode (`fail`).
+- [x] Added auth rate-limit policy parsing/headers with regression tests proving existing endpoints still return deterministic success/429 payload contracts.
 
 ## Round verification notes
 
@@ -336,3 +345,4 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-12): JWT bearer failure telemetry now includes stable per-error codes (`jwt_validation_failure_code`), with manager/middleware tests proving consistent mappings and unchanged rejection/passthrough behavior.
 - Round proof (2026-04-12): JWT failure telemetry granularity is now configurable (`JWT_FAILURE_TELEMETRY_LEVEL` none/kind/kindAndCode); tests prove metadata shaping only and no auth decision regressions.
 - Round proof (2026-04-12): JWT startup validation now runs during bootstrap with configurable strictness (`JWT_STARTUP_VALIDATION_MODE`), and tests prove off/warn compatibility plus deterministic fail-mode blocking on invalid config.
+- Round proof (2026-04-12): Auth limiter now returns stable decision metadata headers (`X-Auth-RateLimit-Remaining`, `X-Auth-RateLimit-Reset`, `Retry-After`) and supports per-path policy parsing without breaking default middleware behavior.
