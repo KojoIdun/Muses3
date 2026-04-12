@@ -110,8 +110,40 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | Signal | Items updated this round | Evidence |
 |---|---|---|
 | unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter or middleware files changed in this round. |
-| in_progress | D6 auth-response contract cutover remains in progress while mobile-client consumption is validated. | Login/verify success payload now includes JWT + refresh-family fields while retaining compatibility fields. |
+| in_progress | D6 auth-response contract cutover remains in progress while mobile-client consumption is validated. | Login/verify success payload now includes JWT + refresh-family fields and is scheduled to drop legacy response mirrors. |
 | finished | D6 server-side issuance now mints JWT access + refresh-family bundle at login/verify success. | Added `issueAuthSessionBundle` and tests proving session + refresh-family issuance and JWT `sid` coherence. |
+
+## Round signal updates (2026-04-12, login/verify legacy response-field removal pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 auth-response contract cutover remains in progress while downstream clients adopt JWT-only response keys. | Removed `token`/`expiresAt` from `LoginResponseDTO` and updated login/verify service construction paths accordingly. |
+| finished | D6 server auth contract no longer emits legacy session-token response fields. | Added DTO encoding tests proving `token` and `expiresAt` keys are absent while JWT/refresh keys remain authoritative. |
+
+## Round signal updates (2026-04-12, internal session-handle de-legacy pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 session data-model hardening remains in progress while schema naming cleanup is deferred. | Session rows now use explicit internal session-handle issuance semantics but still persist in existing `sessions.token` column for migration safety. |
+| finished | D6 removed legacy “session token bearer” semantics from server issuance helpers and tests. | `TokenGenerator` now issues/validates `ssh_v1` internal session handles and `SessionSecurityService` consumes that path. |
+
+## Round signal updates (2026-04-12, route-level JWT payload contract proof pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D6 endpoint-contract hardening remains in progress pending unrestricted CI execution. | Added route-level auth payload tests for `/auth/login` and `/auth/verify` covering success + verification-required paths. |
+| finished | D6 legacy response-key removal is now proven at HTTP route boundaries. | New route tests assert `token`/`expiresAt` keys are absent while JWT + refresh-family keys remain authoritative. |
+
+## Round signal updates (2026-04-12, JWT key-id strictness hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis limiter remains unstarted in this backend branch. | No D7 limiter source files changed in this round. |
+| in_progress | D4 key-rotation hardening remains in progress pending live rollout validation. | Strengthened key-id validation/error behavior and expanded tests for invalid/unknown key-id rejection paths. |
+| finished | D4 verifier no longer falls back to active secret when a token specifies an unknown key-id. | `JWTManager` now returns deterministic `unknownKeyID`/`invalidKeyID` failures and new tests cover fail-fast behavior. |
 
 ## Round non-breakage proof checklist (must update each round)
 
@@ -119,6 +151,10 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Verified revoke-others/logout now use JWT session identity (`sid`) instead of legacy bearer-token equality checks.
 - [x] Kept canonical auth contract as JWT access + refresh-family-only flow.
 - [x] Logged explicit signal-state movement for this round (`unstarted`, `in_progress`, `finished`).
+- [x] Removed login/verify legacy response fields (`token`, `expiresAt`) and added regression coverage proving absence.
+- [x] Replaced legacy-named session-token issuance helper with internal session-handle issuance + parser invariants tests.
+- [x] Added route-level regression tests proving `/auth/login` and `/auth/verify` payloads never reintroduce legacy response keys.
+- [x] Added JWT key-id strictness tests proving unknown/invalid `kid` values reject deterministically without active-secret fallback.
 
 ## Round verification notes
 
@@ -194,3 +230,9 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Round proof (2026-04-10): Added logout/revoke-others mutation-safety coverage proving unauthorized requests do not revoke sessions or refresh-family rows.
 - Round proof (2026-04-11): Login/verify success paths now issue JWT access + refresh-family bundles and expose token-expiry fields in `LoginResponseDTO`.
 - Round proof (2026-04-11): Added bundle issuance regression tests proving session creation, refresh-family persistence, and JWT `sid` alignment with session IDs.
+- Round proof (2026-04-12): Login/verify response DTO removed legacy `token`/`expiresAt` fields; payload shape is JWT + refresh-family-only.
+- Round proof (2026-04-12): Added DTO payload encoding tests that assert legacy response keys are absent and JWT keys remain stable for authenticated and verification-required paths.
+- Round proof (2026-04-12): Session row issuance now uses `ssh_v1` internal handles (`issueSessionHandle`) rather than legacy-named session-token helper semantics.
+- Round proof (2026-04-12): Added parser/format isolation tests proving session handles and refresh tokens cannot be cross-parsed.
+- Round proof (2026-04-12): Added route-level payload contract tests for `/auth/login` and `/auth/verify` proving legacy `token`/`expiresAt` keys are absent for success and verification-required responses.
+- Round proof (2026-04-12): JWT verifier now rejects unknown key IDs with `unknownKeyID` and invalid key IDs with `invalidKeyID` instead of attempting active-secret fallback.

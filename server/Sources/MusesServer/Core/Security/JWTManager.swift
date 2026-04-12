@@ -44,6 +44,8 @@ enum JWTManager {
         case malformedToken
         case unsupportedAlgorithm
         case unsupportedType
+        case invalidKeyID
+        case unknownKeyID
         case invalidSubject
         case invalidSession
         case invalidVersion
@@ -74,6 +76,10 @@ enum JWTManager {
         version: Int = 1,
         config: Configuration = configuration()
     ) throws -> String {
+        guard isKeyIDValid(config.signingKeyID) else {
+            throw ValidationError.invalidKeyID
+        }
+
         let claims = makeAccessClaims(
             userID: userID,
             sessionID: sessionID,
@@ -113,7 +119,7 @@ enum JWTManager {
         }
         try validateHeader(header)
 
-        let signingSecret = resolveVerificationSecret(header: header, config: config)
+        let signingSecret = try resolveVerificationSecret(header: header, config: config)
         let expectedSignature = hmacSHA256(input: signingInput, secret: signingSecret)
         guard constantTimeEquals(expectedSignature, String(parts[2])) else {
             throw ValidationError.signatureMismatch
@@ -188,17 +194,22 @@ enum JWTManager {
     private static func resolveVerificationSecret(
         header: AccessTokenHeader,
         config: Configuration
-    ) -> String {
-        guard
-            let kid = header.kid?.trimmingCharacters(in: .whitespacesAndNewlines),
-            kid.isEmpty == false
-        else {
+    ) throws -> String {
+        guard let kid = normalizedKeyID(header.kid) else {
             return config.signingSecret
         }
+        guard isKeyIDValid(kid) else {
+            throw ValidationError.invalidKeyID
+        }
+
         if kid == config.signingKeyID {
             return config.signingSecret
         }
-        return config.previousSecretsByKeyID[kid] ?? config.signingSecret
+
+        if let previous = config.previousSecretsByKeyID[kid] {
+            return previous
+        }
+        throw ValidationError.unknownKeyID
     }
 
     private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
@@ -242,6 +253,10 @@ enum JWTManager {
         guard typ == "JWT" else {
             throw ValidationError.unsupportedType
         }
+
+        if let kid = normalizedKeyID(header.kid), isKeyIDValid(kid) == false {
+            throw ValidationError.invalidKeyID
+        }
     }
 
     private static func isScopeValid(_ scope: [String]) -> Bool {
@@ -259,6 +274,24 @@ enum JWTManager {
             }
         }
         return true
+    }
+
+    private static func normalizedKeyID(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func isKeyIDValid(_ kid: String) -> Bool {
+        guard kid.count <= 128 else { return false }
+        return kid.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "A"..."Z", "a"..."z", "0"..."9", "-", "_", ".":
+                return true
+            default:
+                return false
+            }
+        }
     }
 
     private struct AccessTokenHeader: Codable {
