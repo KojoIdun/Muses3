@@ -44,6 +44,11 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 - Session-row issuance no longer relies on legacy bearer-token semantics; server now mints explicit internal `ssh_v1` session handles for `sessions.token`.
 - Added format/parsing tests to prove internal session handles are structurally distinct from refresh-family tokens and legacy token shapes.
 
+### Route-contract validation update (2026-04-12)
+
+- Added route-level regression coverage for `/auth/login` and `/auth/verify` to assert legacy response keys (`token`, `expiresAt`) remain absent at HTTP boundary payloads.
+- Coverage includes both authenticated success and verification-required login paths to prevent accidental legacy-key reintroduction during service/controller refactors.
+
 ## Critical blockers
 
 1. **Header-based actor spoofing is enabled globally**

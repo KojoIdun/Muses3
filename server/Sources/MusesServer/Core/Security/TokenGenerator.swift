@@ -14,6 +14,10 @@ enum TokenGenerator {
     private static let sessionHandlePrefix = "ssh_v1"
     /// 32-byte entropy encoded as unpadded base64url is always 43 characters.
     private static let sessionHandleBodyExactLength = 43
+    /// Defensive cap to avoid pathological session-handle parsing attempts.
+    private static let sessionHandleRawMaxLength = 128
+    /// Absolute hard cap applied before normalization to avoid expensive processing on adversarial session-handle input.
+    private static let sessionHandleInputHardLimit = 4096
 
     /// Number of random bytes used to build refresh-token entropy.
     /// 32 bytes = 256 bits.
@@ -47,9 +51,9 @@ enum TokenGenerator {
 
     /// Parses and validates a session handle.
     static func parseSessionHandle(_ raw: String) -> ParsedSessionHandle? {
-        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let normalized = normalizeSessionHandleRaw(raw) else { return nil }
         guard normalized.isEmpty == false else { return nil }
-        guard normalized.utf8.count <= refreshTokenRawMaxLength else { return nil }
+        guard normalized.utf8.count <= sessionHandleRawMaxLength else { return nil }
 
         let components = normalized.split(separator: ".", omittingEmptySubsequences: false)
         guard components.count == 2 else { return nil }
@@ -176,6 +180,11 @@ enum TokenGenerator {
 
     private static func normalizeRefreshTokenRaw(_ raw: String) -> String? {
         guard raw.utf8.count <= refreshTokenInputHardLimit else { return nil }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func normalizeSessionHandleRaw(_ raw: String) -> String? {
+        guard raw.utf8.count <= sessionHandleInputHardLimit else { return nil }
         return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
