@@ -33,7 +33,126 @@ To keep protected session-management endpoints aligned with JWT-only auth behavi
 
 - Login and verification success flows now issue a JWT access token plus refresh-family token bundle.
 - Response payload includes explicit access/refresh expirations so clients can follow server-authoritative token lifetimes.
-- Backward-compatible token fields currently mirror access-token values while client rollout completes.
+
+### Contract update (2026-04-12)
+
+- Login/verify auth response payload is now JWT-only (`accessToken`, `accessTokenExpiresAt`, `refreshToken`, `refreshTokenExpiresAt`) with no legacy `token`/`expiresAt` mirrors.
+- Regression coverage now asserts legacy response keys are absent so future rounds do not reintroduce old session-token response behavior.
+
+### Session model update (2026-04-12)
+
+- Session-row issuance no longer relies on legacy bearer-token semantics; server now mints explicit internal `ssh_v1` session handles for `sessions.token`.
+- Added format/parsing tests to prove internal session handles are structurally distinct from refresh-family tokens and legacy token shapes.
+
+### Route-contract validation update (2026-04-12)
+
+- Added route-level regression coverage for `/auth/login` and `/auth/verify` to assert legacy response keys (`token`, `expiresAt`) remain absent at HTTP boundary payloads.
+- Coverage includes both authenticated success and verification-required login paths to prevent accidental legacy-key reintroduction during service/controller refactors.
+
+### JWT key-id validation update (2026-04-12)
+
+- JWT verification now treats invalid key IDs as `invalidKeyID` and unknown but well-formed key IDs as `unknownKeyID`.
+- Verifier no longer falls back to active signing secret when token header specifies an unknown key ID, preventing silent key-mismatch acceptance.
+
+### Refresh bundle contract update (2026-04-12)
+
+- Refresh rotation service entrypoint has been renamed to `rotateAuthTokenBundle` to reflect JWT+refresh-family semantics and avoid legacy session-token naming drift.
+- Added refresh bundle contract coverage asserting service + route outputs remain JWT/refresh-only and invalid refresh attempts remain non-mutating.
+
+### JWT configuration validation update (2026-04-12)
+
+- JWT issue/verify paths now validate active signing secret and previous-key map configuration before processing tokens.
+- Invalid previous-key identifiers/secrets now fail fast with explicit errors to prevent ambiguous runtime fallback behavior during rotation windows.
+
+### Refresh sid-correlation update (2026-04-12)
+
+- Refresh rotation now fails fast if rotated refresh-row id is unavailable instead of silently minting JWTs with synthetic fallback IDs.
+- Added contract tests that assert refresh-issued JWT `sid` correlates to the active persisted refresh-family row id and that replayed refresh tokens leave no active family rows.
+
+### Middleware fail-closed validation update (2026-04-12)
+
+- Added middleware boundary regressions proving invalid JWT signing configuration does not authenticate requests.
+- Coverage now explicitly asserts anonymous passthrough for blank active secret and malformed previous-key configuration cases.
+
+### Configurable bearer-failure enforcement update (2026-04-12)
+
+- Added `JWT_BEARER_FAILURE_MODE` config parsing to allow controlled rollout between compatibility passthrough and strict unauthorized behavior.
+- JWT middleware now supports strict `401` responses for invalid bearer JWTs (malformed/signature/config validation failures) when mode is set to `unauthorized`/`reject`.
+- Added regression tests proving scope-mismatch behavior remains anonymous to preserve composable route-level authorization patterns.
+
+### Token-only strict bearer update (2026-04-12)
+
+- Added `unauthorizedTokenOnly` mode to support incremental rollout where only token-integrity and JWT-configuration failures produce `401`.
+- Added explicit JWT validation-failure classification in `JWTManager` to separate integrity/config failures from claim/timing failures.
+- Added middleware regression coverage proving token-only strict mode preserves anonymous behavior for issuer/timing mismatches while still rejecting malformed/signature-invalid/config-invalid tokens.
+
+### JWT failure telemetry metadata update (2026-04-12)
+
+- JWT validation failure kinds now expose stable telemetry labels for logging/analytics consumption.
+- JWT middleware now writes `jwt_validation_failure_kind` and `jwt_bearer_failure_mode` into request logging metadata when bearer validation fails.
+- Added regression coverage proving metadata values for malformed/claim/timing failures while preserving existing auth passthrough semantics where configured.
+
+### JWT failure-code telemetry update (2026-04-12)
+
+- Added stable JWT validation failure-code mapping (e.g., `malformed_token`, `issuer_mismatch`, `expired`, `invalid_previous_signing_secret`) for analytics/alert routing.
+- JWT middleware now records `jwt_validation_failure_code` alongside existing failure kind/mode metadata.
+- Added regression tests proving failure-code emission and confirming existing rejection/passthrough behavior remains unchanged.
+
+### JWT telemetry-level control update (2026-04-12)
+
+- Added `JWT_FAILURE_TELEMETRY_LEVEL` parsing with supported levels: `none`, `kind`, and `kindAndCode` (`full`/`detailed` alias).
+- JWT middleware now shapes failure metadata according to the configured telemetry level while preserving bearer auth decision logic.
+- Added config + middleware regression tests proving telemetry suppression/partial/full emission behavior without changing authentication outcomes.
+
+### JWT startup validation control update (2026-04-12)
+
+- Added `JWT_STARTUP_VALIDATION_MODE` (`off`/`warn`/`fail`) to control proactive startup-time JWT configuration validation.
+- Bootstrap now validates JWT configuration at startup using the selected mode, enabling deterministic fail-fast in strict environments.
+- Added tests proving off/warn compatibility and fail-mode blocking for invalid signing/previous-key configuration.
+
+### Auth rate-limit policy contract update (2026-04-12)
+
+- Auth limiter middleware now supports per-path and prefix policies via parsed policy maps (for staged endpoint-specific throttling).
+- Middleware responses now include deterministic auth limiter decision headers (`X-Auth-RateLimit-Remaining`, `X-Auth-RateLimit-Reset`) and `Retry-After` on `429`.
+- Added middleware/store regression tests proving default policy behavior, exact/prefix overrides, and stable `429` payload contract.
+
+
+### Auth limiter backend rollout update (2026-04-12)
+
+- Added explicit auth limiter backend selection parsing with Redis-intent configuration normalization (`AUTH_RATE_LIMIT_REDIS_URL`, `AUTH_RATE_LIMIT_REDIS_KEY_PREFIX`).
+- Auth limiter middleware now depends on a backend abstraction so current in-memory behavior is preserved while Redis adapter implementation is staged.
+- When Redis is requested without URL, server logs a deterministic fallback reason and remains on in-memory behavior to avoid startup/request-path breakage.
+- When Redis configuration is present, backend selection enters a deferred-Redis shim mode that currently mirrors in-memory semantics until the concrete Redis storage adapter lands.
+
+### Auth route-limiter wiring update (2026-04-12)
+
+- Added config-driven auth limiter wiring controls in app config (`AUTH_RATE_LIMIT_ENABLED`, default/policy window/limit values, backend/Redis env normalization).
+- Auth controller now applies auth limiter middleware to public `/auth/*` routes only when explicitly enabled, keeping existing behavior unchanged by default.
+- Added regression tests proving default-off compatibility and deterministic enabled-mode enforcement with policy overrides.
+
+### Auth limiter profile preset update (2026-04-12)
+
+- Added auth limiter profile presets (`conservative`, `strict`, `custom`) via `AUTH_RATE_LIMIT_PROFILE` with deterministic fallback to conservative.
+- Added explicit policy precedence for middleware wiring: `AUTH_RATE_LIMIT_POLICIES` overrides profile presets, while `custom` profile without explicit policies yields no profile defaults.
+- Added regression tests proving conservative/strict profile threshold behavior and explicit override precedence while preserving default-off compatibility.
+
+### Global limiter backend parity update (2026-04-12)
+
+- Added global limiter backend selector and Redis-intent config normalization (`GLOBAL_RATE_LIMIT_BACKEND`, `GLOBAL_RATE_LIMIT_REDIS_URL`, `GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX`).
+- Global limiter now supports deterministic fallback when Redis backend is requested without URL and a deferred-Redis shim mode when URL is present.
+- Added regression tests for backend parsing, Redis config normalization, deferred/fallback behavior, and header contract stability to prove non-breaking in-memory parity.
+
+### Global limiter config centralization update (2026-04-12)
+
+- Added centralized global limiter config parsing in `AppConfig.RateLimit` (`GLOBAL_RATE_LIMIT_ENABLED`, limit/window defaults, exempt-path parsing, backend/Redis env normalization).
+- Global limiter middleware now supports explicit exempt-path controls (exact + prefix `*`) and disable switch for safe staged rollout.
+- Added regression tests proving disabled passthrough, exempt-path bypass, and deterministic 429 enforcement on non-exempt routes.
+
+### Global limiter exemption normalization update (2026-04-12)
+
+- Added exemption-path normalization and deduplication safeguards for global limiter config parsing (leading slash normalization, trailing slash trimming, wildcard sanitation).
+- Global limiter middleware now normalizes request + exemption paths before exact/prefix checks to avoid mismatch drift from trailing-slash variants.
+- Added regressions proving malformed wildcard entries are ignored, duplicate exemptions collapse safely, and exempt routes remain pass-through under normalized matching.
 
 ## Critical blockers
 

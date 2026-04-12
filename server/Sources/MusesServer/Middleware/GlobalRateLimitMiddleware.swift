@@ -2,8 +2,17 @@ import Vapor
 
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        if AppConfig.RateLimit.enabled == false || isExempt(path: request.url.path) {
+            return try await next.respond(to: request)
+        }
+
         let subject = rateLimitSubject(for: request)
-        let decision = await GlobalRateLimiter.evaluate(key: subject, req: request)
+        let decision = await GlobalRateLimiter.evaluate(
+            key: subject,
+            req: request,
+            defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
+            defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
+        )
 
         if decision.allowed == false {
             let response = Response(status: .tooManyRequests)
@@ -20,6 +29,42 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             response.headers.replaceOrAdd(name: header.name, value: header.value)
         }
         return response
+    }
+
+    private func isExempt(path: String) -> Bool {
+        let normalizedPath = normalizePath(path)
+
+        for exempt in AppConfig.RateLimit.exemptPaths {
+            if exempt.hasSuffix("*") {
+                let prefix = normalizePath(String(exempt.dropLast()))
+                if normalizedPath.hasPrefix(prefix) {
+                    return true
+                }
+                continue
+            }
+
+            if normalizePath(exempt) == normalizedPath {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    private func normalizePath(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "/" }
+        if value.hasPrefix("/") == false {
+            value = "/\(value)"
+        }
+
+        if value.count > 1 {
+            while value.hasSuffix("/") {
+                value.removeLast()
+            }
+        }
+
+        return value
     }
 
     private func rateLimitSubject(for request: Request) -> String {

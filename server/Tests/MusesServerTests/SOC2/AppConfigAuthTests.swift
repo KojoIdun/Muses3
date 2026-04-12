@@ -14,6 +14,17 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("JWT_SIGNING_SECRET")
         unsetenv("JWT_ACTIVE_KID")
         unsetenv("JWT_PREVIOUS_SIGNING_SECRETS")
+        unsetenv("JWT_BEARER_FAILURE_MODE")
+        unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
+        unsetenv("JWT_STARTUP_VALIDATION_MODE")
+        unsetenv("AUTH_RATE_LIMIT_ENABLED")
+        unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
+        unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+        unsetenv("AUTH_RATE_LIMIT_BACKEND")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
         super.tearDown()
     }
 
@@ -153,4 +164,237 @@ final class AppConfigAuthTests: XCTestCase {
         XCTAssertNil(map["missing-colon"])
         XCTAssertEqual(map.count, 2)
     }
+
+    func testJWTBearerFailureModeDefaultsToPassthrough() {
+        unsetenv("JWT_BEARER_FAILURE_MODE")
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsPassthroughLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "passthrough", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsUnauthorizedLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorized", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeAcceptsRejectAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "reject", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeTrimsAndLowercasesInput() {
+        setenv("JWT_BEARER_FAILURE_MODE", "  UnAuthOrized  ", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorized)
+    }
+
+    func testJWTBearerFailureModeFallsBackForUnknownValues() {
+        setenv("JWT_BEARER_FAILURE_MODE", "whatever", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .passthrough)
+    }
+
+    func testJWTBearerFailureModeAcceptsInvalidTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "invalid_token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsTokenOnlyAlias() {
+        setenv("JWT_BEARER_FAILURE_MODE", "token_only", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTBearerFailureModeAcceptsEnumLiteral() {
+        setenv("JWT_BEARER_FAILURE_MODE", "unauthorizedTokenOnly", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.bearerValidationFailureMode, .unauthorizedTokenOnly)
+    }
+
+    func testJWTFailureTelemetryLevelDefaultsToKindAndCode() {
+        unsetenv("JWT_FAILURE_TELEMETRY_LEVEL")
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsNoneAndAlias() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "none", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .none)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "off", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .none)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsKind() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "kind", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kind)
+    }
+
+    func testJWTFailureTelemetryLevelSupportsKindAndCodeAliases() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "kindAndCode", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "full", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "detailed", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTFailureTelemetryLevelFallsBackForUnknownValue() {
+        setenv("JWT_FAILURE_TELEMETRY_LEVEL", "nope", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.failureTelemetryLevel, .kindAndCode)
+    }
+
+    func testJWTStartupValidationModeDefaultsToWarn() {
+        unsetenv("JWT_STARTUP_VALIDATION_MODE")
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testJWTStartupValidationModeSupportsOffAndAlias() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "off", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .off)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "disabled", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .off)
+    }
+
+    func testJWTStartupValidationModeSupportsWarnAndAlias() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "warn", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "log", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testJWTStartupValidationModeSupportsFailAliases() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "fail", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "strict", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+
+        setenv("JWT_STARTUP_VALIDATION_MODE", "enforce", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .fail)
+    }
+
+    func testJWTStartupValidationModeFallsBackForUnknownValue() {
+        setenv("JWT_STARTUP_VALIDATION_MODE", "maybe", 1)
+        XCTAssertEqual(AppConfig.Auth.JWT.startupValidationMode, .warn)
+    }
+
+    func testAuthRateLimitDefaultsWhenUnset() {
+        unsetenv("AUTH_RATE_LIMIT_ENABLED")
+        unsetenv("AUTH_RATE_LIMIT_MAX_REQUESTS")
+        unsetenv("AUTH_RATE_LIMIT_WINDOW_SECONDS")
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+        unsetenv("AUTH_RATE_LIMIT_BACKEND")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
+        unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+
+        XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.windowSeconds, 60)
+        XCTAssertNil(AppConfig.Auth.RateLimit.policiesRaw)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.backend, "in_memory")
+        XCTAssertNil(AppConfig.Auth.RateLimit.redisURL)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "muses:auth:ratelimit")
+    }
+
+    func testAuthRateLimitEnabledParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.enabled)
+
+        setenv("AUTH_RATE_LIMIT_ENABLED", "1", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.enabled)
+
+        setenv("AUTH_RATE_LIMIT_ENABLED", "off", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
+    }
+
+    func testAuthRateLimitNumericConfigClampsToMinimums() {
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "0", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "0", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.windowSeconds, 1)
+    }
+
+    func testAuthRateLimitNumericConfigUsesFallbackForInvalidValues() {
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "abc", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "def", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.windowSeconds, 60)
+    }
+
+    func testAuthRateLimitPoliciesAndBackendTrimValues() {
+        setenv("AUTH_RATE_LIMIT_POLICIES", "  /auth/login=2/60  ", 1)
+        setenv("AUTH_RATE_LIMIT_BACKEND", "  redis  ", 1)
+        setenv("AUTH_RATE_LIMIT_REDIS_URL", "  redis://localhost:6379/0  ", 1)
+        setenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX", "  prod:auth:rate  ", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.policiesRaw, "/auth/login=2/60")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.backend, "redis")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisURL, "redis://localhost:6379/0")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "prod:auth:rate")
+    }
+
+    func testAuthRateLimitRedisKeyPrefixDefaultsWhenBlank() {
+        setenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX", "   ", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.redisKeyPrefix, "muses:auth:ratelimit")
+    }
+
+
+    func testAuthRateLimitProfileDefaultsToConservative() {
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .conservative)
+    }
+
+    func testAuthRateLimitProfileSupportsStrictAndCustom() {
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .strict)
+
+        setenv("AUTH_RATE_LIMIT_PROFILE", "custom", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .custom)
+    }
+
+    func testAuthRateLimitProfileFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_PROFILE", "nope", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.profile, .conservative)
+    }
+
+    func testAuthRateLimitEffectivePoliciesUsesConservativeProfileByDefault() {
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        unsetenv("AUTH_RATE_LIMIT_PROFILE")
+
+        XCTAssertEqual(
+            AppConfig.Auth.RateLimit.effectivePoliciesRaw,
+            "/auth/login=8/60,/auth/verify=8/60,/auth/resend=4/300,/auth/signup/start=4/300,/auth/signup/resend=4/300"
+        )
+    }
+
+    func testAuthRateLimitEffectivePoliciesUsesStrictProfileWhenConfigured() {
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+
+        XCTAssertEqual(
+            AppConfig.Auth.RateLimit.effectivePoliciesRaw,
+            "/auth/login=4/60,/auth/verify=4/60,/auth/resend=2/300,/auth/signup/start=2/300,/auth/signup/verify=3/300,/auth/signup/resend=2/300,/auth/signup/username/check=8/300"
+        )
+    }
+
+    func testAuthRateLimitEffectivePoliciesUsesExplicitConfigOverProfile() {
+        setenv("AUTH_RATE_LIMIT_PROFILE", "strict", 1)
+        setenv("AUTH_RATE_LIMIT_POLICIES", "/auth/login=2/60", 1)
+
+        XCTAssertEqual(AppConfig.Auth.RateLimit.effectivePoliciesRaw, "/auth/login=2/60")
+    }
+
+    func testAuthRateLimitEffectivePoliciesIsNilForCustomProfileWithoutConfig() {
+        unsetenv("AUTH_RATE_LIMIT_POLICIES")
+        setenv("AUTH_RATE_LIMIT_PROFILE", "custom", 1)
+
+        XCTAssertNil(AppConfig.Auth.RateLimit.effectivePoliciesRaw)
+    }
+
 }
