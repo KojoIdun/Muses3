@@ -26,7 +26,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
     private struct ParsedPolicyEntry: Equatable, Sendable {
         let key: String
-        let parsed: ParsedPolicyKey
+        let pattern: RateLimitMethodPatternMatcher.Pattern?
         let policy: Policy
     }
 
@@ -59,6 +59,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     private let policyResolverDiagnosticsSource: AuthRateLimitPolicyResolver?
     private let exemptPatterns: [RateLimitPathMatcher.Pattern]
     private let exemptSummary: RateLimitPathMatcher.ParseSummary
+    private let policyPatternSummary: [String: String]
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
@@ -87,6 +88,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             prefix: 0,
             ignored: 0
         )
+        self.policyPatternSummary = [:]
     }
 
     init(
@@ -114,6 +116,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let configuredExemptPaths = AppConfig.Auth.RateLimit.exemptPaths
         self.exemptPatterns = RateLimitPathMatcher.parsePatterns(configuredExemptPaths)
         self.exemptSummary = RateLimitPathMatcher.parseSummary(configuredExemptPaths)
+        self.policyPatternSummary = RateLimitMethodPatternMatcher.parseSummary(Array(pathPolicies.keys))
         self.emitPolicyDiagnostics()
     }
 
@@ -297,20 +300,20 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     private func policySelection(for normalizedPath: String, method: String) -> PolicySelection {
-        if let exactMethod = matchingExactPolicy(path: normalizedPath, method: method) {
-            return .exact(path: exactMethod.path, policy: exactMethod.policy)
-        }
-
-        if let exactAnyMethod = matchingExactPolicy(path: normalizedPath, method: nil) {
-            return .exact(path: exactAnyMethod.path, policy: exactAnyMethod.policy)
-        }
-
-        if let prefixMethod = matchingPrefixPolicy(path: normalizedPath, method: method) {
-            return .prefix(path: prefixMethod.path, policy: prefixMethod.policy)
-        }
-
-        if let prefixAnyMethod = matchingPrefixPolicy(path: normalizedPath, method: nil) {
-            return .prefix(path: prefixAnyMethod.path, policy: prefixAnyMethod.policy)
+        let matcherPatterns = parsedPolicyEntries.compactMap(\.pattern)
+        if let selected = RateLimitMethodPatternMatcher.selectBest(
+            patterns: matcherPatterns,
+            path: normalizedPath,
+            method: method
+        ),
+           let selectedEntry = parsedPolicyEntries.first(where: { $0.pattern == selected.pattern })
+        {
+            switch selected.source {
+            case .methodExact, .anyExact:
+                return .exact(path: selectedEntry.key, policy: selectedEntry.policy)
+            case .methodPrefix, .anyPrefix:
+                return .prefix(path: selectedEntry.key, policy: selectedEntry.policy)
+            }
         }
 
         return .default(policy: Policy(maxRequests: maxRequests, windowSeconds: windowSeconds))
@@ -422,73 +425,14 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return pattern.count
     }
 
-    private static func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
-        let split = key.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-        guard split.count == 2 else {
-            return ParsedPolicyKey(method: nil, pattern: key)
-        }
-
-        let methodCandidate = String(split[0]).uppercased()
-        let patternCandidate = String(split[1])
-        guard Self.isValidHTTPMethodToken(methodCandidate), patternCandidate.isEmpty == false else {
-            return ParsedPolicyKey(method: nil, pattern: key)
-        }
-        return ParsedPolicyKey(method: methodCandidate, pattern: patternCandidate)
-    }
-
     private static func preparsePolicyEntries(_ policies: [String: Policy]) -> [ParsedPolicyEntry] {
         policies.map { key, policy in
             ParsedPolicyEntry(
                 key: key,
-                parsed: parseStoredPolicyKey(key),
+                pattern: RateLimitMethodPatternMatcher.parse(key),
                 policy: policy
             )
         }
-    }
-
-    private func matchingExactPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
-        for entry in parsedPolicyEntries {
-            guard entry.parsed.pattern.hasSuffix("*") == false else {
-                continue
-            }
-            guard entry.parsed.pattern == path else {
-                continue
-            }
-
-            if entry.parsed.method == method {
-                return (path: entry.key, policy: entry.policy)
-            }
-        }
-        return nil
-    }
-
-    private func matchingPrefixPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
-        let filtered = parsedPolicyEntries.compactMap { entry -> ParsedPolicyEntry? in
-            guard entry.parsed.pattern.hasSuffix("*") else {
-                return nil
-            }
-            guard entry.parsed.method == method else {
-                return nil
-            }
-            return entry
-        }
-
-        let sorted = filtered.sorted { lhs, rhs in
-            let lhsRank = prefixRank(for: lhs.parsed.pattern)
-            let rhsRank = prefixRank(for: rhs.parsed.pattern)
-            if lhsRank != rhsRank {
-                return lhsRank > rhsRank
-            }
-            return lhs.key < rhs.key
-        }
-
-        for candidate in sorted {
-            if prefixPatternMatches(path: path, pattern: candidate.parsed.pattern) {
-                return (path: candidate.key, policy: candidate.policy)
-            }
-        }
-
-        return nil
     }
 
     private static func analyzePolicies(
@@ -500,10 +444,10 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             .filter { $0.reason == .duplicateOverride }
             .count
         let parsedEntries = preparsePolicyEntries(parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES")))
-        let exactCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") == false }.count
-        let prefixCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") }.count
-        let methodQualifiedCount = parsedEntries.filter { $0.parsed.method != nil }.count
-        let anyMethodCount = parsedEntries.filter { $0.parsed.method == nil }.count
+        let exactCount = parsedEntries.filter { $0.pattern?.isPrefix == false }.count
+        let prefixCount = parsedEntries.filter { $0.pattern?.isPrefix == true }.count
+        let methodQualifiedCount = parsedEntries.filter { $0.pattern?.method != nil }.count
+        let anyMethodCount = parsedEntries.filter { $0.pattern?.method == nil }.count
 
         return PolicyDiagnostics(
             configuredCount: configuredCount,
@@ -553,6 +497,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         ]
         for (key, value) in RateLimitPathMatcher.metadata(namespace: "auth", summary: exemptSummary) {
             metadata[key] = .string(value)
+        }
+        for (key, value) in policyPatternSummary {
+            metadata["auth_\(key)"] = .string(value)
         }
 
         for (key, value) in resolverDiagnosticsMetadata {

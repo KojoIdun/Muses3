@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 startup configuration guardrails for auth/global limiter rollout safety**.
+- Next coding target: **D7 method-aware policy matcher extraction for auth middleware policy selection**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, method-aware policy matcher extraction pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Redis backend remains deferred/in-memory fallback in this pass; no native distributed adapter implementation was introduced. |
+| in_progress | D7 policy-selection hardening remains in progress with generic method-aware matching now extracted into shared security code. | Added `RateLimitMethodPatternMatcher` for parsing and deterministic best-match selection across `METHOD:/path`, exact, and prefix rules; auth middleware now routes policy selection through this shared matcher. |
+| finished | D7 auth policy-selection startup observability now includes shared matcher parse-summary metadata. | Auth startup diagnostics now include matcher parse counters (total/accepted/invalid/duplicate/exact/prefix/method-qualified) in addition to existing resolver diagnostics. |
+
+### Non-breakage proof checklist (2026-04-13, method-aware policy matcher extraction pass)
+
+- [x] Request-time response contracts remain unchanged; this pass refactors policy matching implementation only.
+- [x] Policy selection precedence remains deterministic (method exact → any exact → method prefix → any prefix → default) through shared matcher selection source ordering.
+- [x] Existing auth policy diagnostics remain intact; matcher summary metadata is additive.
+- [x] Checklist validator tooling scripts were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, startup guardrails diagnostics pass)
 
