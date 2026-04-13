@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis script-path atomic limiter evaluation hardening**.
+- Next coding target: **D7 Redis script execution-path caching and NOSCRIPT recovery hardening**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -151,6 +151,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass only refactors internal Redis execution to a single atomic script call.
 - [x] Existing fallback behavior remains intact: any Redis runtime/script failure still routes through in-memory store evaluation.
 - [x] Cooldown/window semantics remain domain-configurable via existing auth/global config knobs and are now enforced atomically in Redis.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis EVALSHA cache + NOSCRIPT recovery pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new Redis execution bootstrap blockers are unstarted for script-based limiter decisioning. | Redis script execution path is active and now includes script SHA caching and reload pathways per endpoint. |
+| in_progress | D7 performance/reliability hardening remains in progress with script cache and recovery controls now added. | Added runtime `SCRIPT LOAD` + `EVALSHA` support and script-engine registry logic that caches per-endpoint SHAs, clears stale SHAs, and recovers on `NOSCRIPT`. |
+| finished | D7 request-path script execution now supports fast-path cached SHA evaluation with safe fallback behavior. | Script engine now runs cached `EVALSHA` when possible, auto-loads scripts when absent, and falls back to direct `EVAL` on post-load `NOSCRIPT` races while preserving in-memory fallback in caller stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis EVALSHA cache + NOSCRIPT recovery pass)
+
+- [x] Request/response contracts remain unchanged; this pass modifies only internal Redis execution strategy.
+- [x] Redis script availability drift is handled safely (`NOSCRIPT` cache clear + reload/fallback) without changing limiter API behavior.
+- [x] Existing auth/global in-memory fallback behavior remains intact on Redis runtime failures.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

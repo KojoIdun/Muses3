@@ -471,6 +471,30 @@ actor RedisRuntimeClient {
         return try parseIntegerArrayResponse(response)
     }
 
+    func scriptLoad(
+        script: String,
+        endpoint: RedisRuntimeEndpoint
+    ) async throws -> String {
+        let response = try await command(
+            ["SCRIPT", "LOAD", script],
+            endpoint: endpoint
+        )
+        return try parseBulkStringResponse(response)
+    }
+
+    func evalSha(
+        sha: String,
+        keys: [String],
+        args: [String],
+        endpoint: RedisRuntimeEndpoint
+    ) async throws -> [Int] {
+        let response = try await command(
+            ["EVALSHA", sha, String(keys.count)] + keys + args,
+            endpoint: endpoint
+        )
+        return try parseIntegerArrayResponse(response)
+    }
+
     private func integerCommand(_ command: [String], endpoint: RedisRuntimeEndpoint) async throws -> Int {
         let response = try await self.command(command, endpoint: endpoint)
         switch response {
@@ -533,6 +557,25 @@ actor RedisRuntimeClient {
             }
         }
         return parsed
+    }
+
+    private func parseBulkStringResponse(
+        _ response: RedisRESPValue
+    ) throws -> String {
+        switch response {
+        case .bulkString(let maybeValue):
+            guard let maybeValue, maybeValue.isEmpty == false else {
+                throw RedisRuntimeClientError.protocolError("expected_non_empty_bulk_string")
+            }
+            return maybeValue
+        case .simpleString(let value):
+            guard value.isEmpty == false else {
+                throw RedisRuntimeClientError.protocolError("expected_non_empty_simple_string")
+            }
+            return value
+        default:
+            throw RedisRuntimeClientError.protocolError("expected_string_response")
+        }
     }
 
     private func connection(for endpoint: RedisRuntimeEndpoint) throws -> RedisSocket {
