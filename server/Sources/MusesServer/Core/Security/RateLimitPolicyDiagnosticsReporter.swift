@@ -8,6 +8,11 @@ import Logging
 /// - avoids duplicated metadata merge logic,
 /// - keeps warning/info decision rules centralized.
 enum RateLimitPolicyDiagnosticsReporter {
+    enum Domain: String, Sendable {
+        case auth
+        case global
+    }
+
     struct StartupSummary: Equatable, Sendable {
         let domain: String
         let status: String
@@ -38,12 +43,22 @@ enum RateLimitPolicyDiagnosticsReporter {
         extra: [String: String] = [:]
     ) -> Logger.Metadata {
         let summary = authSummary(resolver: resolver)
+        let snapshotMetadata = RateLimitPolicyRolloutSnapshot
+            .from(rawPolicies: AppConfig.Auth.RateLimit.effectivePoliciesRaw)
+            .metadata(namespace: Domain.auth.rawValue)
+        let canonicalSnapshotResult = RateLimitPolicyMetadataCanonicalizer.canonicalizeAuthResult(snapshotMetadata)
+        let canonicalSnapshot = canonicalSnapshotResult
+            .canonical
+            .merging(canonicalSnapshotResult.passthrough) { _, newValue in newValue }
+            .merging(RateLimitPolicyMetadataCanonicalizer.diagnosticsSummary(canonicalSnapshotResult)) { _, newValue in newValue }
         let metadata = resolver
             .diagnosticsMetadata()
             .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
             .merging(resolver.acceptedPolicySummaryMetadata()) { _, newValue in newValue }
             .merging(resolver.snapshotMetadata()) { _, newValue in newValue }
             .merging(resolver.methodDistributionMetadata()) { _, newValue in newValue }
+            .merging(snapshotMetadata) { _, newValue in newValue }
+            .merging(canonicalSnapshot) { _, newValue in newValue }
             .merging(extra) { _, newValue in newValue }
 
         var output: Logger.Metadata = [
@@ -106,9 +121,19 @@ enum RateLimitPolicyDiagnosticsReporter {
         extra: [String: String] = [:]
     ) -> Logger.Metadata {
         let summary = globalSummary(resolver: resolver)
+        let snapshotMetadata = RateLimitPolicyRolloutSnapshot
+            .from(rawPolicies: AppConfig.RateLimit.policiesRaw)
+            .metadata(namespace: Domain.global.rawValue)
+        let canonicalSnapshotResult = RateLimitPolicyMetadataCanonicalizer.canonicalizeGlobalResult(snapshotMetadata)
+        let canonicalSnapshot = canonicalSnapshotResult
+            .canonical
+            .merging(canonicalSnapshotResult.passthrough) { _, newValue in newValue }
+            .merging(RateLimitPolicyMetadataCanonicalizer.diagnosticsSummary(canonicalSnapshotResult)) { _, newValue in newValue }
         let metadata = resolver
             .diagnosticsMetadata()
             .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
+            .merging(snapshotMetadata) { _, newValue in newValue }
+            .merging(canonicalSnapshot) { _, newValue in newValue }
             .merging(extra) { _, newValue in newValue }
 
         var output: Logger.Metadata = [
@@ -132,7 +157,10 @@ enum RateLimitPolicyDiagnosticsReporter {
         extra: [String: String] = [:]
     ) {
         let summary = globalSummary(resolver: resolver)
-        let metadata = globalMetadata(resolver: resolver, extra: extra)
+        var metadata = globalMetadata(resolver: resolver, extra: extra)
+        for (key, value) in startupControlMetadata(domain: .global) {
+            metadata[key] = .string(value)
+        }
         if summary.hasIssues {
             logger.warning(
                 "Global limiter policies loaded with ignored/invalid entries",
@@ -169,6 +197,33 @@ enum RateLimitPolicyDiagnosticsReporter {
         return output
     }
 
+    static func startupControlMetadata(domain: Domain) -> [String: String] {
+        switch domain {
+        case .auth:
+            return [
+                "rate_limit_enabled": boolString(AppConfig.Auth.RateLimit.enabled),
+                "rate_limit_backend": AppConfig.Auth.RateLimit.backend,
+                "rate_limit_telemetry_mode": AppConfig.Auth.RateLimit.telemetryMode.rawValue,
+                "rate_limit_emit_policy_headers": boolString(AppConfig.Auth.RateLimit.emitPolicyHeaders),
+                "rate_limit_emit_bucket_debug_headers": boolString(AppConfig.Auth.RateLimit.emitBucketDebugHeaders),
+                "rate_limit_cleanup_sample_rate_permille": String(AppConfig.Auth.RateLimit.cleanupSampleRatePermille),
+                "rate_limit_cleanup_interval_seconds": String(Int(AppConfig.Auth.RateLimit.cleanupIntervalSeconds)),
+                "rate_limit_throttle_cooldown_threshold": String(AppConfig.Auth.RateLimit.throttleCooldownThreshold),
+                "rate_limit_throttle_cooldown_seconds": String(Int(AppConfig.Auth.RateLimit.throttleCooldownSeconds))
+            ]
+        case .global:
+            return [
+                "rate_limit_enabled": boolString(AppConfig.RateLimit.enabled),
+                "rate_limit_backend": AppConfig.RateLimit.backend,
+                "rate_limit_telemetry_mode": AppConfig.RateLimit.telemetryMode.rawValue,
+                "rate_limit_emit_policy_headers": boolString(AppConfig.RateLimit.emitPolicyHeaders),
+                "rate_limit_emit_bucket_debug_headers": boolString(AppConfig.RateLimit.emitBucketDebugHeaders),
+                "rate_limit_throttle_cooldown_threshold": String(AppConfig.RateLimit.throttleCooldownThreshold),
+                "rate_limit_throttle_cooldown_seconds": String(Int(AppConfig.RateLimit.throttleCooldownSeconds))
+            ]
+        }
+    }
+
     static func logAuthStartupWithOverrides(
         logger: Logger,
         resolver: AuthRateLimitPolicyResolver,
@@ -181,6 +236,9 @@ enum RateLimitPolicyDiagnosticsReporter {
         anyMethodCount: Int
     ) {
         var metadata = authMetadata(resolver: resolver)
+        for (key, value) in startupControlMetadata(domain: .auth) {
+            metadata[key] = .string(value)
+        }
         metadata = enrichWithOverrideCounts(
             metadata: metadata,
             configuredCount: configuredCount,
@@ -205,5 +263,9 @@ enum RateLimitPolicyDiagnosticsReporter {
             "Auth limiter policies loaded",
             metadata: metadata
         )
+    }
+
+    private static func boolString(_ value: Bool) -> String {
+        value ? "true" : "false"
     }
 }

@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 startup rollout-snapshot hardening for auth/global limiter policies**.
+- Next coding target: **D7 policy diagnostics canonicalization + rollout-control metadata unification**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, diagnostics canonicalization metadata pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Redis mode continues to use deferred in-memory fallback adapters; no direct Redis limiter command implementation was added in this pass. |
+| in_progress | D7 startup diagnostics hardening remains in progress with shared canonical metadata now wired for auth/global policy reporting. | Added policy metadata canonicalizer and extended diagnostics reporter to merge rollout snapshot metadata + canonical keyspace + startup control metadata in auth/global startup logs. |
+| finished | D7 policy-startup observability now includes canonicalized summary fields and rollout controls without request-path behavior changes. | Startup diagnostics now include canonical policy counters/fingerprint/method distribution plus control toggles (enabled/backend/telemetry/header flags), while request-time throttling contracts remain unchanged. |
+
+### Non-breakage proof checklist (2026-04-13, diagnostics canonicalization metadata pass)
+
+- [x] Request-time limiter decisions and response contracts were not changed in this pass (startup metadata only).
+- [x] Existing resolver diagnostics are preserved; canonical metadata is merged additively.
+- [x] Auth/global middleware startup paths continue using the shared diagnostics reporter entrypoints.
+- [x] No updates were made to checklist validator tooling files.
+- [x] This round remains system-code focused with no new test-suite expansion.
 
 ## Round signal updates (2026-04-13, policy rollout snapshot extraction pass)
 
