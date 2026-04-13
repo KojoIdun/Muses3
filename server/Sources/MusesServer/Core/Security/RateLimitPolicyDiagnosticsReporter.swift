@@ -51,6 +51,18 @@ enum RateLimitPolicyDiagnosticsReporter {
             .canonical
             .merging(canonicalSnapshotResult.passthrough) { _, newValue in newValue }
             .merging(RateLimitPolicyMetadataCanonicalizer.diagnosticsSummary(canonicalSnapshotResult)) { _, newValue in newValue }
+        let resolverMetadata = resolver
+            .diagnosticsMetadata()
+            .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
+            .merging(resolver.acceptedPolicySummaryMetadata()) { _, newValue in newValue }
+            .merging(resolver.snapshotMetadata()) { _, newValue in newValue }
+            .merging(resolver.methodDistributionMetadata()) { _, newValue in newValue }
+        let driftMetadata = RateLimitPolicyDriftDetector
+            .detectAuthDrift(
+                resolverMetadata: resolverMetadata,
+                snapshotMetadata: snapshotMetadata
+            )
+            .metadata()
         let metadata = resolver
             .diagnosticsMetadata()
             .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
@@ -59,6 +71,7 @@ enum RateLimitPolicyDiagnosticsReporter {
             .merging(resolver.methodDistributionMetadata()) { _, newValue in newValue }
             .merging(snapshotMetadata) { _, newValue in newValue }
             .merging(canonicalSnapshot) { _, newValue in newValue }
+            .merging(driftMetadata) { _, newValue in newValue }
             .merging(extra) { _, newValue in newValue }
 
         var output: Logger.Metadata = [
@@ -83,7 +96,7 @@ enum RateLimitPolicyDiagnosticsReporter {
     ) {
         let summary = authSummary(resolver: resolver)
         let metadata = authMetadata(resolver: resolver, extra: extra)
-        if summary.hasIssues {
+        if summary.hasIssues || hasDrift(namespace: .auth, metadata: metadata) {
             logger.warning(
                 "Auth limiter policies loaded with ignored/invalid entries",
                 metadata: metadata
@@ -129,11 +142,21 @@ enum RateLimitPolicyDiagnosticsReporter {
             .canonical
             .merging(canonicalSnapshotResult.passthrough) { _, newValue in newValue }
             .merging(RateLimitPolicyMetadataCanonicalizer.diagnosticsSummary(canonicalSnapshotResult)) { _, newValue in newValue }
+        let resolverMetadata = resolver
+            .diagnosticsMetadata()
+            .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
+        let driftMetadata = RateLimitPolicyDriftDetector
+            .detectGlobalDrift(
+                resolverMetadata: resolverMetadata,
+                snapshotMetadata: snapshotMetadata
+            )
+            .metadata()
         let metadata = resolver
             .diagnosticsMetadata()
             .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
             .merging(snapshotMetadata) { _, newValue in newValue }
             .merging(canonicalSnapshot) { _, newValue in newValue }
+            .merging(driftMetadata) { _, newValue in newValue }
             .merging(extra) { _, newValue in newValue }
 
         var output: Logger.Metadata = [
@@ -161,7 +184,7 @@ enum RateLimitPolicyDiagnosticsReporter {
         for (key, value) in startupControlMetadata(domain: .global) {
             metadata[key] = .string(value)
         }
-        if summary.hasIssues {
+        if summary.hasIssues || hasDrift(namespace: .global, metadata: metadata) {
             logger.warning(
                 "Global limiter policies loaded with ignored/invalid entries",
                 metadata: metadata
@@ -251,7 +274,7 @@ enum RateLimitPolicyDiagnosticsReporter {
         )
 
         let summary = authSummary(resolver: resolver)
-        if summary.hasIssues || duplicateCount > 0 || configuredCount != parsedCount {
+        if summary.hasIssues || duplicateCount > 0 || configuredCount != parsedCount || hasDrift(namespace: .auth, metadata: metadata) {
             logger.warning(
                 "Auth limiter policies loaded with ignored/overridden entries",
                 metadata: metadata
@@ -267,5 +290,23 @@ enum RateLimitPolicyDiagnosticsReporter {
 
     private static func boolString(_ value: Bool) -> String {
         value ? "true" : "false"
+    }
+
+    private static func hasDrift(
+        namespace: Domain,
+        metadata: Logger.Metadata
+    ) -> Bool {
+        let key = "\(namespace.rawValue)_rate_limit_policy_drift_detected"
+        guard let value = metadata[key] else {
+            return false
+        }
+        switch value {
+        case .string(let raw):
+            return raw == "true"
+        case .stringConvertible(let raw):
+            return raw.description == "true"
+        default:
+            return false
+        }
     }
 }

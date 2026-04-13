@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 policy diagnostics canonicalization + rollout-control metadata unification**.
+- Next coding target: **D7 startup diagnostics drift-detection hardening for auth/global policy metadata**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, policy diagnostics drift-detection pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Redis backend mode still uses deferred in-memory shims; no native Redis limiter command-path adapter was added in this pass. |
+| in_progress | D7 startup diagnostics hardening remains in progress with cross-source metadata consistency checks now enabled. | Added a policy drift detector that compares rollout snapshot counters against resolver diagnostics counters and emits mismatch metadata for startup logs. |
+| finished | D7 startup diagnostics now include explicit drift signals and mismatch counts for auth/global policy metadata. | `RateLimitPolicyDiagnosticsReporter` now merges drift metadata and treats drift as warning-level startup condition for auth/global diagnostics logging. |
+
+### Non-breakage proof checklist (2026-04-13, policy diagnostics drift-detection pass)
+
+- [x] Request-time limiter behavior remains unchanged; drift detection runs in startup metadata paths only.
+- [x] Response headers/payload contracts are unchanged because response composition code paths were not modified.
+- [x] Existing diagnostics metadata remains present; drift fields are additive and parser-friendly.
+- [x] Checklist validator scripts were not modified in this round.
+- [x] This round continues the system-code-only focus (no new tests added).
 
 ## Round signal updates (2026-04-13, diagnostics canonicalization metadata pass)
 
