@@ -518,6 +518,77 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 observability rollout remains in progress with expanded deterministic header-shape validation. | Added matrix tests for all combinations of bypass/reason flags on exempt routes for both auth and global limiters. |
 | finished | D7 bypass observability contract now has explicit four-state combination proofs and cleaned middleware helper flow. | Added helper-based header emission paths and regression tests proving expected header shape for every flag combination while preserving non-exempt/disabled non-leakage guarantees. |
 
+## Round signal updates (2026-04-13, auth limiter policy-source observability + normalized policy matching pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter implementation was added; auth/global selector paths remain in-memory/deferred behavior. |
+| in_progress | D7 auth limiter observability rollout remains in progress with optional policy-source diagnostics. | Added config-gated policy-source headers (`X-Auth-RateLimit-Policy`, `X-Auth-RateLimit-Policy-Path`) and normalized policy matching for exact/prefix/default/exempt resolution. |
+| finished | D7 policy-source telemetry and normalized policy parsing/matching are now regression-proven without default header drift. | Added config and middleware tests proving default header compatibility (no policy headers unless enabled), exact/prefix/default/exempt policy-source emission, throttled `429` contract stability, and normalized path matching for trailing slash and missing leading slash policy entries. |
+
+## Round non-breakage proof checklist (2026-04-13, auth limiter policy-source observability + normalization)
+
+- [x] Added regression tests proving default behavior remains unchanged when `AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS` is unset.
+- [x] Added regression tests proving policy-source headers are emitted only when explicitly enabled and are stable across exact/prefix/default/exempt flows.
+- [x] Added throttled-response regression proving `429` payload/header contract (`auth_rate_limit_exceeded`, `Retry-After`) remains intact while policy headers are opt-in.
+- [x] Added parser normalization coverage proving policy entries with missing leading slashes and trailing slashes normalize safely.
+- [x] Added wildcard safety regression proving wildcard-only policy entries remain ignored and do not disable limiter enforcement.
+- [x] Added trailing-slash route regression proving normalized exact-policy matching does not reintroduce path-fragment drift.
+- [x] Added AppConfig parsing tests proving new policy-header flag defaults false and respects bool aliases (`1/yes/on`, `0/no/off`).
+
+## Round signal updates (2026-04-13, auth prefix-policy determinism + boundary hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter implementation landed; backend selector still routes to in-memory/deferred stores. |
+| in_progress | D7 auth limiter policy observability rollout remains in progress with deterministic prefix matching hardening. | Added deterministic longest-prefix policy resolution and segment-aware wildcard prefix matching (`/path/*`) to prevent sibling-prefix drift. |
+| finished | D7 auth policy parser/matcher safety is now regression-proven for prefix specificity and boundary isolation without default behavior drift. | Added middleware + wiring tests proving most-specific prefix precedence, sibling route non-leakage (`/auth/login/*` does not capture `/auth/login-helper`), base-path inclusion semantics, and unchanged default/payload contracts. |
+
+## Round non-breakage proof checklist (2026-04-13, auth prefix-policy determinism + boundary hardening)
+
+- [x] Added regression tests proving longest prefix policy wins deterministically when multiple prefix rules match.
+- [x] Added regression tests proving segment wildcard rules (`/auth/login/*`) do not leak to sibling-prefix routes (`/auth/login-helper`).
+- [x] Added regression tests proving segment wildcard rules still include the base route path (`/auth/login`) for backwards-safe endpoint grouping.
+- [x] Preserved default header/payload contracts: rate-limit error body and `Retry-After` semantics remain unchanged.
+- [x] Kept policy observability default-off behavior intact; policy headers are still emitted only when explicitly enabled.
+- [x] Added parser normalization regression coverage for wildcard suffix normalization (`/path/*`) while rejecting wildcard-only entries.
+
+## Round signal updates (2026-04-13, auth method-qualified policy matching pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis storage adapter/client implementation landed in this pass; limiter backends remain in-memory/deferred for rollout safety. |
+| in_progress | D7 auth limiter rollout is in progress with method-qualified policy controls for safer endpoint tuning. | Added parser + matcher support for `METHOD:/path` and `METHOD:/path/*` auth policies with deterministic precedence over method-agnostic rules. |
+| finished | D7 method-aware policy selection is regression-proven without default behavior drift. | Added middleware + wiring tests proving method-specific exact/prefix precedence, header observability emits method-qualified policy paths when enabled, and method-agnostic fallback continues unchanged for non-matching methods. |
+
+## Round non-breakage proof checklist (2026-04-13, auth method-qualified policy matching)
+
+- [x] Added parser tests for method-qualified policy entries (`POST:/auth/login`, `GET:/auth/login/*`) and normalization behavior.
+- [x] Added parser regression proving invalid method tokens (e.g., `P0ST`) are treated as path text rather than silently enabling method-specific logic.
+- [x] Added middleware regression proving method-specific exact policies apply only to matching HTTP methods and preserve method-agnostic fallback.
+- [x] Added middleware regression proving method-specific prefix policies apply only to matching HTTP methods and do not alter non-matching method budgets.
+- [x] Added policy precedence regression proving method-specific entries win over method-agnostic entries for the same path.
+- [x] Added wiring tests proving `X-Auth-RateLimit-Policy-Path` emits method-qualified keys when policy headers are enabled.
+- [x] Preserved existing throttling payload/header contracts (`auth_rate_limit_exceeded`, `Retry-After`, remaining/reset headers) while extending match resolution.
+
+## Round signal updates (2026-04-13, auth policy preparse + method-fallback hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No distributed Redis storage implementation landed in this pass; limiter backend behavior remains in-memory/deferred. |
+| in_progress | D7 auth limiter matching rollout remains in progress with request-path compute reductions and method-fallback hardening. | Middleware now pre-parses policy keys at initialization and reuses parsed entries per request; method-specific policies now have explicit regression coverage for method-agnostic fallback paths. |
+| finished | D7 policy matching safety/performance hardening is regression-proven without contract drift. | Added tests proving method-agnostic exact/prefix fallback for non-matching methods and preserved policy-header output correctness for fallback paths. |
+
+## Round non-breakage proof checklist (2026-04-13, auth policy preparse + method-fallback hardening)
+
+- [x] Pre-parsed policy entries are computed once during middleware initialization to avoid repeated key parsing per request.
+- [x] Added middleware tests proving non-matching methods correctly fall back to method-agnostic exact/prefix policies.
+- [x] Added wiring tests proving fallback policy-path headers remain stable (`/auth/login`, `/auth/signup/*`) when method-specific rules do not apply.
+- [x] Preserved existing auth limiter error payload + retry header contracts on throttled paths.
+- [x] Kept policy header emission opt-in only (`AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS`), preserving default response header behavior.
+- [x] Added parser normalization regressions for lowercase/whitespace method policy entries (`post : /auth/login`) to confirm canonical key output.
+- [x] Added specificity regressions proving the most-specific method-qualified prefix (`POST:/auth/signup/*`) wins over broader method-qualified and method-agnostic prefix entries.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

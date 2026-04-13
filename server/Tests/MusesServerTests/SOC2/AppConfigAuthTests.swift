@@ -30,6 +30,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS")
         super.tearDown()
     }
 
@@ -542,6 +543,35 @@ final class AppConfigAuthTests: XCTestCase {
 
         setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "  false  ", 1)
         XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionDefaultsFalse() {
+        unsetenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS")
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "false", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionParsesAliases() {
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "1", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "yes", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "off", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "sometimes", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
     }
 
 }
