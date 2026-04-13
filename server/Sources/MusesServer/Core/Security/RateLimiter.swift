@@ -94,13 +94,19 @@ private extension String {
 
 actor RedisDeferredGlobalRateLimitStore: GlobalRateLimitEvaluating {
     private let fallback: InMemoryRateLimitStore
+    private let keyPrefix: String
 
-    init(fallback: InMemoryRateLimitStore = InMemoryRateLimitStore()) {
+    init(
+        keyPrefix: String = GlobalRateLimitRedisConfiguration.defaultKeyPrefix,
+        fallback: InMemoryRateLimitStore = InMemoryRateLimitStore()
+    ) {
+        self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
     }
 
     func evaluate(key: String, limit: Int, windowSeconds: Int, now: Date) async -> RateLimitDecision {
-        await fallback.evaluate(key: key, limit: limit, windowSeconds: windowSeconds, now: now)
+        let scoped = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
+        return await fallback.evaluate(key: scoped, limit: limit, windowSeconds: windowSeconds, now: now)
     }
 
     func cleanup(olderThan cutoff: Date, windowSeconds: Int) async {
@@ -161,7 +167,7 @@ enum GlobalRateLimiterStoreSelector {
                 "global_rate_limit_redis_key_prefix": .string(config.keyPrefix)
             ]
         )
-        return RedisDeferredGlobalRateLimitStore()
+        return RedisDeferredGlobalRateLimitStore(keyPrefix: config.keyPrefix)
     }
 }
 

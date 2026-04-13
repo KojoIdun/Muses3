@@ -88,6 +88,6 @@ enum AuthRateLimitBackendSelector {
             ]
         )
 
-        return RedisDeferredAuthRateLimitStore()
+        return RedisDeferredAuthRateLimitStore(keyPrefix: config.keyPrefix)
     }
 }

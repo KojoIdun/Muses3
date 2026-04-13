@@ -139,6 +139,62 @@ final class AuthRateLimitBackendSelectionTests: XCTestCase {
         XCTAssertFalse(second.allowed)
     }
 
+    func testDeferredRedisStoreWithSamePrefixSharesBudgetForSameRawKey() async {
+        let sharedFallback = AuthRateLimitStore()
+        let storeA = RedisDeferredAuthRateLimitStore(
+            keyPrefix: "tenant:a",
+            fallback: sharedFallback
+        )
+        let storeB = RedisDeferredAuthRateLimitStore(
+            keyPrefix: "tenant:a",
+            fallback: sharedFallback
+        )
+
+        let first = await storeA.evaluate(
+            key: "10.0.0.1|/auth/login",
+            maxRequests: 1,
+            windowSeconds: 60,
+            now: Date()
+        )
+        let second = await storeB.evaluate(
+            key: "10.0.0.1|/auth/login",
+            maxRequests: 1,
+            windowSeconds: 60,
+            now: Date()
+        )
+
+        XCTAssertTrue(first.allowed)
+        XCTAssertFalse(second.allowed)
+    }
+
+    func testDeferredRedisStoreWithDifferentPrefixIsolatesBudgetForSameRawKey() async {
+        let sharedFallback = AuthRateLimitStore()
+        let storeA = RedisDeferredAuthRateLimitStore(
+            keyPrefix: "tenant:a",
+            fallback: sharedFallback
+        )
+        let storeB = RedisDeferredAuthRateLimitStore(
+            keyPrefix: "tenant:b",
+            fallback: sharedFallback
+        )
+
+        let first = await storeA.evaluate(
+            key: "10.0.0.1|/auth/login",
+            maxRequests: 1,
+            windowSeconds: 60,
+            now: Date()
+        )
+        let second = await storeB.evaluate(
+            key: "10.0.0.1|/auth/login",
+            maxRequests: 1,
+            windowSeconds: 60,
+            now: Date()
+        )
+
+        XCTAssertTrue(first.allowed)
+        XCTAssertTrue(second.allowed)
+    }
+
     func testMiddlewareDefaultInitializerUsesBackendSelectorWithoutCrash() async throws {
         setenv("AUTH_RATE_LIMIT_BACKEND", "redis", 1)
         setenv("AUTH_RATE_LIMIT_REDIS_URL", "redis://localhost:6379/0", 1)

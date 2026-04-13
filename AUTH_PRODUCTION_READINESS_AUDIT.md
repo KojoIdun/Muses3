@@ -749,3 +749,11 @@ For each phase, promotion requires:
 - Refactored middleware bypass-header emission into focused helper paths to reduce conditional drift risk while preserving existing behavior.
 - Added non-exempt matrix regressions to guarantee bypass/reason headers remain absent across all observability flag combinations.
 - Revalidated enforced-path `X-*-RateLimit-Remaining` behavior under each observability flag combination.
+
+### Deferred Redis key-scoping parity update (2026-04-13)
+
+- Added shared deferred Redis key-scoping helper used by both auth and global limiter deferred stores.
+- Deferred stores now normalize configured Redis key prefixes and apply deterministic namespaced key shaping (`<prefix>|<base64url(rawKey)>`) before evaluating fallback in-memory windows.
+- Added auth/global backend-selection regressions proving same-prefix stores share budgets while different-prefix stores isolate budgets when sharing the same fallback store.
+- Added dedicated key-scoping unit tests covering normalization fallback, deterministic output, and delimiter-safe encoding for raw limiter keys.
+- Preserved current rollout compatibility: concrete Redis adapter remains deferred, and default in-memory limiter behavior and response contracts are unchanged.
