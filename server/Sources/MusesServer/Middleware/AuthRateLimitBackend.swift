@@ -9,12 +9,84 @@ enum AuthRateLimitBackend: Equatable {
 struct AuthRateLimitRedisConfiguration: Equatable {
     let url: String
     let keyPrefix: String
+    let connectTimeoutSeconds: TimeInterval
+    let readTimeoutSeconds: TimeInterval
+    let writeTimeoutSeconds: TimeInterval
+    let failureThreshold: Int
+    let failureCooldownSeconds: TimeInterval
+    let idleSocketTTLSeconds: TimeInterval
+    let healthRetentionTTLSeconds: TimeInterval
+    let maxTrackedEndpoints: Int
+    let eventHistoryLimit: Int
+    let healthMonitorEnabled: Bool
+    let healthMonitorIntervalSeconds: TimeInterval
+    let healthMonitorUnhealthyWarnThreshold: Int
+    let healthMonitorStartupDelaySeconds: TimeInterval
+    let healthMonitorIntervalJitterRatio: Double
+    let healthMonitorTransitionHistoryLimit: Int
+    let governanceTrackerEnabled: Bool
+    let governanceDecisionHistoryLimit: Int
+    let governanceDegradedEscalationThreshold: Int
+    let governanceUnhealthyEscalationThreshold: Int
+    let governanceEscalationCooldownSeconds: TimeInterval
+    let governanceSummaryLogIntervalSeconds: TimeInterval
+    let governanceTransitionHistoryLimit: Int
+    let governanceDomainSummaryLogIntervalSeconds: TimeInterval
+    let governanceStaleStateTTLSeconds: TimeInterval
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
+    static let defaultConnectTimeoutSeconds: TimeInterval = 2
+    static let defaultReadTimeoutSeconds: TimeInterval = 2
+    static let defaultWriteTimeoutSeconds: TimeInterval = 2
+    static let defaultFailureThreshold = 3
+    static let defaultFailureCooldownSeconds: TimeInterval = 5
+    static let defaultIdleSocketTTLSeconds: TimeInterval = 120
+    static let defaultHealthRetentionTTLSeconds: TimeInterval = 600
+    static let defaultMaxTrackedEndpoints = 5_000
+    static let defaultEventHistoryLimit = 256
+    static let defaultHealthMonitorEnabled = true
+    static let defaultHealthMonitorIntervalSeconds: TimeInterval = 30
+    static let defaultHealthMonitorUnhealthyWarnThreshold = 3
+    static let defaultHealthMonitorStartupDelaySeconds: TimeInterval = 1
+    static let defaultHealthMonitorIntervalJitterRatio = 0.15
+    static let defaultHealthMonitorTransitionHistoryLimit = 128
+    static let defaultGovernanceTrackerEnabled = true
+    static let defaultGovernanceDecisionHistoryLimit = 128
+    static let defaultGovernanceDegradedEscalationThreshold = 4
+    static let defaultGovernanceUnhealthyEscalationThreshold = 1
+    static let defaultGovernanceEscalationCooldownSeconds: TimeInterval = 30
+    static let defaultGovernanceSummaryLogIntervalSeconds: TimeInterval = 120
+    static let defaultGovernanceTransitionHistoryLimit = 128
+    static let defaultGovernanceDomainSummaryLogIntervalSeconds: TimeInterval = 180
+    static let defaultGovernanceStaleStateTTLSeconds: TimeInterval = 1_800
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
-        keyPrefix: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+        keyPrefix: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX"),
+        connectTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_CONNECT_TIMEOUT_SECONDS"),
+        readTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_READ_TIMEOUT_SECONDS"),
+        writeTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS"),
+        failureThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_FAILURE_THRESHOLD"),
+        failureCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS"),
+        idleSocketTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_IDLE_SOCKET_TTL_SECONDS"),
+        healthRetentionTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_RETENTION_TTL_SECONDS"),
+        maxTrackedEndpoints: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_MAX_TRACKED_ENDPOINTS"),
+        eventHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_EVENT_HISTORY_LIMIT"),
+        healthMonitorEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_ENABLED"),
+        healthMonitorIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_INTERVAL_SECONDS"),
+        healthMonitorUnhealthyWarnThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_UNHEALTHY_WARN_THRESHOLD"),
+        healthMonitorStartupDelaySeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_STARTUP_DELAY_SECONDS"),
+        healthMonitorIntervalJitterRatio: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_INTERVAL_JITTER_RATIO"),
+        healthMonitorTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_TRANSITION_HISTORY_LIMIT"),
+        governanceTrackerEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRACKER_ENABLED"),
+        governanceDecisionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DECISION_HISTORY_LIMIT"),
+        governanceDegradedEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DEGRADED_ESCALATION_THRESHOLD"),
+        governanceUnhealthyEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD"),
+        governanceEscalationCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_ESCALATION_COOLDOWN_SECONDS"),
+        governanceSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_SUMMARY_LOG_INTERVAL_SECONDS"),
+        governanceTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT"),
+        governanceDomainSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DOMAIN_SUMMARY_LOG_INTERVAL_SECONDS"),
+        governanceStaleStateTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -24,7 +96,168 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nonEmpty ?? defaultKeyPrefix
 
-        return AuthRateLimitRedisConfiguration(url: rawURL, keyPrefix: normalizedPrefix)
+        return AuthRateLimitRedisConfiguration(
+            url: rawURL,
+            keyPrefix: normalizedPrefix,
+            connectTimeoutSeconds: normalizedTimeout(
+                connectTimeoutSeconds,
+                fallback: defaultConnectTimeoutSeconds
+            ),
+            readTimeoutSeconds: normalizedTimeout(
+                readTimeoutSeconds,
+                fallback: defaultReadTimeoutSeconds
+            ),
+            writeTimeoutSeconds: normalizedTimeout(
+                writeTimeoutSeconds,
+                fallback: defaultWriteTimeoutSeconds
+            ),
+            failureThreshold: normalizedInteger(
+                failureThreshold,
+                fallback: defaultFailureThreshold
+            ),
+            failureCooldownSeconds: normalizedTimeout(
+                failureCooldownSeconds,
+                fallback: defaultFailureCooldownSeconds
+            ),
+            idleSocketTTLSeconds: normalizedTimeout(
+                idleSocketTTLSeconds,
+                fallback: defaultIdleSocketTTLSeconds
+            ),
+            healthRetentionTTLSeconds: normalizedTimeout(
+                healthRetentionTTLSeconds,
+                fallback: defaultHealthRetentionTTLSeconds
+            ),
+            maxTrackedEndpoints: normalizedInteger(
+                maxTrackedEndpoints,
+                fallback: defaultMaxTrackedEndpoints
+            ),
+            eventHistoryLimit: normalizedInteger(
+                eventHistoryLimit,
+                fallback: defaultEventHistoryLimit
+            ),
+            healthMonitorEnabled: normalizedBool(
+                healthMonitorEnabled,
+                fallback: defaultHealthMonitorEnabled
+            ),
+            healthMonitorIntervalSeconds: normalizedTimeout(
+                healthMonitorIntervalSeconds,
+                fallback: defaultHealthMonitorIntervalSeconds
+            ),
+            healthMonitorUnhealthyWarnThreshold: normalizedInteger(
+                healthMonitorUnhealthyWarnThreshold,
+                fallback: defaultHealthMonitorUnhealthyWarnThreshold
+            ),
+            healthMonitorStartupDelaySeconds: normalizedTimeout(
+                healthMonitorStartupDelaySeconds,
+                fallback: defaultHealthMonitorStartupDelaySeconds
+            ),
+            healthMonitorIntervalJitterRatio: normalizedDouble(
+                healthMonitorIntervalJitterRatio,
+                fallback: defaultHealthMonitorIntervalJitterRatio,
+                min: 0,
+                max: 0.50
+            ),
+            healthMonitorTransitionHistoryLimit: normalizedInteger(
+                healthMonitorTransitionHistoryLimit,
+                fallback: defaultHealthMonitorTransitionHistoryLimit
+            ),
+            governanceTrackerEnabled: normalizedBool(
+                governanceTrackerEnabled,
+                fallback: defaultGovernanceTrackerEnabled
+            ),
+            governanceDecisionHistoryLimit: normalizedInteger(
+                governanceDecisionHistoryLimit,
+                fallback: defaultGovernanceDecisionHistoryLimit
+            ),
+            governanceDegradedEscalationThreshold: normalizedInteger(
+                governanceDegradedEscalationThreshold,
+                fallback: defaultGovernanceDegradedEscalationThreshold
+            ),
+            governanceUnhealthyEscalationThreshold: normalizedInteger(
+                governanceUnhealthyEscalationThreshold,
+                fallback: defaultGovernanceUnhealthyEscalationThreshold
+            ),
+            governanceEscalationCooldownSeconds: normalizedTimeout(
+                governanceEscalationCooldownSeconds,
+                fallback: defaultGovernanceEscalationCooldownSeconds
+            ),
+            governanceSummaryLogIntervalSeconds: normalizedTimeout(
+                governanceSummaryLogIntervalSeconds,
+                fallback: defaultGovernanceSummaryLogIntervalSeconds
+            ),
+            governanceTransitionHistoryLimit: normalizedInteger(
+                governanceTransitionHistoryLimit,
+                fallback: defaultGovernanceTransitionHistoryLimit
+            ),
+            governanceDomainSummaryLogIntervalSeconds: normalizedTimeout(
+                governanceDomainSummaryLogIntervalSeconds,
+                fallback: defaultGovernanceDomainSummaryLogIntervalSeconds
+            ),
+            governanceStaleStateTTLSeconds: normalizedTimeout(
+                governanceStaleStateTTLSeconds,
+                fallback: defaultGovernanceStaleStateTTLSeconds
+            )
+        )
+    }
+
+    private static func normalizedTimeout(
+        _ raw: String?,
+        fallback: TimeInterval
+    ) -> TimeInterval {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let seconds = TimeInterval(value),
+              seconds > 0
+        else {
+            return fallback
+        }
+        return max(0.1, seconds)
+    }
+
+    private static func normalizedInteger(
+        _ raw: String?,
+        fallback: Int
+    ) -> Int {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Int(value),
+              parsed > 0
+        else {
+            return fallback
+        }
+        return parsed
+    }
+
+    private static func normalizedBool(
+        _ raw: String?,
+        fallback: Bool
+    ) -> Bool {
+        guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              normalized.isEmpty == false
+        else {
+            return fallback
+        }
+
+        switch normalized {
+        case "1", "true", "yes", "on", "enabled":
+            return true
+        case "0", "false", "no", "off", "disabled":
+            return false
+        default:
+            return fallback
+        }
+    }
+
+    private static func normalizedDouble(
+        _ raw: String?,
+        fallback: Double,
+        min: Double,
+        max: Double
+    ) -> Double {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Double(value)
+        else {
+            return fallback
+        }
+        return Swift.max(min, Swift.min(max, parsed))
     }
 }
 
@@ -90,19 +323,84 @@ enum AuthRateLimitBackendSelector {
             return fallback
         }
 
-        logger.warning(
-            "AUTH rate-limit Redis backend requested; Redis adapter is deferred in this phase and currently mirrors in-memory behavior",
-            metadata: [
-                "auth_rate_limit_backend": .string("redis"),
-                "auth_rate_limit_backend_effective": .string("redis_deferred"),
-                "auth_rate_limit_redis_url": .string(config.url),
-                "auth_rate_limit_redis_key_prefix": .string(config.keyPrefix)
-            ]
+        let diagnosticSnapshot = RedisRuntimeDiagnosticsMetadata.authSnapshot(config: config)
+        let metadata = RedisRuntimeDiagnosticsMetadata.metadataWithAdvisories(diagnosticSnapshot)
+        let shouldWarn = RedisRuntimeDiagnosticsMetadata.shouldWarnForConfiguration(diagnosticSnapshot)
+        logger.log(
+            level: shouldWarn ? .warning : .notice,
+            "AUTH rate-limit Redis backend requested; using native socket RESP adapter",
+            metadata: metadata
         )
 
-        return RedisDeferredAuthRateLimitStore(
+        let endpoint = try? RedisRuntimeEndpoint.parse(
+            url: config.url,
+            connectTimeout: config.connectTimeoutSeconds,
+            readTimeout: config.readTimeoutSeconds,
+            writeTimeout: config.writeTimeoutSeconds
+        )
+        let runtimeClient = RedisRuntimeClient(
+            failurePolicy: RedisRuntimeClient.FailurePolicy(
+                consecutiveFailureThreshold: config.failureThreshold,
+                cooldownSeconds: config.failureCooldownSeconds
+            ),
+            maintenancePolicy: RedisRuntimeClient.MaintenancePolicy(
+                idleSocketTTLSeconds: config.idleSocketTTLSeconds,
+                healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
+                maxTrackedEndpoints: config.maxTrackedEndpoints,
+                eventHistoryLimit: config.eventHistoryLimit
+            )
+        )
+
+        Task {
+            await RedisRuntimeGovernanceTracker.shared.configure(
+                domain: .auth,
+                endpoint: endpoint,
+                policy: RedisRuntimeGovernanceTracker.Policy(
+                    enabled: config.governanceTrackerEnabled,
+                    decisionHistoryLimit: config.governanceDecisionHistoryLimit,
+                    degradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
+                    unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
+                    escalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
+                    summaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
+                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
+                    domainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
+                    staleStateTTLSeconds: config.governanceStaleStateTTLSeconds
+                ),
+                logger: logger
+            )
+
+            _ = await RedisRuntimeSelfTestRunner.run(
+                domain: .auth,
+                runtimeClient: runtimeClient,
+                endpoint: endpoint,
+                logger: logger
+            )
+
+            await RedisRuntimeHealthMonitor.shared.start(
+                domain: .auth,
+                endpoint: endpoint,
+                runtimeClient: runtimeClient,
+                logger: logger,
+                policy: RedisRuntimeHealthMonitor.Policy(
+                    enabled: config.healthMonitorEnabled,
+                    intervalSeconds: config.healthMonitorIntervalSeconds,
+                    unhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
+                    startupDelaySeconds: config.healthMonitorStartupDelaySeconds,
+                    intervalJitterRatio: config.healthMonitorIntervalJitterRatio,
+                    transitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
+                )
+            )
+        }
+
+        return RedisAuthRateLimitStore(
+            endpoint: endpoint,
             keyPrefix: config.keyPrefix,
-            fallback: fallback
+            fallback: fallback,
+            runtimeClient: runtimeClient,
+            throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.Auth.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.Auth.RateLimit.throttleCooldownSeconds
+            )
         )
     }
 }
