@@ -151,6 +151,24 @@ enum RedisRuntimeGovernancePolicy {
                 decision: decision,
                 logger: logger
             )
+
+            let trackerSnapshot = await RedisRuntimeGovernanceTracker.shared.snapshot(
+                domain: domain,
+                endpoint: endpoint
+            )
+            let domainSummary = await RedisRuntimeGovernanceTracker.shared.domainSummary(domain: domain)
+            let runbookPlan = RedisRuntimeGovernanceRunbook.buildPlan(
+                decision: decision,
+                trackerSnapshot: trackerSnapshot,
+                domainSummary: domainSummary,
+                domain: domain,
+                context: context
+            )
+            RedisRuntimeGovernanceRunbook.logPlan(
+                runbookPlan,
+                logger: logger,
+                metadataPrefix: domain.metadataPrefix
+            )
         }
 
         switch decision.severity {

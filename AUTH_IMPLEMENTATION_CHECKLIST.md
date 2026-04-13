@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance domain-summary aggregation hardening**.
+- Next coding target: **D7 Redis runtime governance runbook recommendation integration**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -328,6 +328,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass is limited to internal governance telemetry/state aggregation.
 - [x] Domain summary/transition/escalation logs are advisory and do not alter request-time limiter allow/deny outcomes.
 - [x] Existing Redis runtime fallback behavior (Redis failure -> in-memory store) remains unchanged in auth/global selector wiring.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance runbook recommendation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance runbook scaffolding remains unstarted for operator guidance synthesis. | Added a dedicated governance runbook module that defines prioritized step plans from decision/tracker/domain-summary context. |
+| in_progress | D7 governance hardening remains in progress with advisory operator action synthesis now coupled to runtime decision streams. | Governance decision logging now records tracker state and builds runbook plans that vary by severity, streaks, monitor status, and startup context. |
+| finished | D7 runtime now emits structured runbook recommendation metadata without altering request-time limiter behavior. | Added runbook plan metadata emission and log-level mapping based on highest recommendation priority (low/medium/high/critical). |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance runbook recommendation pass)
+
+- [x] Request/response contracts remain unchanged; this pass adds governance advisory logging only.
+- [x] Runbook recommendations do not mutate limiter allow/deny outcomes or fallback selection paths.
+- [x] Existing Redis failure handling and in-memory fallback behavior remain unchanged across auth/global stores.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 
