@@ -621,6 +621,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added tests proving `--scope latest` and `--scope all` behavior diverges as intended for historical orphan handling.
 - [x] Added README test command wiring so checklist tooling can be regression-tested as part of local workflow.
 
+## Round signal updates (2026-04-13, checklist template + date-gate automation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No limiter backend Redis adapter work was introduced in this round. |
+| in_progress | Checklist automation rollout is in progress with stronger “fresh round” enforcement controls. | Added validator support for latest-round date gating (`--require-latest-date`) and round-template generation (`--print-template`). |
+| finished | Checklist validator now includes template generation and date-validation regression coverage with executable tests. | Added validator unit tests for date extraction, template rendering, and latest-round date-match/mismatch behavior; README includes command wiring for template and date-gate flows. |
+
+## Round non-breakage proof checklist (2026-04-13, checklist template + date-gate automation)
+
+- [x] Added template generation command to produce consistent round signal/proof markdown scaffolding.
+- [x] Added latest-round date validation support to prevent stale checklist-round updates.
+- [x] Added unit tests proving date extraction and latest-round date-match/mismatch behavior.
+- [x] Added unit tests proving template rendering includes required signal states and proof checklist sections.
+- [x] Updated README documentation so new validator commands are reproducible in local workflow.
+- [x] Added CLI support for `--print-template` with `--template-date` and `--template-label` to minimize manual checklist-format drift.
+- [x] Added CLI support for `--require-latest-date today` to gate commits on current-date round updates when desired.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

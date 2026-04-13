@@ -179,6 +179,14 @@ python tools/phase_a/check_auth_checklist_integrity.py --json
 Validation scope options:
 - default (`--scope latest`): enforce discipline for the most recent round update/checklist pair.
 - strict history (`--scope all`): enforce pairing and checklist integrity across all historical rounds.
+- latest-date gate (`--require-latest-date today` or `YYYY-MM-DD`): ensure newest round signal block is date-stamped as expected.
+- combine latest-date gate with `--scope latest` for a strict “today’s round must be present” workflow.
+
+Round template generation:
+
+```bash
+python tools/phase_a/check_auth_checklist_integrity.py --print-template --template-date today --template-label \"describe this pass\"
+```
 
 Validator unit tests:
 

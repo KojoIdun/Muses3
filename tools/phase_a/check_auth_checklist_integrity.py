@@ -18,6 +18,7 @@ import dataclasses
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Iterable
 
@@ -28,6 +29,7 @@ TABLE_ROW_RE = re.compile(r"^\|\s*(?P<signal>[^|]+?)\s*\|")
 CHECKBOX_RE = re.compile(r"^-\s*\[(?P<state>[ xX])\]\s+")
 
 EXPECTED_SIGNALS = ("unstarted", "in_progress", "finished")
+ROUND_DATE_PREFIX_RE = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})(?:,|\s|$)")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -91,6 +93,35 @@ class ChecklistReport:
 
 def normalize_label(label: str) -> str:
     return " ".join(label.strip().lower().split())
+
+
+def extract_round_date(label: str) -> str | None:
+    match = ROUND_DATE_PREFIX_RE.match(label.strip())
+    if not match:
+        return None
+    return match.group("date")
+
+
+def render_round_template(round_date: str, summary_label: str) -> str:
+    title = f"{round_date}, {summary_label.strip()}" if summary_label.strip() else round_date
+    return "\n".join(
+        [
+            f"## Round signal updates ({title})",
+            "",
+            "| Signal | Items updated this round | Evidence |",
+            "|---|---|---|",
+            "| unstarted | <what remains not started> | <objective evidence> |",
+            "| in_progress | <what is partially landed> | <objective evidence> |",
+            "| finished | <what is complete this round> | <objective evidence> |",
+            "",
+            f"## Round non-breakage proof checklist ({title})",
+            "",
+            "- [x] Added or updated regression checks for this round's behavior changes.",
+            "- [x] Verified default/off behavior remains unchanged unless new flags are explicitly enabled.",
+            "- [x] Verified success/error payload and header contracts remain stable for unaffected paths.",
+            "- [x] Logged exact evidence paths (tests, commands, files) that prove non-breakage.",
+        ]
+    )
 
 
 def parse_table_signals(lines: list[str], start_index: int) -> tuple[list[str], int]:
@@ -322,6 +353,45 @@ def check_auth_checklist(path: Path, scope: str) -> ChecklistReport:
     )
 
 
+def validate_latest_round_date(report: ChecklistReport, required_date: str) -> list[Violation]:
+    if not report.signal_sections:
+        return [
+            Violation(
+                kind="missing_round_signal_sections",
+                message="No 'Round signal updates' sections were found.",
+                line=1,
+            )
+        ]
+
+    latest = report.signal_sections[-1]
+    latest_date = extract_round_date(latest.label)
+    if latest_date is None:
+        return [
+            Violation(
+                kind="latest_round_missing_date_prefix",
+                message=(
+                    f"Latest round '{latest.label}' must start with a "
+                    "YYYY-MM-DD date prefix."
+                ),
+                line=latest.start_line,
+            )
+        ]
+
+    if latest_date != required_date:
+        return [
+            Violation(
+                kind="latest_round_date_mismatch",
+                message=(
+                    f"Latest round date '{latest_date}' does not match "
+                    f"required date '{required_date}'."
+                ),
+                line=latest.start_line,
+            )
+        ]
+
+    return []
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Validate auth checklist signal/proof discipline.")
     parser.add_argument(
@@ -343,11 +413,40 @@ def parse_args() -> argparse.Namespace:
             "(default), while 'all' enforces pairings across the entire historical file."
         ),
     )
+    parser.add_argument(
+        "--require-latest-date",
+        default=None,
+        help=(
+            "Optional YYYY-MM-DD date requirement for latest round signal "
+            "update. Use 'today' for current UTC date."
+        ),
+    )
+    parser.add_argument(
+        "--print-template",
+        action="store_true",
+        help="Print a markdown template for next round signal/proof update and exit.",
+    )
+    parser.add_argument(
+        "--template-date",
+        default="today",
+        help="Date used with --print-template (YYYY-MM-DD or 'today').",
+    )
+    parser.add_argument(
+        "--template-label",
+        default="describe this pass",
+        help="Summary label used with --print-template heading.",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+
+    if args.print_template:
+        template_date = date.today().isoformat() if args.template_date == "today" else args.template_date
+        print(render_round_template(template_date, args.template_label))
+        return 0
+
     path = Path(args.path)
 
     if not path.exists():
@@ -355,6 +454,9 @@ def main() -> int:
         return 2
 
     report = check_auth_checklist(path, scope=args.scope)
+    if args.require_latest_date:
+        required_date = date.today().isoformat() if args.require_latest_date == "today" else args.require_latest_date
+        report.violations.extend(validate_latest_round_date(report, required_date))
 
     if args.json:
         print(report.to_json())
