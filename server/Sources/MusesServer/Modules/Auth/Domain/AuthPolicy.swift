@@ -17,6 +17,27 @@ enum AuthPolicy {
         static let maxAttempts = 5
     }
 
+    enum Signup {
+        static let minimumAllowedAgeYears = 13
+
+        static let draftLifetime: TimeInterval = 60 * 60 * 24
+        static let usernameReservationLifetime: TimeInterval = 60 * 10
+
+        static let minimumUsernameLength = 3
+        static let maximumUsernameLength = 30
+
+        static let minimumPasswordLength = 8
+        static let maximumPasswordLength = 32
+
+        static let minimumDisplayNameLength = 1
+        static let maximumDisplayNameLength = 30
+
+        static let maximumCountryCodeLength = 3
+        static let maximumLocationFieldLength = 80
+
+        static let maximumFashionInterests = 10
+    }
+
     /// Maximum lifetime for a refresh-token family lineage.
     /// Default: 30 days.
     static var refreshFamilyAbsoluteLifetime: TimeInterval {

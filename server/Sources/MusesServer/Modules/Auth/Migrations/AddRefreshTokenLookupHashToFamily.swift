@@ -1,4 +1,5 @@
 import Fluent
+import SQLKit
 
 /// Adds lookup-hash column for refresh token family rows.
 ///
@@ -9,9 +10,11 @@ struct AddRefreshTokenLookupHashToFamily: AsyncMigration {
             .field("token_lookup_hash", .string)
             .update()
 
-        try await database.schema(RefreshTokenFamily.schema)
-            .index("idx_refresh_token_families_lookup_hash", on: "token_lookup_hash")
-            .update()
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return
+        }
+
+        try await sqlDatabase.raw("CREATE INDEX IF NOT EXISTS idx_refresh_token_families_lookup_hash ON \(ident: RefreshTokenFamily.schema) (token_lookup_hash)").run()
     }
 
     func revert(on database: any Database) async throws {
