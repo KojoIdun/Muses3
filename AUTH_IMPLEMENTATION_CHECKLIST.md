@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 method-aware policy matcher extraction for auth middleware policy selection**.
+- Next coding target: **D7 limiter subject normalization hardening for auth/global storage-key safety**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, limiter subject normalization hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Redis backend mode still uses deferred in-memory fallback adapters and no native distributed adapter was introduced in this pass. |
+| in_progress | D7 runtime hardening remains in progress with centralized subject normalization now applied to limiter key generation paths. | Added shared subject normalization utility and wired auth/global middleware subject derivation through it before bucket-key composition. |
+| finished | D7 limiter subject-key hygiene now includes deterministic sanitation/truncation and IP normalization safeguards. | New normalizer collapses whitespace, strips control characters, normalizes likely IPv4/IPv6 forms, bounds subject length, and applies stable fallback defaults per domain. |
+
+### Non-breakage proof checklist (2026-04-13, limiter subject normalization hardening pass)
+
+- [x] Request-time response contracts remain unchanged; only subject normalization feeding storage keys was updated.
+- [x] Default fallback subjects remain stable (`unknown` for auth, `anon:unknown`/`ip:*`/`user:*` forms for global) to avoid breaking telemetry conventions.
+- [x] Normalization is deterministic and domain-scoped, reducing key explosion risk without introducing new response fields.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, method-aware policy matcher extraction pass)
 

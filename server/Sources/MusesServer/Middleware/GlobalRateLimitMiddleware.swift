@@ -164,36 +164,44 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     }
 
     private func rateLimitSubject(for request: Request) -> String {
+        let rawSubject: String
         switch AppConfig.RateLimit.subjectMode {
         case .actorThenForwarded:
             if request.authenticatedActor.isAuthenticated {
-                return "user:\(request.authenticatedActor.id.uuidString)"
+                rawSubject = "user:\(request.authenticatedActor.id.uuidString)"
+                break
             }
             if AppConfig.RateLimit.trustForwardedForHeader,
                let forwarded = trustedForwardedIP(from: request)
             {
-                return "ip:\(forwarded)"
+                rawSubject = "ip:\(forwarded)"
+                break
             }
             if let remote = request.remoteAddress?.ipAddress {
-                return "ip:\(remote)"
+                rawSubject = "ip:\(remote)"
+                break
             }
-            return "anon:unknown"
+            rawSubject = "anon:unknown"
 
         case .actorThenRemoteOnly:
             if request.authenticatedActor.isAuthenticated {
-                return "user:\(request.authenticatedActor.id.uuidString)"
+                rawSubject = "user:\(request.authenticatedActor.id.uuidString)"
+                break
             }
             if let remote = request.remoteAddress?.ipAddress {
-                return "ip:\(remote)"
+                rawSubject = "ip:\(remote)"
+                break
             }
-            return "anon:unknown"
+            rawSubject = "anon:unknown"
 
         case .remoteOnly:
             if let remote = request.remoteAddress?.ipAddress {
-                return "ip:\(remote)"
+                rawSubject = "ip:\(remote)"
+                break
             }
-            return "anon:unknown"
+            rawSubject = "anon:unknown"
         }
+        return RateLimitSubjectNormalizer.normalizeGlobalSubject(rawSubject).normalized
     }
 
     private func trustedForwardedIP(from request: Request) -> String? {

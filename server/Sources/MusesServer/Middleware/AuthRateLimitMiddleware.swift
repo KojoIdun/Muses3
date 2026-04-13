@@ -254,17 +254,20 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     private func rateLimitSubject(for req: Request) -> String {
+        let rawSubject: String
         switch AppConfig.Auth.RateLimit.subjectMode {
         case .remoteOnly:
-            return req.remoteAddress?.ipAddress ?? "unknown"
+            rawSubject = req.remoteAddress?.ipAddress ?? "unknown"
         case .forwardedOrRemote:
             if AppConfig.Auth.RateLimit.trustForwardedForHeader,
                let forwarded = trustedForwardedIP(from: req)
             {
-                return forwarded
+                rawSubject = forwarded
+                break
             }
-            return req.remoteAddress?.ipAddress ?? "unknown"
+            rawSubject = req.remoteAddress?.ipAddress ?? "unknown"
         }
+        return RateLimitSubjectNormalizer.normalizeAuthSubject(rawSubject).normalized
     }
 
 
