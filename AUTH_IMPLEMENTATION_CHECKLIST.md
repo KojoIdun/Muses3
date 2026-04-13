@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 global policy-header parity + policy-shape telemetry hardening**.
+- Next coding target: **D7 auth policy resolver extraction + diagnostics parity hardening**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, auth policy resolver extraction pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No distributed storage adapter landed in `Core/Security/RateLimiter.swift`; in-memory/deferred behavior remains unchanged. |
+| in_progress | D7 limiter rollout remains in progress with auth/global policy infrastructure converging toward shared resolver semantics. | Added a dedicated auth policy resolver with deterministic parsing/matching diagnostics and wired auth middleware parsing/diagnostic flow to consume resolver output. |
+| finished | D7 auth policy parser/resolver logic is now extracted into standalone production code with structured diagnostics metadata. | New `AuthRateLimitPolicyResolver` implements method-aware exact/prefix precedence and parse issue taxonomy; middleware now sources parsed policies from resolver and uses resolver diagnostics for startup policy logging. |
 
 ## Round signal updates (2026-04-13, global policy-header parity pass)
 
