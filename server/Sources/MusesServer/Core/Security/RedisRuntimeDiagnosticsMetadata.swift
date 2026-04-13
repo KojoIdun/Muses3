@@ -28,6 +28,9 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let healthMonitorEnabled: Bool
     let healthMonitorIntervalSeconds: TimeInterval
     let healthMonitorUnhealthyWarnThreshold: Int
+    let healthMonitorStartupDelaySeconds: TimeInterval
+    let healthMonitorIntervalJitterRatio: Double
+    let healthMonitorTransitionHistoryLimit: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -46,7 +49,10 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_event_history_limit": .string(String(eventHistoryLimit)),
             "\(domain.metadataPrefix)_redis_health_monitor_enabled": .string(healthMonitorEnabled ? "true" : "false"),
             "\(domain.metadataPrefix)_redis_health_monitor_interval_seconds": .string(String(healthMonitorIntervalSeconds)),
-            "\(domain.metadataPrefix)_redis_health_monitor_unhealthy_warn_threshold": .string(String(healthMonitorUnhealthyWarnThreshold))
+            "\(domain.metadataPrefix)_redis_health_monitor_unhealthy_warn_threshold": .string(String(healthMonitorUnhealthyWarnThreshold)),
+            "\(domain.metadataPrefix)_redis_health_monitor_startup_delay_seconds": .string(String(healthMonitorStartupDelaySeconds)),
+            "\(domain.metadataPrefix)_redis_health_monitor_interval_jitter_ratio": .string(String(healthMonitorIntervalJitterRatio)),
+            "\(domain.metadataPrefix)_redis_health_monitor_transition_history_limit": .string(String(healthMonitorTransitionHistoryLimit))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
@@ -74,7 +80,7 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var monitorProfile: String {
-        "enabled=\(healthMonitorEnabled),interval_seconds=\(healthMonitorIntervalSeconds),warn_threshold=\(healthMonitorUnhealthyWarnThreshold)"
+        "enabled=\(healthMonitorEnabled),interval_seconds=\(healthMonitorIntervalSeconds),warn_threshold=\(healthMonitorUnhealthyWarnThreshold),startup_delay=\(healthMonitorStartupDelaySeconds),jitter_ratio=\(healthMonitorIntervalJitterRatio),transition_history=\(healthMonitorTransitionHistoryLimit)"
     }
 }
 
@@ -99,7 +105,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             eventHistoryLimit: config.eventHistoryLimit,
             healthMonitorEnabled: config.healthMonitorEnabled,
             healthMonitorIntervalSeconds: config.healthMonitorIntervalSeconds,
-            healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold
+            healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
+            healthMonitorStartupDelaySeconds: config.healthMonitorStartupDelaySeconds,
+            healthMonitorIntervalJitterRatio: config.healthMonitorIntervalJitterRatio,
+            healthMonitorTransitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
         )
     }
 
@@ -123,7 +132,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             eventHistoryLimit: config.eventHistoryLimit,
             healthMonitorEnabled: config.healthMonitorEnabled,
             healthMonitorIntervalSeconds: config.healthMonitorIntervalSeconds,
-            healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold
+            healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
+            healthMonitorStartupDelaySeconds: config.healthMonitorStartupDelaySeconds,
+            healthMonitorIntervalJitterRatio: config.healthMonitorIntervalJitterRatio,
+            healthMonitorTransitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
         )
     }
 
@@ -165,6 +177,9 @@ enum RedisRuntimeDiagnosticsMetadata {
         if snapshot.healthMonitorEnabled, snapshot.healthMonitorIntervalSeconds < 5 {
             return true
         }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorIntervalJitterRatio > 0.45 {
+            return true
+        }
         return false
     }
 
@@ -202,6 +217,15 @@ enum RedisRuntimeDiagnosticsMetadata {
         }
         if snapshot.healthMonitorEnabled, snapshot.healthMonitorUnhealthyWarnThreshold <= 1 {
             messages.append("aggressive_health_monitor_warn_threshold")
+        }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorStartupDelaySeconds > 30 {
+            messages.append("very_high_health_monitor_startup_delay")
+        }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorIntervalJitterRatio > 0.45 {
+            messages.append("very_high_health_monitor_jitter")
+        }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorTransitionHistoryLimit < 32 {
+            messages.append("low_health_monitor_transition_history_limit")
         }
 
         return messages

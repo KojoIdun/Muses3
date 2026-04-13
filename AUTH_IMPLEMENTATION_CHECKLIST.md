@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime background health-monitor hardening**.
+- Next coding target: **D7 Redis runtime health-monitor policy expansion (jitter/start-delay/transition history)**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -247,6 +247,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; monitoring runs asynchronously and does not alter limiter response payload/header paths.
 - [x] Monitor failures emit diagnostics only and do not block store construction or remove in-memory fallback behavior.
 - [x] Health-monitor config values are normalized with deterministic defaults and exposed through canonical diagnostics metadata.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis health-monitor policy expansion pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 health-monitor policy bootstrap items remain unstarted for auth/global Redis selectors. | Monitor policy inputs are now parsed and wired for both auth/global backend selectors through expanded config models. |
+| in_progress | D7 runtime readiness hardening remains in progress with richer monitor policy controls and advisory diagnostics. | Added monitor startup delay, interval jitter ratio, and transition history controls across auth/global config parsing, monitor policy wiring, and diagnostics metadata/advisories. |
+| finished | D7 background monitor now supports tunable startup cadence and bounded transition retention for rollout-safe health tracking. | `RedisRuntimeHealthMonitor` now supports startup delay, jittered intervals, transition history capping, and exposes monitor snapshot/transition query surfaces for runtime diagnostics. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis health-monitor policy expansion pass)
+
+- [x] Request/response contracts remain unchanged; enhancements are limited to background monitor policy and diagnostics metadata.
+- [x] Monitor policy values are normalized and bounded to deterministic ranges (including jitter cap and history limits).
+- [x] Existing Redis fallback behavior and non-blocking startup semantics remain unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

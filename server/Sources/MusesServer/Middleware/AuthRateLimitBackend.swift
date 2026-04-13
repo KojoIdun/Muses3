@@ -21,6 +21,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     let healthMonitorEnabled: Bool
     let healthMonitorIntervalSeconds: TimeInterval
     let healthMonitorUnhealthyWarnThreshold: Int
+    let healthMonitorStartupDelaySeconds: TimeInterval
+    let healthMonitorIntervalJitterRatio: Double
+    let healthMonitorTransitionHistoryLimit: Int
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -35,6 +38,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     static let defaultHealthMonitorEnabled = true
     static let defaultHealthMonitorIntervalSeconds: TimeInterval = 30
     static let defaultHealthMonitorUnhealthyWarnThreshold = 3
+    static let defaultHealthMonitorStartupDelaySeconds: TimeInterval = 1
+    static let defaultHealthMonitorIntervalJitterRatio = 0.15
+    static let defaultHealthMonitorTransitionHistoryLimit = 128
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
@@ -50,7 +56,10 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         eventHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_EVENT_HISTORY_LIMIT"),
         healthMonitorEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_ENABLED"),
         healthMonitorIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_INTERVAL_SECONDS"),
-        healthMonitorUnhealthyWarnThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_UNHEALTHY_WARN_THRESHOLD")
+        healthMonitorUnhealthyWarnThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_UNHEALTHY_WARN_THRESHOLD"),
+        healthMonitorStartupDelaySeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_STARTUP_DELAY_SECONDS"),
+        healthMonitorIntervalJitterRatio: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_INTERVAL_JITTER_RATIO"),
+        healthMonitorTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_TRANSITION_HISTORY_LIMIT")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -110,6 +119,20 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             healthMonitorUnhealthyWarnThreshold: normalizedInteger(
                 healthMonitorUnhealthyWarnThreshold,
                 fallback: defaultHealthMonitorUnhealthyWarnThreshold
+            ),
+            healthMonitorStartupDelaySeconds: normalizedTimeout(
+                healthMonitorStartupDelaySeconds,
+                fallback: defaultHealthMonitorStartupDelaySeconds
+            ),
+            healthMonitorIntervalJitterRatio: normalizedDouble(
+                healthMonitorIntervalJitterRatio,
+                fallback: defaultHealthMonitorIntervalJitterRatio,
+                min: 0,
+                max: 0.50
+            ),
+            healthMonitorTransitionHistoryLimit: normalizedInteger(
+                healthMonitorTransitionHistoryLimit,
+                fallback: defaultHealthMonitorTransitionHistoryLimit
             )
         )
     }
@@ -158,6 +181,20 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         default:
             return fallback
         }
+    }
+
+    private static func normalizedDouble(
+        _ raw: String?,
+        fallback: Double,
+        min: Double,
+        max: Double
+    ) -> Double {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Double(value)
+        else {
+            return fallback
+        }
+        return Swift.max(min, Swift.min(max, parsed))
     }
 }
 
@@ -267,7 +304,10 @@ enum AuthRateLimitBackendSelector {
                 policy: RedisRuntimeHealthMonitor.Policy(
                     enabled: config.healthMonitorEnabled,
                     intervalSeconds: config.healthMonitorIntervalSeconds,
-                    unhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold
+                    unhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
+                    startupDelaySeconds: config.healthMonitorStartupDelaySeconds,
+                    intervalJitterRatio: config.healthMonitorIntervalJitterRatio,
+                    transitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
                 )
             )
         }
