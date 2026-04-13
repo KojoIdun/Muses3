@@ -90,6 +90,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
 
+## Round signal updates (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 is no longer unstarted for native Redis limiter backend wiring. | Auth/global limiter selectors now construct concrete Redis-backed store actors when Redis backend is requested with a URL, rather than deferred in-memory shims. |
+| in_progress | D7 remains in progress while broader rollout hardening and production validation continue. | New Redis runtime command path is live for INCR/EXPIRE/TTL-driven limiter windows with guarded in-memory fallback on runtime/parse failures. |
+| finished | D7 backend runtime now includes persistent in-process Redis socket reuse with handshake support. | Added native RESP runtime client with URL parsing, AUTH/SELECT handshake, per-endpoint socket reuse, and idempotent connection invalidation/reconnect behavior on command errors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+- [x] Response contracts remain unchanged; auth/global limiter headers and payload behavior are preserved.
+- [x] Missing Redis URL configuration still degrades safely to in-memory behavior with explicit startup metadata.
+- [x] Runtime Redis failures preserve service continuity by falling back to existing in-memory stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
 ## Round signal updates (2026-04-13, D15 layered lifetime enforcement system pass)
 
 | Signal | Items updated this round | Evidence |

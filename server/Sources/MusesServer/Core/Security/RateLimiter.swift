@@ -200,25 +200,111 @@ private extension String {
     }
 }
 
-actor RedisDeferredGlobalRateLimitStore: GlobalRateLimitEvaluating {
+actor RedisGlobalRateLimitStore: GlobalRateLimitEvaluating {
     private let fallback: InMemoryRateLimitStore
     private let keyPrefix: String
+    private let runtimeClient: RedisRuntimeClient
+    private let endpoint: RedisRuntimeEndpoint?
+    private let throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration
 
     init(
         keyPrefix: String = GlobalRateLimitRedisConfiguration.defaultKeyPrefix,
-        fallback: InMemoryRateLimitStore = InMemoryRateLimitStore()
+        redisURL: String,
+        fallback: InMemoryRateLimitStore = InMemoryRateLimitStore(),
+        runtimeClient: RedisRuntimeClient = .shared,
+        throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration = .disabled
     ) {
         self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
+        self.runtimeClient = runtimeClient
+        self.endpoint = try? RedisRuntimeEndpoint.parse(url: redisURL)
+        self.throttleCooldown = throttleCooldown
     }
 
     func evaluate(key: String, limit: Int, windowSeconds: Int, now: Date) async -> RateLimitDecision {
         let scoped = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
-        return await fallback.evaluate(key: scoped, limit: limit, windowSeconds: windowSeconds, now: now)
+        guard let endpoint else {
+            return await fallback.evaluate(key: scoped, limit: limit, windowSeconds: windowSeconds, now: now)
+        }
+
+        let effectiveLimit = max(1, limit)
+        let window = max(1, windowSeconds)
+        let cooldownEnabled = throttleCooldown.isEnabled
+        let cooldownKey = "\(scoped):cooldown"
+        let streakKey = "\(scoped):streak"
+
+        do {
+            var cooldownTTL = 0
+            if cooldownEnabled {
+                cooldownTTL = try await runtimeClient.ttl(key: cooldownKey, endpoint: endpoint)
+                if cooldownTTL > 0 {
+                    return RateLimitDecision(
+                        allowed: false,
+                        remaining: 0,
+                        resetAt: now.addingTimeInterval(TimeInterval(cooldownTTL))
+                    )
+                }
+            }
+
+            let count = try await runtimeClient.incr(key: scoped, endpoint: endpoint)
+            if count == 1 {
+                _ = try await runtimeClient.expire(key: scoped, seconds: window, endpoint: endpoint)
+            }
+            let windowTTL = max(1, try await safeWindowTTL(key: scoped, fallbackWindow: window, endpoint: endpoint))
+
+            if count > effectiveLimit {
+                if cooldownEnabled {
+                    let streak = try await runtimeClient.incr(key: streakKey, endpoint: endpoint)
+                    if streak == 1 {
+                        _ = try await runtimeClient.expire(key: streakKey, seconds: window, endpoint: endpoint)
+                    }
+                    if streak >= throttleCooldown.threshold {
+                        try await runtimeClient.setEx(
+                            key: cooldownKey,
+                            value: "1",
+                            seconds: Int(throttleCooldown.cooldownSeconds.rounded(.up)),
+                            endpoint: endpoint
+                        )
+                        _ = try await runtimeClient.del(key: streakKey, endpoint: endpoint)
+                        cooldownTTL = Int(throttleCooldown.cooldownSeconds.rounded(.up))
+                    }
+                }
+
+                return RateLimitDecision(
+                    allowed: false,
+                    remaining: 0,
+                    resetAt: now.addingTimeInterval(TimeInterval(max(windowTTL, cooldownTTL)))
+                )
+            }
+
+            if cooldownEnabled {
+                _ = try await runtimeClient.del(key: streakKey, endpoint: endpoint)
+            }
+            return RateLimitDecision(
+                allowed: true,
+                remaining: max(0, effectiveLimit - count),
+                resetAt: now.addingTimeInterval(TimeInterval(windowTTL))
+            )
+        } catch {
+            return await fallback.evaluate(key: scoped, limit: effectiveLimit, windowSeconds: window, now: now)
+        }
     }
 
     func cleanup(olderThan cutoff: Date, windowSeconds: Int) async {
         await fallback.cleanup(olderThan: cutoff, windowSeconds: windowSeconds)
+    }
+
+    private func safeWindowTTL(
+        key: String,
+        fallbackWindow: Int,
+        endpoint: RedisRuntimeEndpoint
+    ) async throws -> Int {
+        let ttl = try await runtimeClient.ttl(key: key, endpoint: endpoint)
+        if ttl > 0 {
+            return ttl
+        }
+        _ = try await runtimeClient.expire(key: key, seconds: fallbackWindow, endpoint: endpoint)
+        return fallbackWindow
     }
 }
 
@@ -279,19 +365,24 @@ enum GlobalRateLimiterStoreSelector {
         }
 
         logger.warning(
-            "Global Redis limiter backend requested; adapter is deferred and currently mirrors in-memory behavior",
+            "Global Redis limiter backend requested; using native socket RESP adapter",
             metadata: [
                 "global_rate_limit_backend": .string("redis"),
-                "global_rate_limit_backend_effective": .string("redis_deferred"),
+                "global_rate_limit_backend_effective": .string("redis_socket_adapter"),
                 "global_rate_limit_redis_url": .string(config.url),
                 "global_rate_limit_redis_key_prefix": .string(config.keyPrefix),
                 "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
                 "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
             ]
         )
-        return RedisDeferredGlobalRateLimitStore(
+        return RedisGlobalRateLimitStore(
             keyPrefix: config.keyPrefix,
-            fallback: fallback
+            redisURL: config.url,
+            fallback: fallback,
+            throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.RateLimit.throttleCooldownSeconds
+            )
         )
     }
 }
