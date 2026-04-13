@@ -217,7 +217,8 @@ actor RedisRuntimeHealthMonitor {
                 monitorSnapshot: monitorSnapshot,
                 domain: domain,
                 logger: logger,
-                context: "background_monitor"
+                context: "background_monitor",
+                endpoint: endpoint
             )
 
             let jitterRatio = policy.intervalJitterRatio

@@ -31,6 +31,10 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let healthMonitorStartupDelaySeconds: TimeInterval
     let healthMonitorIntervalJitterRatio: Double
     let healthMonitorTransitionHistoryLimit: Int
+    let governanceTrackerEnabled: Bool
+    let governanceDecisionHistoryLimit: Int
+    let governanceDegradedEscalationThreshold: Int
+    let governanceUnhealthyEscalationThreshold: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -52,13 +56,18 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_health_monitor_unhealthy_warn_threshold": .string(String(healthMonitorUnhealthyWarnThreshold)),
             "\(domain.metadataPrefix)_redis_health_monitor_startup_delay_seconds": .string(String(healthMonitorStartupDelaySeconds)),
             "\(domain.metadataPrefix)_redis_health_monitor_interval_jitter_ratio": .string(String(healthMonitorIntervalJitterRatio)),
-            "\(domain.metadataPrefix)_redis_health_monitor_transition_history_limit": .string(String(healthMonitorTransitionHistoryLimit))
+            "\(domain.metadataPrefix)_redis_health_monitor_transition_history_limit": .string(String(healthMonitorTransitionHistoryLimit)),
+            "\(domain.metadataPrefix)_redis_governance_tracker_enabled": .string(governanceTrackerEnabled ? "true" : "false"),
+            "\(domain.metadataPrefix)_redis_governance_decision_history_limit": .string(String(governanceDecisionHistoryLimit)),
+            "\(domain.metadataPrefix)_redis_governance_degraded_escalation_threshold": .string(String(governanceDegradedEscalationThreshold)),
+            "\(domain.metadataPrefix)_redis_governance_unhealthy_escalation_threshold": .string(String(governanceUnhealthyEscalationThreshold))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
         metadata["\(domain.metadataPrefix)_redis_failure_profile"] = .string(failureProfile)
         metadata["\(domain.metadataPrefix)_redis_maintenance_profile"] = .string(maintenanceProfile)
         metadata["\(domain.metadataPrefix)_redis_monitor_profile"] = .string(monitorProfile)
+        metadata["\(domain.metadataPrefix)_redis_governance_profile"] = .string(governanceProfile)
         metadata["\(domain.metadataPrefix)_redis_runtime_profile"] = .string(runtimeProfile)
         return metadata
     }
@@ -76,7 +85,11 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var runtimeProfile: String {
-        "\(timeoutProfile);\(failureProfile);\(maintenanceProfile);\(monitorProfile)"
+        "\(timeoutProfile);\(failureProfile);\(maintenanceProfile);\(monitorProfile);\(governanceProfile)"
+    }
+
+    var governanceProfile: String {
+        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold)"
     }
 
     var monitorProfile: String {
@@ -108,7 +121,11 @@ enum RedisRuntimeDiagnosticsMetadata {
             healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
             healthMonitorStartupDelaySeconds: config.healthMonitorStartupDelaySeconds,
             healthMonitorIntervalJitterRatio: config.healthMonitorIntervalJitterRatio,
-            healthMonitorTransitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
+            healthMonitorTransitionHistoryLimit: config.healthMonitorTransitionHistoryLimit,
+            governanceTrackerEnabled: config.governanceTrackerEnabled,
+            governanceDecisionHistoryLimit: config.governanceDecisionHistoryLimit,
+            governanceDegradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
+            governanceUnhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold
         )
     }
 
@@ -135,7 +152,11 @@ enum RedisRuntimeDiagnosticsMetadata {
             healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
             healthMonitorStartupDelaySeconds: config.healthMonitorStartupDelaySeconds,
             healthMonitorIntervalJitterRatio: config.healthMonitorIntervalJitterRatio,
-            healthMonitorTransitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
+            healthMonitorTransitionHistoryLimit: config.healthMonitorTransitionHistoryLimit,
+            governanceTrackerEnabled: config.governanceTrackerEnabled,
+            governanceDecisionHistoryLimit: config.governanceDecisionHistoryLimit,
+            governanceDegradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
+            governanceUnhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold
         )
     }
 
@@ -178,6 +199,12 @@ enum RedisRuntimeDiagnosticsMetadata {
             return true
         }
         if snapshot.healthMonitorEnabled, snapshot.healthMonitorIntervalJitterRatio > 0.45 {
+            return true
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceDecisionHistoryLimit < 32 {
+            return true
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceDegradedEscalationThreshold <= 1 {
             return true
         }
         return false
@@ -226,6 +253,15 @@ enum RedisRuntimeDiagnosticsMetadata {
         }
         if snapshot.healthMonitorEnabled, snapshot.healthMonitorTransitionHistoryLimit < 32 {
             messages.append("low_health_monitor_transition_history_limit")
+        }
+        if snapshot.governanceTrackerEnabled == false {
+            messages.append("governance_tracker_disabled")
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceDecisionHistoryLimit < 32 {
+            messages.append("low_governance_decision_history_limit")
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceDegradedEscalationThreshold <= 1 {
+            messages.append("aggressive_governance_degraded_escalation")
         }
 
         return messages

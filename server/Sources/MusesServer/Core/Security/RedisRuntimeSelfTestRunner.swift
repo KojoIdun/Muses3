@@ -75,7 +75,8 @@ enum RedisRuntimeSelfTestRunner {
             selfTestReport: report,
             domain: domain,
             logger: logger,
-            context: "startup_self_test"
+            context: "startup_self_test",
+            endpoint: endpoint
         )
 
         return report

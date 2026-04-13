@@ -24,6 +24,10 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     let healthMonitorStartupDelaySeconds: TimeInterval
     let healthMonitorIntervalJitterRatio: Double
     let healthMonitorTransitionHistoryLimit: Int
+    let governanceTrackerEnabled: Bool
+    let governanceDecisionHistoryLimit: Int
+    let governanceDegradedEscalationThreshold: Int
+    let governanceUnhealthyEscalationThreshold: Int
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -41,6 +45,10 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     static let defaultHealthMonitorStartupDelaySeconds: TimeInterval = 1
     static let defaultHealthMonitorIntervalJitterRatio = 0.15
     static let defaultHealthMonitorTransitionHistoryLimit = 128
+    static let defaultGovernanceTrackerEnabled = true
+    static let defaultGovernanceDecisionHistoryLimit = 128
+    static let defaultGovernanceDegradedEscalationThreshold = 4
+    static let defaultGovernanceUnhealthyEscalationThreshold = 1
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
@@ -59,7 +67,11 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         healthMonitorUnhealthyWarnThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_UNHEALTHY_WARN_THRESHOLD"),
         healthMonitorStartupDelaySeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_STARTUP_DELAY_SECONDS"),
         healthMonitorIntervalJitterRatio: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_INTERVAL_JITTER_RATIO"),
-        healthMonitorTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_TRANSITION_HISTORY_LIMIT")
+        healthMonitorTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_TRANSITION_HISTORY_LIMIT"),
+        governanceTrackerEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRACKER_ENABLED"),
+        governanceDecisionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DECISION_HISTORY_LIMIT"),
+        governanceDegradedEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DEGRADED_ESCALATION_THRESHOLD"),
+        governanceUnhealthyEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -133,6 +145,22 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             healthMonitorTransitionHistoryLimit: normalizedInteger(
                 healthMonitorTransitionHistoryLimit,
                 fallback: defaultHealthMonitorTransitionHistoryLimit
+            ),
+            governanceTrackerEnabled: normalizedBool(
+                governanceTrackerEnabled,
+                fallback: defaultGovernanceTrackerEnabled
+            ),
+            governanceDecisionHistoryLimit: normalizedInteger(
+                governanceDecisionHistoryLimit,
+                fallback: defaultGovernanceDecisionHistoryLimit
+            ),
+            governanceDegradedEscalationThreshold: normalizedInteger(
+                governanceDegradedEscalationThreshold,
+                fallback: defaultGovernanceDegradedEscalationThreshold
+            ),
+            governanceUnhealthyEscalationThreshold: normalizedInteger(
+                governanceUnhealthyEscalationThreshold,
+                fallback: defaultGovernanceUnhealthyEscalationThreshold
             )
         )
     }
@@ -289,6 +317,18 @@ enum AuthRateLimitBackendSelector {
         )
 
         Task {
+            await RedisRuntimeGovernanceTracker.shared.configure(
+                domain: .auth,
+                endpoint: endpoint,
+                policy: RedisRuntimeGovernanceTracker.Policy(
+                    enabled: config.governanceTrackerEnabled,
+                    decisionHistoryLimit: config.governanceDecisionHistoryLimit,
+                    degradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
+                    unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold
+                ),
+                logger: logger
+            )
+
             _ = await RedisRuntimeSelfTestRunner.run(
                 domain: .auth,
                 runtimeClient: runtimeClient,

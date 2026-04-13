@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance policy decisioning integration**.
+- Next coding target: **D7 Redis runtime governance escalation tracker integration**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -279,6 +279,23 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; governance logic affects diagnostics logging only.
 - [x] Governance decisions are advisory and do not mutate limiter request-time allow/deny behavior.
 - [x] Existing fallback behavior (Redis failures → in-memory store) remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+
+## Round signal updates (2026-04-13, D7 Redis runtime governance escalation tracker pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance-escalation bootstrap work remains unstarted for runtime decision tracking. | Auth/global Redis selectors now parse governance tracker policy knobs and configure a shared tracker actor at startup. |
+| in_progress | D7 operational governance remains in progress with configurable escalation thresholds and bounded decision history retention now wired in runtime code. | Added governance tracker policy normalization (enabled/history/degraded threshold/unhealthy threshold), startup configuration logs, and escalation warning emission when thresholds are reached. |
+| finished | D7 runtime now persists bounded governance decision history and computes escalation recommendations per domain/endpoint context. | Governance policy decision logging now records events into `RedisRuntimeGovernanceTracker`, and diagnostics snapshots include governance profile metadata plus advisories for risky governance settings. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime governance escalation tracker pass)
+
+- [x] Request/response contracts remain unchanged; updates are limited to runtime diagnostics/governance internals.
+- [x] Governance tracking/escalation is advisory logging only and does not alter request-time limiter allow/deny outcomes.
+- [x] Existing Redis failure handling and in-memory fallback behavior remains unchanged for both auth/global stores.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

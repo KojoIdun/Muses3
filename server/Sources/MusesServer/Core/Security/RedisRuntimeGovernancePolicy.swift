@@ -134,13 +134,24 @@ enum RedisRuntimeGovernancePolicy {
         domain: RedisLimiterDomain,
         logger: Logger,
         context: String,
-        additionalMetadata: Logger.Metadata = [:]
+        additionalMetadata: Logger.Metadata = [:],
+        endpoint: RedisRuntimeEndpoint? = nil
     ) {
         var metadata = decision.metadata
         for (key, value) in additionalMetadata {
             metadata[key] = value
         }
         metadata["\(domain.metadataPrefix)_redis_runtime_governance_context"] = .string(context)
+
+        Task {
+            await RedisRuntimeGovernanceTracker.shared.record(
+                domain: domain,
+                endpoint: endpoint,
+                context: context,
+                decision: decision,
+                logger: logger
+            )
+        }
 
         switch decision.severity {
         case .healthy:
@@ -166,7 +177,8 @@ enum RedisRuntimeGovernancePolicy {
         monitorSnapshot: RedisRuntimeHealthMonitor.Snapshot,
         domain: RedisLimiterDomain,
         logger: Logger,
-        context: String
+        context: String,
+        endpoint: RedisRuntimeEndpoint?
     ) {
         let decision = evaluate(
             .init(
@@ -187,7 +199,8 @@ enum RedisRuntimeGovernancePolicy {
                 "\(domain.metadataPrefix)_redis_runtime_event_count": .string(String(runtimeSnapshot.eventCount)),
                 "\(domain.metadataPrefix)_redis_monitor_unhealthy_streak": .string(String(monitorSnapshot.consecutiveUnhealthyChecks)),
                 "\(domain.metadataPrefix)_redis_monitor_transition_count": .string(String(monitorSnapshot.transitionCount))
-            ]
+            ],
+            endpoint: endpoint
         )
     }
 
@@ -196,7 +209,8 @@ enum RedisRuntimeGovernancePolicy {
         selfTestReport: RedisRuntimeSelfTestReport,
         domain: RedisLimiterDomain,
         logger: Logger,
-        context: String
+        context: String,
+        endpoint: RedisRuntimeEndpoint?
     ) {
         let decision = evaluate(
             .init(
@@ -216,7 +230,8 @@ enum RedisRuntimeGovernancePolicy {
                 "\(domain.metadataPrefix)_redis_runtime_failure_count": .string(String(runtimeSnapshot.totalFailures)),
                 "\(domain.metadataPrefix)_redis_runtime_success_count": .string(String(runtimeSnapshot.totalSuccesses)),
                 "\(domain.metadataPrefix)_redis_self_test_healthy": .string(selfTestReport.healthy ? "true" : "false")
-            ]
+            ],
+            endpoint: endpoint
         )
     }
 }
