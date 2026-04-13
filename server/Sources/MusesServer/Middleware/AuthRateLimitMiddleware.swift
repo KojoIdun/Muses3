@@ -486,6 +486,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 return (path: candidate.key, policy: candidate.policy)
             }
         }
+    }
 
         return nil
     }
