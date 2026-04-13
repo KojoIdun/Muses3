@@ -591,4 +591,289 @@ private extension AuthRateLimitMiddleware.PolicySelection {
             return false
         }
     }
+
+    private static func normalizePolicyKey(_ raw: String) -> ParsedPolicyKey? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return nil }
+
+        let parsed = parseMethodPrefixedRawPath(trimmed)
+        guard let normalizedPath = normalizePolicyPath(parsed.rawPath) else { return nil }
+        return ParsedPolicyKey(method: parsed.method, pattern: normalizedPath)
+    }
+
+    private static func parseMethodPrefixedRawPath(_ raw: String) -> (method: String?, rawPath: String) {
+        let split = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return (nil, raw)
+        }
+
+        let methodCandidate = String(split[0]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let pathCandidate = String(split[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidHTTPMethodToken(methodCandidate), pathCandidate.isEmpty == false else {
+            return (nil, raw)
+        }
+        return (methodCandidate, pathCandidate)
+    }
+
+    private static func isValidHTTPMethodToken(_ token: String) -> Bool {
+        guard token.isEmpty == false else { return false }
+        return token.allSatisfy { character in
+            character.isLetter
+        }
+    }
+
+    private static func parsedPolicyKey(_ key: ParsedPolicyKey) -> String {
+        guard let method = key.method else {
+            return key.pattern
+        }
+        return "\(method):\(key.pattern)"
+    }
+
+    private static func normalizePolicyPath(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.isEmpty == false else { return nil }
+
+        let isPrefix = value.hasSuffix("*")
+        let hadSlashBeforeWildcard = value.dropLast().hasSuffix("/")
+        if isPrefix {
+            value = String(value.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value.isEmpty == false else { return nil }
+        }
+
+        if value.hasPrefix("/") == false {
+            value = "/\(value)"
+        }
+
+        if value.count > 1 {
+            while value.hasSuffix("/") {
+                value.removeLast()
+            }
+        }
+
+        if isPrefix {
+            if hadSlashBeforeWildcard {
+                return value == "/" ? "/*" : "\(value)/*"
+            }
+            return "\(value)*"
+        }
+
+        return value
+    }
+
+    private func prefixPatternMatches(path: String, pattern: String) -> Bool {
+        guard pattern.hasSuffix("*") else {
+            return false
+        }
+
+        if pattern.hasSuffix("/*") {
+            let trimmed = String(pattern.dropLast(2))
+            let base = trimmed.isEmpty ? "/" : trimmed
+            if base == "/" {
+                return true
+            }
+            if path == base {
+                return true
+            }
+            return path.hasPrefix("\(base)/")
+        }
+
+        let base = String(pattern.dropLast())
+        return path.hasPrefix(base)
+    }
+
+    private func prefixRank(for pattern: String) -> Int {
+        if pattern.hasSuffix("/*") {
+            return pattern.count + 10_000
+        }
+        return pattern.count
+    }
+
+    private static func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
+        let split = key.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+
+        let methodCandidate = String(split[0]).uppercased()
+        let patternCandidate = String(split[1])
+        guard Self.isValidHTTPMethodToken(methodCandidate), patternCandidate.isEmpty == false else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+        return ParsedPolicyKey(method: methodCandidate, pattern: patternCandidate)
+    }
+
+    private static func preparsePolicyEntries(_ policies: [String: Policy]) -> [ParsedPolicyEntry] {
+        policies.map { key, policy in
+            ParsedPolicyEntry(
+                key: key,
+                parsed: parseStoredPolicyKey(key),
+                policy: policy
+            )
+        }
+    }
+
+    private func matchingExactPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        for entry in parsedPolicyEntries {
+            guard entry.parsed.pattern.hasSuffix("*") == false else {
+                continue
+            }
+            guard entry.parsed.pattern == path else {
+                continue
+            }
+
+            if entry.parsed.method == method {
+                return (path: entry.key, policy: entry.policy)
+            }
+        }
+        return nil
+    }
+
+    private func matchingPrefixPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        let filtered = parsedPolicyEntries.compactMap { entry -> ParsedPolicyEntry? in
+            guard entry.parsed.pattern.hasSuffix("*") else {
+                return nil
+            }
+            guard entry.parsed.method == method else {
+                return nil
+            }
+            return entry
+        }
+
+        let sorted = filtered.sorted { lhs, rhs in
+            let lhsRank = prefixRank(for: lhs.parsed.pattern)
+            let rhsRank = prefixRank(for: rhs.parsed.pattern)
+            if lhsRank != rhsRank {
+                return lhsRank > rhsRank
+            }
+            return lhs.key < rhs.key
+        }
+
+        for candidate in sorted {
+            if prefixPatternMatches(path: path, pattern: candidate.parsed.pattern) {
+                return (path: candidate.key, policy: candidate.policy)
+            }
+        }
+
+        return nil
+    }
+
+    private static func analyzePolicies(
+        rawPolicies: String?,
+        parsedEntries: [ParsedPolicyEntry]
+    ) -> PolicyDiagnostics {
+        let rawEntries = rawPolicies?
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.isEmpty == false } ?? []
+
+        let parsedCount = parsedEntries.count
+        let configuredCount = rawEntries.count
+
+        let duplicateCount = max(0, configuredCount - parsedCount)
+        let exactCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") == false }.count
+        let prefixCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") }.count
+        let methodQualifiedCount = parsedEntries.filter { $0.parsed.method != nil }.count
+        let anyMethodCount = parsedEntries.filter { $0.parsed.method == nil }.count
+
+        return PolicyDiagnostics(
+            configuredCount: configuredCount,
+            parsedCount: parsedCount,
+            duplicateCount: duplicateCount,
+            exactCount: exactCount,
+            prefixCount: prefixCount,
+            methodQualifiedCount: methodQualifiedCount,
+            anyMethodCount: anyMethodCount
+        )
+    }
+
+    private func emitPolicyDiagnostics() {
+        let metadata: Logger.Metadata = [
+            "auth_rate_limit_policy_configured_count": .string(String(policyDiagnostics.configuredCount)),
+            "auth_rate_limit_policy_parsed_count": .string(String(policyDiagnostics.parsedCount)),
+            "auth_rate_limit_policy_ignored_count": .string(String(policyDiagnostics.ignoredCount)),
+            "auth_rate_limit_policy_duplicate_count": .string(String(policyDiagnostics.duplicateCount)),
+            "auth_rate_limit_policy_exact_count": .string(String(policyDiagnostics.exactCount)),
+            "auth_rate_limit_policy_prefix_count": .string(String(policyDiagnostics.prefixCount)),
+            "auth_rate_limit_policy_method_qualified_count": .string(String(policyDiagnostics.methodQualifiedCount)),
+            "auth_rate_limit_policy_any_method_count": .string(String(policyDiagnostics.anyMethodCount))
+        ]
+
+        if policyDiagnostics.hasIssues {
+            diagnosticsLogger.warning(
+                "Auth limiter policies loaded with ignored/overridden entries",
+                metadata: metadata
+            )
+            return
+        }
+
+        diagnosticsLogger.info(
+            "Auth limiter policies loaded",
+            metadata: metadata
+        )
+    }
+}
+
+private extension AuthRateLimitMiddleware.PolicySelection {
+    var policy: AuthRateLimitMiddleware.Policy {
+        switch self {
+        case let .exact(_, policy),
+             let .prefix(_, policy),
+             let .default(policy):
+            return policy
+        }
+    }
+
+    var headerSource: String {
+        switch self {
+        case .exact:
+            return "exact"
+        case .prefix:
+            return "prefix"
+        case .default:
+            return "default"
+        }
+    }
+
+    var matchPath: String {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            return path
+        case .default:
+            return "default"
+        }
+    }
+
+    var matchMethod: String {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            let split = path.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard split.count == 2 else {
+                return "any"
+            }
+            return String(split[0]).uppercased()
+        case .default:
+            return "any"
+        }
+    }
+
+    var isMethodQualified: Bool {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            return path.contains(":")
+        case .default:
+            return false
+        }
+    }
+
+    var isPrefixRule: Bool {
+        switch self {
+        case let .prefix(path, _):
+            return path.hasSuffix("*")
+        case .exact, .default:
+            return false
+        }
+    }
 }
