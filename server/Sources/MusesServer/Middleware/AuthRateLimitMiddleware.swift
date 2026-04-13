@@ -13,44 +13,147 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let windowSeconds: TimeInterval
     }
 
+    private enum PolicySelection: Equatable, Sendable {
+        case exact(path: String, policy: Policy)
+        case prefix(path: String, policy: Policy)
+        case `default`(policy: Policy)
+    }
+
+    private struct ParsedPolicyKey: Equatable, Sendable {
+        let method: String?
+        let pattern: String
+    }
+
+    private struct ParsedPolicyEntry: Equatable, Sendable {
+        let key: String
+        let parsed: ParsedPolicyKey
+        let policy: Policy
+    }
+
+    private struct PolicyDiagnostics: Equatable, Sendable {
+        let configuredCount: Int
+        let parsedCount: Int
+        let duplicateCount: Int
+        let exactCount: Int
+        let prefixCount: Int
+        let methodQualifiedCount: Int
+        let anyMethodCount: Int
+
+        var ignoredCount: Int {
+            max(0, configuredCount - parsedCount)
+        }
+
+        var hasIssues: Bool {
+            ignoredCount > 0 || duplicateCount > 0
+        }
+    }
+
     private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
     private let pathPolicies: [String: Policy] // Optional per-path auth limiter overrides loaded from env.
+    private let parsedPolicyEntries: [ParsedPolicyEntry] // Preparsed entries avoid reparsing on every request.
+    private let diagnosticsLogger: Logger
+    private let policyDiagnostics: PolicyDiagnostics
+    private let resolverDiagnosticsMetadata: [String: String]
+    private let policyResolverDiagnosticsSource: AuthRateLimitPolicyResolver?
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
         self.maxRequests = maxRequests // Save max request count.
         self.windowSeconds = windowSeconds // Save window duration.
         self.pathPolicies = [:]
+        self.parsedPolicyEntries = []
+        self.diagnosticsLogger = Logger(label: "auth.rate_limit.policy")
+        self.policyDiagnostics = PolicyDiagnostics(
+            configuredCount: 0,
+            parsedCount: 0,
+            duplicateCount: 0,
+            exactCount: 0,
+            prefixCount: 0,
+            methodQualifiedCount: 0,
+            anyMethodCount: 0
+        )
+        self.resolverDiagnosticsMetadata = [:]
+        self.policyResolverDiagnosticsSource = nil
     }
 
     init(
         store: any AuthRateLimitEvaluating = AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
         maxRequests: Int = 10,
         windowSeconds: TimeInterval = 60,
-        pathPolicies: [String: Policy] = AuthRateLimitMiddleware.parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
+        pathPolicies: [String: Policy] = AuthRateLimitMiddleware.parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES")),
+        diagnosticsLogger: Logger = Logger(label: "auth.rate_limit.policy")
     ) {
+        let resolver = AuthRateLimitPolicyResolver(rawPolicies: Environment.get("AUTH_RATE_LIMIT_POLICIES"))
         self.store = store
         self.maxRequests = maxRequests
         self.windowSeconds = windowSeconds
         self.pathPolicies = pathPolicies
+        self.parsedPolicyEntries = Self.preparsePolicyEntries(pathPolicies)
+        self.diagnosticsLogger = diagnosticsLogger
+        self.policyDiagnostics = Self.analyzePolicies(resolver: resolver)
+        self.resolverDiagnosticsMetadata = resolver
+            .diagnosticsMetadata()
+            .merging(resolver.policyShapeMetadata()) { _, newValue in newValue }
+            .merging(resolver.acceptedPolicySummaryMetadata()) { _, newValue in newValue }
+            .merging(resolver.snapshotMetadata()) { _, newValue in newValue }
+            .merging(resolver.methodDistributionMetadata()) { _, newValue in newValue }
+        self.policyResolverDiagnosticsSource = resolver
+        self.emitPolicyDiagnostics()
     }
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
 
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
-        let exemptPath = isExempt(path: path)
+        let normalizedPath = normalizePath(path)
+        let exemptPath = isExempt(path: normalizedPath)
 
         if exemptPath {
+            RateLimitTelemetryWriter.writeAuthMetadata(
+                on: req,
+                decision: .exempt,
+                normalizedPath: normalizedPath,
+                method: req.method.string.uppercased(),
+                policySource: "exempt",
+                policyMatchPath: normalizedPath,
+                policyMatchMethod: "any",
+                policyMethodQualified: false,
+                policyIsPrefix: false,
+                maxRequests: maxRequests,
+                windowSeconds: windowSeconds,
+                modeLabel: nil,
+                bucketFingerprint: nil,
+                telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
+            )
             let response = try await next.respond(to: req)
-            addBypassHeadersIfEnabled(to: response)
+            RateLimitResponseComposer.applyAuthBypassHeadersIfEnabled(
+                to: response,
+                emitBypassHeaders: AppConfig.Auth.RateLimit.emitBypassHeaders,
+                emitBypassReasonHeaders: AppConfig.Auth.RateLimit.emitBypassReasonHeaders
+            )
+            RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
+                to: response,
+                source: "exempt",
+                matchPath: normalizedPath,
+                matchMethod: "any",
+                enabled: AppConfig.Auth.RateLimit.emitPolicyHeaders
+            )
             return response
         }
 
         let subject = rateLimitSubject(for: req)
-        let key = "\(subject)|\(path)" // Combine to enforce limits per network subject per endpoint.
-        let policy = policy(for: path)
+        let method = req.method.string.uppercased()
+        let bucket = AuthRateLimitDebug.BucketDescriptor(
+            subject: subject,
+            method: method,
+            path: normalizedPath,
+            keyMode: AppConfig.Auth.RateLimit.keyMode
+        )
+
+        let key = bucket.storageKey
+        let selection = policySelection(for: normalizedPath, method: method)
+        let policy = selection.policy
 
         let decision = await store.evaluate( // Ask actor store if this request is allowed under the configured policy.
             key: key, // Key controls the bucket.
@@ -59,29 +162,77 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         )
 
         if decision.allowed == false { // If rate limit exceeded, stop the pipeline immediately.
+            RateLimitTelemetryWriter.writeAuthMetadata(
+                on: req,
+                decision: .throttled,
+                normalizedPath: normalizedPath,
+                method: method,
+                policySource: selection.headerSource,
+                policyMatchPath: selection.matchPath,
+                policyMatchMethod: selection.matchMethod,
+                policyMethodQualified: selection.isMethodQualified,
+                policyIsPrefix: selection.isPrefixRule,
+                maxRequests: policy.maxRequests,
+                windowSeconds: policy.windowSeconds,
+                modeLabel: bucket.modeLabel.rawValue,
+                bucketFingerprint: bucket.fingerprint,
+                telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
+            )
             let response = Response(status: .tooManyRequests)
-            response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Remaining", value: "0")
-            response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
-            response.headers.replaceOrAdd(name: "Retry-After", value: String(max(1, Int(decision.resetAt.timeIntervalSinceNow))))
-            try response.content.encode(["error": "auth_rate_limit_exceeded"])
+            RateLimitResponseComposer.applyAuthThrottledHeaders(to: response, resetAt: decision.resetAt)
+            RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
+                to: response,
+                source: selection.headerSource,
+                matchPath: selection.matchPath,
+                matchMethod: selection.matchMethod,
+                enabled: AppConfig.Auth.RateLimit.emitPolicyHeaders
+            )
+            RateLimitResponseComposer.applyAuthBucketDebugHeadersIfEnabled(
+                to: response,
+                mode: bucket.modeLabel.rawValue,
+                fingerprint: bucket.fingerprint,
+                enabled: AppConfig.Auth.RateLimit.emitBucketDebugHeaders
+            )
+            try RateLimitResponseComposer.encodeAuthThrottledPayload(on: response)
             return response
         }
 
+        RateLimitTelemetryWriter.writeAuthMetadata(
+            on: req,
+            decision: .allowed,
+            normalizedPath: normalizedPath,
+            method: method,
+            policySource: selection.headerSource,
+            policyMatchPath: selection.matchPath,
+            policyMatchMethod: selection.matchMethod,
+            policyMethodQualified: selection.isMethodQualified,
+            policyIsPrefix: selection.isPrefixRule,
+            maxRequests: policy.maxRequests,
+            windowSeconds: policy.windowSeconds,
+            modeLabel: bucket.modeLabel.rawValue,
+            bucketFingerprint: bucket.fingerprint,
+            telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
+        )
         let response = try await next.respond(to: req) // Continue processing if allowed.
-        response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Remaining", value: String(decision.remaining))
-        response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
+        RateLimitResponseComposer.applyAuthAllowedHeaders(
+            to: response,
+            remaining: decision.remaining,
+            resetAt: decision.resetAt
+        )
+        RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
+            to: response,
+            source: selection.headerSource,
+            matchPath: selection.matchPath,
+            matchMethod: selection.matchMethod,
+            enabled: AppConfig.Auth.RateLimit.emitPolicyHeaders
+        )
+        RateLimitResponseComposer.applyAuthBucketDebugHeadersIfEnabled(
+            to: response,
+            mode: bucket.modeLabel.rawValue,
+            fingerprint: bucket.fingerprint,
+            enabled: AppConfig.Auth.RateLimit.emitBucketDebugHeaders
+        )
         return response
-    }
-
-    private func addBypassHeadersIfEnabled(to response: Response) {
-        guard AppConfig.Auth.RateLimit.emitBypassHeaders else {
-            return
-        }
-
-        response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass", value: "true")
-        if AppConfig.Auth.RateLimit.emitBypassReasonHeaders {
-            response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass-Reason", value: "exempt_path")
-        }
     }
 
     private func rateLimitSubject(for req: Request) -> String {
@@ -98,6 +249,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         }
     }
 
+
     private func trustedForwardedIP(from req: Request) -> String? {
         guard let raw = req.headers.first(name: "X-Forwarded-For") else {
             return nil
@@ -109,9 +261,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             .first(where: { $0.isEmpty == false })
     }
 
-    private func isExempt(path: String) -> Bool {
-        let normalizedPath = normalizePath(path)
-
+    private func isExempt(path normalizedPath: String) -> Bool {
         for exempt in AppConfig.Auth.RateLimit.exemptPaths {
             if exempt.hasSuffix("*") {
                 let prefix = normalizePath(String(exempt.dropLast()))
@@ -145,45 +295,333 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return value
     }
 
-    private func policy(for path: String) -> Policy {
-        if let exact = pathPolicies[path] {
-            return exact
+    private func policySelection(for normalizedPath: String, method: String) -> PolicySelection {
+        if let exactMethod = matchingExactPolicy(path: normalizedPath, method: method) {
+            return .exact(path: exactMethod.path, policy: exactMethod.policy)
         }
 
-        for (pattern, policy) in pathPolicies where pattern.hasSuffix("*") {
-            let prefix = String(pattern.dropLast())
-            if path.hasPrefix(prefix) {
-                return policy
-            }
+        if let exactAnyMethod = matchingExactPolicy(path: normalizedPath, method: nil) {
+            return .exact(path: exactAnyMethod.path, policy: exactAnyMethod.policy)
         }
 
-        return Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
+        if let prefixMethod = matchingPrefixPolicy(path: normalizedPath, method: method) {
+            return .prefix(path: prefixMethod.path, policy: prefixMethod.policy)
+        }
+
+        if let prefixAnyMethod = matchingPrefixPolicy(path: normalizedPath, method: nil) {
+            return .prefix(path: prefixAnyMethod.path, policy: prefixAnyMethod.policy)
+        }
+
+        return .default(policy: Policy(maxRequests: maxRequests, windowSeconds: windowSeconds))
     }
 
     static func parsePolicies(_ raw: String?) -> [String: Policy] {
-        guard let raw, raw.isEmpty == false else { return [:] }
+        let parsed = AuthRateLimitPolicyResolver.parsePolicies(raw)
+        return parsed.reduce(into: [:]) { output, entry in
+            output[entry.key] = Policy(
+                maxRequests: entry.value.maxRequests,
+                windowSeconds: entry.value.windowSeconds
+            )
+        }
+    }
 
-        var parsed: [String: Policy] = [:]
-        for entry in raw.split(separator: ",", omittingEmptySubsequences: true) {
-            let components = entry.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: true)
-            guard components.count == 2 else { continue }
+    private static func normalizePolicyKey(_ raw: String) -> ParsedPolicyKey? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return nil }
 
-            let path = String(components[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard path.isEmpty == false else { continue }
+        let parsed = parseMethodPrefixedRawPath(trimmed)
+        guard let normalizedPath = normalizePolicyPath(parsed.rawPath) else { return nil }
+        return ParsedPolicyKey(method: parsed.method, pattern: normalizedPath)
+    }
 
-            let limitWindow = components[1].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
-            guard limitWindow.count == 2 else { continue }
-            guard
-                let maxRequests = Int(limitWindow[0]),
-                let windowSeconds = Double(limitWindow[1])
-            else {
-                continue
-            }
-            guard maxRequests > 0, windowSeconds > 0 else { continue }
-
-            parsed[path] = Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
+    private static func parseMethodPrefixedRawPath(_ raw: String) -> (method: String?, rawPath: String) {
+        let split = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return (nil, raw)
         }
 
-        return parsed
+        let methodCandidate = String(split[0]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let pathCandidate = String(split[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidHTTPMethodToken(methodCandidate), pathCandidate.isEmpty == false else {
+            return (nil, raw)
+        }
+        return (methodCandidate, pathCandidate)
+    }
+
+    private static func isValidHTTPMethodToken(_ token: String) -> Bool {
+        guard token.isEmpty == false else { return false }
+        return token.allSatisfy { character in
+            character.isLetter
+        }
+    }
+
+    private static func parsedPolicyKey(_ key: ParsedPolicyKey) -> String {
+        guard let method = key.method else {
+            return key.pattern
+        }
+        return "\(method):\(key.pattern)"
+    }
+
+    private static func normalizePolicyPath(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.isEmpty == false else { return nil }
+
+        let isPrefix = value.hasSuffix("*")
+        let hadSlashBeforeWildcard = value.dropLast().hasSuffix("/")
+        if isPrefix {
+            value = String(value.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value.isEmpty == false else { return nil }
+        }
+
+        if value.hasPrefix("/") == false {
+            value = "/\(value)"
+        }
+
+        if value.count > 1 {
+            while value.hasSuffix("/") {
+                value.removeLast()
+            }
+        }
+
+        if isPrefix {
+            if hadSlashBeforeWildcard {
+                return value == "/" ? "/*" : "\(value)/*"
+            }
+            return "\(value)*"
+        }
+
+        return value
+    }
+
+    private func prefixPatternMatches(path: String, pattern: String) -> Bool {
+        guard pattern.hasSuffix("*") else {
+            return false
+        }
+
+        if pattern.hasSuffix("/*") {
+            let trimmed = String(pattern.dropLast(2))
+            let base = trimmed.isEmpty ? "/" : trimmed
+            if base == "/" {
+                return true
+            }
+            if path == base {
+                return true
+            }
+            return path.hasPrefix("\(base)/")
+        }
+
+        let base = String(pattern.dropLast())
+        return path.hasPrefix(base)
+    }
+
+    private func prefixRank(for pattern: String) -> Int {
+        if pattern.hasSuffix("/*") {
+            return pattern.count + 10_000
+        }
+        return pattern.count
+    }
+
+    private static func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
+        let split = key.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+
+        let methodCandidate = String(split[0]).uppercased()
+        let patternCandidate = String(split[1])
+        guard Self.isValidHTTPMethodToken(methodCandidate), patternCandidate.isEmpty == false else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+        return ParsedPolicyKey(method: methodCandidate, pattern: patternCandidate)
+    }
+
+    private static func preparsePolicyEntries(_ policies: [String: Policy]) -> [ParsedPolicyEntry] {
+        policies.map { key, policy in
+            ParsedPolicyEntry(
+                key: key,
+                parsed: parseStoredPolicyKey(key),
+                policy: policy
+            )
+        }
+    }
+
+    private func matchingExactPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        for entry in parsedPolicyEntries {
+            guard entry.parsed.pattern.hasSuffix("*") == false else {
+                continue
+            }
+            guard entry.parsed.pattern == path else {
+                continue
+            }
+
+            if entry.parsed.method == method {
+                return (path: entry.key, policy: entry.policy)
+            }
+        }
+        return nil
+    }
+
+    private func matchingPrefixPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        let filtered = parsedPolicyEntries.compactMap { entry -> ParsedPolicyEntry? in
+            guard entry.parsed.pattern.hasSuffix("*") else {
+                return nil
+            }
+            guard entry.parsed.method == method else {
+                return nil
+            }
+            return entry
+        }
+
+        let sorted = filtered.sorted { lhs, rhs in
+            let lhsRank = prefixRank(for: lhs.parsed.pattern)
+            let rhsRank = prefixRank(for: rhs.parsed.pattern)
+            if lhsRank != rhsRank {
+                return lhsRank > rhsRank
+            }
+            return lhs.key < rhs.key
+        }
+
+        for candidate in sorted {
+            if prefixPatternMatches(path: path, pattern: candidate.parsed.pattern) {
+                return (path: candidate.key, policy: candidate.policy)
+            }
+        }
+
+        return nil
+    }
+
+    private static func analyzePolicies(
+        resolver: AuthRateLimitPolicyResolver
+    ) -> PolicyDiagnostics {
+        let configuredCount = resolver.diagnostics.rawEntryCount
+        let parsedCount = resolver.diagnostics.acceptedEntryCount
+        let duplicateCount = resolver.diagnostics.issues
+            .filter { $0.reason == .duplicateOverride }
+            .count
+        let parsedEntries = preparsePolicyEntries(parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES")))
+        let exactCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") == false }.count
+        let prefixCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") }.count
+        let methodQualifiedCount = parsedEntries.filter { $0.parsed.method != nil }.count
+        let anyMethodCount = parsedEntries.filter { $0.parsed.method == nil }.count
+
+        return PolicyDiagnostics(
+            configuredCount: configuredCount,
+            parsedCount: parsedCount,
+            duplicateCount: duplicateCount,
+            exactCount: exactCount,
+            prefixCount: prefixCount,
+            methodQualifiedCount: methodQualifiedCount,
+            anyMethodCount: anyMethodCount
+        )
+    }
+
+    private func emitPolicyDiagnostics() {
+        if let resolver = policyResolverDiagnosticsSource {
+            RateLimitPolicyDiagnosticsReporter.logAuthStartupWithOverrides(
+                logger: diagnosticsLogger,
+                resolver: resolver,
+                configuredCount: policyDiagnostics.configuredCount,
+                parsedCount: policyDiagnostics.parsedCount,
+                duplicateCount: policyDiagnostics.duplicateCount,
+                exactCount: policyDiagnostics.exactCount,
+                prefixCount: policyDiagnostics.prefixCount,
+                methodQualifiedCount: policyDiagnostics.methodQualifiedCount,
+                anyMethodCount: policyDiagnostics.anyMethodCount
+            )
+            return
+        }
+
+        var metadata: Logger.Metadata = [
+            "auth_rate_limit_policy_configured_count": .string(String(policyDiagnostics.configuredCount)),
+            "auth_rate_limit_policy_parsed_count": .string(String(policyDiagnostics.parsedCount)),
+            "auth_rate_limit_policy_ignored_count": .string(String(policyDiagnostics.ignoredCount)),
+            "auth_rate_limit_policy_duplicate_count": .string(String(policyDiagnostics.duplicateCount)),
+            "auth_rate_limit_policy_exact_count": .string(String(policyDiagnostics.exactCount)),
+            "auth_rate_limit_policy_prefix_count": .string(String(policyDiagnostics.prefixCount)),
+            "auth_rate_limit_policy_method_qualified_count": .string(String(policyDiagnostics.methodQualifiedCount)),
+            "auth_rate_limit_policy_any_method_count": .string(String(policyDiagnostics.anyMethodCount))
+        ]
+
+        for (key, value) in resolverDiagnosticsMetadata {
+            metadata[key] = .string(value)
+        }
+
+        if policyDiagnostics.hasIssues {
+            diagnosticsLogger.warning(
+                "Auth limiter policies loaded with ignored/overridden entries",
+                metadata: metadata
+            )
+            return
+        }
+
+        diagnosticsLogger.info(
+            "Auth limiter policies loaded",
+            metadata: metadata
+        )
+    }
+}
+
+private extension AuthRateLimitMiddleware.PolicySelection {
+    var policy: AuthRateLimitMiddleware.Policy {
+        switch self {
+        case let .exact(_, policy),
+             let .prefix(_, policy),
+             let .default(policy):
+            return policy
+        }
+    }
+
+    var headerSource: String {
+        switch self {
+        case .exact:
+            return "exact"
+        case .prefix:
+            return "prefix"
+        case .default:
+            return "default"
+        }
+    }
+
+    var matchPath: String {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            return path
+        case .default:
+            return "default"
+        }
+    }
+
+    var matchMethod: String {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            let split = path.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard split.count == 2 else {
+                return "any"
+            }
+            return String(split[0]).uppercased()
+        case .default:
+            return "any"
+        }
+    }
+
+    var isMethodQualified: Bool {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            return path.contains(":")
+        case .default:
+            return false
+        }
+    }
+
+    var isPrefixRule: Bool {
+        switch self {
+        case let .prefix(path, _):
+            return path.hasSuffix("*")
+        case .exact, .default:
+            return false
+        }
     }
 }
