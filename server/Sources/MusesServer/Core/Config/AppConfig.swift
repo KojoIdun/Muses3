@@ -471,6 +471,50 @@ enum AppConfig {
             return max(60, parsed)
         }
 
+        /// Idle timeout for refresh-family activity.
+        ///
+        /// This bounds how long a refresh lineage may remain unused between
+        /// successful rotations. The timer is evaluated from the most recent
+        /// active token issuance timestamp in the family lineage.
+        ///
+        /// Default: 7 days.
+        static var refreshFamilyIdleTimeoutSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 24 * 7
+            guard let parsed = Environment.get("AUTH_REFRESH_FAMILY_IDLE_TIMEOUT_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Idle timeout for DB session records.
+        ///
+        /// `SessionSecurityService` updates session `lastSeenAt` during auth
+        /// bundle issuance and refresh rotation, then evaluates this timeout
+        /// against that moving activity watermark.
+        ///
+        /// Default: 12 hours.
+        static var sessionIdleTimeoutSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 12
+            guard let parsed = Environment.get("AUTH_SESSION_IDLE_TIMEOUT_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Absolute lifetime cap for session rows.
+        ///
+        /// Even if activity continues, session rows should eventually expire so
+        /// long-lived device sessions are periodically re-established.
+        ///
+        /// Default: 30 days.
+        static var sessionAbsoluteLifetimeSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 24 * 30
+            guard let parsed = Environment.get("AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
         /// Clock skew allowance for auth token comparisons.
         static var clockSkewSeconds: TimeInterval {
             let fallback: TimeInterval = 120
