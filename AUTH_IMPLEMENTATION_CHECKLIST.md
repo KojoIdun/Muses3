@@ -571,6 +571,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added wiring tests proving `X-Auth-RateLimit-Policy-Path` emits method-qualified keys when policy headers are enabled.
 - [x] Preserved existing throttling payload/header contracts (`auth_rate_limit_exceeded`, `Retry-After`, remaining/reset headers) while extending match resolution.
 
+## Round signal updates (2026-04-13, auth policy preparse + method-fallback hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No distributed Redis storage implementation landed in this pass; limiter backend behavior remains in-memory/deferred. |
+| in_progress | D7 auth limiter matching rollout remains in progress with request-path compute reductions and method-fallback hardening. | Middleware now pre-parses policy keys at initialization and reuses parsed entries per request; method-specific policies now have explicit regression coverage for method-agnostic fallback paths. |
+| finished | D7 policy matching safety/performance hardening is regression-proven without contract drift. | Added tests proving method-agnostic exact/prefix fallback for non-matching methods and preserved policy-header output correctness for fallback paths. |
+
+## Round non-breakage proof checklist (2026-04-13, auth policy preparse + method-fallback hardening)
+
+- [x] Pre-parsed policy entries are computed once during middleware initialization to avoid repeated key parsing per request.
+- [x] Added middleware tests proving non-matching methods correctly fall back to method-agnostic exact/prefix policies.
+- [x] Added wiring tests proving fallback policy-path headers remain stable (`/auth/login`, `/auth/signup/*`) when method-specific rules do not apply.
+- [x] Preserved existing auth limiter error payload + retry header contracts on throttled paths.
+- [x] Kept policy header emission opt-in only (`AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS`), preserving default response header behavior.
+- [x] Added parser normalization regressions for lowercase/whitespace method policy entries (`post : /auth/login`) to confirm canonical key output.
+- [x] Added specificity regressions proving the most-specific method-qualified prefix (`POST:/auth/signup/*`) wins over broader method-qualified and method-agnostic prefix entries.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

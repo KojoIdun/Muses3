@@ -24,16 +24,24 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let pattern: String
     }
 
+    private struct ParsedPolicyEntry: Equatable, Sendable {
+        let key: String
+        let parsed: ParsedPolicyKey
+        let policy: Policy
+    }
+
     private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
     private let pathPolicies: [String: Policy] // Optional per-path auth limiter overrides loaded from env.
+    private let parsedPolicyEntries: [ParsedPolicyEntry] // Preparsed entries avoid reparsing on every request.
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
         self.maxRequests = maxRequests // Save max request count.
         self.windowSeconds = windowSeconds // Save window duration.
         self.pathPolicies = [:]
+        self.parsedPolicyEntries = []
     }
 
     init(
@@ -46,6 +54,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         self.maxRequests = maxRequests
         self.windowSeconds = windowSeconds
         self.pathPolicies = pathPolicies
+        self.parsedPolicyEntries = Self.preparsePolicyEntries(pathPolicies)
     }
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
@@ -311,7 +320,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return pattern.count
     }
 
-    private func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
+    private static func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
         let split = key.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         guard split.count == 2 else {
             return ParsedPolicyKey(method: nil, pattern: key)
@@ -325,33 +334,41 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return ParsedPolicyKey(method: methodCandidate, pattern: patternCandidate)
     }
 
+    private static func preparsePolicyEntries(_ policies: [String: Policy]) -> [ParsedPolicyEntry] {
+        policies.map { key, policy in
+            ParsedPolicyEntry(
+                key: key,
+                parsed: parseStoredPolicyKey(key),
+                policy: policy
+            )
+        }
+    }
+
     private func matchingExactPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
-        for (key, policy) in pathPolicies {
-            let parsed = parseStoredPolicyKey(key)
-            guard parsed.pattern.hasSuffix("*") == false else {
+        for entry in parsedPolicyEntries {
+            guard entry.parsed.pattern.hasSuffix("*") == false else {
                 continue
             }
-            guard parsed.pattern == path else {
+            guard entry.parsed.pattern == path else {
                 continue
             }
 
-            if parsed.method == method {
-                return (path: key, policy: policy)
+            if entry.parsed.method == method {
+                return (path: entry.key, policy: entry.policy)
             }
         }
         return nil
     }
 
     private func matchingPrefixPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
-        let filtered = pathPolicies.compactMap { entry -> (key: String, parsed: ParsedPolicyKey, policy: Policy)? in
-            let parsed = parseStoredPolicyKey(entry.key)
-            guard parsed.pattern.hasSuffix("*") else {
+        let filtered = parsedPolicyEntries.compactMap { entry -> ParsedPolicyEntry? in
+            guard entry.parsed.pattern.hasSuffix("*") else {
                 return nil
             }
-            guard parsed.method == method else {
+            guard entry.parsed.method == method else {
                 return nil
             }
-            return (key: entry.key, parsed: parsed, policy: entry.value)
+            return entry
         }
 
         let sorted = filtered.sorted { lhs, rhs in
