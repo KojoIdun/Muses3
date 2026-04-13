@@ -639,6 +639,29 @@ enum AppConfig {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
         }
 
+        /// Number of consecutive global throttles required before cooldown
+        /// activation for a limiter key.
+        ///
+        /// Default `0` keeps cooldown disabled for backward compatibility.
+        static var throttleCooldownThreshold: Int {
+            let fallback = 0
+            guard let parsed = Environment.get("GLOBAL_RATE_LIMIT_THROTTLE_COOLDOWN_THRESHOLD").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(0, parsed)
+        }
+
+        /// Cooldown duration in seconds once global cooldown threshold is hit.
+        ///
+        /// Default `0` keeps cooldown behavior disabled.
+        static var throttleCooldownSeconds: TimeInterval {
+            let fallback: TimeInterval = 0
+            guard let parsed = Environment.get("GLOBAL_RATE_LIMIT_THROTTLE_COOLDOWN_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(0, parsed)
+        }
+
         /// Controls request-log metadata written by global limiter middleware.
         static var telemetryMode: TelemetryMode {
             guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {

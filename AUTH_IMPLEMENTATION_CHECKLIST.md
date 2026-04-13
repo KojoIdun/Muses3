@@ -90,6 +90,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
 
+## Round signal updates (2026-04-13, global cooldown-escalation parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | Global limiter backend selector still treats `redis` as deferred fallback and does not issue native Redis limiter commands yet. |
+| in_progress | D7 hardening rollout remains in progress with global limiter now gaining opt-in throttle-cooldown escalation parity. | Extended `InMemoryRateLimitStore` to track throttle streak/cooldown state and compute cooldown-aware reset behavior; wired global cooldown knobs via `AppConfig` into selector store construction. |
+| finished | D7 global in-memory limiter now supports optional cooldown escalation while preserving default behavior/contracts. | New global cooldown knobs default to disabled (`threshold=0`, `seconds=0`) and middleware response payload/header shape remains unchanged. |
+
+### Non-breakage proof checklist (2026-04-13, global cooldown-escalation parity pass)
+
+- [x] Global limiter default behavior is preserved because cooldown configuration remains disabled unless env knobs are explicitly set.
+- [x] Global response contracts remain unchanged (`X-RateLimit-*` and existing throttled payload shape only); no new response fields were introduced.
+- [x] In-memory and deferred-Redis global paths remain aligned by using the same configured fallback store instance from selector wiring.
+- [x] Global startup diagnostics now surface cooldown knob values for rollout verification without altering request-path control flow.
+- [x] No updates were made to checklist validator tool scripts in this round.
+
 ## Round signal updates (2026-04-13, auth throttle-cooldown abuse hardening pass)
 
 | Signal | Items updated this round | Evidence |
