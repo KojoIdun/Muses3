@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 shared exempt-path matcher extraction for auth/global limiter middleware**.
+- Next coding target: **D7 startup configuration guardrails for auth/global limiter rollout safety**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, startup guardrails diagnostics pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Backend mode `redis` still routes through deferred in-memory fallback adapters; no direct distributed Redis limiter implementation was added in this pass. |
+| in_progress | D7 operational hardening remains in progress with startup config guardrails now added for both auth and global limiters. | Added shared guardrail validation/reporting for contradictory or risky limiter config combinations (cooldown thresholds, cleanup toggles, forwarded-header usage, disabled limiter with enabled headers). |
+| finished | D7 startup diagnostics now include structured auth/global guardrail metadata with warning escalation on risky config combinations. | Auth/global middleware startup now logs guardrail reports via shared `RateLimitConfigurationGuardrails`, including issue counts and structured per-issue metadata fields. |
+
+### Non-breakage proof checklist (2026-04-13, startup guardrails diagnostics pass)
+
+- [x] Request-path throttling behavior is unchanged; guardrails run at startup diagnostics only.
+- [x] Existing response header/payload contracts remain unchanged because request-time composer logic was not modified.
+- [x] Guardrail checks are advisory (info/warning logs) and do not mutate rate-limit config values.
+- [x] Checklist validator tooling scripts were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, shared exempt-path matcher pass)
 

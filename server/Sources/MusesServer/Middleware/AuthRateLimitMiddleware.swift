@@ -517,6 +517,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     private func emitPolicyDiagnostics() {
+        RateLimitConfigurationGuardrails.logAuth(logger: diagnosticsLogger)
         RateLimitRuntimeSafeguardsReporter.logAuthStartup(logger: diagnosticsLogger)
 
         if let resolver = policyResolverDiagnosticsSource {
