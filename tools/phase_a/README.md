@@ -180,6 +180,12 @@ Validation scope options:
 - default (`--scope latest`): enforce discipline for the most recent round update/checklist pair.
 - strict history (`--scope all`): enforce pairing and checklist integrity across all historical rounds.
 
+Validator unit tests:
+
+```bash
+python -m unittest tools.phase_a.test_check_auth_checklist_integrity
+```
+
 ---
 
 ## Recommended usage in local workflow

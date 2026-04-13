@@ -605,6 +605,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added CLI support for both human-readable and JSON reports to simplify local and CI auditing.
 - [x] Updated `tools/phase_a/README.md` recommended workflow to include the new checklist-integrity guard command.
 
+## Round signal updates (2026-04-13, checklist validator unit-test coverage pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | This round focused on checklist tooling verification; no Redis backend adapter code was added. |
+| in_progress | Auth rollout evidence automation remains in progress with stronger validator confidence controls. | Added comprehensive unit tests for checklist validator pass/fail behaviors across latest/all scope modes and violation classes. |
+| finished | Checklist-integrity validator is now regression-tested and documented for repeatable use. | Added `unittest` coverage for required signal-state enforcement, proof checklist requirements, checked-item requirements, and orphan behavior; README now includes test-run command. |
+
+## Round non-breakage proof checklist (2026-04-13, checklist validator unit-test coverage)
+
+- [x] Added a dedicated validator test module covering happy-path and negative-path checklist parsing/validation scenarios.
+- [x] Added tests proving missing signal states and unexpected signal labels fail deterministically.
+- [x] Added tests proving missing/empty/unchecked proof checklist states fail deterministically.
+- [x] Added tests proving `--scope latest` and `--scope all` behavior diverges as intended for historical orphan handling.
+- [x] Added README test command wiring so checklist tooling can be regression-tested as part of local workflow.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
