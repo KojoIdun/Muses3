@@ -60,7 +60,8 @@ enum RateLimitRuntimeSafeguardsReporter {
             "auth_rate_limit_has_effective_policies": boolString(AppConfig.Auth.RateLimit.effectivePoliciesRaw != nil)
         ]
 
-        for (key, value) in summarizePolicyRules(AppConfig.Auth.RateLimit.effectivePoliciesRaw, namespace: "auth") {
+        let snapshot = RateLimitPolicyRolloutSnapshot.from(rawPolicies: AppConfig.Auth.RateLimit.effectivePoliciesRaw)
+        for (key, value) in snapshot.metadata(namespace: "auth") {
             values[key] = value
         }
 
@@ -86,111 +87,12 @@ enum RateLimitRuntimeSafeguardsReporter {
             "global_rate_limit_has_policy_overrides": boolString(AppConfig.RateLimit.policiesRaw != nil)
         ]
 
-        for (key, value) in summarizePolicyRules(AppConfig.RateLimit.policiesRaw, namespace: "global") {
+        let snapshot = RateLimitPolicyRolloutSnapshot.from(rawPolicies: AppConfig.RateLimit.policiesRaw)
+        for (key, value) in snapshot.metadata(namespace: "global") {
             values[key] = value
         }
 
         return values
-    }
-
-    private static func summarizePolicyRules(
-        _ rawPolicies: String?,
-        namespace: String
-    ) -> [String: String] {
-        guard let rawPolicies else {
-            return [
-                "\(namespace)_rate_limit_policy_rule_count": "0",
-                "\(namespace)_rate_limit_policy_exact_rule_count": "0",
-                "\(namespace)_rate_limit_policy_prefix_rule_count": "0",
-                "\(namespace)_rate_limit_policy_method_qualified_rule_count": "0",
-                "\(namespace)_rate_limit_policy_invalid_rule_count": "0",
-                "\(namespace)_rate_limit_policy_duplicate_rule_count": "0"
-            ]
-        }
-
-        var total = 0
-        var exact = 0
-        var prefix = 0
-        var methodQualified = 0
-        var invalid = 0
-        var duplicate = 0
-        var invalidBudget = 0
-        var validBudget = 0
-        var seenRules: Set<String> = []
-
-        for token in rawPolicies.split(separator: ",", omittingEmptySubsequences: true) {
-            let entry = String(token).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard entry.isEmpty == false else { continue }
-            total += 1
-
-            let pair = entry.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard pair.count == 2 else {
-                invalid += 1
-                continue
-            }
-
-            let key = String(pair[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = String(pair[1]).trimmingCharacters(in: .whitespacesAndNewlines)
-
-            guard key.isEmpty == false, value.isEmpty == false else {
-                invalid += 1
-                continue
-            }
-
-            if parsedBudget(value) == nil {
-                invalidBudget += 1
-            } else {
-                validBudget += 1
-            }
-
-            let signature = "\(key)=\(value)"
-            if seenRules.contains(signature) {
-                duplicate += 1
-            } else {
-                seenRules.insert(signature)
-            }
-
-            if key.contains(":") {
-                methodQualified += 1
-            }
-
-            if key.hasSuffix("*") {
-                prefix += 1
-            } else {
-                exact += 1
-            }
-        }
-
-        return [
-            "\(namespace)_rate_limit_policy_rule_count": String(total),
-            "\(namespace)_rate_limit_policy_exact_rule_count": String(exact),
-            "\(namespace)_rate_limit_policy_prefix_rule_count": String(prefix),
-            "\(namespace)_rate_limit_policy_method_qualified_rule_count": String(methodQualified),
-            "\(namespace)_rate_limit_policy_invalid_rule_count": String(invalid),
-            "\(namespace)_rate_limit_policy_duplicate_rule_count": String(duplicate),
-            "\(namespace)_rate_limit_policy_valid_budget_count": String(validBudget),
-            "\(namespace)_rate_limit_policy_invalid_budget_count": String(invalidBudget)
-        ]
-    }
-
-    private static func parsedBudget(_ raw: String) -> (limit: Int, window: Int)? {
-        let parts = raw.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-        guard parts.count == 2 else {
-            return nil
-        }
-
-        let rawLimit = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawWindow = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            let parsedLimit = Int(rawLimit),
-            let parsedWindow = Int(rawWindow),
-            parsedLimit > 0,
-            parsedWindow > 0
-        else {
-            return nil
-        }
-
-        return (parsedLimit, parsedWindow)
     }
 
     private static func boolString(_ value: Bool) -> String {

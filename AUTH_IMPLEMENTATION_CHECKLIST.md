@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth limiter memory-safety hardening (bounded key/timestamp retention + opportunistic cleanup controls)**.
+- Next coding target: **D7 startup rollout-snapshot hardening for auth/global limiter policies**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, policy rollout snapshot extraction pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | Redis backend mode still routes through deferred in-memory shims; no native Redis limiter command implementation was added in this pass. |
+| in_progress | D7 observability hardening remains in progress with richer startup rollout metadata for policy maps. | Added a dedicated policy rollout snapshot model that parses policy strings into normalized signatures, method distribution, budget validity counts, and stable fingerprint metadata. |
+| finished | D7 startup safeguard reporting now uses a unified policy snapshot source for auth/global logging. | `RateLimitRuntimeSafeguardsReporter` now consumes `RateLimitPolicyRolloutSnapshot` for both auth/global metadata emission, replacing ad-hoc in-reporter counting logic. |
+
+### Non-breakage proof checklist (2026-04-13, policy rollout snapshot extraction pass)
+
+- [x] Request-path limiter behavior remains unchanged because snapshot extraction is startup diagnostics only.
+- [x] Header/payload contracts remain unchanged; no response composer code paths were modified in this pass.
+- [x] Auth/global middleware startup flow remains intact (existing policy diagnostics + shared safeguards reporter).
+- [x] No updates were made to checklist validator scripts (`check_auth_checklist_integrity.py` / test file).
+- [x] This round continues the no-new-tests system-code focus.
 
 ## Round signal updates (2026-04-13, runtime safeguards reporter unification pass)
 
