@@ -141,6 +141,12 @@ enum AppConfig {
                 case methodAndPath
             }
 
+            enum TelemetryMode: String, Equatable {
+                case off
+                case basic
+                case basicWithFingerprint
+            }
+
             /// Enables auth-route limiter middleware for public auth endpoints.
             ///
             /// Default is `false` to preserve behavior in environments that have not
@@ -361,6 +367,27 @@ enum AppConfig {
             static var emitBucketDebugHeaders: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
             }
+
+            /// Controls request-log metadata written by auth limiter middleware.
+            /// - off: no limiter telemetry metadata
+            /// - basic: policy and key-mode metadata without bucket fingerprint
+            /// - basicWithFingerprint: includes obfuscated bucket fingerprint
+            static var telemetryMode: TelemetryMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {
+                    return .basic
+                }
+
+                switch raw {
+                case TelemetryMode.off.rawValue:
+                    return .off
+                case TelemetryMode.basic.rawValue:
+                    return .basic
+                case TelemetryMode.basicWithFingerprint.rawValue.lowercased(), "basic_with_fingerprint", "fingerprint":
+                    return .basicWithFingerprint
+                default:
+                    return .basic
+                }
+            }
         }
 
         /// Maximum number of concurrently active sessions per user.
@@ -406,6 +433,12 @@ enum AppConfig {
     }
 
     enum RateLimit {
+        enum TelemetryMode: String, Equatable {
+            case off
+            case basic
+            case basicWithFingerprint
+        }
+
 
         enum SubjectMode: String, Equatable {
             case actorThenForwarded
@@ -529,6 +562,24 @@ enum AppConfig {
         /// Defaults false to preserve header contracts unless explicitly enabled.
         static var emitBucketDebugHeaders: Bool {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
+        }
+
+        /// Controls request-log metadata written by global limiter middleware.
+        static var telemetryMode: TelemetryMode {
+            guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {
+                return .basic
+            }
+
+            switch raw {
+            case TelemetryMode.off.rawValue:
+                return .off
+            case TelemetryMode.basic.rawValue:
+                return .basic
+            case TelemetryMode.basicWithFingerprint.rawValue.lowercased(), "basic_with_fingerprint", "fingerprint":
+                return .basicWithFingerprint
+            default:
+                return .basic
+            }
         }
     }
 
