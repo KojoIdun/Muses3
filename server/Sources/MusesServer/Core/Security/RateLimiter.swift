@@ -197,6 +197,8 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let governanceEscalationCooldownSeconds: TimeInterval
     let governanceSummaryLogIntervalSeconds: TimeInterval
     let governanceTransitionHistoryLimit: Int
+    let governanceDomainSummaryLogIntervalSeconds: TimeInterval
+    let governanceStaleStateTTLSeconds: TimeInterval
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -221,6 +223,8 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceEscalationCooldownSeconds: TimeInterval = 30
     static let defaultGovernanceSummaryLogIntervalSeconds: TimeInterval = 120
     static let defaultGovernanceTransitionHistoryLimit = 128
+    static let defaultGovernanceDomainSummaryLogIntervalSeconds: TimeInterval = 180
+    static let defaultGovernanceStaleStateTTLSeconds: TimeInterval = 1_800
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -246,7 +250,9 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         governanceUnhealthyEscalationThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD"),
         governanceEscalationCooldownSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_ESCALATION_COOLDOWN_SECONDS"),
         governanceSummaryLogIntervalSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_SUMMARY_LOG_INTERVAL_SECONDS"),
-        governanceTransitionHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT")
+        governanceTransitionHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT"),
+        governanceDomainSummaryLogIntervalSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DOMAIN_SUMMARY_LOG_INTERVAL_SECONDS"),
+        governanceStaleStateTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -348,6 +354,14 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             governanceTransitionHistoryLimit: normalizedInteger(
                 governanceTransitionHistoryLimit,
                 fallback: defaultGovernanceTransitionHistoryLimit
+            ),
+            governanceDomainSummaryLogIntervalSeconds: normalizedTimeout(
+                governanceDomainSummaryLogIntervalSeconds,
+                fallback: defaultGovernanceDomainSummaryLogIntervalSeconds
+            ),
+            governanceStaleStateTTLSeconds: normalizedTimeout(
+                governanceStaleStateTTLSeconds,
+                fallback: defaultGovernanceStaleStateTTLSeconds
             )
         )
     }
@@ -597,7 +611,9 @@ enum GlobalRateLimiterStoreSelector {
                     unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
                     escalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
                     summaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
-                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit
+                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
+                    domainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
+                    staleStateTTLSeconds: config.governanceStaleStateTTLSeconds
                 ),
                 logger: logger
             )

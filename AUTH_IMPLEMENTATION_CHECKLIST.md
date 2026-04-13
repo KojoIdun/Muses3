@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance severity-transition + summary telemetry hardening**.
+- Next coding target: **D7 Redis runtime governance domain-summary aggregation hardening**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -312,6 +312,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass updates internal governance diagnostics/state only.
 - [x] Governance transition/summary/escalation logs are advisory and do not alter request-time allow/deny decisions.
 - [x] Existing Redis parse/runtime failure handling and in-memory fallback behavior remain unchanged for auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance domain-summary aggregation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance aggregation bootstrap tasks remain unstarted for per-domain runtime oversight. | Governance tracker policy now includes domain-summary emission cadence and auth/global env parsing for that new control knob. |
+| in_progress | D7 governance hardening remains in progress with domain-level aggregation telemetry now maintained alongside per-endpoint decision tracking. | Tracker now stores per-state domain attribution and last-updated timestamps, computes per-domain aggregate counts, and rate-limits domain summary logs by policy interval. |
+| finished | D7 runtime now emits deterministic per-domain governance summary diagnostics without changing limiter API behavior. | Added `domainSummary(...)` and `snapshots(domain:)` query surfaces in `RedisRuntimeGovernanceTracker`, and diagnostics metadata snapshots include domain summary interval profile/advisory fields. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance domain-summary aggregation pass)
+
+- [x] Request/response contracts remain unchanged; this pass is limited to internal governance telemetry/state aggregation.
+- [x] Domain summary/transition/escalation logs are advisory and do not alter request-time limiter allow/deny outcomes.
+- [x] Existing Redis runtime fallback behavior (Redis failure -> in-memory store) remains unchanged in auth/global selector wiring.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

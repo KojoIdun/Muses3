@@ -31,6 +31,8 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     let governanceEscalationCooldownSeconds: TimeInterval
     let governanceSummaryLogIntervalSeconds: TimeInterval
     let governanceTransitionHistoryLimit: Int
+    let governanceDomainSummaryLogIntervalSeconds: TimeInterval
+    let governanceStaleStateTTLSeconds: TimeInterval
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -55,6 +57,8 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceEscalationCooldownSeconds: TimeInterval = 30
     static let defaultGovernanceSummaryLogIntervalSeconds: TimeInterval = 120
     static let defaultGovernanceTransitionHistoryLimit = 128
+    static let defaultGovernanceDomainSummaryLogIntervalSeconds: TimeInterval = 180
+    static let defaultGovernanceStaleStateTTLSeconds: TimeInterval = 1_800
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
@@ -80,7 +84,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         governanceUnhealthyEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD"),
         governanceEscalationCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_ESCALATION_COOLDOWN_SECONDS"),
         governanceSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_SUMMARY_LOG_INTERVAL_SECONDS"),
-        governanceTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT")
+        governanceTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT"),
+        governanceDomainSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DOMAIN_SUMMARY_LOG_INTERVAL_SECONDS"),
+        governanceStaleStateTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -182,6 +188,14 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             governanceTransitionHistoryLimit: normalizedInteger(
                 governanceTransitionHistoryLimit,
                 fallback: defaultGovernanceTransitionHistoryLimit
+            ),
+            governanceDomainSummaryLogIntervalSeconds: normalizedTimeout(
+                governanceDomainSummaryLogIntervalSeconds,
+                fallback: defaultGovernanceDomainSummaryLogIntervalSeconds
+            ),
+            governanceStaleStateTTLSeconds: normalizedTimeout(
+                governanceStaleStateTTLSeconds,
+                fallback: defaultGovernanceStaleStateTTLSeconds
             )
         )
     }
@@ -348,7 +362,9 @@ enum AuthRateLimitBackendSelector {
                     unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
                     escalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
                     summaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
-                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit
+                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
+                    domainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
+                    staleStateTTLSeconds: config.governanceStaleStateTTLSeconds
                 ),
                 logger: logger
             )
