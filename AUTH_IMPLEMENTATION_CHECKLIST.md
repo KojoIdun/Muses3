@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance runbook recommendation integration**.
+- Next coding target: **D7 Redis runtime governance digest scoring integration**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -344,6 +344,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass adds governance advisory logging only.
 - [x] Runbook recommendations do not mutate limiter allow/deny outcomes or fallback selection paths.
 - [x] Existing Redis failure handling and in-memory fallback behavior remain unchanged across auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest scoring pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance digest-scoring bootstrap work remains unstarted for consolidated risk summaries. | Added dedicated governance digest types/reporter utilities that compute compact risk summaries from tracker and domain aggregate state. |
+| in_progress | D7 governance hardening remains in progress with risk-band scoring and significant-change digest logging now integrated into decision flow. | Governance decision pipeline now builds digest payloads (score + band + compact description + counters) after tracker/runbook synthesis. |
+| finished | D7 runtime now emits structured governance digest metadata for operators without altering request-time limiter contracts. | Added digest logger with low/medium/high/critical severity mapping and deterministic metadata fields for decision/transition/domain counters. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest scoring pass)
+
+- [x] Request/response contracts remain unchanged; this pass adds internal governance diagnostics logging only.
+- [x] Digest scoring is advisory telemetry and does not mutate limiter decisioning or fallback behavior.
+- [x] Existing Redis parse/runtime failure handling and in-memory fallback semantics remain unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

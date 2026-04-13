@@ -169,6 +169,18 @@ enum RedisRuntimeGovernancePolicy {
                 logger: logger,
                 metadataPrefix: domain.metadataPrefix
             )
+            let governanceDigest = RedisRuntimeGovernanceDigestReporter.buildDigest(
+                domain: domain,
+                endpoint: endpoint,
+                context: context,
+                trackerSnapshot: trackerSnapshot,
+                domainSummary: domainSummary
+            )
+            RedisRuntimeGovernanceDigestReporter.logDigest(
+                governanceDigest,
+                logger: logger,
+                metadataPrefix: domain.metadataPrefix
+            )
         }
 
         switch decision.severity {
