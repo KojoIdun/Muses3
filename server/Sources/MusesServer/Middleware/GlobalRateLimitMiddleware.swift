@@ -4,9 +4,23 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         let limiterEnabled = AppConfig.RateLimit.enabled
         let normalizedPath = normalizePath(request.url.path)
+        let method = request.method.string.uppercased()
         let exemptPath = isExempt(path: normalizedPath)
 
         if limiterEnabled == false || exemptPath {
+            let decision: RateLimitTelemetryWriter.Decision = limiterEnabled ? .exempt : .skippedDisabled
+            RateLimitTelemetryWriter.writeGlobalMetadata(
+                on: request,
+                decision: decision,
+                normalizedPath: normalizedPath,
+                method: method,
+                subjectMode: AppConfig.RateLimit.subjectMode,
+                limit: AppConfig.RateLimit.defaultLimitPerWindow,
+                windowSeconds: AppConfig.RateLimit.defaultWindowSeconds,
+                modeLabel: nil,
+                bucketFingerprint: nil,
+                telemetryMode: AppConfig.RateLimit.telemetryMode
+            )
             let response = try await next.respond(to: request)
             if limiterEnabled, exemptPath, AppConfig.RateLimit.emitBypassHeaders {
                 RateLimitResponseComposer.applyGlobalBypassHeadersIfEnabled(
@@ -22,7 +36,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
         let bucket = GlobalRateLimitDebug.BucketDescriptor(
             subject: subject,
             path: normalizedPath,
-            method: request.method.string.uppercased()
+            method: method
         )
 
         let decision = await GlobalRateLimiter.evaluate(
@@ -33,6 +47,18 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
         )
 
         if decision.allowed == false {
+            RateLimitTelemetryWriter.writeGlobalMetadata(
+                on: request,
+                decision: .throttled,
+                normalizedPath: normalizedPath,
+                method: method,
+                subjectMode: AppConfig.RateLimit.subjectMode,
+                limit: AppConfig.RateLimit.defaultLimitPerWindow,
+                windowSeconds: AppConfig.RateLimit.defaultWindowSeconds,
+                modeLabel: "subject_only",
+                bucketFingerprint: bucket.fingerprint,
+                telemetryMode: AppConfig.RateLimit.telemetryMode
+            )
             let response = Response(status: .tooManyRequests)
             let headers = GlobalRateLimiter.rateLimitHeaders(for: decision)
             RateLimitResponseComposer.applyGlobalThrottledHeaders(
@@ -50,6 +76,18 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             return response
         }
 
+        RateLimitTelemetryWriter.writeGlobalMetadata(
+            on: request,
+            decision: .allowed,
+            normalizedPath: normalizedPath,
+            method: method,
+            subjectMode: AppConfig.RateLimit.subjectMode,
+            limit: AppConfig.RateLimit.defaultLimitPerWindow,
+            windowSeconds: AppConfig.RateLimit.defaultWindowSeconds,
+            modeLabel: "subject_only",
+            bucketFingerprint: bucket.fingerprint,
+            telemetryMode: AppConfig.RateLimit.telemetryMode
+        )
         let response = try await next.respond(to: request)
         let headers = GlobalRateLimiter.rateLimitHeaders(for: decision)
         RateLimitResponseComposer.applyGlobalHeaders(to: response, headers: headers)

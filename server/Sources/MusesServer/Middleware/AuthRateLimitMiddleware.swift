@@ -64,6 +64,19 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let exemptPath = isExempt(path: normalizedPath)
 
         if exemptPath {
+            RateLimitTelemetryWriter.writeAuthMetadata(
+                on: req,
+                decision: .exempt,
+                normalizedPath: normalizedPath,
+                method: req.method.string.uppercased(),
+                policySource: "exempt",
+                policyMatchPath: normalizedPath,
+                maxRequests: maxRequests,
+                windowSeconds: windowSeconds,
+                modeLabel: nil,
+                bucketFingerprint: nil,
+                telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
+            )
             let response = try await next.respond(to: req)
             RateLimitResponseComposer.applyAuthBypassHeadersIfEnabled(
                 to: response,
@@ -99,6 +112,19 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         )
 
         if decision.allowed == false { // If rate limit exceeded, stop the pipeline immediately.
+            RateLimitTelemetryWriter.writeAuthMetadata(
+                on: req,
+                decision: .throttled,
+                normalizedPath: normalizedPath,
+                method: method,
+                policySource: selection.headerSource,
+                policyMatchPath: selection.matchPath,
+                maxRequests: policy.maxRequests,
+                windowSeconds: policy.windowSeconds,
+                modeLabel: bucket.modeLabel.rawValue,
+                bucketFingerprint: bucket.fingerprint,
+                telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
+            )
             let response = Response(status: .tooManyRequests)
             RateLimitResponseComposer.applyAuthThrottledHeaders(to: response, resetAt: decision.resetAt)
             RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
@@ -117,6 +143,19 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             return response
         }
 
+        RateLimitTelemetryWriter.writeAuthMetadata(
+            on: req,
+            decision: .allowed,
+            normalizedPath: normalizedPath,
+            method: method,
+            policySource: selection.headerSource,
+            policyMatchPath: selection.matchPath,
+            maxRequests: policy.maxRequests,
+            windowSeconds: policy.windowSeconds,
+            modeLabel: bucket.modeLabel.rawValue,
+            bucketFingerprint: bucket.fingerprint,
+            telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
+        )
         let response = try await next.respond(to: req) // Continue processing if allowed.
         RateLimitResponseComposer.applyAuthAllowedHeaders(
             to: response,

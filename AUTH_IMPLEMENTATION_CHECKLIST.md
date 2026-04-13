@@ -8,7 +8,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 |---|---|---|
 | unstarted | Not yet implemented in codebase this phase. | D7 Redis limiter, D8–D14 iOS/client rollout |
 | in_progress | Partial implementation exists; still needs hardening/follow-up. | D3 route grouping cleanup, D4 JWT key rotation polish, D15 lifetime layering |
-| finished | Implemented with tests and no known functional gaps for current phase. | D1 internal-header gate, D5 refresh family model/store, most D6 route/service coverage |
+| finished | Implemented in shipped code with no known functional gaps for current phase. | D1 internal-header gate, D5 refresh family model/store, most D6 route/service coverage |
 
 ## Phase 0 — Threat controls + architecture lock
 
@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth limiter exempt-route bypass observability controls**.
+- Next coding target: **D7 limiter telemetry-context wiring for auth/global middleware**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, limiter telemetry-context wiring pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No Redis adapter/storage migration landed in `Core/Security/RateLimiter.swift` this round. |
+| in_progress | D7 middleware observability rollout remains in progress while production telemetry mode selection is finalized. | Added centralized auth/global request-log metadata writer and wired middleware decision paths (`exempt`/`allowed`/`throttled`/`skipped_disabled`) to emit structured limiter metadata under env-controlled telemetry modes. |
+| finished | D7 server-side limiter telemetry context plumbing is implemented for both auth and global middleware without response-contract drift. | Middleware now writes deterministic limiter metadata into request logging context (and synchronized request logger metadata) while existing header/429 payload behavior remains unchanged. |
 
 ## Round signal updates (2026-04-10, JWT session-id revoke/logout alignment pass)
 
