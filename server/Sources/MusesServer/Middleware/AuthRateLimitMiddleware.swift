@@ -140,6 +140,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 policyIsPrefix: false,
                 maxRequests: maxRequests,
                 windowSeconds: windowSeconds,
+                subjectMetadata: nil,
                 modeLabel: nil,
                 bucketFingerprint: nil,
                 telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
@@ -160,7 +161,8 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             return response
         }
 
-        let subject = rateLimitSubject(for: req)
+        let subjectDescriptor = rateLimitSubject(for: req)
+        let subject = subjectDescriptor.normalized
         let method = req.method.string.uppercased()
         let bucket = AuthRateLimitDebug.BucketDescriptor(
             subject: subject,
@@ -192,6 +194,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 policyIsPrefix: selection.isPrefixRule,
                 maxRequests: policy.maxRequests,
                 windowSeconds: policy.windowSeconds,
+                subjectMetadata: subjectDescriptor.metadata,
                 modeLabel: bucket.modeLabel.rawValue,
                 bucketFingerprint: bucket.fingerprint,
                 telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
@@ -227,6 +230,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             policyIsPrefix: selection.isPrefixRule,
             maxRequests: policy.maxRequests,
             windowSeconds: policy.windowSeconds,
+            subjectMetadata: subjectDescriptor.metadata,
             modeLabel: bucket.modeLabel.rawValue,
             bucketFingerprint: bucket.fingerprint,
             telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
@@ -253,7 +257,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return response
     }
 
-    private func rateLimitSubject(for req: Request) -> String {
+    private func rateLimitSubject(for req: Request) -> (normalized: String, metadata: [String: String]) {
         let rawSubject: String
         switch AppConfig.Auth.RateLimit.subjectMode {
         case .remoteOnly:
@@ -267,7 +271,11 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             }
             rawSubject = req.remoteAddress?.ipAddress ?? "unknown"
         }
-        return RateLimitSubjectNormalizer.normalizeAuthSubject(rawSubject).normalized
+        let observed = RateLimitSubjectDiagnostics.observeAuthSubject(rawSubject)
+        return (
+            normalized: observed.normalized,
+            metadata: observed.observation.metadata(namespace: "auth")
+        )
     }
 
 

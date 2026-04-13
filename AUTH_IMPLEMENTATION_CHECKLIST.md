@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 limiter subject normalization hardening for auth/global storage-key safety**.
+- Next coding target: **D7 subject-normalization telemetry enrichment for auth/global limiter observability**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, subject telemetry enrichment pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Redis backend remains deferred/in-memory fallback; no native distributed adapter implementation landed in this pass. |
+| in_progress | D7 observability hardening remains in progress with normalized subject diagnostics now flowing into request telemetry metadata. | Added subject diagnostics observation utility and wired auth/global middleware telemetry emission to include normalized subject metadata (length/sanitization/truncation/class). |
+| finished | D7 subject-key hygiene now surfaces structured per-request normalization metadata without changing response contracts. | `RateLimitTelemetryWriter` now accepts optional subject metadata for auth/global telemetry paths and middleware provides normalized subject observation metadata for allowed/throttled flows. |
+
+### Non-breakage proof checklist (2026-04-13, subject telemetry enrichment pass)
+
+- [x] Request/response contracts remain unchanged; updates were limited to logging context telemetry metadata and internal subject normalization plumbing.
+- [x] Exempt/disabled telemetry paths remain supported with `subjectMetadata: nil`, preserving bypass behavior.
+- [x] Subject normalization defaults remain stable and deterministic across auth/global middleware.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, limiter subject normalization hardening pass)
 

@@ -28,6 +28,7 @@ enum RateLimitTelemetryWriter {
         policyIsPrefix: Bool,
         maxRequests: Int,
         windowSeconds: TimeInterval,
+        subjectMetadata: [String: String]?,
         modeLabel: String?,
         bucketFingerprint: String?,
         telemetryMode: AppConfig.Auth.RateLimit.TelemetryMode
@@ -54,6 +55,12 @@ enum RateLimitTelemetryWriter {
             metadata["auth_rate_limit_key_mode"] = modeLabel
         }
 
+        if let subjectMetadata {
+            for (key, value) in subjectMetadata {
+                metadata[key] = value
+            }
+        }
+
         if telemetryMode == .basicWithFingerprint,
            let bucketFingerprint
         {
@@ -77,6 +84,7 @@ enum RateLimitTelemetryWriter {
         subjectMode: AppConfig.RateLimit.SubjectMode,
         limit: Int,
         windowSeconds: Int,
+        subjectMetadata: [String: String]?,
         modeLabel: String?,
         bucketFingerprint: String?,
         telemetryMode: AppConfig.RateLimit.TelemetryMode
@@ -102,6 +110,12 @@ enum RateLimitTelemetryWriter {
 
         if let modeLabel {
             metadata["global_rate_limit_key_mode"] = modeLabel
+        }
+
+        if let subjectMetadata {
+            for (key, value) in subjectMetadata {
+                metadata[key] = value
+            }
         }
 
         if telemetryMode == .basicWithFingerprint,
