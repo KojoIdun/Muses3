@@ -13,49 +13,157 @@ protocol GlobalRateLimitEvaluating: Sendable {
 }
 
 actor InMemoryRateLimitStore: GlobalRateLimitEvaluating {
+    struct ThrottleCooldownConfiguration: Sendable, Equatable {
+        let threshold: Int
+        let cooldownSeconds: TimeInterval
+
+        static let disabled = ThrottleCooldownConfiguration(
+            threshold: 0,
+            cooldownSeconds: 0
+        )
+
+        var isEnabled: Bool {
+            threshold > 0 && cooldownSeconds > 0
+        }
+    }
+
+    struct ThrottleState: Sendable, Equatable {
+        var streak: Int
+        var cooldownUntil: Date?
+    }
+
     struct Entry {
         var count: Int
         var windowStart: Date
+        var throttleState: ThrottleState
     }
 
+    private let throttleCooldown: ThrottleCooldownConfiguration
     private var entries: [String: Entry] = [:]
+
+    init(
+        throttleCooldown: ThrottleCooldownConfiguration = .disabled
+    ) {
+        self.throttleCooldown = throttleCooldown
+    }
 
     func evaluate(key: String, limit: Int, windowSeconds: Int, now: Date) -> RateLimitDecision {
         let window = TimeInterval(max(1, windowSeconds))
         let effectiveLimit = max(1, limit)
+        var entry = entries[key] ?? Entry(
+            count: 0,
+            windowStart: now,
+            throttleState: ThrottleState(streak: 0, cooldownUntil: nil)
+        )
 
-        if var existing = entries[key] {
-            if now.timeIntervalSince(existing.windowStart) >= window {
-                existing = Entry(count: 0, windowStart: now)
-            }
-
-            if existing.count >= effectiveLimit {
-                let resetAt = existing.windowStart.addingTimeInterval(window)
-                entries[key] = existing
-                return RateLimitDecision(allowed: false, remaining: 0, resetAt: resetAt)
-            }
-
-            existing.count += 1
-            entries[key] = existing
-            let remaining = max(0, effectiveLimit - existing.count)
-            let resetAt = existing.windowStart.addingTimeInterval(window)
-            return RateLimitDecision(allowed: true, remaining: remaining, resetAt: resetAt)
+        entry.throttleState = normalizedThrottleState(entry.throttleState, now: now)
+        if let cooldownUntil = entry.throttleState.cooldownUntil, cooldownUntil > now {
+            entries[key] = entry
+            return RateLimitDecision(
+                allowed: false,
+                remaining: 0,
+                resetAt: max(now.addingTimeInterval(window), cooldownUntil)
+            )
         }
 
-        entries[key] = Entry(count: 1, windowStart: now)
-        return RateLimitDecision(
-            allowed: true,
-            remaining: max(0, effectiveLimit - 1),
-            resetAt: now.addingTimeInterval(window)
-        )
+        if now.timeIntervalSince(entry.windowStart) >= window {
+            entry.count = 0
+            entry.windowStart = now
+        }
+
+        if entry.count >= effectiveLimit {
+            entry.throttleState = applyThrottle(state: entry.throttleState, now: now)
+            entries[key] = entry
+            let resetAt = entry.windowStart.addingTimeInterval(window)
+            return RateLimitDecision(
+                allowed: false,
+                remaining: 0,
+                resetAt: max(resetAt, entry.throttleState.cooldownUntil ?? resetAt)
+            )
+        }
+
+        entry.count += 1
+        entry.throttleState = resetThrottleStateOnAllowed(entry.throttleState)
+        entries[key] = entry
+        let remaining = max(0, effectiveLimit - entry.count)
+        let resetAt = entry.windowStart.addingTimeInterval(window)
+        return RateLimitDecision(allowed: true, remaining: remaining, resetAt: resetAt)
     }
 
     func cleanup(olderThan cutoff: Date, windowSeconds: Int) {
         let window = TimeInterval(max(1, windowSeconds))
-        entries = entries.filter { _, value in
+        var cleaned: [String: Entry] = [:]
+        cleaned.reserveCapacity(entries.count)
+
+        for (key, value) in entries {
             let expiresAt = value.windowStart.addingTimeInterval(window)
-            return expiresAt >= cutoff
+            let cooldownState = normalizedThrottleState(value.throttleState, now: cutoff)
+            let cooldownActive = cooldownState.cooldownUntil != nil
+            guard expiresAt >= cutoff || cooldownActive else {
+                continue
+            }
+
+            cleaned[key] = Entry(
+                count: value.count,
+                windowStart: value.windowStart,
+                throttleState: cooldownState
+            )
         }
+        entries = cleaned
+    }
+
+    private func applyThrottle(
+        state: ThrottleState,
+        now: Date
+    ) -> ThrottleState {
+        guard throttleCooldown.isEnabled else {
+            return ThrottleState(streak: 0, cooldownUntil: nil)
+        }
+
+        let normalized = normalizedThrottleState(state, now: now)
+        let nextStreak = normalized.streak + 1
+        guard nextStreak >= throttleCooldown.threshold else {
+            return ThrottleState(
+                streak: nextStreak,
+                cooldownUntil: normalized.cooldownUntil
+            )
+        }
+
+        return ThrottleState(
+            streak: 0,
+            cooldownUntil: now.addingTimeInterval(throttleCooldown.cooldownSeconds)
+        )
+    }
+
+    private func resetThrottleStateOnAllowed(_ state: ThrottleState) -> ThrottleState {
+        guard throttleCooldown.isEnabled else {
+            return ThrottleState(streak: 0, cooldownUntil: nil)
+        }
+
+        if state.cooldownUntil == nil, state.streak == 0 {
+            return state
+        }
+
+        return ThrottleState(streak: 0, cooldownUntil: nil)
+    }
+
+    private func normalizedThrottleState(
+        _ state: ThrottleState,
+        now: Date
+    ) -> ThrottleState {
+        guard throttleCooldown.isEnabled else {
+            return ThrottleState(streak: 0, cooldownUntil: nil)
+        }
+
+        guard let cooldownUntil = state.cooldownUntil else {
+            return state
+        }
+
+        if cooldownUntil > now {
+            return state
+        }
+
+        return ThrottleState(streak: 0, cooldownUntil: nil)
     }
 }
 
@@ -137,25 +245,37 @@ enum GlobalRateLimiterStoreSelector {
     }
 
     static func makeStore(logger: Logger) -> any GlobalRateLimitEvaluating {
+        let fallbackStore = InMemoryRateLimitStore(
+            throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.RateLimit.throttleCooldownSeconds
+            )
+        )
+
         switch configuredBackend() {
         case .inMemory:
-            return InMemoryRateLimitStore()
+            return fallbackStore
         case .redis:
-            return makeRedisRequestedStore(logger: logger)
+            return makeRedisRequestedStore(logger: logger, fallback: fallbackStore)
         }
     }
 
-    private static func makeRedisRequestedStore(logger: Logger) -> any GlobalRateLimitEvaluating {
+    private static func makeRedisRequestedStore(
+        logger: Logger,
+        fallback: InMemoryRateLimitStore
+    ) -> any GlobalRateLimitEvaluating {
         guard let config = GlobalRateLimitRedisConfiguration.fromEnvironment() else {
             logger.warning(
                 "GLOBAL_RATE_LIMIT_BACKEND=redis requested without GLOBAL_RATE_LIMIT_REDIS_URL; falling back to in-memory store",
                 metadata: [
                     "global_rate_limit_backend": .string("redis"),
                     "global_rate_limit_backend_effective": .string("in_memory"),
-                    "global_rate_limit_backend_reason": .string("missing_redis_url")
+                    "global_rate_limit_backend_reason": .string("missing_redis_url"),
+                    "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
+                    "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
                 ]
             )
-            return InMemoryRateLimitStore()
+            return fallback
         }
 
         logger.warning(
@@ -164,10 +284,15 @@ enum GlobalRateLimiterStoreSelector {
                 "global_rate_limit_backend": .string("redis"),
                 "global_rate_limit_backend_effective": .string("redis_deferred"),
                 "global_rate_limit_redis_url": .string(config.url),
-                "global_rate_limit_redis_key_prefix": .string(config.keyPrefix)
+                "global_rate_limit_redis_key_prefix": .string(config.keyPrefix),
+                "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
+                "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
             ]
         )
-        return RedisDeferredGlobalRateLimitStore(keyPrefix: config.keyPrefix)
+        return RedisDeferredGlobalRateLimitStore(
+            keyPrefix: config.keyPrefix,
+            fallback: fallback
+        )
     }
 }
 

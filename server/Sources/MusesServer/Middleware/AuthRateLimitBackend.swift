@@ -57,15 +57,27 @@ enum AuthRateLimitBackendSelector {
     }
 
     static func makeStore(logger: Logger) -> any AuthRateLimitEvaluating {
+        let baseStore = AuthRateLimitStore(
+            maxTrackedKeys: AppConfig.Auth.RateLimit.maxTrackedKeys,
+            maxTimestampsPerKey: AppConfig.Auth.RateLimit.maxTimestampsPerKey,
+            throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.Auth.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.Auth.RateLimit.throttleCooldownSeconds
+            )
+        )
+
         switch configuredBackend() {
         case .inMemory:
-            return AuthRateLimitStore()
+            return baseStore
         case .redis:
-            return makeRedisRequestedStore(logger: logger)
+            return makeRedisRequestedStore(logger: logger, fallback: baseStore)
         }
     }
 
-    private static func makeRedisRequestedStore(logger: Logger) -> any AuthRateLimitEvaluating {
+    private static func makeRedisRequestedStore(
+        logger: Logger,
+        fallback: AuthRateLimitStore
+    ) -> any AuthRateLimitEvaluating {
         guard let config = AuthRateLimitRedisConfiguration.fromEnvironment() else {
             logger.warning(
                 "AUTH_RATE_LIMIT_BACKEND=redis requested without AUTH_RATE_LIMIT_REDIS_URL; falling back to in-memory store",
@@ -75,7 +87,7 @@ enum AuthRateLimitBackendSelector {
                     "auth_rate_limit_backend_reason": .string("missing_redis_url")
                 ]
             )
-            return AuthRateLimitStore()
+            return fallback
         }
 
         logger.warning(
@@ -88,6 +100,9 @@ enum AuthRateLimitBackendSelector {
             ]
         )
 
-        return RedisDeferredAuthRateLimitStore(keyPrefix: config.keyPrefix)
+        return RedisDeferredAuthRateLimitStore(
+            keyPrefix: config.keyPrefix,
+            fallback: fallback
+        )
     }
 }
