@@ -323,6 +323,12 @@ enum AppConfig {
             static var emitBypassReasonHeaders: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
             }
+
+            /// Emits policy-source headers (`default`/`exact`/`prefix`/`exempt`) for auth-limiter responses.
+            /// Defaults false to preserve existing response header shapes unless explicitly enabled.
+            static var emitPolicyHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
+            }
         }
 
         /// Maximum number of concurrently active sessions per user.

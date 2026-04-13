@@ -518,6 +518,127 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 observability rollout remains in progress with expanded deterministic header-shape validation. | Added matrix tests for all combinations of bypass/reason flags on exempt routes for both auth and global limiters. |
 | finished | D7 bypass observability contract now has explicit four-state combination proofs and cleaned middleware helper flow. | Added helper-based header emission paths and regression tests proving expected header shape for every flag combination while preserving non-exempt/disabled non-leakage guarantees. |
 
+## Round signal updates (2026-04-13, auth limiter policy-source observability + normalized policy matching pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter implementation was added; auth/global selector paths remain in-memory/deferred behavior. |
+| in_progress | D7 auth limiter observability rollout remains in progress with optional policy-source diagnostics. | Added config-gated policy-source headers (`X-Auth-RateLimit-Policy`, `X-Auth-RateLimit-Policy-Path`) and normalized policy matching for exact/prefix/default/exempt resolution. |
+| finished | D7 policy-source telemetry and normalized policy parsing/matching are now regression-proven without default header drift. | Added config and middleware tests proving default header compatibility (no policy headers unless enabled), exact/prefix/default/exempt policy-source emission, throttled `429` contract stability, and normalized path matching for trailing slash and missing leading slash policy entries. |
+
+## Round non-breakage proof checklist (2026-04-13, auth limiter policy-source observability + normalization)
+
+- [x] Added regression tests proving default behavior remains unchanged when `AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS` is unset.
+- [x] Added regression tests proving policy-source headers are emitted only when explicitly enabled and are stable across exact/prefix/default/exempt flows.
+- [x] Added throttled-response regression proving `429` payload/header contract (`auth_rate_limit_exceeded`, `Retry-After`) remains intact while policy headers are opt-in.
+- [x] Added parser normalization coverage proving policy entries with missing leading slashes and trailing slashes normalize safely.
+- [x] Added wildcard safety regression proving wildcard-only policy entries remain ignored and do not disable limiter enforcement.
+- [x] Added trailing-slash route regression proving normalized exact-policy matching does not reintroduce path-fragment drift.
+- [x] Added AppConfig parsing tests proving new policy-header flag defaults false and respects bool aliases (`1/yes/on`, `0/no/off`).
+
+## Round signal updates (2026-04-13, auth prefix-policy determinism + boundary hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter implementation landed; backend selector still routes to in-memory/deferred stores. |
+| in_progress | D7 auth limiter policy observability rollout remains in progress with deterministic prefix matching hardening. | Added deterministic longest-prefix policy resolution and segment-aware wildcard prefix matching (`/path/*`) to prevent sibling-prefix drift. |
+| finished | D7 auth policy parser/matcher safety is now regression-proven for prefix specificity and boundary isolation without default behavior drift. | Added middleware + wiring tests proving most-specific prefix precedence, sibling route non-leakage (`/auth/login/*` does not capture `/auth/login-helper`), base-path inclusion semantics, and unchanged default/payload contracts. |
+
+## Round non-breakage proof checklist (2026-04-13, auth prefix-policy determinism + boundary hardening)
+
+- [x] Added regression tests proving longest prefix policy wins deterministically when multiple prefix rules match.
+- [x] Added regression tests proving segment wildcard rules (`/auth/login/*`) do not leak to sibling-prefix routes (`/auth/login-helper`).
+- [x] Added regression tests proving segment wildcard rules still include the base route path (`/auth/login`) for backwards-safe endpoint grouping.
+- [x] Preserved default header/payload contracts: rate-limit error body and `Retry-After` semantics remain unchanged.
+- [x] Kept policy observability default-off behavior intact; policy headers are still emitted only when explicitly enabled.
+- [x] Added parser normalization regression coverage for wildcard suffix normalization (`/path/*`) while rejecting wildcard-only entries.
+
+## Round signal updates (2026-04-13, auth method-qualified policy matching pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis storage adapter/client implementation landed in this pass; limiter backends remain in-memory/deferred for rollout safety. |
+| in_progress | D7 auth limiter rollout is in progress with method-qualified policy controls for safer endpoint tuning. | Added parser + matcher support for `METHOD:/path` and `METHOD:/path/*` auth policies with deterministic precedence over method-agnostic rules. |
+| finished | D7 method-aware policy selection is regression-proven without default behavior drift. | Added middleware + wiring tests proving method-specific exact/prefix precedence, header observability emits method-qualified policy paths when enabled, and method-agnostic fallback continues unchanged for non-matching methods. |
+
+## Round non-breakage proof checklist (2026-04-13, auth method-qualified policy matching)
+
+- [x] Added parser tests for method-qualified policy entries (`POST:/auth/login`, `GET:/auth/login/*`) and normalization behavior.
+- [x] Added parser regression proving invalid method tokens (e.g., `P0ST`) are treated as path text rather than silently enabling method-specific logic.
+- [x] Added middleware regression proving method-specific exact policies apply only to matching HTTP methods and preserve method-agnostic fallback.
+- [x] Added middleware regression proving method-specific prefix policies apply only to matching HTTP methods and do not alter non-matching method budgets.
+- [x] Added policy precedence regression proving method-specific entries win over method-agnostic entries for the same path.
+- [x] Added wiring tests proving `X-Auth-RateLimit-Policy-Path` emits method-qualified keys when policy headers are enabled.
+- [x] Preserved existing throttling payload/header contracts (`auth_rate_limit_exceeded`, `Retry-After`, remaining/reset headers) while extending match resolution.
+
+## Round signal updates (2026-04-13, auth policy preparse + method-fallback hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No distributed Redis storage implementation landed in this pass; limiter backend behavior remains in-memory/deferred. |
+| in_progress | D7 auth limiter matching rollout remains in progress with request-path compute reductions and method-fallback hardening. | Middleware now pre-parses policy keys at initialization and reuses parsed entries per request; method-specific policies now have explicit regression coverage for method-agnostic fallback paths. |
+| finished | D7 policy matching safety/performance hardening is regression-proven without contract drift. | Added tests proving method-agnostic exact/prefix fallback for non-matching methods and preserved policy-header output correctness for fallback paths. |
+
+## Round non-breakage proof checklist (2026-04-13, auth policy preparse + method-fallback hardening)
+
+- [x] Pre-parsed policy entries are computed once during middleware initialization to avoid repeated key parsing per request.
+- [x] Added middleware tests proving non-matching methods correctly fall back to method-agnostic exact/prefix policies.
+- [x] Added wiring tests proving fallback policy-path headers remain stable (`/auth/login`, `/auth/signup/*`) when method-specific rules do not apply.
+- [x] Preserved existing auth limiter error payload + retry header contracts on throttled paths.
+- [x] Kept policy header emission opt-in only (`AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS`), preserving default response header behavior.
+- [x] Added parser normalization regressions for lowercase/whitespace method policy entries (`post : /auth/login`) to confirm canonical key output.
+- [x] Added specificity regressions proving the most-specific method-qualified prefix (`POST:/auth/signup/*`) wins over broader method-qualified and method-agnostic prefix entries.
+
+## Round signal updates (2026-04-13, auth checklist integrity automation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis storage adapter implementation was introduced in this round. |
+| in_progress | D7 rollout governance remains in progress with automated checklist-discipline enforcement. | Added `tools/phase_a/check_auth_checklist_integrity.py` to validate signal-state completeness and non-breakage proof pairing for each round update. |
+| finished | Checklist proof-format enforcement is now codified and executable for each coding pass. | New validator now fails when required signal states are missing, proof checklists are missing/orphaned, or proof lists have no checked items; README wiring documents usage in local flow. |
+
+## Round non-breakage proof checklist (2026-04-13, auth checklist integrity automation)
+
+- [x] Added an executable integrity checker that verifies every round has all three required signal states (`unstarted`, `in_progress`, `finished`).
+- [x] Added validator rules that require each round signal section to have a matching round non-breakage proof checklist.
+- [x] Added validator rules that require proof checklists to include checked items so “prove non-breakage” is explicit and machine-checkable.
+- [x] Added CLI support for both human-readable and JSON reports to simplify local and CI auditing.
+- [x] Updated `tools/phase_a/README.md` recommended workflow to include the new checklist-integrity guard command.
+
+## Round signal updates (2026-04-13, checklist validator unit-test coverage pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | This round focused on checklist tooling verification; no Redis backend adapter code was added. |
+| in_progress | Auth rollout evidence automation remains in progress with stronger validator confidence controls. | Added comprehensive unit tests for checklist validator pass/fail behaviors across latest/all scope modes and violation classes. |
+| finished | Checklist-integrity validator is now regression-tested and documented for repeatable use. | Added `unittest` coverage for required signal-state enforcement, proof checklist requirements, checked-item requirements, and orphan behavior; README now includes test-run command. |
+
+## Round non-breakage proof checklist (2026-04-13, checklist validator unit-test coverage)
+
+- [x] Added a dedicated validator test module covering happy-path and negative-path checklist parsing/validation scenarios.
+- [x] Added tests proving missing signal states and unexpected signal labels fail deterministically.
+- [x] Added tests proving missing/empty/unchecked proof checklist states fail deterministically.
+- [x] Added tests proving `--scope latest` and `--scope all` behavior diverges as intended for historical orphan handling.
+- [x] Added README test command wiring so checklist tooling can be regression-tested as part of local workflow.
+
+## Round signal updates (2026-04-13, checklist template + date-gate automation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No limiter backend Redis adapter work was introduced in this round. |
+| in_progress | Checklist automation rollout is in progress with stronger “fresh round” enforcement controls. | Added validator support for latest-round date gating (`--require-latest-date`) and round-template generation (`--print-template`). |
+| finished | Checklist validator now includes template generation and date-validation regression coverage with executable tests. | Added validator unit tests for date extraction, template rendering, and latest-round date-match/mismatch behavior; README includes command wiring for template and date-gate flows. |
+
+## Round non-breakage proof checklist (2026-04-13, checklist template + date-gate automation)
+
+- [x] Added template generation command to produce consistent round signal/proof markdown scaffolding.
+- [x] Added latest-round date validation support to prevent stale checklist-round updates.
+- [x] Added unit tests proving date extraction and latest-round date-match/mismatch behavior.
+- [x] Added unit tests proving template rendering includes required signal states and proof checklist sections.
+- [x] Updated README documentation so new validator commands are reproducible in local workflow.
+- [x] Added CLI support for `--print-template` with `--template-date` and `--template-label` to minimize manual checklist-format drift.
+- [x] Added CLI support for `--require-latest-date today` to gate commits on current-date round updates when desired.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
