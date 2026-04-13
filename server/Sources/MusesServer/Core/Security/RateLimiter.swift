@@ -175,12 +175,27 @@ enum GlobalRateLimitBackend: Equatable {
 struct GlobalRateLimitRedisConfiguration: Equatable {
     let url: String
     let keyPrefix: String
+    let connectTimeoutSeconds: TimeInterval
+    let readTimeoutSeconds: TimeInterval
+    let writeTimeoutSeconds: TimeInterval
+    let failureThreshold: Int
+    let failureCooldownSeconds: TimeInterval
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
+    static let defaultConnectTimeoutSeconds: TimeInterval = 2
+    static let defaultReadTimeoutSeconds: TimeInterval = 2
+    static let defaultWriteTimeoutSeconds: TimeInterval = 2
+    static let defaultFailureThreshold = 3
+    static let defaultFailureCooldownSeconds: TimeInterval = 5
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
-        keyPrefix: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX")
+        keyPrefix: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX"),
+        connectTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_CONNECT_TIMEOUT_SECONDS"),
+        readTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_READ_TIMEOUT_SECONDS"),
+        writeTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS"),
+        failureThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_THRESHOLD"),
+        failureCooldownSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -190,7 +205,56 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nonEmpty ?? defaultKeyPrefix
 
-        return GlobalRateLimitRedisConfiguration(url: rawURL, keyPrefix: normalizedPrefix)
+        return GlobalRateLimitRedisConfiguration(
+            url: rawURL,
+            keyPrefix: normalizedPrefix,
+            connectTimeoutSeconds: normalizedTimeout(
+                connectTimeoutSeconds,
+                fallback: defaultConnectTimeoutSeconds
+            ),
+            readTimeoutSeconds: normalizedTimeout(
+                readTimeoutSeconds,
+                fallback: defaultReadTimeoutSeconds
+            ),
+            writeTimeoutSeconds: normalizedTimeout(
+                writeTimeoutSeconds,
+                fallback: defaultWriteTimeoutSeconds
+            ),
+            failureThreshold: normalizedInteger(
+                failureThreshold,
+                fallback: defaultFailureThreshold
+            ),
+            failureCooldownSeconds: normalizedTimeout(
+                failureCooldownSeconds,
+                fallback: defaultFailureCooldownSeconds
+            )
+        )
+    }
+
+    private static func normalizedTimeout(
+        _ raw: String?,
+        fallback: TimeInterval
+    ) -> TimeInterval {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let seconds = TimeInterval(value),
+              seconds > 0
+        else {
+            return fallback
+        }
+        return max(0.1, seconds)
+    }
+
+    private static func normalizedInteger(
+        _ raw: String?,
+        fallback: Int
+    ) -> Int {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Int(value),
+              parsed > 0
+        else {
+            return fallback
+        }
+        return parsed
     }
 }
 
@@ -200,21 +264,67 @@ private extension String {
     }
 }
 
-actor RedisDeferredGlobalRateLimitStore: GlobalRateLimitEvaluating {
+actor RedisGlobalRateLimitStore: GlobalRateLimitEvaluating {
     private let fallback: InMemoryRateLimitStore
     private let keyPrefix: String
+    private let runtimeClient: RedisRuntimeClient
+    private let endpoint: RedisRuntimeEndpoint?
+    private let throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration
 
     init(
         keyPrefix: String = GlobalRateLimitRedisConfiguration.defaultKeyPrefix,
-        fallback: InMemoryRateLimitStore = InMemoryRateLimitStore()
+        endpoint: RedisRuntimeEndpoint?,
+        fallback: InMemoryRateLimitStore = InMemoryRateLimitStore(),
+        runtimeClient: RedisRuntimeClient = .shared,
+        throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration = .disabled
     ) {
         self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
+        self.runtimeClient = runtimeClient
+        self.endpoint = endpoint
+        self.throttleCooldown = throttleCooldown
     }
 
     func evaluate(key: String, limit: Int, windowSeconds: Int, now: Date) async -> RateLimitDecision {
         let scoped = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
-        return await fallback.evaluate(key: scoped, limit: limit, windowSeconds: windowSeconds, now: now)
+        guard let endpoint else {
+            return await fallback.evaluate(key: scoped, limit: limit, windowSeconds: windowSeconds, now: now)
+        }
+
+        let effectiveLimit = max(1, limit)
+        let window = max(1, windowSeconds)
+        let cooldownKey = "\(scoped):cooldown"
+        let streakKey = "\(scoped):streak"
+
+        do {
+            let result = try await RedisRateLimitScriptEngine.evaluate(
+                runtimeClient: runtimeClient,
+                endpoint: endpoint,
+                bucketKey: scoped,
+                streakKey: streakKey,
+                cooldownKey: cooldownKey,
+                limit: effectiveLimit,
+                windowSeconds: window,
+                cooldownThreshold: throttleCooldown.threshold,
+                cooldownSeconds: Int(throttleCooldown.cooldownSeconds.rounded(.up))
+            )
+
+            if result.allowed == false {
+                return RateLimitDecision(
+                    allowed: false,
+                    remaining: 0,
+                    resetAt: now.addingTimeInterval(TimeInterval(result.resetAfterSeconds))
+                )
+            }
+
+            return RateLimitDecision(
+                allowed: true,
+                remaining: result.remaining,
+                resetAt: now.addingTimeInterval(TimeInterval(result.resetAfterSeconds))
+            )
+        } catch {
+            return await fallback.evaluate(key: scoped, limit: effectiveLimit, windowSeconds: window, now: now)
+        }
     }
 
     func cleanup(olderThan cutoff: Date, windowSeconds: Int) async {
@@ -279,19 +389,40 @@ enum GlobalRateLimiterStoreSelector {
         }
 
         logger.warning(
-            "Global Redis limiter backend requested; adapter is deferred and currently mirrors in-memory behavior",
+            "Global Redis limiter backend requested; using native socket RESP adapter",
             metadata: [
                 "global_rate_limit_backend": .string("redis"),
-                "global_rate_limit_backend_effective": .string("redis_deferred"),
+                "global_rate_limit_backend_effective": .string("redis_socket_adapter"),
                 "global_rate_limit_redis_url": .string(config.url),
                 "global_rate_limit_redis_key_prefix": .string(config.keyPrefix),
+                "global_rate_limit_redis_connect_timeout_seconds": .string(String(config.connectTimeoutSeconds)),
+                "global_rate_limit_redis_read_timeout_seconds": .string(String(config.readTimeoutSeconds)),
+                "global_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds)),
+                "global_rate_limit_redis_failure_threshold": .string(String(config.failureThreshold)),
+                "global_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds)),
                 "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
                 "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
             ]
         )
-        return RedisDeferredGlobalRateLimitStore(
+        return RedisGlobalRateLimitStore(
             keyPrefix: config.keyPrefix,
-            fallback: fallback
+            endpoint: try? RedisRuntimeEndpoint.parse(
+                url: config.url,
+                connectTimeout: config.connectTimeoutSeconds,
+                readTimeout: config.readTimeoutSeconds,
+                writeTimeout: config.writeTimeoutSeconds
+            ),
+            fallback: fallback,
+            runtimeClient: RedisRuntimeClient(
+                failurePolicy: RedisRuntimeClient.FailurePolicy(
+                    consecutiveFailureThreshold: config.failureThreshold,
+                    cooldownSeconds: config.failureCooldownSeconds
+                )
+            ),
+            throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.RateLimit.throttleCooldownSeconds
+            )
         )
     }
 }
