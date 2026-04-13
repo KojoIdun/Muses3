@@ -13,6 +13,7 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
         super.tearDown()
     }
 
@@ -27,6 +28,7 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
 
         XCTAssertTrue(AppConfig.RateLimit.enabled)
         XCTAssertEqual(AppConfig.RateLimit.defaultLimitPerWindow, 120)
@@ -193,6 +195,32 @@ final class AppConfigGlobalRateLimitTests: XCTestCase {
     func testGlobalRateLimitBypassHeaderEmissionFallsBackForUnknownValue() {
         setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "maybe", 1)
         XCTAssertFalse(AppConfig.RateLimit.emitBypassHeaders)
+    }
+
+    func testGlobalRateLimitBypassReasonHeaderEmissionDefaultsFalse() {
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testGlobalRateLimitBypassReasonHeaderEmissionParsesBooleanValues() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
+        XCTAssertTrue(AppConfig.RateLimit.emitBypassReasonHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "false", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testGlobalRateLimitBypassReasonHeaderEmissionParsesAliases() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "on", 1)
+        XCTAssertTrue(AppConfig.RateLimit.emitBypassReasonHeaders)
+
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "0", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testGlobalRateLimitBypassReasonHeaderEmissionFallsBackForUnknownValue() {
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "maybe", 1)
+        XCTAssertFalse(AppConfig.RateLimit.emitBypassReasonHeaders)
     }
 
 }

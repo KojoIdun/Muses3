@@ -29,6 +29,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
         super.tearDown()
     }
 
@@ -298,6 +299,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
 
         XCTAssertFalse(AppConfig.Auth.RateLimit.enabled)
         XCTAssertEqual(AppConfig.Auth.RateLimit.maxRequests, 10)
@@ -484,6 +486,32 @@ final class AppConfigAuthTests: XCTestCase {
     func testAuthRateLimitBypassHeaderEmissionAcceptsOnAlias() {
         setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "on", 1)
         XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassHeaders)
+    }
+
+    func testAuthRateLimitBypassReasonHeaderEmissionDefaultsFalse() {
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitBypassReasonHeaderEmissionParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "false", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitBypassReasonHeaderEmissionParsesAliases() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "yes", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "off", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitBypassReasonHeaderEmissionFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "sometimes", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
     }
 
 }

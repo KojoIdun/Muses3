@@ -44,6 +44,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             let response = try await next.respond(to: req)
             if AppConfig.Auth.RateLimit.emitBypassHeaders {
                 response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass", value: "true")
+                if AppConfig.Auth.RateLimit.emitBypassReasonHeaders {
+                    response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass-Reason", value: "exempt_path")
+                }
             }
             return response
         }

@@ -16,6 +16,7 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
         super.tearDown()
     }
 
@@ -465,6 +466,7 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
     func testBypassHeaderNotEmittedWhenLimiterDisabled() async throws {
         setenv("AUTH_RATE_LIMIT_ENABLED", "false", 1)
         setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
         setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "/auth/login", 1)
 
         let app = Application(.testing)
@@ -479,6 +481,81 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
             XCTAssertEqual(response.status, .ok)
             XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Bypass"))
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Bypass-Reason"))
+        })
+    }
+
+    func testExemptPathDoesNotEmitBypassReasonHeaderByDefault() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "/auth/login", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Bypass"), "true")
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Bypass-Reason"))
+        })
+    }
+
+    func testExemptPathEmitsBypassReasonHeaderWhenEnabled() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "/auth/login", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Bypass"), "true")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Bypass-Reason"), "exempt_path")
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Remaining"))
+        })
+    }
+
+    func testExemptPathDoesNotEmitBypassReasonWhenBypassHeaderDisabled() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "/auth/login", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS", "false", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Bypass"))
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Bypass-Reason"))
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Remaining"))
         })
     }
 

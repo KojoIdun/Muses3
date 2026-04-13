@@ -6,6 +6,9 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             let response = try await next.respond(to: request)
             if AppConfig.RateLimit.enabled, isExempt(path: request.url.path), AppConfig.RateLimit.emitBypassHeaders {
                 response.headers.replaceOrAdd(name: "X-RateLimit-Bypass", value: "true")
+                if AppConfig.RateLimit.emitBypassReasonHeaders {
+                    response.headers.replaceOrAdd(name: "X-RateLimit-Bypass-Reason", value: "exempt_path")
+                }
             }
             return response
         }

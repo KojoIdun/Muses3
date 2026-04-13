@@ -323,6 +323,12 @@ enum AppConfig {
             static var emitBypassHeaders: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS"), defaultValue: false)
             }
+
+            /// Emits explicit bypass reason headers for exempt auth paths.
+            /// Defaults false so existing header contracts remain unchanged unless opted in.
+            static var emitBypassReasonHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
+            }
         }
 
         /// Maximum number of concurrently active sessions per user.
@@ -479,6 +485,12 @@ enum AppConfig {
         /// Defaults false to preserve existing response headers by default.
         static var emitBypassHeaders: Bool {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS"), defaultValue: false)
+        }
+
+        /// Emits explicit bypass reason headers for global exempt paths.
+        /// Defaults false so existing response header shape remains unchanged unless enabled.
+        static var emitBypassReasonHeaders: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
         }
     }
 

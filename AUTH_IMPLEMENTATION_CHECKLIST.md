@@ -467,3 +467,21 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Extended boolean-alias parsing tests for global bypass-header config (`1/yes/on` and `0/no/off`) to prove parser compatibility with existing `AppConfig.parseBool` conventions.
 - [x] Added mutation-safety regression for invalid exempt wildcard config (`*`) proving bypass header is not emitted and limiter enforcement remains deterministic.
 - [x] Added forwarded-header coexistence regression proving bypass observability does not alter subject-key limiter behavior.
+- Round proof (2026-04-12): Added optional bypass-reason observability headers for auth/global exempt paths, gated behind dedicated config flags to preserve default header contracts.
+
+## Round signal updates (2026-04-12, auth/global bypass-reason observability parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed Redis persistence rollout remains unstarted for concrete multi-node counters. | No Redis adapter implementation was added; selector paths remain in-memory/deferred behavior for this round. |
+| in_progress | D7 observability rollout remains in progress while optional diagnostics are expanded in config and middleware coverage. | Added config-gated bypass-reason header support for auth/global middleware and expanded SOC2 config/wiring tests for default, alias parsing, and gated emission behavior. |
+| finished | D7 exempt-route observability now has parity for marker + reason headers without changing default API/header contracts. | New behavior emits `X-Auth-RateLimit-Bypass-Reason` / `X-RateLimit-Bypass-Reason` only when bypass marker headers are enabled and reason-header flags are explicitly enabled. |
+
+## Round non-breakage proof checklist (2026-04-12, bypass-reason observability parity)
+
+- [x] Added regression tests for both auth and global config parsing of bypass-reason flags (default false, bool values, alias handling, unknown fallback).
+- [x] Proved default compatibility: reason headers are absent when new flags are unset.
+- [x] Proved gating compatibility: reason headers are absent when bypass marker headers are disabled, even if reason flags are enabled.
+- [x] Proved exempt-path behavior: reason headers appear only on exempt-route responses when full observability is explicitly enabled.
+- [x] Proved enforced-route behavior: non-exempt success/429 responses continue without bypass marker/reason leakage.
+- [x] Preserved existing throttling payload contracts and header semantics for non-exempt paths.

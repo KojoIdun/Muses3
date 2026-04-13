@@ -715,3 +715,14 @@ For each phase, promotion requires:
 - Added boolean alias coverage for bypass-header config parsing so rollout env values align with existing app-config conventions (`true/false`, `1/0`, `yes/no`, `on/off`).
 - Added regression proving invalid wildcard-only exempt config does not create false-positive bypass observability markers.
 - Added regression proving forwarded-header subject derivation behavior remains unchanged by bypass observability settings.
+
+### Auth/global bypass-reason observability parity update (2026-04-12)
+
+- Added dedicated opt-in reason-header config flags:
+  - `AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS`
+  - `GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS`
+- Auth and global limiter middleware now emit reason headers (`...Bypass-Reason: exempt_path`) only when:
+  1) exempt-route bypass marker emission is enabled, and
+  2) reason-header emission is explicitly enabled.
+- Added config parsing regressions for defaults, aliases, and unknown-value fallback to preserve deterministic env behavior.
+- Added middleware wiring regressions proving no reason-header leakage on non-exempt or bypass-disabled paths, preserving existing response/header contracts by default.

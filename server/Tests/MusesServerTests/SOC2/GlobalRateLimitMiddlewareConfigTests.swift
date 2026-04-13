@@ -11,6 +11,7 @@ final class GlobalRateLimitMiddlewareConfigTests: XCTestCase {
         unsetenv("GLOBAL_RATE_LIMIT_SUBJECT_MODE")
         unsetenv("GLOBAL_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS")
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
         super.tearDown()
     }
 
@@ -474,6 +475,62 @@ final class GlobalRateLimitMiddlewareConfigTests: XCTestCase {
             XCTAssertEqual(response.status, .tooManyRequests)
             XCTAssertNil(response.headers.first(name: "X-RateLimit-Bypass"))
             XCTAssertNotNil(response.headers.first(name: "Retry-After"))
+        })
+    }
+
+    func testExemptPathDoesNotEmitBypassReasonHeaderByDefault() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        unsetenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "health", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-RateLimit-Bypass"), "true")
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Bypass-Reason"))
+        })
+    }
+
+    func testExemptPathEmitsBypassReasonHeaderWhenEnabled() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "health", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-RateLimit-Bypass"), "true")
+            XCTAssertEqual(response.headers.first(name: "X-RateLimit-Bypass-Reason"), "exempt_path")
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
+        })
+    }
+
+    func testBypassReasonNotEmittedWhenBypassHeaderDisabled() async throws {
+        setenv("GLOBAL_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("GLOBAL_RATE_LIMIT_PER_WINDOW", "1", 1)
+        setenv("GLOBAL_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("GLOBAL_RATE_LIMIT_EXEMPT_PATHS", "/health", 1)
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_HEADERS", "false", 1)
+        setenv("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "true", 1)
+
+        let app = makeApp()
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "health", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Bypass"))
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Bypass-Reason"))
+            XCTAssertNil(response.headers.first(name: "X-RateLimit-Remaining"))
         })
     }
 
