@@ -210,6 +210,16 @@ actor RedisRuntimeHealthMonitor {
                 logger: logger
             )
 
+            let runtimeSnapshot = await runtimeClient.runtimeSnapshot()
+            let monitorSnapshot = await snapshot(domain: domain, endpoint: endpoint)
+            RedisRuntimeGovernancePolicy.monitorDecision(
+                runtimeSnapshot: runtimeSnapshot,
+                monitorSnapshot: monitorSnapshot,
+                domain: domain,
+                logger: logger,
+                context: "background_monitor"
+            )
+
             let jitterRatio = policy.intervalJitterRatio
             let randomScale: Double
             if jitterRatio > 0 {
@@ -285,6 +295,7 @@ actor RedisRuntimeHealthMonitor {
                 ]
             )
         }
+
     }
 
     static func monitorKey(

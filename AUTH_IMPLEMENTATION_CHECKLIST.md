@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime health-monitor policy expansion (jitter/start-delay/transition history)**.
+- Next coding target: **D7 Redis runtime governance policy decisioning integration**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -263,6 +263,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; enhancements are limited to background monitor policy and diagnostics metadata.
 - [x] Monitor policy values are normalized and bounded to deterministic ranges (including jitter cap and history limits).
 - [x] Existing Redis fallback behavior and non-blocking startup semantics remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime governance policy integration pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance bootstrap work remains unstarted for runtime health decision computation. | Added dedicated governance policy types for severity/action/reasoning and wired them into self-test and health-monitor workflows. |
+| in_progress | D7 operational governance remains in progress with explicit runtime severity/action recommendation logic now centralized in system code. | Added governance evaluation that consumes runtime snapshots, monitor snapshots, and self-test reports to classify healthy/degraded/unhealthy states with deterministic reasons. |
+| finished | D7 now emits structured governance decisions during startup self-tests and background monitor cycles. | Self-test and monitor paths now call `RedisRuntimeGovernancePolicy` helpers and log severity/action metadata with domain-scoped context fields. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime governance policy integration pass)
+
+- [x] Request/response contracts remain unchanged; governance logic affects diagnostics logging only.
+- [x] Governance decisions are advisory and do not mutate limiter request-time allow/deny behavior.
+- [x] Existing fallback behavior (Redis failures → in-memory store) remains unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

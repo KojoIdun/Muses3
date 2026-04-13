@@ -69,6 +69,15 @@ enum RedisRuntimeSelfTestRunner {
             metadata: report.metadata
         )
 
+        let runtimeSnapshot = await runtimeClient.runtimeSnapshot()
+        RedisRuntimeGovernancePolicy.selfTestDecision(
+            runtimeSnapshot: runtimeSnapshot,
+            selfTestReport: report,
+            domain: domain,
+            logger: logger,
+            context: "startup_self_test"
+        )
+
         return report
     }
 
