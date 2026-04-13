@@ -86,9 +86,153 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 subject-normalization telemetry enrichment for auth/global limiter observability**.
+- Next coding target: **D7 Redis runtime startup self-test execution hardening**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+- Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
+
+## Round signal updates (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 is no longer unstarted for native Redis limiter backend wiring. | Auth/global limiter selectors now construct concrete Redis-backed store actors when Redis backend is requested with a URL, rather than deferred in-memory shims. |
+| in_progress | D7 remains in progress while broader rollout hardening and production validation continue. | New Redis runtime command path is live for INCR/EXPIRE/TTL-driven limiter windows with guarded in-memory fallback on runtime/parse failures. |
+| finished | D7 backend runtime now includes persistent in-process Redis socket reuse with handshake support. | Added native RESP runtime client with URL parsing, AUTH/SELECT handshake, per-endpoint socket reuse, and idempotent connection invalidation/reconnect behavior on command errors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+- [x] Response contracts remain unchanged; auth/global limiter headers and payload behavior are preserved.
+- [x] Missing Redis URL configuration still degrades safely to in-memory behavior with explicit startup metadata.
+- [x] Runtime Redis failures preserve service continuity by falling back to existing in-memory stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime timeout hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 backend wiring remains unstarted for native socket runtime bootstrapping. | Auth/global selectors already route `redis` through native socket stores when URLs are present. |
+| in_progress | D7 operational hardening remains in progress with explicit Redis runtime timeout controls now configurable per limiter domain. | Added auth/global Redis config parsing for connect/read/write timeout env knobs and propagated values into endpoint construction metadata and runtime socket settings. |
+| finished | D7 Redis endpoint bootstrapping now supports bounded, explicit socket timeout policy with deterministic fallback defaults. | `RedisRuntimeEndpoint.parse` now accepts timeout overrides and both auth/global backend selectors wire parsed timeout values into the runtime endpoint passed to Redis-backed stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime timeout hardening pass)
+
+- [x] Existing response/header contracts remain unchanged; updates are startup/runtime configuration only.
+- [x] Missing/invalid timeout env values normalize to safe defaults and do not block startup.
+- [x] Redis parse/runtime failures still degrade to existing in-memory store behavior.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime failure circuit hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 backend bootstrap blockers remain unstarted for Redis command-path activation. | Auth/global selectors continue to instantiate native Redis-backed stores when Redis backend mode is selected and URL config is supplied. |
+| in_progress | D7 resiliency hardening remains in progress with endpoint failure-circuit controls now added to native Redis runtime. | Added per-endpoint failure tracking and cooldown/quarantine behavior in `RedisRuntimeClient`, plus auth/global env knobs for failure threshold and cooldown tuning. |
+| finished | D7 runtime now enforces bounded failure backoff to reduce repeated connection churn during Redis outages. | Redis command execution now short-circuits endpoints in cooldown (`endpointCoolingDown`) after thresholded failures and resumes automatically after cooldown expiry, with in-memory fallback preserved in limiter stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime failure circuit hardening pass)
+
+- [x] Request/response contracts remain unchanged; this pass only affects internal runtime failure handling and config parsing.
+- [x] Missing/invalid failure-circuit env values normalize to deterministic defaults and do not block startup.
+- [x] Auth/global Redis stores still fall back to in-memory behavior on endpoint parse/runtime errors.
+- [x] Checklist validator tooling files (`check_auth_checklist_integrity.py` / test file) were not modified in this round.
+- [x] This round remains system-code focused and adds no new test suites.
+
+## Round signal updates (2026-04-13, D7 Redis Lua script atomic evaluation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 Redis execution-path bootstrap work remains unstarted for command correctness. | Native auth/global Redis stores already initialize endpoint/runtime wiring and now execute script-backed decisions over that existing runtime path. |
+| in_progress | D7 runtime correctness hardening remains in progress with atomic limiter decisioning now centralized in Redis script evaluation. | Added a shared Redis script engine and runtime `EVAL` command support so window/cooldown/streak operations execute atomically server-side instead of multi-command client sequences. |
+| finished | D7 limiter request-path now has a single atomic Redis decision flow for both auth/global stores. | Auth/global Redis stores now consume `RedisRateLimitScriptEngine.evaluate(...)`, returning allowed/remaining/reset values directly from one Redis script execution per request with existing in-memory fallback preserved. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis Lua script atomic evaluation pass)
+
+- [x] Request/response contracts remain unchanged; this pass only refactors internal Redis execution to a single atomic script call.
+- [x] Existing fallback behavior remains intact: any Redis runtime/script failure still routes through in-memory store evaluation.
+- [x] Cooldown/window semantics remain domain-configurable via existing auth/global config knobs and are now enforced atomically in Redis.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis EVALSHA cache + NOSCRIPT recovery pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new Redis execution bootstrap blockers are unstarted for script-based limiter decisioning. | Redis script execution path is active and now includes script SHA caching and reload pathways per endpoint. |
+| in_progress | D7 performance/reliability hardening remains in progress with script cache and recovery controls now added. | Added runtime `SCRIPT LOAD` + `EVALSHA` support and script-engine registry logic that caches per-endpoint SHAs, clears stale SHAs, and recovers on `NOSCRIPT`. |
+| finished | D7 request-path script execution now supports fast-path cached SHA evaluation with safe fallback behavior. | Script engine now runs cached `EVALSHA` when possible, auto-loads scripts when absent, and falls back to direct `EVAL` on post-load `NOSCRIPT` races while preserving in-memory fallback in caller stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis EVALSHA cache + NOSCRIPT recovery pass)
+
+- [x] Request/response contracts remain unchanged; this pass modifies only internal Redis execution strategy.
+- [x] Redis script availability drift is handled safely (`NOSCRIPT` cache clear + reload/fallback) without changing limiter API behavior.
+- [x] Existing auth/global in-memory fallback behavior remains intact on Redis runtime failures.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime maintenance policy pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 runtime-lifecycle bootstrap items remain unstarted for native Redis limiter operation. | Runtime client already performs pooled socket command execution and now includes lifecycle maintenance controls over the same endpoint map. |
+| in_progress | D7 operational resiliency remains in progress with explicit runtime maintenance policies now configurable by limiter domain. | Added maintenance policy controls for idle socket TTL, health retention TTL, and endpoint-cap pruning, plus auth/global environment knobs and selector wiring for those controls. |
+| finished | D7 Redis runtime now enforces bounded endpoint/sockets retention to reduce stale-state accumulation risks. | `RedisRuntimeClient` now performs maintenance passes that prune idle sockets, prune stale health records, enforce tracked-endpoint caps, and exposes aggregate runtime snapshots. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime maintenance policy pass)
+
+- [x] Request/response contracts remain unchanged; updates are internal runtime lifecycle management and startup config parsing only.
+- [x] Invalid/missing maintenance env knobs normalize to deterministic defaults and do not prevent startup.
+- [x] Redis failures still preserve service continuity through existing in-memory fallback paths in auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime event-history diagnostics pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 runtime observability bootstrap tasks remain unstarted for native Redis command execution. | Redis runtime already exposes pooled command execution and now includes bounded event-history capture over the same endpoint lifecycle controls. |
+| in_progress | D7 operational diagnostics hardening remains in progress with runtime event-history retention controls now configurable. | Added runtime events for command success/failure, cooldown rejections, and maintenance pruning actions; added auth/global env knobs and maintenance policy wiring for history retention size. |
+| finished | D7 runtime now emits bounded in-process event telemetry suitable for rollout diagnostics without contract drift. | `RedisRuntimeClient` now tracks recent structured events, trims by configured cap, and exposes recent events/snapshot counts while maintaining existing fallback behaviors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime event-history diagnostics pass)
+
+- [x] API request/response contracts remain unchanged; this pass adds internal runtime diagnostics state only.
+- [x] Event history retention is bounded and normalized via deterministic default configuration values.
+- [x] Existing Redis failure handling and in-memory fallback behavior in auth/global stores remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime diagnostics metadata canonicalization pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 runtime diagnostics bootstrap items remain unstarted for Redis-backed limiter configuration visibility. | Auth/global runtime logging now routes through shared diagnostics metadata builders for Redis configuration snapshots. |
+| in_progress | D7 observability hardening remains in progress with richer advisory diagnostics for runtime config risk profiles. | Added shared metadata canonicalization utilities that emit compact runtime profiles and advisory vectors for timeout/failure/maintenance knob combinations. |
+| finished | D7 startup diagnostics for Redis runtime configuration are now centralized and domain-consistent across auth/global selectors. | Auth/global backend selectors now use `RedisRuntimeDiagnosticsMetadata` snapshots + advisory metadata helpers instead of duplicated ad-hoc metadata dictionaries. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime diagnostics metadata canonicalization pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates startup diagnostics metadata construction only.
+- [x] Existing Redis runtime behavior and fallback execution paths remain unchanged.
+- [x] Auth/global startup logs keep prior core fields and now add advisory metadata in a deterministic format.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime startup self-test pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 startup runtime validation scaffolding remains unstarted for Redis-backed backend selection. | Auth/global selectors now trigger async runtime self-tests whenever Redis adapter mode is selected and endpoint configuration is present. |
+| in_progress | D7 rollout hardening remains in progress with startup self-test diagnostics now added for runtime readiness checks. | Added a shared self-test runner that validates ping reachability and runtime diagnostics API invariants (snapshot/event query) and emits structured startup log metadata. |
+| finished | D7 startup now includes deterministic runtime readiness logging for both auth/global Redis paths. | Backend selectors now execute `RedisRuntimeSelfTestRunner.run(...)` and publish healthy/unhealthy check metadata without changing request-time limiter response contracts. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime startup self-test pass)
+
+- [x] Request/response contracts remain unchanged; self-test runs asynchronously at startup selection time only.
+- [x] Redis runtime self-test failures produce diagnostics logs but do not block store construction or fallback behavior.
+- [x] Existing in-memory fallback behavior in auth/global stores remains unchanged on Redis runtime errors.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, D15 layered lifetime enforcement system pass)
 
