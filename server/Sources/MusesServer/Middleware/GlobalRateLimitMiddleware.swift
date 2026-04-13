@@ -3,6 +3,8 @@ import Vapor
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     private let policyResolver: GlobalRateLimitPolicyResolver
     private let diagnosticsLogger: Logger
+    private let exemptPatterns: [RateLimitPathMatcher.Pattern]
+    private let exemptSummary: RateLimitPathMatcher.ParseSummary
 
     init(
         policyResolver: GlobalRateLimitPolicyResolver = .fromEnvironment(),
@@ -10,12 +12,15 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     ) {
         self.policyResolver = policyResolver
         self.diagnosticsLogger = diagnosticsLogger
+        let configuredExemptPaths = AppConfig.RateLimit.exemptPaths
+        self.exemptPatterns = RateLimitPathMatcher.parsePatterns(configuredExemptPaths)
+        self.exemptSummary = RateLimitPathMatcher.parseSummary(configuredExemptPaths)
         emitPolicyDiagnostics()
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         let limiterEnabled = AppConfig.RateLimit.enabled
-        let normalizedPath = normalizePath(request.url.path)
+        let normalizedPath = RateLimitPathMatcher.normalizePath(request.url.path)
         let method = request.method.string.uppercased()
         let exemptPath = isExempt(path: normalizedPath)
         let selection = policyResolver.selection(
@@ -155,39 +160,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     }
 
     private func isExempt(path: String) -> Bool {
-        let normalizedPath = normalizePath(path)
-
-        for exempt in AppConfig.RateLimit.exemptPaths {
-            if exempt.hasSuffix("*") {
-                let prefix = normalizePath(String(exempt.dropLast()))
-                if normalizedPath.hasPrefix(prefix) {
-                    return true
-                }
-                continue
-            }
-
-            if normalizePath(exempt) == normalizedPath {
-                return true
-            }
-        }
-
-        return false
-    }
-
-    private func normalizePath(_ raw: String) -> String {
-        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.isEmpty { return "/" }
-        if value.hasPrefix("/") == false {
-            value = "/\(value)"
-        }
-
-        if value.count > 1 {
-            while value.hasSuffix("/") {
-                value.removeLast()
-            }
-        }
-
-        return value
+        RateLimitPathMatcher.isExempt(path: path, patterns: exemptPatterns)
     }
 
     private func rateLimitSubject(for request: Request) -> String {
@@ -237,7 +210,8 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     private func emitPolicyDiagnostics() {
         RateLimitPolicyDiagnosticsReporter.logGlobalStartup(
             logger: diagnosticsLogger,
-            resolver: policyResolver
+            resolver: policyResolver,
+            extra: RateLimitPathMatcher.metadata(namespace: "global", summary: exemptSummary)
         )
         RateLimitRuntimeSafeguardsReporter.logGlobalStartup(logger: diagnosticsLogger)
     }

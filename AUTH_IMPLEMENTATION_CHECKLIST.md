@@ -86,9 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 startup diagnostics drift-detection hardening for auth/global policy metadata**.
+- Next coding target: **D7 shared exempt-path matcher extraction for auth/global limiter middleware**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+
+## Round signal updates (2026-04-13, shared exempt-path matcher pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Redis mode continues to run through deferred in-memory shims; no native distributed Redis limiter adapter landed in this pass. |
+| in_progress | D7 runtime hardening remains in progress with middleware path-matching behavior now centralized for auth/global exempt rules. | Added a shared path matcher utility and wired auth/global middleware to parse and evaluate exempt patterns through one deterministic implementation. |
+| finished | D7 exempt-path observability metadata is now unified for startup diagnostics across auth/global middleware. | Middleware startup diagnostics now include shared exempt-pattern parse summary metadata (accepted/ignored/duplicate/exact/prefix counts) via the common matcher utility. |
+
+### Non-breakage proof checklist (2026-04-13, shared exempt-path matcher pass)
+
+- [x] Request-time rate-limit decision contracts are unchanged; only exempt-pattern parsing/matching implementation was centralized.
+- [x] Existing response header/payload contracts remain unchanged because response composer logic was not modified.
+- [x] Auth/global middleware still support exact and wildcard-prefix exempt routes; matcher is segment-aware for wildcard prefix behavior.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused (no new test-suite expansion).
 
 ## Round signal updates (2026-04-13, policy diagnostics drift-detection pass)
 

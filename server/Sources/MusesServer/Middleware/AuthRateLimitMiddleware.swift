@@ -57,6 +57,8 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     private let policyDiagnostics: PolicyDiagnostics
     private let resolverDiagnosticsMetadata: [String: String]
     private let policyResolverDiagnosticsSource: AuthRateLimitPolicyResolver?
+    private let exemptPatterns: [RateLimitPathMatcher.Pattern]
+    private let exemptSummary: RateLimitPathMatcher.ParseSummary
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
@@ -76,6 +78,15 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         )
         self.resolverDiagnosticsMetadata = [:]
         self.policyResolverDiagnosticsSource = nil
+        self.exemptPatterns = []
+        self.exemptSummary = RateLimitPathMatcher.ParseSummary(
+            total: 0,
+            accepted: 0,
+            duplicates: 0,
+            exact: 0,
+            prefix: 0,
+            ignored: 0
+        )
     }
 
     init(
@@ -100,6 +111,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             .merging(resolver.snapshotMetadata()) { _, newValue in newValue }
             .merging(resolver.methodDistributionMetadata()) { _, newValue in newValue }
         self.policyResolverDiagnosticsSource = resolver
+        let configuredExemptPaths = AppConfig.Auth.RateLimit.exemptPaths
+        self.exemptPatterns = RateLimitPathMatcher.parsePatterns(configuredExemptPaths)
+        self.exemptSummary = RateLimitPathMatcher.parseSummary(configuredExemptPaths)
         self.emitPolicyDiagnostics()
     }
 
@@ -263,21 +277,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     private func isExempt(path normalizedPath: String) -> Bool {
-        for exempt in AppConfig.Auth.RateLimit.exemptPaths {
-            if exempt.hasSuffix("*") {
-                let prefix = normalizePath(String(exempt.dropLast()))
-                if normalizedPath.hasPrefix(prefix) {
-                    return true
-                }
-                continue
-            }
-
-            if normalizePath(exempt) == normalizedPath {
-                return true
-            }
-        }
-
-        return false
+        RateLimitPathMatcher.isExempt(path: normalizedPath, patterns: exemptPatterns)
     }
 
     private func normalizePath(_ raw: String) -> String {
@@ -550,6 +550,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             "auth_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.Auth.RateLimit.throttleCooldownThreshold)),
             "auth_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.Auth.RateLimit.throttleCooldownSeconds)))
         ]
+        for (key, value) in RateLimitPathMatcher.metadata(namespace: "auth", summary: exemptSummary) {
+            metadata[key] = .string(value)
+        }
 
         for (key, value) in resolverDiagnosticsMetadata {
             metadata[key] = .string(value)
