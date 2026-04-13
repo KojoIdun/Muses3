@@ -80,8 +80,13 @@ actor AuthRateLimitStore: AuthRateLimitEvaluating { // Actor guarantees only one
 /// runtime limiter behavior in environments that have not rolled out Redis yet.
 actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
     private let fallback: AuthRateLimitStore
+    private let keyPrefix: String
 
-    init(fallback: AuthRateLimitStore = AuthRateLimitStore()) {
+    init(
+        keyPrefix: String = AuthRateLimitRedisConfiguration.defaultKeyPrefix,
+        fallback: AuthRateLimitStore = AuthRateLimitStore()
+    ) {
+        self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
     }
 
@@ -91,8 +96,9 @@ actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
         windowSeconds: TimeInterval,
         now: Date
     ) async -> AuthRateLimitDecision {
+        let scoped = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
         await fallback.evaluate(
-            key: key,
+            key: scoped,
             maxRequests: maxRequests,
             windowSeconds: windowSeconds,
             now: now

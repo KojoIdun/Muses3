@@ -146,6 +146,64 @@ final class GlobalRateLimiterBackendSelectionTests: XCTestCase {
         XCTAssertFalse(second.allowed)
     }
 
+    func testDeferredRedisStoreWithSamePrefixSharesBudgetForSameRawKey() async {
+        let sharedFallback = InMemoryRateLimitStore()
+        let storeA = RedisDeferredGlobalRateLimitStore(
+            keyPrefix: "tenant:a",
+            fallback: sharedFallback
+        )
+        let storeB = RedisDeferredGlobalRateLimitStore(
+            keyPrefix: "tenant:a",
+            fallback: sharedFallback
+        )
+
+        let now = Date()
+        let first = await storeA.evaluate(
+            key: "ip:10.0.0.1",
+            limit: 1,
+            windowSeconds: 60,
+            now: now
+        )
+        let second = await storeB.evaluate(
+            key: "ip:10.0.0.1",
+            limit: 1,
+            windowSeconds: 60,
+            now: now
+        )
+
+        XCTAssertTrue(first.allowed)
+        XCTAssertFalse(second.allowed)
+    }
+
+    func testDeferredRedisStoreWithDifferentPrefixIsolatesBudgetForSameRawKey() async {
+        let sharedFallback = InMemoryRateLimitStore()
+        let storeA = RedisDeferredGlobalRateLimitStore(
+            keyPrefix: "tenant:a",
+            fallback: sharedFallback
+        )
+        let storeB = RedisDeferredGlobalRateLimitStore(
+            keyPrefix: "tenant:b",
+            fallback: sharedFallback
+        )
+
+        let now = Date()
+        let first = await storeA.evaluate(
+            key: "ip:10.0.0.1",
+            limit: 1,
+            windowSeconds: 60,
+            now: now
+        )
+        let second = await storeB.evaluate(
+            key: "ip:10.0.0.1",
+            limit: 1,
+            windowSeconds: 60,
+            now: now
+        )
+
+        XCTAssertTrue(first.allowed)
+        XCTAssertTrue(second.allowed)
+    }
+
     func testRateLimitHeadersExposeRemainingAndReset() {
         let decision = RateLimitDecision(
             allowed: true,

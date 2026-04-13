@@ -528,3 +528,21 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Kept existing non-exempt and disabled-limiter non-leakage guarantees proven by prior and current regressions.
 - [x] Added non-exempt matrix regressions to prove no bypass/reason leakage for every bypass/reason flag combination.
 - [x] Revalidated stable `X-*-RateLimit-Remaining` semantics for enforced-path first-hit responses under every observability flag combination.
+
+## Round signal updates (2026-04-13, deferred Redis key-scoping parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete distributed Redis adapter persistence remains unstarted. | No live Redis client adapter landed; deferred selectors still route through in-memory fallback stores in this round. |
+| in_progress | D7 backend rollout hardening is in progress with deterministic deferred key-scoping parity controls. | Added shared Redis key-scoping helper and wired auth/global deferred stores to apply normalized prefix + encoded raw-key shaping before fallback evaluation. |
+| finished | D7 deferred backend namespace-isolation behavior is now regression-proven for same-prefix sharing and cross-prefix isolation. | Added auth/global backend selection regressions proving same-prefix collision semantics and different-prefix budget isolation, plus dedicated key-scoping unit tests. |
+
+## Round non-breakage proof checklist (2026-04-13, deferred Redis key-scoping parity)
+
+- [x] Added shared key-scoping helper for deferred Redis limiter paths with deterministic normalization and base64url raw-key encoding.
+- [x] Wired auth deferred Redis store to scope keys with configured Redis key prefix before fallback store evaluation.
+- [x] Wired global deferred Redis store to scope keys with configured Redis key prefix before fallback store evaluation.
+- [x] Added auth backend-selection regressions proving same-prefix stores share budget and different-prefix stores isolate budgets.
+- [x] Added global backend-selection regressions proving same-prefix stores share budget and different-prefix stores isolate budgets.
+- [x] Added key-scoping unit tests proving deterministic output, prefix normalization fallback, and encoded delimiter safety for raw keys.
+- [x] Preserved default in-memory behavior and existing 429/header contracts because only deferred Redis key shaping changed.
