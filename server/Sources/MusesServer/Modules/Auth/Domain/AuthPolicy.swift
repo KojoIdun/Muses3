@@ -6,6 +6,17 @@ import Vapor
 /// This policy object centralizes lifetime defaults so refresh/session paths
 /// don't hardcode values across multiple services.
 enum AuthPolicy {
+    enum Verification {
+        /// Number of digits in one-time verification codes.
+        static let codeLength = 6
+
+        /// Cooldown before another verification code may be requested.
+        static let resendCooldown: TimeInterval = 30
+
+        /// Maximum failed verification attempts before requiring a fresh code.
+        static let maxAttempts = 5
+    }
+
     /// Maximum lifetime for a refresh-token family lineage.
     /// Default: 30 days.
     static var refreshFamilyAbsoluteLifetime: TimeInterval {

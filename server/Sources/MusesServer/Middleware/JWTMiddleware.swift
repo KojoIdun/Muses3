@@ -197,7 +197,7 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
         return requiredAnyScope.isDisjoint(with: normalizedScopes) == false
     }
 
-    private func shouldRejectValidationFailure(_ error: Error) -> Bool {
+    private func shouldRejectValidationFailure(_ error: any Error) -> Bool {
         switch bearerValidationFailureMode {
         case .passthrough:
             return false

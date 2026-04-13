@@ -124,12 +124,6 @@ enum AppConfig {
         }
 
         enum RateLimit {
-
-        enum SubjectMode: String, Equatable {
-            case actorThenForwarded
-            case actorThenRemoteOnly
-            case remoteOnly
-        }
             enum Profile: String, Equatable {
                 case conservative
                 case strict
