@@ -3,19 +3,30 @@ import Vapor
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         let limiterEnabled = AppConfig.RateLimit.enabled
-        let exemptPath = isExempt(path: request.url.path)
+        let normalizedPath = normalizePath(request.url.path)
+        let exemptPath = isExempt(path: normalizedPath)
 
         if limiterEnabled == false || exemptPath {
             let response = try await next.respond(to: request)
             if limiterEnabled, exemptPath, AppConfig.RateLimit.emitBypassHeaders {
-                addBypassHeadersIfEnabled(to: response)
+                RateLimitResponseComposer.applyGlobalBypassHeadersIfEnabled(
+                    to: response,
+                    emitBypassHeaders: AppConfig.RateLimit.emitBypassHeaders,
+                    emitBypassReasonHeaders: AppConfig.RateLimit.emitBypassReasonHeaders
+                )
             }
             return response
         }
 
         let subject = rateLimitSubject(for: request)
+        let bucket = GlobalRateLimitDebug.BucketDescriptor(
+            subject: subject,
+            path: normalizedPath,
+            method: request.method.string.uppercased()
+        )
+
         let decision = await GlobalRateLimiter.evaluate(
-            key: subject,
+            key: bucket.storageKey,
             req: request,
             defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
             defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
@@ -24,25 +35,31 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
         if decision.allowed == false {
             let response = Response(status: .tooManyRequests)
             let headers = GlobalRateLimiter.rateLimitHeaders(for: decision)
-            for header in headers { response.headers.replaceOrAdd(name: header.name, value: header.value) }
-            response.headers.replaceOrAdd(name: "Retry-After", value: String(max(1, Int(decision.resetAt.timeIntervalSinceNow))))
-            try response.content.encode(["error": "rate_limit_exceeded"])
+            RateLimitResponseComposer.applyGlobalThrottledHeaders(
+                to: response,
+                baseHeaders: headers,
+                resetAt: decision.resetAt
+            )
+            RateLimitResponseComposer.applyGlobalBucketDebugHeadersIfEnabled(
+                to: response,
+                mode: "subject_only",
+                fingerprint: bucket.fingerprint,
+                enabled: AppConfig.RateLimit.emitBucketDebugHeaders
+            )
+            try RateLimitResponseComposer.encodeGlobalThrottledPayload(on: response)
             return response
         }
 
         let response = try await next.respond(to: request)
         let headers = GlobalRateLimiter.rateLimitHeaders(for: decision)
-        for header in headers {
-            response.headers.replaceOrAdd(name: header.name, value: header.value)
-        }
+        RateLimitResponseComposer.applyGlobalHeaders(to: response, headers: headers)
+        RateLimitResponseComposer.applyGlobalBucketDebugHeadersIfEnabled(
+            to: response,
+            mode: "subject_only",
+            fingerprint: bucket.fingerprint,
+            enabled: AppConfig.RateLimit.emitBucketDebugHeaders
+        )
         return response
-    }
-
-    private func addBypassHeadersIfEnabled(to response: Response) {
-        response.headers.replaceOrAdd(name: "X-RateLimit-Bypass", value: "true")
-        if AppConfig.RateLimit.emitBypassReasonHeaders {
-            response.headers.replaceOrAdd(name: "X-RateLimit-Bypass-Reason", value: "exempt_path")
-        }
     }
 
     private func isExempt(path: String) -> Bool {
