@@ -19,6 +19,11 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         case `default`(policy: Policy)
     }
 
+    private struct ParsedPolicyKey: Equatable, Sendable {
+        let method: String?
+        let pattern: String
+    }
+
     private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
@@ -58,7 +63,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
         let subject = rateLimitSubject(for: req)
         let key = "\(subject)|\(normalizedPath)" // Combine to enforce limits per network subject per endpoint.
-        let selection = policySelection(for: normalizedPath)
+        let selection = policySelection(for: normalizedPath, method: req.method.string.uppercased())
         let policy = selection.policy
 
         let decision = await store.evaluate( // Ask actor store if this request is allowed under the configured policy.
@@ -163,26 +168,21 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return value
     }
 
-    private func policySelection(for normalizedPath: String) -> PolicySelection {
-        if let exact = pathPolicies[normalizedPath] {
-            return .exact(path: normalizedPath, policy: exact)
+    private func policySelection(for normalizedPath: String, method: String) -> PolicySelection {
+        if let exactMethod = matchingExactPolicy(path: normalizedPath, method: method) {
+            return .exact(path: exactMethod.path, policy: exactMethod.policy)
         }
 
-        let sortedPrefixPolicies = pathPolicies
-            .filter { $0.key.hasSuffix("*") }
-            .sorted { lhs, rhs in
-                let lhsRank = prefixRank(for: lhs.key)
-                let rhsRank = prefixRank(for: rhs.key)
-                if lhsRank != rhsRank {
-                    return lhsRank > rhsRank
-                }
-                return lhs.key < rhs.key
-            }
+        if let exactAnyMethod = matchingExactPolicy(path: normalizedPath, method: nil) {
+            return .exact(path: exactAnyMethod.path, policy: exactAnyMethod.policy)
+        }
 
-        for (pattern, policy) in sortedPrefixPolicies {
-            if prefixPatternMatches(path: normalizedPath, pattern: pattern) {
-                return .prefix(path: pattern, policy: policy)
-            }
+        if let prefixMethod = matchingPrefixPolicy(path: normalizedPath, method: method) {
+            return .prefix(path: prefixMethod.path, policy: prefixMethod.policy)
+        }
+
+        if let prefixAnyMethod = matchingPrefixPolicy(path: normalizedPath, method: nil) {
+            return .prefix(path: prefixAnyMethod.path, policy: prefixAnyMethod.policy)
         }
 
         return .default(policy: Policy(maxRequests: maxRequests, windowSeconds: windowSeconds))
@@ -197,7 +197,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             guard components.count == 2 else { continue }
 
             let path = String(components[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let normalizedPath = normalizePolicyPath(path) else { continue }
+            guard let parsedKey = normalizePolicyKey(path) else { continue }
 
             let limitWindow = components[1].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
             guard limitWindow.count == 2 else { continue }
@@ -209,10 +209,47 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             }
             guard maxRequests > 0, windowSeconds > 0 else { continue }
 
-            parsed[normalizedPath] = Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
+            parsed[parsedPolicyKey(parsedKey)] = Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
         }
 
         return parsed
+    }
+
+    private static func normalizePolicyKey(_ raw: String) -> ParsedPolicyKey? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return nil }
+
+        let parsed = parseMethodPrefixedRawPath(trimmed)
+        guard let normalizedPath = normalizePolicyPath(parsed.rawPath) else { return nil }
+        return ParsedPolicyKey(method: parsed.method, pattern: normalizedPath)
+    }
+
+    private static func parseMethodPrefixedRawPath(_ raw: String) -> (method: String?, rawPath: String) {
+        let split = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return (nil, raw)
+        }
+
+        let methodCandidate = String(split[0]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let pathCandidate = String(split[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidHTTPMethodToken(methodCandidate), pathCandidate.isEmpty == false else {
+            return (nil, raw)
+        }
+        return (methodCandidate, pathCandidate)
+    }
+
+    private static func isValidHTTPMethodToken(_ token: String) -> Bool {
+        guard token.isEmpty == false else { return false }
+        return token.allSatisfy { character in
+            character.isLetter
+        }
+    }
+
+    private static func parsedPolicyKey(_ key: ParsedPolicyKey) -> String {
+        guard let method = key.method else {
+            return key.pattern
+        }
+        return "\(method):\(key.pattern)"
     }
 
     private static func normalizePolicyPath(_ raw: String) -> String? {
@@ -272,6 +309,67 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             return pattern.count + 10_000
         }
         return pattern.count
+    }
+
+    private func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
+        let split = key.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+
+        let methodCandidate = String(split[0]).uppercased()
+        let patternCandidate = String(split[1])
+        guard Self.isValidHTTPMethodToken(methodCandidate), patternCandidate.isEmpty == false else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+        return ParsedPolicyKey(method: methodCandidate, pattern: patternCandidate)
+    }
+
+    private func matchingExactPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        for (key, policy) in pathPolicies {
+            let parsed = parseStoredPolicyKey(key)
+            guard parsed.pattern.hasSuffix("*") == false else {
+                continue
+            }
+            guard parsed.pattern == path else {
+                continue
+            }
+
+            if parsed.method == method {
+                return (path: key, policy: policy)
+            }
+        }
+        return nil
+    }
+
+    private func matchingPrefixPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        let filtered = pathPolicies.compactMap { entry -> (key: String, parsed: ParsedPolicyKey, policy: Policy)? in
+            let parsed = parseStoredPolicyKey(entry.key)
+            guard parsed.pattern.hasSuffix("*") else {
+                return nil
+            }
+            guard parsed.method == method else {
+                return nil
+            }
+            return (key: entry.key, parsed: parsed, policy: entry.value)
+        }
+
+        let sorted = filtered.sorted { lhs, rhs in
+            let lhsRank = prefixRank(for: lhs.parsed.pattern)
+            let rhsRank = prefixRank(for: rhs.parsed.pattern)
+            if lhsRank != rhsRank {
+                return lhsRank > rhsRank
+            }
+            return lhs.key < rhs.key
+        }
+
+        for candidate in sorted {
+            if prefixPatternMatches(path: path, pattern: candidate.parsed.pattern) {
+                return (path: candidate.key, policy: candidate.policy)
+            }
+        }
+
+        return nil
     }
 }
 

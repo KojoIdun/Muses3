@@ -553,6 +553,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Kept policy observability default-off behavior intact; policy headers are still emitted only when explicitly enabled.
 - [x] Added parser normalization regression coverage for wildcard suffix normalization (`/path/*`) while rejecting wildcard-only entries.
 
+## Round signal updates (2026-04-13, auth method-qualified policy matching pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis storage adapter/client implementation landed in this pass; limiter backends remain in-memory/deferred for rollout safety. |
+| in_progress | D7 auth limiter rollout is in progress with method-qualified policy controls for safer endpoint tuning. | Added parser + matcher support for `METHOD:/path` and `METHOD:/path/*` auth policies with deterministic precedence over method-agnostic rules. |
+| finished | D7 method-aware policy selection is regression-proven without default behavior drift. | Added middleware + wiring tests proving method-specific exact/prefix precedence, header observability emits method-qualified policy paths when enabled, and method-agnostic fallback continues unchanged for non-matching methods. |
+
+## Round non-breakage proof checklist (2026-04-13, auth method-qualified policy matching)
+
+- [x] Added parser tests for method-qualified policy entries (`POST:/auth/login`, `GET:/auth/login/*`) and normalization behavior.
+- [x] Added parser regression proving invalid method tokens (e.g., `P0ST`) are treated as path text rather than silently enabling method-specific logic.
+- [x] Added middleware regression proving method-specific exact policies apply only to matching HTTP methods and preserve method-agnostic fallback.
+- [x] Added middleware regression proving method-specific prefix policies apply only to matching HTTP methods and do not alter non-matching method budgets.
+- [x] Added policy precedence regression proving method-specific entries win over method-agnostic entries for the same path.
+- [x] Added wiring tests proving `X-Auth-RateLimit-Policy-Path` emits method-qualified keys when policy headers are enabled.
+- [x] Preserved existing throttling payload/header contracts (`auth_rate_limit_exceeded`, `Retry-After`, remaining/reset headers) while extending match resolution.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

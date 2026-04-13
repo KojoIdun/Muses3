@@ -47,6 +47,21 @@ final class AuthRateLimitMiddlewarePolicyTests: XCTestCase {
         XCTAssertEqual(parsed.count, 1)
     }
 
+    func testParsePoliciesSupportsMethodSpecificExactAndPrefixEntries() {
+        let parsed = AuthRateLimitMiddleware.parsePolicies("POST:/auth/login=1/60, GET:auth/login/*=2/120")
+
+        XCTAssertEqual(parsed["POST:/auth/login"], .init(maxRequests: 1, windowSeconds: 60))
+        XCTAssertEqual(parsed["GET:/auth/login/*"], .init(maxRequests: 2, windowSeconds: 120))
+        XCTAssertEqual(parsed.count, 2)
+    }
+
+    func testParsePoliciesTreatsInvalidMethodPrefixAsPath() {
+        let parsed = AuthRateLimitMiddleware.parsePolicies("P0ST:/auth/login=1/60")
+
+        XCTAssertEqual(parsed["/P0ST:/auth/login"], .init(maxRequests: 1, windowSeconds: 60))
+        XCTAssertEqual(parsed.count, 1)
+    }
+
     func testParsePoliciesIgnoresMalformedEntries() {
         let parsed = AuthRateLimitMiddleware.parsePolicies("missing-separator,/auth/login=bad,/auth/verify=0/60,/auth/reset=2/-1,/auth/ok=2/60")
 
@@ -249,6 +264,97 @@ final class AuthRateLimitMiddlewarePolicyTests: XCTestCase {
 
         try await app.testing().test(.GET, "auth/login/", afterResponse: { response async throws in
             XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testMethodSpecificExactPolicyAppliesOnlyToMatchingMethod() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "POST:/auth/login": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = Application(.testing)
+        defer { app.shutdown() }
+        app.middleware.use(middleware)
+        app.post("auth", "login") { _ in ProbePayload(ok: true) }
+        app.get("auth", "login") { _ in ProbePayload(ok: true) }
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "9")
+        })
+    }
+
+    func testMethodSpecificPrefixPolicyAppliesOnlyToMatchingMethod() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "POST:/auth/signup/*": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = Application(.testing)
+        defer { app.shutdown() }
+        app.middleware.use(middleware)
+        app.post("auth", "signup", "start") { _ in ProbePayload(ok: true) }
+        app.get("auth", "signup", "start") { _ in ProbePayload(ok: true) }
+
+        try await app.testing().test(.POST, "auth/signup/start", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.POST, "auth/signup/start", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+
+        try await app.testing().test(.GET, "auth/signup/start", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "9")
+        })
+    }
+
+    func testMethodSpecificPolicyTakesPrecedenceOverMethodAgnosticPolicy() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "/auth/login": .init(maxRequests: 3, windowSeconds: 60),
+                "POST:/auth/login": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = Application(.testing)
+        defer { app.shutdown() }
+        app.middleware.use(middleware)
+        app.post("auth", "login") { _ in ProbePayload(ok: true) }
+        app.get("auth", "login") { _ in ProbePayload(ok: true) }
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "2")
         })
     }
 

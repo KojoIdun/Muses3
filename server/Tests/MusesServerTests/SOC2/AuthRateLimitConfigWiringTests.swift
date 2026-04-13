@@ -693,6 +693,70 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         })
     }
 
+    func testMethodSpecificExactPolicyEmitsMethodQualifiedPolicyPath() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "10", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_POLICIES", "POST:/auth/login=1/60,/auth/login=5/60", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.post("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "login") { _ in ["ok": true] }
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy"), "exact")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy-Path"), "POST:/auth/login")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy"), "exact")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy-Path"), "/auth/login")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "4")
+        })
+    }
+
+    func testMethodSpecificPrefixPolicyEmitsMethodQualifiedPolicyPath() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "10", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_POLICIES", "POST:/auth/signup/*=1/60,/auth/signup/*=5/60", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.post("auth", "signup", "verify") { _ in ["ok": true] }
+        app.get("auth", "signup", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.POST, "auth/signup/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy"), "prefix")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy-Path"), "POST:/auth/signup/*")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/signup/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy"), "prefix")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy-Path"), "/auth/signup/*")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "4")
+        })
+    }
+
     func testSegmentWildcardPolicyDoesNotLeakToSiblingPrefixRoute() async throws {
         setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
         setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "10", 1)
