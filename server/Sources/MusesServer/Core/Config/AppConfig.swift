@@ -135,6 +135,11 @@ enum AppConfig {
                 case forwardedOrRemote
             }
 
+            enum KeyMode: String, Equatable {
+                case pathOnly
+                case methodAndPath
+            }
+
             /// Enables auth-route limiter middleware for public auth endpoints.
             ///
             /// Default is `false` to preserve behavior in environments that have not
@@ -306,6 +311,23 @@ enum AppConfig {
                 }
             }
 
+            /// Defines whether auth limiter buckets are shared per-path or split by method+path.
+            /// Default remains path-only to preserve compatibility with existing deployments.
+            static var keyMode: KeyMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_KEY_MODE"))?.lowercased() else {
+                    return .pathOnly
+                }
+
+                switch raw {
+                case KeyMode.pathOnly.rawValue.lowercased(), "path", "path_only":
+                    return .pathOnly
+                case KeyMode.methodAndPath.rawValue.lowercased(), "method_path", "methodandpath":
+                    return .methodAndPath
+                default:
+                    return .pathOnly
+                }
+            }
+
             /// Trusts `X-Forwarded-For` when subject mode is forwarded-enabled.
             /// Defaults false to avoid spoofable-header dependence in public deployments.
             static var trustForwardedForHeader: Bool {
@@ -322,6 +344,12 @@ enum AppConfig {
             /// Defaults false so existing header contracts remain unchanged unless opted in.
             static var emitBypassReasonHeaders: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
+            }
+
+            /// Emits policy-source headers (`default`/`exact`/`prefix`/`exempt`) for auth-limiter responses.
+            /// Defaults false to preserve existing response header shapes unless explicitly enabled.
+            static var emitPolicyHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
             }
         }
 

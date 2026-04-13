@@ -13,16 +13,35 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let windowSeconds: TimeInterval
     }
 
+    private enum PolicySelection: Equatable, Sendable {
+        case exact(path: String, policy: Policy)
+        case prefix(path: String, policy: Policy)
+        case `default`(policy: Policy)
+    }
+
+    private struct ParsedPolicyKey: Equatable, Sendable {
+        let method: String?
+        let pattern: String
+    }
+
+    private struct ParsedPolicyEntry: Equatable, Sendable {
+        let key: String
+        let parsed: ParsedPolicyKey
+        let policy: Policy
+    }
+
     private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
     private let pathPolicies: [String: Policy] // Optional per-path auth limiter overrides loaded from env.
+    private let parsedPolicyEntries: [ParsedPolicyEntry] // Preparsed entries avoid reparsing on every request.
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
         self.maxRequests = maxRequests // Save max request count.
         self.windowSeconds = windowSeconds // Save window duration.
         self.pathPolicies = [:]
+        self.parsedPolicyEntries = []
     }
 
     init(
@@ -35,22 +54,26 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         self.maxRequests = maxRequests
         self.windowSeconds = windowSeconds
         self.pathPolicies = pathPolicies
+        self.parsedPolicyEntries = Self.preparsePolicyEntries(pathPolicies)
     }
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
 
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
-        let exemptPath = isExempt(path: path)
+        let normalizedPath = normalizePath(path)
+        let exemptPath = isExempt(path: normalizedPath)
 
         if exemptPath {
             let response = try await next.respond(to: req)
             addBypassHeadersIfEnabled(to: response)
+            addPolicyHeadersIfEnabled(to: response, source: "exempt", matchPath: normalizedPath)
             return response
         }
 
         let subject = rateLimitSubject(for: req)
-        let key = "\(subject)|\(path)" // Combine to enforce limits per network subject per endpoint.
-        let policy = policy(for: path)
+        let key = bucketKey(subject: subject, path: normalizedPath, method: req.method.string.uppercased())
+        let selection = policySelection(for: normalizedPath, method: req.method.string.uppercased())
+        let policy = selection.policy
 
         let decision = await store.evaluate( // Ask actor store if this request is allowed under the configured policy.
             key: key, // Key controls the bucket.
@@ -63,6 +86,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Remaining", value: "0")
             response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
             response.headers.replaceOrAdd(name: "Retry-After", value: String(max(1, Int(decision.resetAt.timeIntervalSinceNow))))
+            addPolicyHeadersIfEnabled(to: response, source: selection.headerSource, matchPath: selection.matchPath)
             try response.content.encode(["error": "auth_rate_limit_exceeded"])
             return response
         }
@@ -70,6 +94,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let response = try await next.respond(to: req) // Continue processing if allowed.
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Remaining", value: String(decision.remaining))
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
+        addPolicyHeadersIfEnabled(to: response, source: selection.headerSource, matchPath: selection.matchPath)
         return response
     }
 
@@ -98,6 +123,24 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         }
     }
 
+    private func addPolicyHeadersIfEnabled(to response: Response, source: String, matchPath: String) {
+        guard AppConfig.Auth.RateLimit.emitPolicyHeaders else {
+            return
+        }
+
+        response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Policy", value: source)
+        response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Policy-Path", value: matchPath)
+    }
+
+    private func bucketKey(subject: String, path: String, method: String) -> String {
+        switch AppConfig.Auth.RateLimit.keyMode {
+        case .pathOnly:
+            return "\(subject)|\(path)"
+        case .methodAndPath:
+            return "\(subject)|\(method)|\(path)"
+        }
+    }
+
     private func trustedForwardedIP(from req: Request) -> String? {
         guard let raw = req.headers.first(name: "X-Forwarded-For") else {
             return nil
@@ -109,9 +152,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             .first(where: { $0.isEmpty == false })
     }
 
-    private func isExempt(path: String) -> Bool {
-        let normalizedPath = normalizePath(path)
-
+    private func isExempt(path normalizedPath: String) -> Bool {
         for exempt in AppConfig.Auth.RateLimit.exemptPaths {
             if exempt.hasSuffix("*") {
                 let prefix = normalizePath(String(exempt.dropLast()))
@@ -145,19 +186,24 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return value
     }
 
-    private func policy(for path: String) -> Policy {
-        if let exact = pathPolicies[path] {
-            return exact
+    private func policySelection(for normalizedPath: String, method: String) -> PolicySelection {
+        if let exactMethod = matchingExactPolicy(path: normalizedPath, method: method) {
+            return .exact(path: exactMethod.path, policy: exactMethod.policy)
         }
 
-        for (pattern, policy) in pathPolicies where pattern.hasSuffix("*") {
-            let prefix = String(pattern.dropLast())
-            if path.hasPrefix(prefix) {
-                return policy
-            }
+        if let exactAnyMethod = matchingExactPolicy(path: normalizedPath, method: nil) {
+            return .exact(path: exactAnyMethod.path, policy: exactAnyMethod.policy)
         }
 
-        return Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
+        if let prefixMethod = matchingPrefixPolicy(path: normalizedPath, method: method) {
+            return .prefix(path: prefixMethod.path, policy: prefixMethod.policy)
+        }
+
+        if let prefixAnyMethod = matchingPrefixPolicy(path: normalizedPath, method: nil) {
+            return .prefix(path: prefixAnyMethod.path, policy: prefixAnyMethod.policy)
+        }
+
+        return .default(policy: Policy(maxRequests: maxRequests, windowSeconds: windowSeconds))
     }
 
     static func parsePolicies(_ raw: String?) -> [String: Policy] {
@@ -169,7 +215,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             guard components.count == 2 else { continue }
 
             let path = String(components[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard path.isEmpty == false else { continue }
+            guard let parsedKey = normalizePolicyKey(path) else { continue }
 
             let limitWindow = components[1].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
             guard limitWindow.count == 2 else { continue }
@@ -181,9 +227,206 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             }
             guard maxRequests > 0, windowSeconds > 0 else { continue }
 
-            parsed[path] = Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
+            parsed[parsedPolicyKey(parsedKey)] = Policy(maxRequests: maxRequests, windowSeconds: windowSeconds)
         }
 
         return parsed
+    }
+
+    private static func normalizePolicyKey(_ raw: String) -> ParsedPolicyKey? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return nil }
+
+        let parsed = parseMethodPrefixedRawPath(trimmed)
+        guard let normalizedPath = normalizePolicyPath(parsed.rawPath) else { return nil }
+        return ParsedPolicyKey(method: parsed.method, pattern: normalizedPath)
+    }
+
+    private static func parseMethodPrefixedRawPath(_ raw: String) -> (method: String?, rawPath: String) {
+        let split = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return (nil, raw)
+        }
+
+        let methodCandidate = String(split[0]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let pathCandidate = String(split[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidHTTPMethodToken(methodCandidate), pathCandidate.isEmpty == false else {
+            return (nil, raw)
+        }
+        return (methodCandidate, pathCandidate)
+    }
+
+    private static func isValidHTTPMethodToken(_ token: String) -> Bool {
+        guard token.isEmpty == false else { return false }
+        return token.allSatisfy { character in
+            character.isLetter
+        }
+    }
+
+    private static func parsedPolicyKey(_ key: ParsedPolicyKey) -> String {
+        guard let method = key.method else {
+            return key.pattern
+        }
+        return "\(method):\(key.pattern)"
+    }
+
+    private static func normalizePolicyPath(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.isEmpty == false else { return nil }
+
+        let isPrefix = value.hasSuffix("*")
+        let hadSlashBeforeWildcard = value.dropLast().hasSuffix("/")
+        if isPrefix {
+            value = String(value.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value.isEmpty == false else { return nil }
+        }
+
+        if value.hasPrefix("/") == false {
+            value = "/\(value)"
+        }
+
+        if value.count > 1 {
+            while value.hasSuffix("/") {
+                value.removeLast()
+            }
+        }
+
+        if isPrefix {
+            if hadSlashBeforeWildcard {
+                return value == "/" ? "/*" : "\(value)/*"
+            }
+            return "\(value)*"
+        }
+
+        return value
+    }
+
+    private func prefixPatternMatches(path: String, pattern: String) -> Bool {
+        guard pattern.hasSuffix("*") else {
+            return false
+        }
+
+        if pattern.hasSuffix("/*") {
+            let trimmed = String(pattern.dropLast(2))
+            let base = trimmed.isEmpty ? "/" : trimmed
+            if base == "/" {
+                return true
+            }
+            if path == base {
+                return true
+            }
+            return path.hasPrefix("\(base)/")
+        }
+
+        let base = String(pattern.dropLast())
+        return path.hasPrefix(base)
+    }
+
+    private func prefixRank(for pattern: String) -> Int {
+        if pattern.hasSuffix("/*") {
+            return pattern.count + 10_000
+        }
+        return pattern.count
+    }
+
+    private static func parseStoredPolicyKey(_ key: String) -> ParsedPolicyKey {
+        let split = key.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard split.count == 2 else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+
+        let methodCandidate = String(split[0]).uppercased()
+        let patternCandidate = String(split[1])
+        guard Self.isValidHTTPMethodToken(methodCandidate), patternCandidate.isEmpty == false else {
+            return ParsedPolicyKey(method: nil, pattern: key)
+        }
+        return ParsedPolicyKey(method: methodCandidate, pattern: patternCandidate)
+    }
+
+    private static func preparsePolicyEntries(_ policies: [String: Policy]) -> [ParsedPolicyEntry] {
+        policies.map { key, policy in
+            ParsedPolicyEntry(
+                key: key,
+                parsed: parseStoredPolicyKey(key),
+                policy: policy
+            )
+        }
+    }
+
+    private func matchingExactPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        for entry in parsedPolicyEntries {
+            guard entry.parsed.pattern.hasSuffix("*") == false else {
+                continue
+            }
+            guard entry.parsed.pattern == path else {
+                continue
+            }
+
+            if entry.parsed.method == method {
+                return (path: entry.key, policy: entry.policy)
+            }
+        }
+        return nil
+    }
+
+    private func matchingPrefixPolicy(path: String, method: String?) -> (path: String, policy: Policy)? {
+        let filtered = parsedPolicyEntries.compactMap { entry -> ParsedPolicyEntry? in
+            guard entry.parsed.pattern.hasSuffix("*") else {
+                return nil
+            }
+            guard entry.parsed.method == method else {
+                return nil
+            }
+            return entry
+        }
+
+        let sorted = filtered.sorted { lhs, rhs in
+            let lhsRank = prefixRank(for: lhs.parsed.pattern)
+            let rhsRank = prefixRank(for: rhs.parsed.pattern)
+            if lhsRank != rhsRank {
+                return lhsRank > rhsRank
+            }
+            return lhs.key < rhs.key
+        }
+
+        for candidate in sorted {
+            if prefixPatternMatches(path: path, pattern: candidate.parsed.pattern) {
+                return (path: candidate.key, policy: candidate.policy)
+            }
+        }
+
+        return nil
+    }
+}
+
+private extension AuthRateLimitMiddleware.PolicySelection {
+    var policy: AuthRateLimitMiddleware.Policy {
+        switch self {
+        case let .exact(_, policy),
+             let .prefix(_, policy),
+             let .default(policy):
+            return policy
+        }
+    }
+
+    var headerSource: String {
+        switch self {
+        case .exact:
+            return "exact"
+        case .prefix:
+            return "prefix"
+        case .default:
+            return "default"
+        }
+    }
+
+    var matchPath: String {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            return path
+        case .default:
+            return "default"
+        }
     }
 }
