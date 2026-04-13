@@ -406,6 +406,26 @@ actor RedisRuntimeClient {
         let cooldownUntil: Date?
     }
 
+    struct MaintenancePolicy: Equatable, Sendable {
+        let idleSocketTTLSeconds: TimeInterval
+        let healthRetentionTTLSeconds: TimeInterval
+        let maxTrackedEndpoints: Int
+
+        static let `default` = MaintenancePolicy(
+            idleSocketTTLSeconds: 120,
+            healthRetentionTTLSeconds: 600,
+            maxTrackedEndpoints: 5_000
+        )
+    }
+
+    struct RuntimeSnapshot: Equatable, Sendable {
+        let activeSocketCount: Int
+        let trackedEndpointCount: Int
+        let coolingDownEndpointCount: Int
+        let totalSuccesses: Int
+        let totalFailures: Int
+    }
+
     private struct EndpointHealth: Sendable {
         var consecutiveFailures: Int
         var totalFailures: Int
@@ -423,13 +443,17 @@ actor RedisRuntimeClient {
     }
 
     private let failurePolicy: FailurePolicy
+    private let maintenancePolicy: MaintenancePolicy
     private var sockets: [RedisRuntimeEndpoint: RedisSocket] = [:]
     private var endpointHealth: [RedisRuntimeEndpoint: EndpointHealth] = [:]
+    private var endpointLastUsedAt: [RedisRuntimeEndpoint: Date] = [:]
 
     init(
-        failurePolicy: FailurePolicy = .default
+        failurePolicy: FailurePolicy = .default,
+        maintenancePolicy: MaintenancePolicy = .default
     ) {
         self.failurePolicy = failurePolicy
+        self.maintenancePolicy = maintenancePolicy
     }
 
     func incr(key: String, endpoint: RedisRuntimeEndpoint) async throws -> Int {
@@ -511,6 +535,8 @@ actor RedisRuntimeClient {
     }
 
     private func command(_ command: [String], endpoint: RedisRuntimeEndpoint) async throws -> RedisRESPValue {
+        performMaintenanceIfNeeded(now: Date())
+
         if let cooldownRemaining = cooldownRemainingSeconds(endpoint: endpoint) {
             throw RedisRuntimeClientError.endpointCoolingDown(cooldownRemaining)
         }
@@ -523,11 +549,13 @@ actor RedisRuntimeClient {
                 throw RedisRuntimeClientError.serverError(serverError)
             }
             recordSuccess(endpoint: endpoint)
+            touchEndpoint(endpoint)
             return response
         } catch {
             socket.closeConnection()
             sockets[endpoint] = nil
             recordFailure(endpoint: endpoint)
+            touchEndpoint(endpoint)
             throw error
         }
     }
@@ -580,6 +608,7 @@ actor RedisRuntimeClient {
 
     private func connection(for endpoint: RedisRuntimeEndpoint) throws -> RedisSocket {
         if let cached = sockets[endpoint], cached.isConnected {
+            touchEndpoint(endpoint)
             return cached
         }
 
@@ -593,18 +622,46 @@ actor RedisRuntimeClient {
         try socket.connect()
         try performHandshake(on: socket, endpoint: endpoint)
         sockets[endpoint] = socket
+        touchEndpoint(endpoint)
         return socket
     }
 
     func endpointHealthSnapshot(
         endpoint: RedisRuntimeEndpoint
     ) -> EndpointHealthSnapshot {
+        performMaintenanceIfNeeded(now: Date())
         let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
         return EndpointHealthSnapshot(
             consecutiveFailures: health.consecutiveFailures,
             totalFailures: health.totalFailures,
             totalSuccesses: health.totalSuccesses,
             cooldownUntil: health.cooldownUntil
+        )
+    }
+
+    func runtimeSnapshot() -> RuntimeSnapshot {
+        performMaintenanceIfNeeded(now: Date())
+
+        var totalSuccesses = 0
+        var totalFailures = 0
+        var coolingDownEndpoints = 0
+
+        for endpoint in endpointHealth.keys {
+            let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+            endpointHealth[endpoint] = health
+            totalSuccesses += health.totalSuccesses
+            totalFailures += health.totalFailures
+            if let cooldownUntil = health.cooldownUntil, cooldownUntil > Date() {
+                coolingDownEndpoints += 1
+            }
+        }
+
+        return RuntimeSnapshot(
+            activeSocketCount: sockets.count,
+            trackedEndpointCount: endpointHealth.count,
+            coolingDownEndpointCount: coolingDownEndpoints,
+            totalSuccesses: totalSuccesses,
+            totalFailures: totalFailures
         )
     }
 
@@ -665,6 +722,101 @@ actor RedisRuntimeClient {
         normalized.cooldownUntil = nil
         normalized.consecutiveFailures = 0
         return normalized
+    }
+
+    private func touchEndpoint(_ endpoint: RedisRuntimeEndpoint) {
+        endpointLastUsedAt[endpoint] = Date()
+    }
+
+    private func performMaintenanceIfNeeded(now: Date) {
+        pruneIdleSockets(now: now)
+        pruneStaleHealth(now: now)
+        enforceEndpointTrackingCap()
+    }
+
+    private func pruneIdleSockets(now: Date) {
+        guard maintenancePolicy.idleSocketTTLSeconds > 0 else {
+            return
+        }
+
+        var removalCandidates: [RedisRuntimeEndpoint] = []
+        for endpoint in sockets.keys {
+            let lastUsed = endpointLastUsedAt[endpoint] ?? .distantPast
+            let idleDuration = now.timeIntervalSince(lastUsed)
+            if idleDuration > maintenancePolicy.idleSocketTTLSeconds {
+                removalCandidates.append(endpoint)
+            }
+        }
+
+        for endpoint in removalCandidates {
+            sockets[endpoint]?.closeConnection()
+            sockets[endpoint] = nil
+        }
+    }
+
+    private func pruneStaleHealth(now: Date) {
+        guard maintenancePolicy.healthRetentionTTLSeconds > 0 else {
+            return
+        }
+
+        var removalCandidates: [RedisRuntimeEndpoint] = []
+        for endpoint in endpointHealth.keys {
+            let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+            endpointHealth[endpoint] = health
+
+            let referenceDate = endpointLastUsedAt[endpoint]
+                ?? health.lastFailureAt
+                ?? .distantPast
+
+            let age = now.timeIntervalSince(referenceDate)
+            if age > maintenancePolicy.healthRetentionTTLSeconds {
+                let hasCooldown = health.cooldownUntil.map { $0 > now } ?? false
+                if hasCooldown == false {
+                    removalCandidates.append(endpoint)
+                }
+            }
+        }
+
+        for endpoint in removalCandidates {
+            endpointHealth[endpoint] = nil
+            endpointLastUsedAt[endpoint] = nil
+            sockets[endpoint]?.closeConnection()
+            sockets[endpoint] = nil
+        }
+    }
+
+    private func enforceEndpointTrackingCap() {
+        let cap = max(100, maintenancePolicy.maxTrackedEndpoints)
+        guard endpointHealth.count > cap else {
+            return
+        }
+
+        let overflow = endpointHealth.count - cap
+        let victims = endpointHealth.keys
+            .map { endpoint -> (RedisRuntimeEndpoint, Date) in
+                let lastUsed = endpointLastUsedAt[endpoint]
+                    ?? endpointHealth[endpoint]?.lastFailureAt
+                    ?? .distantPast
+                return (endpoint, lastUsed)
+            }
+            .sorted { lhs, rhs in
+                if lhs.1 != rhs.1 {
+                    return lhs.1 < rhs.1
+                }
+                if lhs.0.host != rhs.0.host {
+                    return lhs.0.host < rhs.0.host
+                }
+                return lhs.0.port < rhs.0.port
+            }
+            .prefix(overflow)
+
+        for victim in victims {
+            let endpoint = victim.0
+            endpointHealth[endpoint] = nil
+            endpointLastUsedAt[endpoint] = nil
+            sockets[endpoint]?.closeConnection()
+            sockets[endpoint] = nil
+        }
     }
 
     private func performHandshake(

@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis script execution-path caching and NOSCRIPT recovery hardening**.
+- Next coding target: **D7 Redis runtime maintenance-policy hardening (idle socket + health retention pruning)**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -167,6 +167,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass modifies only internal Redis execution strategy.
 - [x] Redis script availability drift is handled safely (`NOSCRIPT` cache clear + reload/fallback) without changing limiter API behavior.
 - [x] Existing auth/global in-memory fallback behavior remains intact on Redis runtime failures.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime maintenance policy pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 runtime-lifecycle bootstrap items remain unstarted for native Redis limiter operation. | Runtime client already performs pooled socket command execution and now includes lifecycle maintenance controls over the same endpoint map. |
+| in_progress | D7 operational resiliency remains in progress with explicit runtime maintenance policies now configurable by limiter domain. | Added maintenance policy controls for idle socket TTL, health retention TTL, and endpoint-cap pruning, plus auth/global environment knobs and selector wiring for those controls. |
+| finished | D7 Redis runtime now enforces bounded endpoint/sockets retention to reduce stale-state accumulation risks. | `RedisRuntimeClient` now performs maintenance passes that prune idle sockets, prune stale health records, enforce tracked-endpoint caps, and exposes aggregate runtime snapshots. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime maintenance policy pass)
+
+- [x] Request/response contracts remain unchanged; updates are internal runtime lifecycle management and startup config parsing only.
+- [x] Invalid/missing maintenance env knobs normalize to deterministic defaults and do not prevent startup.
+- [x] Redis failures still preserve service continuity through existing in-memory fallback paths in auth/global stores.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

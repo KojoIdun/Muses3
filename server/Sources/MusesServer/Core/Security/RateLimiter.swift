@@ -180,6 +180,9 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let writeTimeoutSeconds: TimeInterval
     let failureThreshold: Int
     let failureCooldownSeconds: TimeInterval
+    let idleSocketTTLSeconds: TimeInterval
+    let healthRetentionTTLSeconds: TimeInterval
+    let maxTrackedEndpoints: Int
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -187,6 +190,9 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultWriteTimeoutSeconds: TimeInterval = 2
     static let defaultFailureThreshold = 3
     static let defaultFailureCooldownSeconds: TimeInterval = 5
+    static let defaultIdleSocketTTLSeconds: TimeInterval = 120
+    static let defaultHealthRetentionTTLSeconds: TimeInterval = 600
+    static let defaultMaxTrackedEndpoints = 5_000
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -195,7 +201,10 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         readTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_READ_TIMEOUT_SECONDS"),
         writeTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS"),
         failureThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_THRESHOLD"),
-        failureCooldownSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS")
+        failureCooldownSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS"),
+        idleSocketTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_IDLE_SOCKET_TTL_SECONDS"),
+        healthRetentionTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_HEALTH_RETENTION_TTL_SECONDS"),
+        maxTrackedEndpoints: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_MAX_TRACKED_ENDPOINTS")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -227,6 +236,18 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             failureCooldownSeconds: normalizedTimeout(
                 failureCooldownSeconds,
                 fallback: defaultFailureCooldownSeconds
+            ),
+            idleSocketTTLSeconds: normalizedTimeout(
+                idleSocketTTLSeconds,
+                fallback: defaultIdleSocketTTLSeconds
+            ),
+            healthRetentionTTLSeconds: normalizedTimeout(
+                healthRetentionTTLSeconds,
+                fallback: defaultHealthRetentionTTLSeconds
+            ),
+            maxTrackedEndpoints: normalizedInteger(
+                maxTrackedEndpoints,
+                fallback: defaultMaxTrackedEndpoints
             )
         )
     }
@@ -413,6 +434,9 @@ enum GlobalRateLimiterStoreSelector {
                 "global_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds)),
                 "global_rate_limit_redis_failure_threshold": .string(String(config.failureThreshold)),
                 "global_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds)),
+                "global_rate_limit_redis_idle_socket_ttl_seconds": .string(String(config.idleSocketTTLSeconds)),
+                "global_rate_limit_redis_health_retention_ttl_seconds": .string(String(config.healthRetentionTTLSeconds)),
+                "global_rate_limit_redis_max_tracked_endpoints": .string(String(config.maxTrackedEndpoints)),
                 "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
                 "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
             ]
@@ -430,6 +454,11 @@ enum GlobalRateLimiterStoreSelector {
                 failurePolicy: RedisRuntimeClient.FailurePolicy(
                     consecutiveFailureThreshold: config.failureThreshold,
                     cooldownSeconds: config.failureCooldownSeconds
+                ),
+                maintenancePolicy: RedisRuntimeClient.MaintenancePolicy(
+                    idleSocketTTLSeconds: config.idleSocketTTLSeconds,
+                    healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
+                    maxTrackedEndpoints: config.maxTrackedEndpoints
                 )
             ),
             throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration(

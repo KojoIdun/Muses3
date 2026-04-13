@@ -14,6 +14,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     let writeTimeoutSeconds: TimeInterval
     let failureThreshold: Int
     let failureCooldownSeconds: TimeInterval
+    let idleSocketTTLSeconds: TimeInterval
+    let healthRetentionTTLSeconds: TimeInterval
+    let maxTrackedEndpoints: Int
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -21,6 +24,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     static let defaultWriteTimeoutSeconds: TimeInterval = 2
     static let defaultFailureThreshold = 3
     static let defaultFailureCooldownSeconds: TimeInterval = 5
+    static let defaultIdleSocketTTLSeconds: TimeInterval = 120
+    static let defaultHealthRetentionTTLSeconds: TimeInterval = 600
+    static let defaultMaxTrackedEndpoints = 5_000
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
@@ -29,7 +35,10 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         readTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_READ_TIMEOUT_SECONDS"),
         writeTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS"),
         failureThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_FAILURE_THRESHOLD"),
-        failureCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS")
+        failureCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS"),
+        idleSocketTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_IDLE_SOCKET_TTL_SECONDS"),
+        healthRetentionTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_RETENTION_TTL_SECONDS"),
+        maxTrackedEndpoints: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_MAX_TRACKED_ENDPOINTS")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -61,6 +70,18 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             failureCooldownSeconds: normalizedTimeout(
                 failureCooldownSeconds,
                 fallback: defaultFailureCooldownSeconds
+            ),
+            idleSocketTTLSeconds: normalizedTimeout(
+                idleSocketTTLSeconds,
+                fallback: defaultIdleSocketTTLSeconds
+            ),
+            healthRetentionTTLSeconds: normalizedTimeout(
+                healthRetentionTTLSeconds,
+                fallback: defaultHealthRetentionTTLSeconds
+            ),
+            maxTrackedEndpoints: normalizedInteger(
+                maxTrackedEndpoints,
+                fallback: defaultMaxTrackedEndpoints
             )
         )
     }
@@ -165,7 +186,10 @@ enum AuthRateLimitBackendSelector {
                 "auth_rate_limit_redis_read_timeout_seconds": .string(String(config.readTimeoutSeconds)),
                 "auth_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds)),
                 "auth_rate_limit_redis_failure_threshold": .string(String(config.failureThreshold)),
-                "auth_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds))
+                "auth_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds)),
+                "auth_rate_limit_redis_idle_socket_ttl_seconds": .string(String(config.idleSocketTTLSeconds)),
+                "auth_rate_limit_redis_health_retention_ttl_seconds": .string(String(config.healthRetentionTTLSeconds)),
+                "auth_rate_limit_redis_max_tracked_endpoints": .string(String(config.maxTrackedEndpoints))
             ]
         )
 
@@ -182,6 +206,11 @@ enum AuthRateLimitBackendSelector {
                 failurePolicy: RedisRuntimeClient.FailurePolicy(
                     consecutiveFailureThreshold: config.failureThreshold,
                     cooldownSeconds: config.failureCooldownSeconds
+                ),
+                maintenancePolicy: RedisRuntimeClient.MaintenancePolicy(
+                    idleSocketTTLSeconds: config.idleSocketTTLSeconds,
+                    healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
+                    maxTrackedEndpoints: config.maxTrackedEndpoints
                 )
             ),
             throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
