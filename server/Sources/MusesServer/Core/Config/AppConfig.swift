@@ -368,6 +368,45 @@ enum AppConfig {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
             }
 
+            /// Approximate cleanup sampling rate per 1000 requests.
+            ///
+            /// A value of 1 means ~0.1% of requests trigger opportunistic in-memory
+            /// limiter cleanup. Set to 0 to disable request-path cleanup sampling.
+            static var cleanupSampleRatePermille: Int {
+                let fallback = 1
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_CLEANUP_SAMPLE_RATE_PERMILLE").flatMap(Int.init) else {
+                    return fallback
+                }
+                return min(1_000, max(0, parsed))
+            }
+
+            /// Cleanup horizon in seconds used by opportunistic auth limiter sweeps.
+            static var cleanupIntervalSeconds: TimeInterval {
+                let fallback: TimeInterval = 300
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(30, parsed)
+            }
+
+            /// Upper bound for how many auth-limiter keys can be retained in memory.
+            static var maxTrackedKeys: Int {
+                let fallback = 50_000
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_TRACKED_KEYS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(100, parsed)
+            }
+
+            /// Upper bound for per-key timestamp history retained in rolling windows.
+            static var maxTimestampsPerKey: Int {
+                let fallback = 256
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_TIMESTAMPS_PER_KEY").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(8, parsed)
+            }
+
             /// Controls request-log metadata written by auth limiter middleware.
             /// - off: no limiter telemetry metadata
             /// - basic: policy and key-mode metadata without bucket fingerprint

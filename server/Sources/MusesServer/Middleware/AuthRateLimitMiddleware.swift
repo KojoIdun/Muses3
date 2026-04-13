@@ -108,6 +108,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
         let normalizedPath = normalizePath(path)
         let exemptPath = isExempt(path: normalizedPath)
+        await runProbabilisticCleanupIfNeeded(now: Date())
 
         if exemptPath {
             RateLimitTelemetryWriter.writeAuthMetadata(
@@ -486,7 +487,6 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 return (path: candidate.key, policy: candidate.policy)
             }
         }
-    }
 
         return nil
     }
@@ -540,7 +540,11 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             "auth_rate_limit_policy_exact_count": .string(String(policyDiagnostics.exactCount)),
             "auth_rate_limit_policy_prefix_count": .string(String(policyDiagnostics.prefixCount)),
             "auth_rate_limit_policy_method_qualified_count": .string(String(policyDiagnostics.methodQualifiedCount)),
-            "auth_rate_limit_policy_any_method_count": .string(String(policyDiagnostics.anyMethodCount))
+            "auth_rate_limit_policy_any_method_count": .string(String(policyDiagnostics.anyMethodCount)),
+            "auth_rate_limit_cleanup_sample_rate_permille": .string(String(AppConfig.Auth.RateLimit.cleanupSampleRatePermille)),
+            "auth_rate_limit_cleanup_interval_seconds": .string(String(Int(AppConfig.Auth.RateLimit.cleanupIntervalSeconds))),
+            "auth_rate_limit_max_tracked_keys": .string(String(AppConfig.Auth.RateLimit.maxTrackedKeys)),
+            "auth_rate_limit_max_timestamps_per_key": .string(String(AppConfig.Auth.RateLimit.maxTimestampsPerKey))
         ]
 
         for (key, value) in resolverDiagnosticsMetadata {
@@ -558,6 +562,23 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         diagnosticsLogger.info(
             "Auth limiter policies loaded",
             metadata: metadata
+        )
+    }
+
+    private func runProbabilisticCleanupIfNeeded(now: Date) async {
+        let sampleRate = AppConfig.Auth.RateLimit.cleanupSampleRatePermille
+        guard sampleRate > 0 else {
+            return
+        }
+
+        let roll = Int.random(in: 0..<1_000)
+        guard roll < sampleRate else {
+            return
+        }
+
+        await store.cleanup(
+            olderThan: now,
+            windowSeconds: AppConfig.Auth.RateLimit.cleanupIntervalSeconds
         )
     }
 }
