@@ -167,7 +167,7 @@ enum JWTManager {
         return claims
     }
 
-    static func classifyValidationFailure(_ error: Error) -> ValidationFailureKind {
+    static func classifyValidationFailure(_ error: any Error) -> ValidationFailureKind {
         guard let validationError = error as? ValidationError else {
             return .unknown
         }
@@ -184,7 +184,7 @@ enum JWTManager {
         }
     }
 
-    static func validationFailureCode(_ error: Error) -> String {
+    static func validationFailureCode(_ error: any Error) -> String {
         guard let validationError = error as? ValidationError else {
             return "unknown_error"
         }
