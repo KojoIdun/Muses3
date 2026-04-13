@@ -65,8 +65,17 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
         if exemptPath {
             let response = try await next.respond(to: req)
-            addBypassHeadersIfEnabled(to: response)
-            addPolicyHeadersIfEnabled(to: response, source: "exempt", matchPath: normalizedPath)
+            RateLimitResponseComposer.applyAuthBypassHeadersIfEnabled(
+                to: response,
+                emitBypassHeaders: AppConfig.Auth.RateLimit.emitBypassHeaders,
+                emitBypassReasonHeaders: AppConfig.Auth.RateLimit.emitBypassReasonHeaders
+            )
+            RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
+                to: response,
+                source: "exempt",
+                matchPath: normalizedPath,
+                enabled: AppConfig.Auth.RateLimit.emitPolicyHeaders
+            )
             return response
         }
 
@@ -91,41 +100,42 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
         if decision.allowed == false { // If rate limit exceeded, stop the pipeline immediately.
             let response = Response(status: .tooManyRequests)
-            response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.remaining, value: "0")
-            response.headers.replaceOrAdd(
-                name: RateLimitHeaderContracts.Auth.reset,
-                value: String(Int(decision.resetAt.timeIntervalSince1970))
+            RateLimitResponseComposer.applyAuthThrottledHeaders(to: response, resetAt: decision.resetAt)
+            RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
+                to: response,
+                source: selection.headerSource,
+                matchPath: selection.matchPath,
+                enabled: AppConfig.Auth.RateLimit.emitPolicyHeaders
             )
-            response.headers.replaceOrAdd(
-                name: RateLimitHeaderContracts.Auth.retryAfter,
-                value: String(max(1, Int(decision.resetAt.timeIntervalSinceNow)))
+            RateLimitResponseComposer.applyAuthBucketDebugHeadersIfEnabled(
+                to: response,
+                mode: bucket.modeLabel.rawValue,
+                fingerprint: bucket.fingerprint,
+                enabled: AppConfig.Auth.RateLimit.emitBucketDebugHeaders
             )
-            addPolicyHeadersIfEnabled(to: response, source: selection.headerSource, matchPath: selection.matchPath)
-            addBucketDebugHeadersIfEnabled(to: response, bucket: bucket)
-            try response.content.encode(["error": RateLimitHeaderContracts.Auth.exceededError])
+            try RateLimitResponseComposer.encodeAuthThrottledPayload(on: response)
             return response
         }
 
         let response = try await next.respond(to: req) // Continue processing if allowed.
-        response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.remaining, value: String(decision.remaining))
-        response.headers.replaceOrAdd(
-            name: RateLimitHeaderContracts.Auth.reset,
-            value: String(Int(decision.resetAt.timeIntervalSince1970))
+        RateLimitResponseComposer.applyAuthAllowedHeaders(
+            to: response,
+            remaining: decision.remaining,
+            resetAt: decision.resetAt
         )
-        addPolicyHeadersIfEnabled(to: response, source: selection.headerSource, matchPath: selection.matchPath)
-        addBucketDebugHeadersIfEnabled(to: response, bucket: bucket)
+        RateLimitResponseComposer.applyAuthPolicyHeadersIfEnabled(
+            to: response,
+            source: selection.headerSource,
+            matchPath: selection.matchPath,
+            enabled: AppConfig.Auth.RateLimit.emitPolicyHeaders
+        )
+        RateLimitResponseComposer.applyAuthBucketDebugHeadersIfEnabled(
+            to: response,
+            mode: bucket.modeLabel.rawValue,
+            fingerprint: bucket.fingerprint,
+            enabled: AppConfig.Auth.RateLimit.emitBucketDebugHeaders
+        )
         return response
-    }
-
-    private func addBypassHeadersIfEnabled(to response: Response) {
-        guard AppConfig.Auth.RateLimit.emitBypassHeaders else {
-            return
-        }
-
-        response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.bypass, value: "true")
-        if AppConfig.Auth.RateLimit.emitBypassReasonHeaders {
-            response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.bypassReason, value: "exempt_path")
-        }
     }
 
     private func rateLimitSubject(for req: Request) -> String {
@@ -142,23 +152,6 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         }
     }
 
-    private func addPolicyHeadersIfEnabled(to response: Response, source: String, matchPath: String) {
-        guard AppConfig.Auth.RateLimit.emitPolicyHeaders else {
-            return
-        }
-
-        response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.policy, value: source)
-        response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.policyPath, value: matchPath)
-    }
-
-    private func addBucketDebugHeadersIfEnabled(to response: Response, bucket: AuthRateLimitDebug.BucketDescriptor) {
-        guard AppConfig.Auth.RateLimit.emitBucketDebugHeaders else {
-            return
-        }
-
-        response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.keyMode, value: bucket.modeLabel.rawValue)
-        response.headers.replaceOrAdd(name: RateLimitHeaderContracts.Auth.bucketFingerprint, value: bucket.fingerprint)
-    }
 
     private func trustedForwardedIP(from req: Request) -> String? {
         guard let raw = req.headers.first(name: "X-Forwarded-For") else {

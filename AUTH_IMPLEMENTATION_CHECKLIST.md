@@ -692,6 +692,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Preserved throttling response contract semantics (`429`, `Retry-After`, unchanged error keys) while adding optional diagnostics.
 - [x] Kept auth/global bypass-header behavior unchanged and opt-in as before.
 
+## Round signal updates (2026-04-13, rate-limit response composer refactor pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter/storage implementation landed in this refactor round. |
+| in_progress | D7 middleware contract hardening remains in progress with system-code centralization (tests paused per operator directive). | Added centralized `RateLimitResponseComposer` used by auth/global middleware to shape headers/payloads consistently across allowed/throttled/bypass flows. |
+| finished | Shared response-contract composer and contract constants are now integrated into both auth/global middleware paths with default-off debug semantics preserved. | Middleware now calls shared composer helpers for remaining/reset/retry/error payloads and optional debug headers, eliminating duplicate inline contract logic. |
+
+## Round non-breakage proof checklist (2026-04-13, rate-limit response composer refactor)
+
+- [x] Centralized repeated auth/global response-shaping logic into a shared composer while keeping existing header names and payload keys unchanged.
+- [x] Preserved default behavior by keeping all new diagnostics headers config-gated and default-off.
+- [x] Kept auth and global throttled payload values stable (`auth_rate_limit_exceeded`, `rate_limit_exceeded`) through shared constants.
+- [x] Refactor only: no route policy semantics or limiter decision algorithms were altered by this pass.
+- [x] Honored operator directive to focus on system-code completion and pause additional test authoring in this round.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
