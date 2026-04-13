@@ -2,11 +2,15 @@ import Vapor
 
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     private let policyResolver: GlobalRateLimitPolicyResolver
+    private let diagnosticsLogger: Logger
 
     init(
-        policyResolver: GlobalRateLimitPolicyResolver = .fromEnvironment()
+        policyResolver: GlobalRateLimitPolicyResolver = .fromEnvironment(),
+        diagnosticsLogger: Logger = Logger(label: "global.rate_limit.policy")
     ) {
         self.policyResolver = policyResolver
+        self.diagnosticsLogger = diagnosticsLogger
+        emitPolicyDiagnostics()
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
@@ -198,5 +202,21 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             .split(separator: ",", omittingEmptySubsequences: true)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .first(where: { $0.isEmpty == false })
+    }
+
+    private func emitPolicyDiagnostics() {
+        let metadata = policyResolver.diagnosticsMetadata()
+        if metadata["global_rate_limit_policy_status"] == "has_issues" {
+            diagnosticsLogger.warning(
+                "Global limiter policies loaded with ignored/invalid entries",
+                metadata: metadata.mapValues(Logger.MetadataValue.string)
+            )
+            return
+        }
+
+        diagnosticsLogger.info(
+            "Global limiter policies loaded",
+            metadata: metadata.mapValues(Logger.MetadataValue.string)
+        )
     }
 }

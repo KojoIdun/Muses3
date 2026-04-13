@@ -30,11 +30,31 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let policy: Policy
     }
 
+    private struct PolicyDiagnostics: Equatable, Sendable {
+        let configuredCount: Int
+        let parsedCount: Int
+        let duplicateCount: Int
+        let exactCount: Int
+        let prefixCount: Int
+        let methodQualifiedCount: Int
+        let anyMethodCount: Int
+
+        var ignoredCount: Int {
+            max(0, configuredCount - parsedCount)
+        }
+
+        var hasIssues: Bool {
+            ignoredCount > 0 || duplicateCount > 0
+        }
+    }
+
     private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
     private let pathPolicies: [String: Policy] // Optional per-path auth limiter overrides loaded from env.
     private let parsedPolicyEntries: [ParsedPolicyEntry] // Preparsed entries avoid reparsing on every request.
+    private let diagnosticsLogger: Logger
+    private let policyDiagnostics: PolicyDiagnostics
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
@@ -42,19 +62,36 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         self.windowSeconds = windowSeconds // Save window duration.
         self.pathPolicies = [:]
         self.parsedPolicyEntries = []
+        self.diagnosticsLogger = Logger(label: "auth.rate_limit.policy")
+        self.policyDiagnostics = PolicyDiagnostics(
+            configuredCount: 0,
+            parsedCount: 0,
+            duplicateCount: 0,
+            exactCount: 0,
+            prefixCount: 0,
+            methodQualifiedCount: 0,
+            anyMethodCount: 0
+        )
     }
 
     init(
         store: any AuthRateLimitEvaluating = AuthRateLimitBackendSelector.makeStore(logger: Logger(label: "auth.rate_limit.backend")),
         maxRequests: Int = 10,
         windowSeconds: TimeInterval = 60,
-        pathPolicies: [String: Policy] = AuthRateLimitMiddleware.parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
+        pathPolicies: [String: Policy] = AuthRateLimitMiddleware.parsePolicies(Environment.get("AUTH_RATE_LIMIT_POLICIES")),
+        diagnosticsLogger: Logger = Logger(label: "auth.rate_limit.policy")
     ) {
         self.store = store
         self.maxRequests = maxRequests
         self.windowSeconds = windowSeconds
         self.pathPolicies = pathPolicies
         self.parsedPolicyEntries = Self.preparsePolicyEntries(pathPolicies)
+        self.diagnosticsLogger = diagnosticsLogger
+        self.policyDiagnostics = Self.analyzePolicies(
+            rawPolicies: Environment.get("AUTH_RATE_LIMIT_POLICIES"),
+            parsedEntries: self.parsedPolicyEntries
+        )
+        self.emitPolicyDiagnostics()
     }
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
@@ -447,6 +484,61 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         }
 
         return nil
+    }
+
+    private static func analyzePolicies(
+        rawPolicies: String?,
+        parsedEntries: [ParsedPolicyEntry]
+    ) -> PolicyDiagnostics {
+        let rawEntries = rawPolicies?
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.isEmpty == false } ?? []
+
+        let parsedCount = parsedEntries.count
+        let configuredCount = rawEntries.count
+
+        let duplicateCount = max(0, configuredCount - parsedCount)
+        let exactCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") == false }.count
+        let prefixCount = parsedEntries.filter { $0.parsed.pattern.hasSuffix("*") }.count
+        let methodQualifiedCount = parsedEntries.filter { $0.parsed.method != nil }.count
+        let anyMethodCount = parsedEntries.filter { $0.parsed.method == nil }.count
+
+        return PolicyDiagnostics(
+            configuredCount: configuredCount,
+            parsedCount: parsedCount,
+            duplicateCount: duplicateCount,
+            exactCount: exactCount,
+            prefixCount: prefixCount,
+            methodQualifiedCount: methodQualifiedCount,
+            anyMethodCount: anyMethodCount
+        )
+    }
+
+    private func emitPolicyDiagnostics() {
+        let metadata: Logger.Metadata = [
+            "auth_rate_limit_policy_configured_count": .string(String(policyDiagnostics.configuredCount)),
+            "auth_rate_limit_policy_parsed_count": .string(String(policyDiagnostics.parsedCount)),
+            "auth_rate_limit_policy_ignored_count": .string(String(policyDiagnostics.ignoredCount)),
+            "auth_rate_limit_policy_duplicate_count": .string(String(policyDiagnostics.duplicateCount)),
+            "auth_rate_limit_policy_exact_count": .string(String(policyDiagnostics.exactCount)),
+            "auth_rate_limit_policy_prefix_count": .string(String(policyDiagnostics.prefixCount)),
+            "auth_rate_limit_policy_method_qualified_count": .string(String(policyDiagnostics.methodQualifiedCount)),
+            "auth_rate_limit_policy_any_method_count": .string(String(policyDiagnostics.anyMethodCount))
+        ]
+
+        if policyDiagnostics.hasIssues {
+            diagnosticsLogger.warning(
+                "Auth limiter policies loaded with ignored/overridden entries",
+                metadata: metadata
+            )
+            return
+        }
+
+        diagnosticsLogger.info(
+            "Auth limiter policies loaded",
+            metadata: metadata
+        )
     }
 }
 

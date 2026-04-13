@@ -33,14 +33,81 @@ struct GlobalRateLimitPolicyResolver: Sendable {
         let policy: Policy
     }
 
+    struct Diagnostics: Equatable, Sendable {
+        struct Issue: Equatable, Sendable {
+            enum Reason: String, Equatable, Sendable {
+                case missingSeparator = "missing_separator"
+                case missingPolicy = "missing_policy"
+                case emptyKey = "empty_key"
+                case invalidKey = "invalid_key"
+                case invalidPolicyFormat = "invalid_policy_format"
+                case nonIntegerPolicy = "non_integer_policy"
+                case nonPositivePolicy = "non_positive_policy"
+                case duplicateOverride = "duplicate_override"
+            }
+
+            let entry: String
+            let reason: Reason
+        }
+
+        let rawEntryCount: Int
+        let acceptedEntryCount: Int
+        let ignoredEntryCount: Int
+        let issues: [Issue]
+
+        var hasIssues: Bool {
+            ignoredEntryCount > 0 || issues.isEmpty == false
+        }
+    }
+
+    private struct ParseOutput: Sendable {
+        let entries: [ParsedEntry]
+        let diagnostics: Diagnostics
+    }
+
     private let entries: [ParsedEntry]
+    private let diagnostics: Diagnostics
 
     init(rawPolicies: String?) {
-        self.entries = Self.parseEntries(rawPolicies: rawPolicies)
+        let parsed = Self.parseEntries(rawPolicies: rawPolicies)
+        self.entries = parsed.entries
+        self.diagnostics = parsed.diagnostics
     }
 
     static func fromEnvironment() -> GlobalRateLimitPolicyResolver {
         GlobalRateLimitPolicyResolver(rawPolicies: AppConfig.RateLimit.policiesRaw)
+    }
+
+    /// Stable metadata snapshot for startup/request logs.
+    func diagnosticsMetadata(
+        metadataPrefix: String = "global_rate_limit_policy",
+        issueLimit: Int = 8
+    ) -> [String: String] {
+        var metadata: [String: String] = [
+            "\(metadataPrefix)_raw_count": String(diagnostics.rawEntryCount),
+            "\(metadataPrefix)_accepted_count": String(diagnostics.acceptedEntryCount),
+            "\(metadataPrefix)_ignored_count": String(diagnostics.ignoredEntryCount)
+        ]
+
+        guard diagnostics.hasIssues else {
+            metadata["\(metadataPrefix)_status"] = "ok"
+            return metadata
+        }
+
+        metadata["\(metadataPrefix)_status"] = "has_issues"
+        metadata["\(metadataPrefix)_issue_count"] = String(diagnostics.issues.count)
+
+        let limitedIssues = diagnostics.issues.prefix(max(0, issueLimit))
+        for (index, issue) in limitedIssues.enumerated() {
+            metadata["\(metadataPrefix)_issue_\(index)_reason"] = issue.reason.rawValue
+            metadata["\(metadataPrefix)_issue_\(index)_entry"] = issue.entry
+        }
+
+        if diagnostics.issues.count > limitedIssues.count {
+            metadata["\(metadataPrefix)_issue_truncated"] = "true"
+        }
+
+        return metadata
     }
 
     func selection(
@@ -108,33 +175,77 @@ struct GlobalRateLimitPolicyResolver: Sendable {
         return nil
     }
 
-    private static func parseEntries(rawPolicies: String?) -> [ParsedEntry] {
+    private static func parseEntries(rawPolicies: String?) -> ParseOutput {
         guard let rawPolicies,
               rawPolicies.isEmpty == false
         else {
-            return []
+            return ParseOutput(
+                entries: [],
+                diagnostics: Diagnostics(
+                    rawEntryCount: 0,
+                    acceptedEntryCount: 0,
+                    ignoredEntryCount: 0,
+                    issues: []
+                )
+            )
         }
 
+        let rawEntries = rawPolicies
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.isEmpty == false }
+
         var parsed: [String: ParsedEntry] = [:]
-        for entry in rawPolicies.split(separator: ",", omittingEmptySubsequences: true) {
-            let components = entry.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: true)
-            guard components.count == 2 else { continue }
+        var issues: [Diagnostics.Issue] = []
+
+        for entry in rawEntries {
+            let components = entry.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard components.count == 2 else {
+                issues.append(.init(entry: entry, reason: .missingSeparator))
+                continue
+            }
 
             let rawKey = String(components[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let parsedKey = normalizePolicyKey(rawKey) else { continue }
+            if rawKey.isEmpty {
+                issues.append(.init(entry: entry, reason: .emptyKey))
+                continue
+            }
 
-            let policyComponents = components[1].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
-            guard policyComponents.count == 2 else { continue }
+            guard let parsedKey = normalizePolicyKey(rawKey) else {
+                issues.append(.init(entry: entry, reason: .invalidKey))
+                continue
+            }
+
+            let rawPolicy = String(components[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if rawPolicy.isEmpty {
+                issues.append(.init(entry: entry, reason: .missingPolicy))
+                continue
+            }
+
+            let policyComponents = rawPolicy.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            guard policyComponents.count == 2 else {
+                issues.append(.init(entry: entry, reason: .invalidPolicyFormat))
+                continue
+            }
+
             guard
                 let limit = Int(policyComponents[0]),
-                let window = Int(policyComponents[1]),
-                limit > 0,
-                window > 0
+                let window = Int(policyComponents[1])
             else {
+                issues.append(.init(entry: entry, reason: .nonIntegerPolicy))
+                continue
+            }
+
+            guard limit > 0, window > 0 else {
+                issues.append(.init(entry: entry, reason: .nonPositivePolicy))
                 continue
             }
 
             let normalizedKey = renderedPolicyKey(parsedKey)
+            if parsed[normalizedKey] != nil {
+                issues.append(.init(entry: entry, reason: .duplicateOverride))
+            }
+
             parsed[normalizedKey] = ParsedEntry(
                 rawKey: normalizedKey,
                 parsedKey: parsedKey,
@@ -142,12 +253,23 @@ struct GlobalRateLimitPolicyResolver: Sendable {
             )
         }
 
-        return parsed.values.sorted { lhs, rhs in
+        let sortedEntries = parsed.values.sorted { lhs, rhs in
             if lhs.parsedKey.pattern != rhs.parsedKey.pattern {
                 return lhs.parsedKey.pattern < rhs.parsedKey.pattern
             }
             return lhs.rawKey < rhs.rawKey
         }
+
+        let ignoredCount = max(0, rawEntries.count - sortedEntries.count)
+        return ParseOutput(
+            entries: sortedEntries,
+            diagnostics: Diagnostics(
+                rawEntryCount: rawEntries.count,
+                acceptedEntryCount: sortedEntries.count,
+                ignoredEntryCount: ignoredCount,
+                issues: issues
+            )
+        )
     }
 
     private static func normalizePolicyKey(_ raw: String) -> ParsedKey? {

@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 global limiter policy-override resolver + middleware wiring**.
+- Next coding target: **D7 policy diagnostics + startup visibility hardening for auth/global limiters**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, limiter policy diagnostics hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No backend adapter/storage migration landed in `Core/Security/RateLimiter.swift`; limiter storage path remains existing in-memory/deferred-Redis behavior. |
+| in_progress | D7 limiter rollout remains in progress with policy diagnostics now surfaced for safer environment-by-environment tuning. | Auth/global middleware now emit startup policy diagnostics metadata (configured/parsed/ignored and issue details) so invalid/overridden entries are visible without changing request contracts. |
+| finished | D7 policy parsing diagnostics are implemented in production code for both auth and global limiter configuration flows. | `GlobalRateLimitPolicyResolver` now records structured parse diagnostics and `AuthRateLimitMiddleware` computes policy diagnostic counts; both middleware log deterministic metadata at initialization with warning vs info severity based on issue presence. |
 
 ## Round signal updates (2026-04-13, global limiter policy-override resolver pass)
 
