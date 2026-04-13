@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime event-history diagnostics and retention hardening**.
+- Next coding target: **D7 Redis runtime configuration diagnostics canonicalization pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -199,6 +199,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] API request/response contracts remain unchanged; this pass adds internal runtime diagnostics state only.
 - [x] Event history retention is bounded and normalized via deterministic default configuration values.
 - [x] Existing Redis failure handling and in-memory fallback behavior in auth/global stores remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime diagnostics metadata canonicalization pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 runtime diagnostics bootstrap items remain unstarted for Redis-backed limiter configuration visibility. | Auth/global runtime logging now routes through shared diagnostics metadata builders for Redis configuration snapshots. |
+| in_progress | D7 observability hardening remains in progress with richer advisory diagnostics for runtime config risk profiles. | Added shared metadata canonicalization utilities that emit compact runtime profiles and advisory vectors for timeout/failure/maintenance knob combinations. |
+| finished | D7 startup diagnostics for Redis runtime configuration are now centralized and domain-consistent across auth/global selectors. | Auth/global backend selectors now use `RedisRuntimeDiagnosticsMetadata` snapshots + advisory metadata helpers instead of duplicated ad-hoc metadata dictionaries. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime diagnostics metadata canonicalization pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates startup diagnostics metadata construction only.
+- [x] Existing Redis runtime behavior and fallback execution paths remain unchanged.
+- [x] Auth/global startup logs keep prior core fields and now add advisory metadata in a deterministic format.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

@@ -182,23 +182,13 @@ enum AuthRateLimitBackendSelector {
             return fallback
         }
 
-        logger.warning(
+        let diagnosticSnapshot = RedisRuntimeDiagnosticsMetadata.authSnapshot(config: config)
+        let metadata = RedisRuntimeDiagnosticsMetadata.metadataWithAdvisories(diagnosticSnapshot)
+        let shouldWarn = RedisRuntimeDiagnosticsMetadata.shouldWarnForConfiguration(diagnosticSnapshot)
+        logger.log(
+            level: shouldWarn ? .warning : .notice,
             "AUTH rate-limit Redis backend requested; using native socket RESP adapter",
-            metadata: [
-                "auth_rate_limit_backend": .string("redis"),
-                "auth_rate_limit_backend_effective": .string("redis_socket_adapter"),
-                "auth_rate_limit_redis_url": .string(config.url),
-                "auth_rate_limit_redis_key_prefix": .string(config.keyPrefix),
-                "auth_rate_limit_redis_connect_timeout_seconds": .string(String(config.connectTimeoutSeconds)),
-                "auth_rate_limit_redis_read_timeout_seconds": .string(String(config.readTimeoutSeconds)),
-                "auth_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds)),
-                "auth_rate_limit_redis_failure_threshold": .string(String(config.failureThreshold)),
-                "auth_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds)),
-                "auth_rate_limit_redis_idle_socket_ttl_seconds": .string(String(config.idleSocketTTLSeconds)),
-                "auth_rate_limit_redis_health_retention_ttl_seconds": .string(String(config.healthRetentionTTLSeconds)),
-                "auth_rate_limit_redis_max_tracked_endpoints": .string(String(config.maxTrackedEndpoints)),
-                "auth_rate_limit_redis_event_history_limit": .string(String(config.eventHistoryLimit))
-            ]
+            metadata: metadata
         )
 
         return RedisAuthRateLimitStore(

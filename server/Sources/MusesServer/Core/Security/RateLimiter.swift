@@ -429,25 +429,16 @@ enum GlobalRateLimiterStoreSelector {
             return fallback
         }
 
-        logger.warning(
+        let diagnosticSnapshot = RedisRuntimeDiagnosticsMetadata.globalSnapshot(config: config)
+        var metadata = RedisRuntimeDiagnosticsMetadata.metadataWithAdvisories(diagnosticSnapshot)
+        metadata["global_rate_limit_throttle_cooldown_threshold"] = .string(String(AppConfig.RateLimit.throttleCooldownThreshold))
+        metadata["global_rate_limit_throttle_cooldown_seconds"] = .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
+
+        let shouldWarn = RedisRuntimeDiagnosticsMetadata.shouldWarnForConfiguration(diagnosticSnapshot)
+        logger.log(
+            level: shouldWarn ? .warning : .notice,
             "Global Redis limiter backend requested; using native socket RESP adapter",
-            metadata: [
-                "global_rate_limit_backend": .string("redis"),
-                "global_rate_limit_backend_effective": .string("redis_socket_adapter"),
-                "global_rate_limit_redis_url": .string(config.url),
-                "global_rate_limit_redis_key_prefix": .string(config.keyPrefix),
-                "global_rate_limit_redis_connect_timeout_seconds": .string(String(config.connectTimeoutSeconds)),
-                "global_rate_limit_redis_read_timeout_seconds": .string(String(config.readTimeoutSeconds)),
-                "global_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds)),
-                "global_rate_limit_redis_failure_threshold": .string(String(config.failureThreshold)),
-                "global_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds)),
-                "global_rate_limit_redis_idle_socket_ttl_seconds": .string(String(config.idleSocketTTLSeconds)),
-                "global_rate_limit_redis_health_retention_ttl_seconds": .string(String(config.healthRetentionTTLSeconds)),
-                "global_rate_limit_redis_max_tracked_endpoints": .string(String(config.maxTrackedEndpoints)),
-                "global_rate_limit_redis_event_history_limit": .string(String(config.eventHistoryLimit)),
-                "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
-                "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
-            ]
+            metadata: metadata
         )
         return RedisGlobalRateLimitStore(
             keyPrefix: config.keyPrefix,
