@@ -73,6 +73,7 @@ enum RateLimitResponseComposer {
         to response: Response,
         source: String,
         matchPath: String,
+        matchMethod: String,
         enabled: Bool
     ) {
         guard enabled else { return }
@@ -85,6 +86,11 @@ enum RateLimitResponseComposer {
         response.headers.replaceOrAdd(
             name: RateLimitHeaderContracts.Auth.policyPath,
             value: matchPath
+        )
+
+        response.headers.replaceOrAdd(
+            name: RateLimitHeaderContracts.Auth.policyMethod,
+            value: matchMethod
         )
     }
 

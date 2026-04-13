@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth policy resolver extraction + diagnostics parity hardening**.
+- Next coding target: **D7 auth policy-header parity + resolver-metadata observability hardening**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, auth policy-header parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No distributed limiter storage/backend migration landed in `Core/Security/RateLimiter.swift`; runtime backend behavior is unchanged. |
+| in_progress | D7 observability rollout remains in progress with auth middleware parity work now including resolver-shape metadata and method-aware policy headers. | Added auth policy method header support and expanded auth startup diagnostics metadata to include resolver issue/shape/accepted-rule summaries. |
+| finished | D7 auth middleware now exposes policy-header observability parity and richer startup policy diagnostics without changing default contracts. | `RateLimitResponseComposer` now supports auth policy method headers and middleware emits them only when enabled; auth middleware logs merged resolver diagnostics/shape/accepted-policy metadata while keeping opt-in defaults intact. |
 
 ## Round signal updates (2026-04-13, auth policy resolver extraction pass)
 

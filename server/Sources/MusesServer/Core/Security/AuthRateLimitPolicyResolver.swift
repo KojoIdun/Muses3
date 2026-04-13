@@ -52,6 +52,22 @@ struct AuthRateLimitPolicyResolver: Sendable {
         }
     }
 
+    enum RuleShape: String, Sendable {
+        case exact = "exact"
+        case prefix = "prefix"
+        case methodExact = "method_exact"
+        case methodPrefix = "method_prefix"
+    }
+
+    struct SnapshotEntry: Equatable, Sendable {
+        let key: String
+        let shape: RuleShape
+        let method: String
+        let pattern: String
+        let maxRequests: Int
+        let windowSeconds: TimeInterval
+    }
+
     private struct ParsedKey: Equatable, Sendable {
         let method: String?
         let pattern: String
@@ -116,6 +132,139 @@ struct AuthRateLimitPolicyResolver: Sendable {
 
         if diagnostics.issues.count > limitedIssues.count {
             metadata["\(metadataPrefix)_issue_truncated"] = "true"
+        }
+
+        return metadata
+    }
+
+    /// Emits accepted-rule shape counts for dashboard and startup logging.
+    func policyShapeMetadata(
+        metadataPrefix: String = "auth_rate_limit_policy"
+    ) -> [String: String] {
+        var exactCount = 0
+        var prefixCount = 0
+        var methodExactCount = 0
+        var methodPrefixCount = 0
+
+        for entry in entries {
+            switch ruleShape(for: entry) {
+            case .exact:
+                exactCount += 1
+            case .prefix:
+                prefixCount += 1
+            case .methodExact:
+                methodExactCount += 1
+            case .methodPrefix:
+                methodPrefixCount += 1
+            }
+        }
+
+        return [
+            "\(metadataPrefix)_exact_rules": String(exactCount),
+            "\(metadataPrefix)_prefix_rules": String(prefixCount),
+            "\(metadataPrefix)_method_exact_rules": String(methodExactCount),
+            "\(metadataPrefix)_method_prefix_rules": String(methodPrefixCount)
+        ]
+    }
+
+    /// Emits a stable compact list of accepted policy keys for troubleshooting.
+    func acceptedPolicySummaryMetadata(
+        metadataPrefix: String = "auth_rate_limit_policy",
+        limit: Int = 10
+    ) -> [String: String] {
+        var metadata: [String: String] = [
+            "\(metadataPrefix)_accepted_total": String(entries.count)
+        ]
+
+        let boundedLimit = max(0, limit)
+        for (index, entry) in entries.prefix(boundedLimit).enumerated() {
+            metadata["\(metadataPrefix)_accepted_\(index)_key"] = entry.rawKey
+            metadata["\(metadataPrefix)_accepted_\(index)_shape"] = ruleShape(for: entry).rawValue
+            metadata["\(metadataPrefix)_accepted_\(index)_limit"] = String(entry.policy.maxRequests)
+            metadata["\(metadataPrefix)_accepted_\(index)_window_seconds"] = normalizedWindow(entry.policy.windowSeconds)
+        }
+
+        if entries.count > boundedLimit {
+            metadata["\(metadataPrefix)_accepted_truncated"] = "true"
+        }
+
+        return metadata
+    }
+
+    /// Returns a normalized snapshot of accepted policy entries.
+    func snapshot(limit: Int = 100) -> [SnapshotEntry] {
+        let boundedLimit = max(0, limit)
+        return entries.prefix(boundedLimit).map { entry in
+            SnapshotEntry(
+                key: entry.rawKey,
+                shape: ruleShape(for: entry),
+                method: entry.parsedKey.method ?? "any",
+                pattern: entry.parsedKey.pattern,
+                maxRequests: entry.policy.maxRequests,
+                windowSeconds: entry.policy.windowSeconds
+            )
+        }
+    }
+
+    /// Emits a flattened metadata representation of snapshot entries for logs.
+    func snapshotMetadata(
+        metadataPrefix: String = "auth_rate_limit_policy",
+        limit: Int = 12
+    ) -> [String: String] {
+        let snapshotEntries = snapshot(limit: limit)
+        var metadata: [String: String] = [
+            "\(metadataPrefix)_snapshot_count": String(snapshotEntries.count),
+            "\(metadataPrefix)_snapshot_total_available": String(entries.count)
+        ]
+
+        for (index, item) in snapshotEntries.enumerated() {
+            metadata["\(metadataPrefix)_snapshot_\(index)_key"] = item.key
+            metadata["\(metadataPrefix)_snapshot_\(index)_shape"] = item.shape.rawValue
+            metadata["\(metadataPrefix)_snapshot_\(index)_method"] = item.method
+            metadata["\(metadataPrefix)_snapshot_\(index)_pattern"] = item.pattern
+            metadata["\(metadataPrefix)_snapshot_\(index)_limit"] = String(item.maxRequests)
+            metadata["\(metadataPrefix)_snapshot_\(index)_window_seconds"] = normalizedWindow(item.windowSeconds)
+        }
+
+        if entries.count > snapshotEntries.count {
+            metadata["\(metadataPrefix)_snapshot_truncated"] = "true"
+        }
+
+        return metadata
+    }
+
+    /// Converts a runtime selection into stable telemetry labels.
+    func selectionMetadata(
+        for selection: Selection,
+        metadataPrefix: String = "auth_rate_limit_policy_selection"
+    ) -> [String: String] {
+        [
+            "\(metadataPrefix)_source": selection.source,
+            "\(metadataPrefix)_path": selection.matchPath,
+            "\(metadataPrefix)_method": selection.matchMethod,
+            "\(metadataPrefix)_method_qualified": selection.isMethodQualified ? "true" : "false",
+            "\(metadataPrefix)_prefix_rule": selection.isPrefixRule ? "true" : "false",
+            "\(metadataPrefix)_max_requests": String(selection.policy.maxRequests),
+            "\(metadataPrefix)_window_seconds": normalizedWindow(selection.policy.windowSeconds)
+        ]
+    }
+
+    /// Emits per-method rule counts (`any`, `GET`, `POST`, ...) for rollout debugging.
+    func methodDistributionMetadata(
+        metadataPrefix: String = "auth_rate_limit_policy"
+    ) -> [String: String] {
+        var buckets: [String: Int] = [:]
+        for entry in entries {
+            let key = entry.parsedKey.method ?? "any"
+            buckets[key, default: 0] += 1
+        }
+
+        var metadata: [String: String] = [
+            "\(metadataPrefix)_method_bucket_count": String(buckets.count)
+        ]
+
+        for key in buckets.keys.sorted() {
+            metadata["\(metadataPrefix)_method_\(key.lowercased())_rules"] = String(buckets[key] ?? 0)
         }
 
         return metadata
@@ -388,5 +537,29 @@ struct AuthRateLimitPolicyResolver: Sendable {
             return pattern.count + 10_000
         }
         return pattern.count
+    }
+
+    private func ruleShape(for entry: ParsedEntry) -> RuleShape {
+        let methodQualified = entry.parsedKey.method != nil
+        let prefixRule = entry.parsedKey.pattern.hasSuffix("*")
+
+        switch (methodQualified, prefixRule) {
+        case (false, false):
+            return .exact
+        case (false, true):
+            return .prefix
+        case (true, false):
+            return .methodExact
+        case (true, true):
+            return .methodPrefix
+        }
+    }
+
+    private func normalizedWindow(_ windowSeconds: TimeInterval) -> String {
+        let rounded = Int(windowSeconds.rounded())
+        if abs(windowSeconds - TimeInterval(rounded)) <= 0.000_001 {
+            return String(rounded)
+        }
+        return String(format: "%.3f", windowSeconds)
     }
 }

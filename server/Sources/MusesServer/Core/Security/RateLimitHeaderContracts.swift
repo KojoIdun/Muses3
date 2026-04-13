@@ -15,6 +15,7 @@ enum RateLimitHeaderContracts {
 
         static let policy = "X-Auth-RateLimit-Policy"
         static let policyPath = "X-Auth-RateLimit-Policy-Path"
+        static let policyMethod = "X-Auth-RateLimit-Policy-Method"
 
         static let keyMode = "X-Auth-RateLimit-Key-Mode"
         static let bucketFingerprint = "X-Auth-RateLimit-Bucket-Fingerprint"
