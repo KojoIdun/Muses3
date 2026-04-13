@@ -14,6 +14,9 @@ enum SessionSecurityService {
         let refreshTokenExpiresAt: Date
     }
 
+    private static let sessionIssueReason = "issued"
+    private static let sessionRefreshReason = "refresh_rotated"
+
     static func issueSession(userID: UUID, req: Request) async throws -> Session {
         let maxSessions = AppConfig.Auth.maxConcurrentSessions
 
@@ -46,8 +49,9 @@ enum SessionSecurityService {
         }
 
         let token = TokenGenerator.issueSessionHandle()
-        let expiresAt = TokenGenerator.defaultExpiry()
-        let session = Session(userID: userID, token: token, expiresAt: expiresAt, lastSeenAt: Date())
+        let now = Date()
+        let expiresAt = sessionExpiryDate(from: now)
+        let session = Session(userID: userID, token: token, expiresAt: expiresAt, lastSeenAt: now)
         try await session.save(on: req.db)
 
         await SessionAuditService.record(
@@ -56,6 +60,7 @@ enum SessionSecurityService {
             eventType: SessionAuditEvent.issued.rawValue,
             metadata: [
                 "expires_at": ISO8601DateFormatter().string(from: expiresAt),
+                "issued_reason": sessionIssueReason,
                 "max_sessions": String(maxSessions)
             ],
             on: req.db,
@@ -263,12 +268,14 @@ enum SessionSecurityService {
         refreshToken: String,
         req: Request
     ) async throws -> RefreshSessionResponseDTO {
+        let now = Date()
         let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard normalized.isEmpty == false else {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
         let rotatedFamilyToken = try await rotateRefreshFamilyToken(
             refreshToken: normalized,
+            now: now,
             req: req
         )
 
@@ -330,6 +337,7 @@ enum SessionSecurityService {
     /// Rotates hashed refresh-family tokens.
     static func rotateRefreshFamilyToken(
         refreshToken: String,
+        now: Date = Date(),
         req: Request
     ) async throws -> IssuedRefreshToken {
         let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -352,18 +360,32 @@ enum SessionSecurityService {
             throw Abort(.unauthorized, reason: "Refresh token reuse detected")
         }
 
-        try AuthPolicy.enforceNotExpired(
-            expiresAt: activeMatch.expiresAt
-        )
-
         let lineageIssuedAt = try await RefreshTokenFamilyStore.oldestIssuedAt(
             familyID: activeMatch.familyID,
             req: req
         ) ?? activeMatch.issuedAt
 
         do {
-            try AuthPolicy.enforceRefreshFamilyAbsoluteLifetime(
-                issuedAt: lineageIssuedAt
+            let refreshSnapshot = AuthPolicy.RefreshFamilyLifetimeSnapshot(
+                lineageIssuedAt: lineageIssuedAt,
+                latestTokenIssuedAt: activeMatch.issuedAt,
+                tokenExpiresAt: activeMatch.expiresAt,
+                now: now
+            )
+            try AuthPolicy.enforceRefreshFamilyLifetime(refreshSnapshot)
+        } catch {
+            _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                familyID: activeMatch.familyID,
+                req: req
+            )
+            throw error
+        }
+
+        do {
+            try await enforceSessionLifetimesForRefreshRotation(
+                userID: activeMatch.$user.id,
+                req: req,
+                now: now
             )
         } catch {
             _ = try await RefreshTokenFamilyStore.markReuseDetected(
@@ -376,7 +398,7 @@ enum SessionSecurityService {
         let rotated = try await RefreshTokenFamilyStore.issueToken(
             userID: activeMatch.$user.id,
             familyID: activeMatch.familyID,
-            expiresAt: activeMatch.expiresAt,
+            expiresAt: rotatedRefreshExpiry(from: activeMatch.expiresAt, now: now),
             req: req
         )
 
@@ -384,6 +406,14 @@ enum SessionSecurityService {
             activeMatch,
             replacementFamilyID: rotated.familyID,
             req: req
+        )
+
+        try await upsertActiveSessionActivity(
+            userID: activeMatch.$user.id,
+            sessionID: rotated.id,
+            req: req,
+            now: now,
+            reason: sessionRefreshReason
         )
 
         return rotated
@@ -407,4 +437,105 @@ private func unwrapSessionID(_ id: UUID?) throws -> UUID {
         throw Abort(.internalServerError, reason: "Session identifier missing after issuance")
     }
     return id
+}
+
+private extension SessionSecurityService {
+    static func sessionExpiryDate(from now: Date) -> Date {
+        now.addingTimeInterval(AuthPolicy.sessionIdleLifetime)
+    }
+
+    static func rotatedRefreshExpiry(from existing: Date, now: Date) -> Date {
+        // Preserve original family expiry contract while avoiding extension beyond
+        // current active token expiry.
+        max(existing, now)
+    }
+
+    static func enforceSessionLifetimesForRefreshRotation(
+        userID: UUID,
+        req: Request,
+        now: Date
+    ) async throws {
+        let activeSessions = try await Session.query(on: req.db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$revokedAt == nil)
+            .sort(\.$createdAt, .descending)
+            .all()
+
+        guard activeSessions.isEmpty == false else {
+            return
+        }
+
+        for session in activeSessions {
+            guard let createdAt = session.createdAt else {
+                continue
+            }
+            let lastSeenAt = session.lastSeenAt ?? createdAt
+            let snapshot = AuthPolicy.SessionLifetimeSnapshot(
+                createdAt: createdAt,
+                lastSeenAt: lastSeenAt,
+                now: now
+            )
+
+            if (try? AuthPolicy.enforceSessionLifetime(snapshot)) == nil {
+                session.revokedAt = now
+                session.revokedReason = "session_lifetime_exceeded"
+                try await session.save(on: req.db)
+
+                await SessionAuditService.record(
+                    userID: userID,
+                    sessionID: session.id,
+                    eventType: SessionAuditEvent.revokedPolicy.rawValue,
+                    metadata: [
+                        "reason": "session_lifetime_exceeded",
+                        "created_at": ISO8601DateFormatter().string(from: createdAt),
+                        "last_seen_at": ISO8601DateFormatter().string(from: lastSeenAt)
+                    ],
+                    on: req.db,
+                    logger: req.logger
+                )
+            }
+        }
+    }
+
+    static func upsertActiveSessionActivity(
+        userID: UUID,
+        sessionID: UUID?,
+        req: Request,
+        now: Date,
+        reason: String
+    ) async throws {
+        guard let sessionID else {
+            return
+        }
+
+        if let existingSession = try await Session.find(sessionID, on: req.db), existingSession.$user.id == userID {
+            existingSession.lastSeenAt = now
+            existingSession.expiresAt = sessionExpiryDate(from: now)
+            try await existingSession.save(on: req.db)
+            return
+        }
+
+        // Refresh rows are authoritative for user identity; if no matching session
+        // exists for the rotated token row id, create a new deterministic session row
+        // so lifetime policy and session-management surfaces remain coherent.
+        let session = Session(
+            id: sessionID,
+            userID: userID,
+            token: TokenGenerator.issueSessionHandle(),
+            expiresAt: sessionExpiryDate(from: now),
+            lastSeenAt: now
+        )
+        try await session.save(on: req.db)
+        await SessionAuditService.record(
+            userID: userID,
+            sessionID: session.id,
+            eventType: SessionAuditEvent.issued.rawValue,
+            metadata: [
+                "issued_reason": reason,
+                "expires_at": ISO8601DateFormatter().string(from: session.expiresAt)
+            ],
+            on: req.db,
+            logger: req.logger
+        )
+    }
 }

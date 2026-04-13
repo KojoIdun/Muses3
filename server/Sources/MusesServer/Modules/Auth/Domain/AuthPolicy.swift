@@ -6,6 +6,19 @@ import Vapor
 /// This policy object centralizes lifetime defaults so refresh/session paths
 /// don't hardcode values across multiple services.
 enum AuthPolicy {
+    struct SessionLifetimeSnapshot: Sendable, Equatable {
+        let createdAt: Date
+        let lastSeenAt: Date
+        let now: Date
+    }
+
+    struct RefreshFamilyLifetimeSnapshot: Sendable, Equatable {
+        let lineageIssuedAt: Date
+        let latestTokenIssuedAt: Date
+        let tokenExpiresAt: Date
+        let now: Date
+    }
+
     enum Verification {
         /// Number of digits in one-time verification codes.
         static let codeLength = 6
@@ -42,6 +55,23 @@ enum AuthPolicy {
     /// Default: 30 days.
     static var refreshFamilyAbsoluteLifetime: TimeInterval {
         AppConfig.Auth.refreshFamilyMaxAgeSeconds
+    }
+
+    /// Maximum idle lifetime for refresh-family activity.
+    ///
+    /// Evaluated from the latest active refresh record issue timestamp.
+    static var refreshFamilyIdleLifetime: TimeInterval {
+        AppConfig.Auth.refreshFamilyIdleTimeoutSeconds
+    }
+
+    /// Maximum inactivity window for DB session rows.
+    static var sessionIdleLifetime: TimeInterval {
+        AppConfig.Auth.sessionIdleTimeoutSeconds
+    }
+
+    /// Maximum absolute age for DB session rows.
+    static var sessionAbsoluteLifetime: TimeInterval {
+        AppConfig.Auth.sessionAbsoluteLifetimeSeconds
     }
 
     /// Allowed clock skew for comparing expiration/lifetime windows.
@@ -85,5 +115,84 @@ enum AuthPolicy {
         guard isTokenNotExpired(expiresAt: expiresAt, now: now) else {
             throw Abort(.unauthorized, reason: "Refresh token expired")
         }
+    }
+
+    /// Returns true only when refresh-family inactivity is still within policy.
+    static func isRefreshFamilyWithinIdleLifetime(
+        lastIssuedAt: Date,
+        now: Date = Date()
+    ) -> Bool {
+        let idleExpiry = lastIssuedAt.addingTimeInterval(refreshFamilyIdleLifetime)
+        return now <= idleExpiry.addingTimeInterval(clockSkewAllowance)
+    }
+
+    /// Throws unauthorized when refresh-family inactivity exceeds policy.
+    static func enforceRefreshFamilyIdleLifetime(
+        lastIssuedAt: Date,
+        now: Date = Date()
+    ) throws {
+        guard isRefreshFamilyWithinIdleLifetime(lastIssuedAt: lastIssuedAt, now: now) else {
+            throw Abort(.unauthorized, reason: "Refresh token idle lifetime exceeded")
+        }
+    }
+
+    /// Returns true only if session idle timeout has not been exceeded.
+    static func isSessionWithinIdleLifetime(
+        lastSeenAt: Date,
+        now: Date = Date()
+    ) -> Bool {
+        let idleExpiry = lastSeenAt.addingTimeInterval(sessionIdleLifetime)
+        return now <= idleExpiry.addingTimeInterval(clockSkewAllowance)
+    }
+
+    /// Returns true only if session age is inside absolute-lifetime policy.
+    static func isSessionWithinAbsoluteLifetime(
+        createdAt: Date,
+        now: Date = Date()
+    ) -> Bool {
+        let absoluteExpiry = createdAt.addingTimeInterval(sessionAbsoluteLifetime)
+        return now <= absoluteExpiry.addingTimeInterval(clockSkewAllowance)
+    }
+
+    /// Throws unauthorized when session idle boundary is exceeded.
+    static func enforceSessionIdleLifetime(
+        lastSeenAt: Date,
+        now: Date = Date()
+    ) throws {
+        guard isSessionWithinIdleLifetime(lastSeenAt: lastSeenAt, now: now) else {
+            throw Abort(.unauthorized, reason: "Session idle lifetime exceeded")
+        }
+    }
+
+    /// Throws unauthorized when session absolute-lifetime boundary is exceeded.
+    static func enforceSessionAbsoluteLifetime(
+        createdAt: Date,
+        now: Date = Date()
+    ) throws {
+        guard isSessionWithinAbsoluteLifetime(createdAt: createdAt, now: now) else {
+            throw Abort(.unauthorized, reason: "Session absolute lifetime exceeded")
+        }
+    }
+
+    /// Evaluates all layered refresh-family constraints in canonical order.
+    ///
+    /// Order:
+    /// 1. Token expiry
+    /// 2. Family absolute lifetime
+    /// 3. Family idle lifetime
+    static func enforceRefreshFamilyLifetime(_ snapshot: RefreshFamilyLifetimeSnapshot) throws {
+        try enforceNotExpired(expiresAt: snapshot.tokenExpiresAt, now: snapshot.now)
+        try enforceRefreshFamilyAbsoluteLifetime(issuedAt: snapshot.lineageIssuedAt, now: snapshot.now)
+        try enforceRefreshFamilyIdleLifetime(lastIssuedAt: snapshot.latestTokenIssuedAt, now: snapshot.now)
+    }
+
+    /// Evaluates layered DB session lifetime constraints in canonical order.
+    ///
+    /// Order:
+    /// 1. Absolute session age
+    /// 2. Session idle inactivity
+    static func enforceSessionLifetime(_ snapshot: SessionLifetimeSnapshot) throws {
+        try enforceSessionAbsoluteLifetime(createdAt: snapshot.createdAt, now: snapshot.now)
+        try enforceSessionIdleLifetime(lastSeenAt: snapshot.lastSeenAt, now: snapshot.now)
     }
 }

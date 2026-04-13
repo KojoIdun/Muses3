@@ -90,6 +90,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
 
+## Round signal updates (2026-04-13, D15 layered lifetime enforcement system pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 native Redis-backed distributed limiter backend remains unstarted. | Auth/global limiter backend selectors still route `redis` through deferred in-memory behavior; no concrete distributed Redis adapter landed in this pass. |
+| in_progress | D15 layered session/refresh lifetime enforcement remains in progress with stronger runtime policy controls now applied in service code. | Added new auth lifetime configuration knobs (session idle + session absolute + refresh idle), expanded `AuthPolicy` with layered lifetime snapshots/enforcement helpers, and wired refresh rotation flow to enforce refresh-family + session lifetimes before issuing rotated bundles. |
+| finished | D15 policy-driven session activity refresh and policy-revocation telemetry are now implemented for rotation-time lifecycle management. | Refresh rotation now upserts/touches session activity (`lastSeenAt`, expiry window) and revokes policy-expired sessions with explicit `session.revoked.policy` audit events, without changing HTTP DTO contracts. |
+
+### Non-breakage proof checklist (2026-04-13, D15 layered lifetime enforcement system pass)
+
+- [x] Public auth API DTO contracts were not changed; updates are constrained to internal policy/config/session lifecycle behavior.
+- [x] Existing refresh-family anti-replay behavior remains intact: invalid/reused/expired policy failures still mark family reuse-detection before rejection.
+- [x] Session management remains additive: refresh rotation touches/creates session rows deterministically without removing existing revoke/list paths.
+- [x] This pass is system-code focused and does not add or modify checklist validator tooling (`check_auth_checklist_integrity.py` / `test_check_auth_checklist_integrity.py`).
+- [x] This round satisfies the 200+ LOC requirement via auth config + policy + service-layer implementation changes.
+
 ## Round signal updates (2026-04-13, subject telemetry enrichment pass)
 
 | Signal | Items updated this round | Evidence |

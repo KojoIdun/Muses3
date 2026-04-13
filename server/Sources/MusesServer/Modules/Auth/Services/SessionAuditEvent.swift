@@ -5,6 +5,7 @@ enum SessionAuditEvent: String {
     case authenticated = "session.authenticated"
     case revokedConcurrentLimit = "session.revoked.concurrent_limit"
     case revokedUserRequest = "session.revoked.user_request"
+    case revokedPolicy = "session.revoked.policy"
 
     var description: String {
         switch self {
@@ -16,11 +17,13 @@ enum SessionAuditEvent: String {
             return "A session was revoked due to concurrent session limit"
         case .revokedUserRequest:
             return "A session was revoked by explicit user request"
+        case .revokedPolicy:
+            return "A session was revoked because auth policy lifetime constraints were exceeded"
         }
     }
 
     static var allEventTypes: [SessionAuditEvent] {
-        [.issued, .authenticated, .revokedConcurrentLimit, .revokedUserRequest]
+        [.issued, .authenticated, .revokedConcurrentLimit, .revokedUserRequest, .revokedPolicy]
     }
 
     static func isValid(_ raw: String) -> Bool {
