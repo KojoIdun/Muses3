@@ -90,6 +90,38 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
 
+## Round signal updates (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 is no longer unstarted for native Redis limiter backend wiring. | Auth/global limiter selectors now construct concrete Redis-backed store actors when Redis backend is requested with a URL, rather than deferred in-memory shims. |
+| in_progress | D7 remains in progress while broader rollout hardening and production validation continue. | New Redis runtime command path is live for INCR/EXPIRE/TTL-driven limiter windows with guarded in-memory fallback on runtime/parse failures. |
+| finished | D7 backend runtime now includes persistent in-process Redis socket reuse with handshake support. | Added native RESP runtime client with URL parsing, AUTH/SELECT handshake, per-endpoint socket reuse, and idempotent connection invalidation/reconnect behavior on command errors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+- [x] Response contracts remain unchanged; auth/global limiter headers and payload behavior are preserved.
+- [x] Missing Redis URL configuration still degrades safely to in-memory behavior with explicit startup metadata.
+- [x] Runtime Redis failures preserve service continuity by falling back to existing in-memory stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime timeout hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 backend wiring remains unstarted for native socket runtime bootstrapping. | Auth/global selectors already route `redis` through native socket stores when URLs are present. |
+| in_progress | D7 operational hardening remains in progress with explicit Redis runtime timeout controls now configurable per limiter domain. | Added auth/global Redis config parsing for connect/read/write timeout env knobs and propagated values into endpoint construction metadata and runtime socket settings. |
+| finished | D7 Redis endpoint bootstrapping now supports bounded, explicit socket timeout policy with deterministic fallback defaults. | `RedisRuntimeEndpoint.parse` now accepts timeout overrides and both auth/global backend selectors wire parsed timeout values into the runtime endpoint passed to Redis-backed stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime timeout hardening pass)
+
+- [x] Existing response/header contracts remain unchanged; updates are startup/runtime configuration only.
+- [x] Missing/invalid timeout env values normalize to safe defaults and do not block startup.
+- [x] Redis parse/runtime failures still degrade to existing in-memory store behavior.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
 ## Round signal updates (2026-04-13, D15 layered lifetime enforcement system pass)
 
 | Signal | Items updated this round | Evidence |
