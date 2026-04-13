@@ -135,6 +135,18 @@ enum AppConfig {
                 case forwardedOrRemote
             }
 
+            enum KeyMode: String, Equatable {
+                case subjectOnly
+                case pathOnly
+                case methodAndPath
+            }
+
+            enum TelemetryMode: String, Equatable {
+                case off
+                case basic
+                case basicWithFingerprint
+            }
+
             /// Enables auth-route limiter middleware for public auth endpoints.
             ///
             /// Default is `false` to preserve behavior in environments that have not
@@ -306,6 +318,25 @@ enum AppConfig {
                 }
             }
 
+            /// Defines whether auth limiter buckets are shared per-path or split by method+path.
+            /// Default remains path-only to preserve compatibility with existing deployments.
+            static var keyMode: KeyMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_KEY_MODE"))?.lowercased() else {
+                    return .pathOnly
+                }
+
+                switch raw {
+                case KeyMode.subjectOnly.rawValue.lowercased(), "subject", "subject_only":
+                    return .subjectOnly
+                case KeyMode.pathOnly.rawValue.lowercased(), "path", "path_only":
+                    return .pathOnly
+                case KeyMode.methodAndPath.rawValue.lowercased(), "method_path", "methodandpath":
+                    return .methodAndPath
+                default:
+                    return .pathOnly
+                }
+            }
+
             /// Trusts `X-Forwarded-For` when subject mode is forwarded-enabled.
             /// Defaults false to avoid spoofable-header dependence in public deployments.
             static var trustForwardedForHeader: Bool {
@@ -322,6 +353,40 @@ enum AppConfig {
             /// Defaults false so existing header contracts remain unchanged unless opted in.
             static var emitBypassReasonHeaders: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
+            }
+
+            /// Emits policy-source headers (`default`/`exact`/`prefix`/`exempt`) for auth-limiter responses.
+            /// Defaults false to preserve existing response header shapes unless explicitly enabled.
+            static var emitPolicyHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
+            }
+
+            /// Emits additional auth limiter diagnostics headers that expose key mode and
+            /// an obfuscated bucket fingerprint (never the raw subject key).
+            /// Defaults false to avoid header-shape drift unless explicitly enabled.
+            static var emitBucketDebugHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
+            }
+
+            /// Controls request-log metadata written by auth limiter middleware.
+            /// - off: no limiter telemetry metadata
+            /// - basic: policy and key-mode metadata without bucket fingerprint
+            /// - basicWithFingerprint: includes obfuscated bucket fingerprint
+            static var telemetryMode: TelemetryMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {
+                    return .basic
+                }
+
+                switch raw {
+                case TelemetryMode.off.rawValue:
+                    return .off
+                case TelemetryMode.basic.rawValue:
+                    return .basic
+                case TelemetryMode.basicWithFingerprint.rawValue.lowercased(), "basic_with_fingerprint", "fingerprint":
+                    return .basicWithFingerprint
+                default:
+                    return .basic
+                }
             }
         }
 
@@ -368,6 +433,12 @@ enum AppConfig {
     }
 
     enum RateLimit {
+        enum TelemetryMode: String, Equatable {
+            case off
+            case basic
+            case basicWithFingerprint
+        }
+
 
         enum SubjectMode: String, Equatable {
             case actorThenForwarded
@@ -392,6 +463,12 @@ enum AppConfig {
                 return fallback
             }
             return max(1, parsed)
+        }
+
+        /// Optional comma-separated per-route policy overrides.
+        /// Format: `/path=limit/window`, `/prefix/*=limit/window`, `METHOD:/path=limit/window`
+        static var policiesRaw: String? {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_POLICIES"))
         }
 
         /// Comma-separated literal or prefix (`*`) path exemptions from global limiter.
@@ -485,6 +562,30 @@ enum AppConfig {
         /// Defaults false so existing response header shape remains unchanged unless enabled.
         static var emitBypassReasonHeaders: Bool {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
+        }
+
+        /// Emits optional global limiter key-mode/fingerprint diagnostics headers.
+        /// Defaults false to preserve header contracts unless explicitly enabled.
+        static var emitBucketDebugHeaders: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
+        }
+
+        /// Controls request-log metadata written by global limiter middleware.
+        static var telemetryMode: TelemetryMode {
+            guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {
+                return .basic
+            }
+
+            switch raw {
+            case TelemetryMode.off.rawValue:
+                return .off
+            case TelemetryMode.basic.rawValue:
+                return .basic
+            case TelemetryMode.basicWithFingerprint.rawValue.lowercased(), "basic_with_fingerprint", "fingerprint":
+                return .basicWithFingerprint
+            default:
+                return .basic
+            }
         }
     }
 
