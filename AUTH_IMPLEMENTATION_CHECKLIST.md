@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime startup self-test execution hardening**.
+- Next coding target: **D7 Redis runtime background health-monitor hardening**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -231,6 +231,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; self-test runs asynchronously at startup selection time only.
 - [x] Redis runtime self-test failures produce diagnostics logs but do not block store construction or fallback behavior.
 - [x] Existing in-memory fallback behavior in auth/global stores remains unchanged on Redis runtime errors.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime background health monitor pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 runtime health-loop bootstrap work remains unstarted for Redis-backed limiter selectors. | Auth/global selectors now wire runtime health-monitor start calls alongside startup self-test execution. |
+| in_progress | D7 operational readiness hardening remains in progress with periodic background health checks now enabled via configurable monitor policy. | Added background health monitor actor with per-domain/per-endpoint task lifecycle, interval polling, unhealthy streak tracking, threshold warnings, and stop/restart semantics. |
+| finished | D7 Redis runtime now includes periodic post-startup readiness verification and transition logging for both auth/global backends. | Monitor loop repeatedly runs shared self-test checks, logs state transitions/threshold breaches, and remains non-blocking for request-time limiter behavior/contracts. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime background health monitor pass)
+
+- [x] Request/response contracts remain unchanged; monitoring runs asynchronously and does not alter limiter response payload/header paths.
+- [x] Monitor failures emit diagnostics only and do not block store construction or remove in-memory fallback behavior.
+- [x] Health-monitor config values are normalized with deterministic defaults and exposed through canonical diagnostics metadata.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

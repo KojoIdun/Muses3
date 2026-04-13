@@ -25,6 +25,9 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let healthRetentionTTLSeconds: TimeInterval
     let maxTrackedEndpoints: Int
     let eventHistoryLimit: Int
+    let healthMonitorEnabled: Bool
+    let healthMonitorIntervalSeconds: TimeInterval
+    let healthMonitorUnhealthyWarnThreshold: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -40,12 +43,16 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_idle_socket_ttl_seconds": .string(String(idleSocketTTLSeconds)),
             "\(domain.metadataPrefix)_redis_health_retention_ttl_seconds": .string(String(healthRetentionTTLSeconds)),
             "\(domain.metadataPrefix)_redis_max_tracked_endpoints": .string(String(maxTrackedEndpoints)),
-            "\(domain.metadataPrefix)_redis_event_history_limit": .string(String(eventHistoryLimit))
+            "\(domain.metadataPrefix)_redis_event_history_limit": .string(String(eventHistoryLimit)),
+            "\(domain.metadataPrefix)_redis_health_monitor_enabled": .string(healthMonitorEnabled ? "true" : "false"),
+            "\(domain.metadataPrefix)_redis_health_monitor_interval_seconds": .string(String(healthMonitorIntervalSeconds)),
+            "\(domain.metadataPrefix)_redis_health_monitor_unhealthy_warn_threshold": .string(String(healthMonitorUnhealthyWarnThreshold))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
         metadata["\(domain.metadataPrefix)_redis_failure_profile"] = .string(failureProfile)
         metadata["\(domain.metadataPrefix)_redis_maintenance_profile"] = .string(maintenanceProfile)
+        metadata["\(domain.metadataPrefix)_redis_monitor_profile"] = .string(monitorProfile)
         metadata["\(domain.metadataPrefix)_redis_runtime_profile"] = .string(runtimeProfile)
         return metadata
     }
@@ -63,7 +70,11 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var runtimeProfile: String {
-        "\(timeoutProfile);\(failureProfile);\(maintenanceProfile)"
+        "\(timeoutProfile);\(failureProfile);\(maintenanceProfile);\(monitorProfile)"
+    }
+
+    var monitorProfile: String {
+        "enabled=\(healthMonitorEnabled),interval_seconds=\(healthMonitorIntervalSeconds),warn_threshold=\(healthMonitorUnhealthyWarnThreshold)"
     }
 }
 
@@ -85,7 +96,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             idleSocketTTLSeconds: config.idleSocketTTLSeconds,
             healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
             maxTrackedEndpoints: config.maxTrackedEndpoints,
-            eventHistoryLimit: config.eventHistoryLimit
+            eventHistoryLimit: config.eventHistoryLimit,
+            healthMonitorEnabled: config.healthMonitorEnabled,
+            healthMonitorIntervalSeconds: config.healthMonitorIntervalSeconds,
+            healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold
         )
     }
 
@@ -106,7 +120,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             idleSocketTTLSeconds: config.idleSocketTTLSeconds,
             healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
             maxTrackedEndpoints: config.maxTrackedEndpoints,
-            eventHistoryLimit: config.eventHistoryLimit
+            eventHistoryLimit: config.eventHistoryLimit,
+            healthMonitorEnabled: config.healthMonitorEnabled,
+            healthMonitorIntervalSeconds: config.healthMonitorIntervalSeconds,
+            healthMonitorUnhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold
         )
     }
 
@@ -145,6 +162,9 @@ enum RedisRuntimeDiagnosticsMetadata {
         if snapshot.maxTrackedEndpoints < 500 {
             return true
         }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorIntervalSeconds < 5 {
+            return true
+        }
         return false
     }
 
@@ -173,6 +193,15 @@ enum RedisRuntimeDiagnosticsMetadata {
         }
         if snapshot.eventHistoryLimit < 64 {
             messages.append("low_event_history_limit")
+        }
+        if snapshot.healthMonitorEnabled == false {
+            messages.append("health_monitor_disabled")
+        }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorIntervalSeconds < 5 {
+            messages.append("very_low_health_monitor_interval")
+        }
+        if snapshot.healthMonitorEnabled, snapshot.healthMonitorUnhealthyWarnThreshold <= 1 {
+            messages.append("aggressive_health_monitor_warn_threshold")
         }
 
         return messages
