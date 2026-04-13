@@ -155,6 +155,47 @@ Purpose:
 
 ---
 
+### 7) Auth checklist integrity guard
+
+Command:
+
+```bash
+python tools/phase_a/check_auth_checklist_integrity.py
+```
+
+Purpose:
+- Enforce auth-checklist round discipline for every iteration:
+  - each `Round signal updates` block must include `unstarted`, `in_progress`, and `finished`;
+  - each round signal block must have a corresponding `Round non-breakage proof checklist`;
+  - each proof checklist must include checked items (explicit proof of non-breakage).
+- Fail fast when checklist updates drift from required rollout evidence format.
+
+Optional machine-readable output:
+
+```bash
+python tools/phase_a/check_auth_checklist_integrity.py --json
+```
+
+Validation scope options:
+- default (`--scope latest`): enforce discipline for the most recent round update/checklist pair.
+- strict history (`--scope all`): enforce pairing and checklist integrity across all historical rounds.
+- latest-date gate (`--require-latest-date today` or `YYYY-MM-DD`): ensure newest round signal block is date-stamped as expected.
+- combine latest-date gate with `--scope latest` for a strict “today’s round must be present” workflow.
+
+Round template generation:
+
+```bash
+python tools/phase_a/check_auth_checklist_integrity.py --print-template --template-date today --template-label \"describe this pass\"
+```
+
+Validator unit tests:
+
+```bash
+python -m unittest tools.phase_a.test_check_auth_checklist_integrity
+```
+
+---
+
 ## Recommended usage in local workflow
 
 ```bash
@@ -164,7 +205,8 @@ python tools/phase_a/check_contract_authority.py && \
 python tools/phase_a/check_auth_endpoint_parity.py && \
 python tools/phase_a/check_route_group_parity.py && \
 python tools/phase_a/check_migration_parity.py && \
-python tools/phase_a/generate_convergence_report.py
+python tools/phase_a/generate_convergence_report.py && \
+python tools/phase_a/check_auth_checklist_integrity.py
 ```
 
 ## Suggested CI integration
