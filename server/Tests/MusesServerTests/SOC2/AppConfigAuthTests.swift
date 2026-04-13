@@ -27,6 +27,7 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("AUTH_RATE_LIMIT_KEY_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
@@ -431,6 +432,35 @@ final class AppConfigAuthTests: XCTestCase {
     func testAuthRateLimitSubjectModeFallsBackForUnknownValues() {
         setenv("AUTH_RATE_LIMIT_SUBJECT_MODE", "nope", 1)
         XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .remoteOnly)
+    }
+
+    func testAuthRateLimitKeyModeDefaultsToPathOnly() {
+        unsetenv("AUTH_RATE_LIMIT_KEY_MODE")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+    }
+
+    func testAuthRateLimitKeyModeSupportsMethodAndPathAliases() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "methodAndPath", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .methodAndPath)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "method_path", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .methodAndPath)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "methodandpath", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .methodAndPath)
+    }
+
+    func testAuthRateLimitKeyModeSupportsPathAliases() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "path", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "path_only", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+    }
+
+    func testAuthRateLimitKeyModeFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "separateBucketsMaybe", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
     }
 
     func testAuthRateLimitForwardedTrustDefaultsFalse() {

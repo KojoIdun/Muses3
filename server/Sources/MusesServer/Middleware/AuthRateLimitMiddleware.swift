@@ -71,7 +71,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         }
 
         let subject = rateLimitSubject(for: req)
-        let key = "\(subject)|\(normalizedPath)" // Combine to enforce limits per network subject per endpoint.
+        let key = bucketKey(subject: subject, path: normalizedPath, method: req.method.string.uppercased())
         let selection = policySelection(for: normalizedPath, method: req.method.string.uppercased())
         let policy = selection.policy
 
@@ -130,6 +130,15 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Policy", value: source)
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Policy-Path", value: matchPath)
+    }
+
+    private func bucketKey(subject: String, path: String, method: String) -> String {
+        switch AppConfig.Auth.RateLimit.keyMode {
+        case .pathOnly:
+            return "\(subject)|\(path)"
+        case .methodAndPath:
+            return "\(subject)|\(method)|\(path)"
+        }
     }
 
     private func trustedForwardedIP(from req: Request) -> String? {

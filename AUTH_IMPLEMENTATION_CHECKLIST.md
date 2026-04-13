@@ -639,6 +639,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added CLI support for `--print-template` with `--template-date` and `--template-label` to minimize manual checklist-format drift.
 - [x] Added CLI support for `--require-latest-date today` to gate commits on current-date round updates when desired.
 
+## Round signal updates (2026-04-13, auth limiter key-mode separation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter/client integration was introduced in this round. |
+| in_progress | D7 auth limiter rollout is in progress with configurable bucket-key separation controls. | Added `AUTH_RATE_LIMIT_KEY_MODE` (`pathOnly` vs `methodAndPath`) and middleware key composition support to optionally split method budgets for same-path auth endpoints. |
+| finished | Key-mode parsing + runtime behavior is now regression-proven without default behavior drift. | Added config and wiring tests proving default path-only compatibility, optional method/path budget splitting, same-method budget sharing, and preserved throttling payload/header contracts. |
+
+## Round non-breakage proof checklist (2026-04-13, auth limiter key-mode separation)
+
+- [x] Added `AppConfig.Auth.RateLimit.keyMode` parsing with path-only default to preserve existing behavior.
+- [x] Added compatibility tests proving path-only mode still shares budgets across methods for same endpoint path.
+- [x] Added method-separation tests proving `methodAndPath` mode splits GET/POST budgets for same endpoint path.
+- [x] Added method-separation tests proving repeated calls within same method still share limiter budget.
+- [x] Preserved existing throttling contract assertions (`429`, `Retry-After`, `auth_rate_limit_exceeded` payload).
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
