@@ -407,6 +407,30 @@ enum AppConfig {
                 return max(8, parsed)
             }
 
+            /// Number of consecutive throttled decisions required before a cooldown
+            /// window is activated for a key.
+            ///
+            /// Default `0` keeps cooldown logic disabled to preserve current behavior.
+            static var throttleCooldownThreshold: Int {
+                let fallback = 0
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_THROTTLE_COOLDOWN_THRESHOLD").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(0, parsed)
+            }
+
+            /// Cooldown duration (seconds) applied when throttle streak threshold
+            /// is reached for a limiter key.
+            ///
+            /// Default `0` disables cooldown to preserve existing contracts.
+            static var throttleCooldownSeconds: TimeInterval {
+                let fallback: TimeInterval = 0
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_THROTTLE_COOLDOWN_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(0, parsed)
+            }
+
             /// Controls request-log metadata written by auth limiter middleware.
             /// - off: no limiter telemetry metadata
             /// - basic: policy and key-mode metadata without bucket fingerprint

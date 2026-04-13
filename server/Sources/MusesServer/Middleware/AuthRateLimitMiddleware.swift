@@ -544,7 +544,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             "auth_rate_limit_cleanup_sample_rate_permille": .string(String(AppConfig.Auth.RateLimit.cleanupSampleRatePermille)),
             "auth_rate_limit_cleanup_interval_seconds": .string(String(Int(AppConfig.Auth.RateLimit.cleanupIntervalSeconds))),
             "auth_rate_limit_max_tracked_keys": .string(String(AppConfig.Auth.RateLimit.maxTrackedKeys)),
-            "auth_rate_limit_max_timestamps_per_key": .string(String(AppConfig.Auth.RateLimit.maxTimestampsPerKey))
+            "auth_rate_limit_max_timestamps_per_key": .string(String(AppConfig.Auth.RateLimit.maxTimestampsPerKey)),
+            "auth_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.Auth.RateLimit.throttleCooldownThreshold)),
+            "auth_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.Auth.RateLimit.throttleCooldownSeconds)))
         ]
 
         for (key, value) in resolverDiagnosticsMetadata {

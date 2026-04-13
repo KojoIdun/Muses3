@@ -90,6 +90,23 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
 
+## Round signal updates (2026-04-13, auth throttle-cooldown abuse hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | Backend routing still treats `redis` as deferred fallback behavior and does not execute native Redis command paths yet. |
+| in_progress | D7 auth limiter hardening remains in progress with configurable anti-abuse cooldown controls now added to the in-memory/deferred store path. | Added throttle-streak tracking, cooldown activation/reset logic, and cooldown-aware deny reset computation in `AuthRateLimitStore`, with env-gated config wiring in `AppConfig` + backend selector. |
+| finished | D7 now includes optional cooldown-based throttling escalation without breaking default behavior. | New cooldown fields default to disabled (`threshold=0`, `seconds=0`), so existing limiter behavior is preserved unless explicitly enabled. |
+
+### Non-breakage proof checklist (2026-04-13, auth throttle-cooldown abuse hardening pass)
+
+- [x] Default runtime behavior is preserved because cooldown controls are disabled unless env knobs are set (`AUTH_RATE_LIMIT_THROTTLE_COOLDOWN_THRESHOLD`, `AUTH_RATE_LIMIT_THROTTLE_COOLDOWN_SECONDS`).
+- [x] Existing auth limiter response contract remains intact (`allowed`, `remaining`, `resetAt` only); no new response headers/payload keys were introduced.
+- [x] In-memory and deferred-Redis paths remain aligned because both use the same configured `AuthRateLimitStore` fallback instance via backend selector.
+- [x] Cleanup/retention controls from prior pass remain active and compatible with cooldown state cleanup (expired cooldown state is normalized during cleanup/evaluation).
+- [x] Startup diagnostics now include cooldown knob values so rollout can verify disabled-vs-enabled state before traffic shifts.
+- [x] No checklist validator tooling files were modified in this round.
+
 ## Round signal updates (2026-04-13, auth limiter memory-safety hardening pass)
 
 | Signal | Items updated this round | Evidence |
@@ -104,62 +121,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Auth/global response header contracts remain unchanged by default; no new response headers were added in this pass.
 - [x] Backend selection compatibility remains intact: `in_memory` stays default and `redis` still degrades safely to deferred in-memory behavior.
 - [x] New cleanup and retention controls are environment-gated with conservative defaults (`sample=1/1000`, bounded key/timestamp caps), minimizing rollout risk.
-
-## Round signal updates (2026-04-13, shared policy-diagnostics reporter pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No changes landed in `Core/Security/RateLimiter.swift` distributed backend implementation; storage behavior remains in-memory/deferred Redis. |
-| in_progress | D7 observability rollout remains in progress with middleware startup diagnostics now unified via shared reporter plumbing. | Added a centralized policy diagnostics reporter used by both auth and global middleware startup paths to standardize metadata/status logging and warning thresholds. |
-| finished | D7 policy-startup observability unification is implemented without altering request-time limiter response contracts. | Auth/global middleware now call a shared reporter that merges resolver diagnostics/shape/snapshot metadata; only startup logging paths changed while request headers/payload defaults remain unchanged unless opt-in flags are enabled. |
-
-## Round signal updates (2026-04-13, auth policy-header parity pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No distributed limiter storage/backend migration landed in `Core/Security/RateLimiter.swift`; runtime backend behavior is unchanged. |
-| in_progress | D7 observability rollout remains in progress with auth middleware parity work now including resolver-shape metadata and method-aware policy headers. | Added auth policy method header support and expanded auth startup diagnostics metadata to include resolver issue/shape/accepted-rule summaries. |
-| finished | D7 auth middleware now exposes policy-header observability parity and richer startup policy diagnostics without changing default contracts. | `RateLimitResponseComposer` now supports auth policy method headers and middleware emits them only when enabled; auth middleware logs merged resolver diagnostics/shape/accepted-policy metadata while keeping opt-in defaults intact. |
-
-## Round signal updates (2026-04-13, auth policy resolver extraction pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No distributed storage adapter landed in `Core/Security/RateLimiter.swift`; in-memory/deferred behavior remains unchanged. |
-| in_progress | D7 limiter rollout remains in progress with auth/global policy infrastructure converging toward shared resolver semantics. | Added a dedicated auth policy resolver with deterministic parsing/matching diagnostics and wired auth middleware parsing/diagnostic flow to consume resolver output. |
-| finished | D7 auth policy parser/resolver logic is now extracted into standalone production code with structured diagnostics metadata. | New `AuthRateLimitPolicyResolver` implements method-aware exact/prefix precedence and parse issue taxonomy; middleware now sources parsed policies from resolver and uses resolver diagnostics for startup policy logging. |
-
-## Round signal updates (2026-04-13, global policy-header parity pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No backend adapter migration landed in `Core/Security/RateLimiter.swift`; runtime store behavior remains unchanged. |
-| in_progress | D7 global limiter rollout remains in progress with policy diagnostics now expanded to include rule-shape metadata and policy-header parity controls. | Added global policy header contract/composer/config gating and extended telemetry metadata to include policy method/shape classification for auth/global flows. |
-| finished | D7 global middleware now has policy-header observability parity with deterministic policy-selection context while preserving existing default contracts. | `GlobalRateLimitMiddleware` now emits opt-in policy headers (`policy`, `policy-path`, `policy-method`) for exempt/allowed/throttled flows and keeps them disabled by default; resolver selection exposes method-qualified/prefix metadata consumed by telemetry. |
-
-## Round signal updates (2026-04-13, limiter policy diagnostics hardening pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No backend adapter/storage migration landed in `Core/Security/RateLimiter.swift`; limiter storage path remains existing in-memory/deferred-Redis behavior. |
-| in_progress | D7 limiter rollout remains in progress with policy diagnostics now surfaced for safer environment-by-environment tuning. | Auth/global middleware now emit startup policy diagnostics metadata (configured/parsed/ignored and issue details) so invalid/overridden entries are visible without changing request contracts. |
-| finished | D7 policy parsing diagnostics are implemented in production code for both auth and global limiter configuration flows. | `GlobalRateLimitPolicyResolver` now records structured parse diagnostics and `AuthRateLimitMiddleware` computes policy diagnostic counts; both middleware log deterministic metadata at initialization with warning vs info severity based on issue presence. |
-
-## Round signal updates (2026-04-13, global limiter policy-override resolver pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | Global limiter backend storage remains in-memory/deferred Redis; no Redis adapter implementation landed in `Core/Security/RateLimiter.swift`. |
-| in_progress | D7 global limiter rollout remains in progress with policy-override behavior now available but pending production policy map rollout. | Added parser/matcher support for `GLOBAL_RATE_LIMIT_POLICIES` (`exact`/`prefix`/`METHOD:/path`) and middleware wiring that resolves per-request limits/windows before store evaluation. |
-| finished | D7 per-route global limiter policy resolution is now implemented with deterministic precedence and no response-contract changes. | New resolver applies method-specific exact > any-method exact > method-specific prefix > any-method prefix > default precedence; middleware still returns existing global headers/payload contract while only changing selected limit/window inputs. |
-
-## Round signal updates (2026-04-13, limiter telemetry-context wiring pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No Redis adapter/storage migration landed in `Core/Security/RateLimiter.swift` this round. |
-| in_progress | D7 middleware observability rollout remains in progress while production telemetry mode selection is finalized. | Added centralized auth/global request-log metadata writer and wired middleware decision paths (`exempt`/`allowed`/`throttled`/`skipped_disabled`) to emit structured limiter metadata under env-controlled telemetry modes. |
-| finished | D7 server-side limiter telemetry context plumbing is implemented for both auth and global middleware without response-contract drift. | Middleware now writes deterministic limiter metadata into request logging context (and synchronized request logger metadata) while existing header/429 payload behavior remains unchanged. |
 
 ## Round signal updates (2026-04-13, shared policy-diagnostics reporter pass)
 

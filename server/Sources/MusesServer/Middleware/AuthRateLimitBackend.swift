@@ -59,7 +59,11 @@ enum AuthRateLimitBackendSelector {
     static func makeStore(logger: Logger) -> any AuthRateLimitEvaluating {
         let baseStore = AuthRateLimitStore(
             maxTrackedKeys: AppConfig.Auth.RateLimit.maxTrackedKeys,
-            maxTimestampsPerKey: AppConfig.Auth.RateLimit.maxTimestampsPerKey
+            maxTimestampsPerKey: AppConfig.Auth.RateLimit.maxTimestampsPerKey,
+            throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.Auth.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.Auth.RateLimit.throttleCooldownSeconds
+            )
         )
 
         switch configuredBackend() {
