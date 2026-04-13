@@ -27,9 +27,11 @@ final class AppConfigAuthTests: XCTestCase {
         unsetenv("AUTH_RATE_LIMIT_REDIS_URL")
         unsetenv("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
         unsetenv("AUTH_RATE_LIMIT_SUBJECT_MODE")
+        unsetenv("AUTH_RATE_LIMIT_KEY_MODE")
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS")
+        unsetenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS")
         super.tearDown()
     }
 
@@ -432,6 +434,46 @@ final class AppConfigAuthTests: XCTestCase {
         XCTAssertEqual(AppConfig.Auth.RateLimit.subjectMode, .remoteOnly)
     }
 
+    func testAuthRateLimitKeyModeDefaultsToPathOnly() {
+        unsetenv("AUTH_RATE_LIMIT_KEY_MODE")
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+    }
+
+    func testAuthRateLimitKeyModeSupportsMethodAndPathAliases() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "methodAndPath", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .methodAndPath)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "method_path", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .methodAndPath)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "methodandpath", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .methodAndPath)
+    }
+
+    func testAuthRateLimitKeyModeSupportsPathAliases() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "path", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "path_only", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+    }
+
+    func testAuthRateLimitKeyModeSupportsSubjectOnlyAliases() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectOnly", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .subjectOnly)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subject", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .subjectOnly)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subject_only", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .subjectOnly)
+    }
+
+    func testAuthRateLimitKeyModeFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "separateBucketsMaybe", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
+    }
+
     func testAuthRateLimitForwardedTrustDefaultsFalse() {
         unsetenv("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR")
         unsetenv("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS")
@@ -542,6 +584,35 @@ final class AppConfigAuthTests: XCTestCase {
 
         setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "  false  ", 1)
         XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionDefaultsFalse() {
+        unsetenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS")
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionParsesBooleanValues() {
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "true", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "false", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionParsesAliases() {
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "1", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "yes", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "off", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
+    }
+
+    func testAuthRateLimitPolicyHeaderEmissionFallsBackForUnknownValue() {
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "sometimes", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitPolicyHeaders)
     }
 
 }
