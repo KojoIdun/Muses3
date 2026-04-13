@@ -1,48 +1,123 @@
 import Vapor
 
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
+    private let policyResolver: GlobalRateLimitPolicyResolver
+
+    init(
+        policyResolver: GlobalRateLimitPolicyResolver = .fromEnvironment()
+    ) {
+        self.policyResolver = policyResolver
+    }
+
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         let limiterEnabled = AppConfig.RateLimit.enabled
-        let exemptPath = isExempt(path: request.url.path)
+        let normalizedPath = normalizePath(request.url.path)
+        let method = request.method.string.uppercased()
+        let exemptPath = isExempt(path: normalizedPath)
+        let selection = policyResolver.selection(
+            path: normalizedPath,
+            method: method,
+            defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
+            defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
+        )
 
         if limiterEnabled == false || exemptPath {
+            let decision: RateLimitTelemetryWriter.Decision = limiterEnabled ? .exempt : .skippedDisabled
+            RateLimitTelemetryWriter.writeGlobalMetadata(
+                on: request,
+                decision: decision,
+                normalizedPath: normalizedPath,
+                method: method,
+                policySource: exemptPath ? "exempt" : "disabled",
+                policyMatchPath: exemptPath ? normalizedPath : "disabled",
+                subjectMode: AppConfig.RateLimit.subjectMode,
+                limit: selection.policy.limit,
+                windowSeconds: selection.policy.windowSeconds,
+                modeLabel: nil,
+                bucketFingerprint: nil,
+                telemetryMode: AppConfig.RateLimit.telemetryMode
+            )
             let response = try await next.respond(to: request)
             if limiterEnabled, exemptPath, AppConfig.RateLimit.emitBypassHeaders {
-                addBypassHeadersIfEnabled(to: response)
+                RateLimitResponseComposer.applyGlobalBypassHeadersIfEnabled(
+                    to: response,
+                    emitBypassHeaders: AppConfig.RateLimit.emitBypassHeaders,
+                    emitBypassReasonHeaders: AppConfig.RateLimit.emitBypassReasonHeaders
+                )
             }
             return response
         }
 
         let subject = rateLimitSubject(for: request)
+        let bucket = GlobalRateLimitDebug.BucketDescriptor(
+            subject: subject,
+            path: normalizedPath,
+            method: method
+        )
+
         let decision = await GlobalRateLimiter.evaluate(
-            key: subject,
+            key: bucket.storageKey,
             req: request,
-            defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
-            defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
+            defaultLimit: selection.policy.limit,
+            defaultWindowSeconds: selection.policy.windowSeconds
         )
 
         if decision.allowed == false {
+            RateLimitTelemetryWriter.writeGlobalMetadata(
+                on: request,
+                decision: .throttled,
+                normalizedPath: normalizedPath,
+                method: method,
+                policySource: selection.source,
+                policyMatchPath: selection.matchPath,
+                subjectMode: AppConfig.RateLimit.subjectMode,
+                limit: selection.policy.limit,
+                windowSeconds: selection.policy.windowSeconds,
+                modeLabel: "subject_only",
+                bucketFingerprint: bucket.fingerprint,
+                telemetryMode: AppConfig.RateLimit.telemetryMode
+            )
             let response = Response(status: .tooManyRequests)
             let headers = GlobalRateLimiter.rateLimitHeaders(for: decision)
-            for header in headers { response.headers.replaceOrAdd(name: header.name, value: header.value) }
-            response.headers.replaceOrAdd(name: "Retry-After", value: String(max(1, Int(decision.resetAt.timeIntervalSinceNow))))
-            try response.content.encode(["error": "rate_limit_exceeded"])
+            RateLimitResponseComposer.applyGlobalThrottledHeaders(
+                to: response,
+                baseHeaders: headers,
+                resetAt: decision.resetAt
+            )
+            RateLimitResponseComposer.applyGlobalBucketDebugHeadersIfEnabled(
+                to: response,
+                mode: "subject_only",
+                fingerprint: bucket.fingerprint,
+                enabled: AppConfig.RateLimit.emitBucketDebugHeaders
+            )
+            try RateLimitResponseComposer.encodeGlobalThrottledPayload(on: response)
             return response
         }
 
+        RateLimitTelemetryWriter.writeGlobalMetadata(
+            on: request,
+            decision: .allowed,
+            normalizedPath: normalizedPath,
+            method: method,
+            policySource: selection.source,
+            policyMatchPath: selection.matchPath,
+            subjectMode: AppConfig.RateLimit.subjectMode,
+            limit: selection.policy.limit,
+            windowSeconds: selection.policy.windowSeconds,
+            modeLabel: "subject_only",
+            bucketFingerprint: bucket.fingerprint,
+            telemetryMode: AppConfig.RateLimit.telemetryMode
+        )
         let response = try await next.respond(to: request)
         let headers = GlobalRateLimiter.rateLimitHeaders(for: decision)
-        for header in headers {
-            response.headers.replaceOrAdd(name: header.name, value: header.value)
-        }
+        RateLimitResponseComposer.applyGlobalHeaders(to: response, headers: headers)
+        RateLimitResponseComposer.applyGlobalBucketDebugHeadersIfEnabled(
+            to: response,
+            mode: "subject_only",
+            fingerprint: bucket.fingerprint,
+            enabled: AppConfig.RateLimit.emitBucketDebugHeaders
+        )
         return response
-    }
-
-    private func addBypassHeadersIfEnabled(to response: Response) {
-        response.headers.replaceOrAdd(name: "X-RateLimit-Bypass", value: "true")
-        if AppConfig.RateLimit.emitBypassReasonHeaders {
-            response.headers.replaceOrAdd(name: "X-RateLimit-Bypass-Reason", value: "exempt_path")
-        }
     }
 
     private func isExempt(path: String) -> Bool {
