@@ -56,6 +56,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     private let diagnosticsLogger: Logger
     private let policyDiagnostics: PolicyDiagnostics
     private let resolverDiagnosticsMetadata: [String: String]
+    private let policyResolverDiagnosticsSource: AuthRateLimitPolicyResolver?
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
@@ -74,6 +75,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             anyMethodCount: 0
         )
         self.resolverDiagnosticsMetadata = [:]
+        self.policyResolverDiagnosticsSource = nil
     }
 
     init(
@@ -97,6 +99,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             .merging(resolver.acceptedPolicySummaryMetadata()) { _, newValue in newValue }
             .merging(resolver.snapshotMetadata()) { _, newValue in newValue }
             .merging(resolver.methodDistributionMetadata()) { _, newValue in newValue }
+        self.policyResolverDiagnosticsSource = resolver
         self.emitPolicyDiagnostics()
     }
 
@@ -483,6 +486,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 return (path: candidate.key, policy: candidate.policy)
             }
         }
+    }
 
         return nil
     }
@@ -513,6 +517,21 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     }
 
     private func emitPolicyDiagnostics() {
+        if let resolver = policyResolverDiagnosticsSource {
+            RateLimitPolicyDiagnosticsReporter.logAuthStartupWithOverrides(
+                logger: diagnosticsLogger,
+                resolver: resolver,
+                configuredCount: policyDiagnostics.configuredCount,
+                parsedCount: policyDiagnostics.parsedCount,
+                duplicateCount: policyDiagnostics.duplicateCount,
+                exactCount: policyDiagnostics.exactCount,
+                prefixCount: policyDiagnostics.prefixCount,
+                methodQualifiedCount: policyDiagnostics.methodQualifiedCount,
+                anyMethodCount: policyDiagnostics.anyMethodCount
+            )
+            return
+        }
+
         var metadata: Logger.Metadata = [
             "auth_rate_limit_policy_configured_count": .string(String(policyDiagnostics.configuredCount)),
             "auth_rate_limit_policy_parsed_count": .string(String(policyDiagnostics.parsedCount)),

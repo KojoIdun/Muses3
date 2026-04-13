@@ -235,20 +235,9 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     }
 
     private func emitPolicyDiagnostics() {
-        let metadata = policyResolver
-            .diagnosticsMetadata()
-            .merging(policyResolver.policyShapeMetadata()) { _, newValue in newValue }
-        if metadata["global_rate_limit_policy_status"] == "has_issues" {
-            diagnosticsLogger.warning(
-                "Global limiter policies loaded with ignored/invalid entries",
-                metadata: metadata.mapValues(Logger.MetadataValue.string)
-            )
-            return
-        }
-
-        diagnosticsLogger.info(
-            "Global limiter policies loaded",
-            metadata: metadata.mapValues(Logger.MetadataValue.string)
+        RateLimitPolicyDiagnosticsReporter.logGlobalStartup(
+            logger: diagnosticsLogger,
+            resolver: policyResolver
         )
     }
 }

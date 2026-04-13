@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 auth policy-header parity + resolver-metadata observability hardening**.
+- Next coding target: **D7 shared policy-diagnostics reporter unification for auth/global middleware**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, shared policy-diagnostics reporter pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No changes landed in `Core/Security/RateLimiter.swift` distributed backend implementation; storage behavior remains in-memory/deferred Redis. |
+| in_progress | D7 observability rollout remains in progress with middleware startup diagnostics now unified via shared reporter plumbing. | Added a centralized policy diagnostics reporter used by both auth and global middleware startup paths to standardize metadata/status logging and warning thresholds. |
+| finished | D7 policy-startup observability unification is implemented without altering request-time limiter response contracts. | Auth/global middleware now call a shared reporter that merges resolver diagnostics/shape/snapshot metadata; only startup logging paths changed while request headers/payload defaults remain unchanged unless opt-in flags are enabled. |
 
 ## Round signal updates (2026-04-13, auth policy-header parity pass)
 
