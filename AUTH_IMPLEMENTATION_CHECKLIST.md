@@ -655,6 +655,26 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added method-separation tests proving repeated calls within same method still share limiter budget.
 - [x] Preserved existing throttling contract assertions (`429`, `Retry-After`, `auth_rate_limit_exceeded` payload).
 
+## Round signal updates (2026-04-13, auth limiter subject-only key mode pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter work was added in this round; persistence path remains unchanged. |
+| in_progress | D7 limiter rollout is in progress with expanded keying controls for abuse-response tuning. | Added `subjectOnly` key mode so a single actor/network budget can span all auth endpoints when explicitly configured. |
+| finished | Subject-only key mode behavior is regression-proven while preserving default compatibility. | Added AppConfig + wiring tests proving subject-only parsing aliases, cross-path/cross-method shared budget behavior, exempt-route compatibility, stable policy-header shape, and unchanged default path-only behavior when unset. |
+
+## Round non-breakage proof checklist (2026-04-13, auth limiter subject-only key mode)
+
+- [x] Added `subjectOnly` parsing in key-mode config with alias support (`subject`, `subject_only`) and path-only default preservation.
+- [x] Added route tests proving subject-only mode shares limiter budget across multiple auth paths.
+- [x] Added route tests proving subject-only mode shares limiter budget across methods and paths.
+- [x] Added route tests proving exempt-path bypass behavior remains intact under subject-only key mode.
+- [x] Added route tests proving policy-header emission remains stable (`default`/`default`) under subject-only key mode.
+- [x] Kept throttled contract expectations unchanged (`auth_rate_limit_exceeded`, `Retry-After`, `429`).
+- [x] Added route tests proving unknown key-mode strings do not silently enable subject-only behavior.
+- [x] Added route tests proving subject-only key mode does not bypass method-specific policy limits.
+- [x] Added route tests proving exempt-route requests remain non-mutating for subject-only budget counters.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

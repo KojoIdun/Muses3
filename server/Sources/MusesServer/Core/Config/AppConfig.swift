@@ -136,6 +136,7 @@ enum AppConfig {
             }
 
             enum KeyMode: String, Equatable {
+                case subjectOnly
                 case pathOnly
                 case methodAndPath
             }
@@ -319,6 +320,8 @@ enum AppConfig {
                 }
 
                 switch raw {
+                case KeyMode.subjectOnly.rawValue.lowercased(), "subject", "subject_only":
+                    return .subjectOnly
                 case KeyMode.pathOnly.rawValue.lowercased(), "path", "path_only":
                     return .pathOnly
                 case KeyMode.methodAndPath.rawValue.lowercased(), "method_path", "methodandpath":

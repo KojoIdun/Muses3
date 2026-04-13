@@ -407,6 +407,211 @@ final class AuthRateLimitConfigWiringTests: XCTestCase {
         })
     }
 
+    func testSubjectOnlyKeyModeSharesBudgetAcrossDifferentAuthPaths() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subject_only", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+            XCTAssertNotNil(response.headers.first(name: "Retry-After"))
+            let payload = try response.content.decode([String: String].self)
+            XCTAssertEqual(payload["error"], "auth_rate_limit_exceeded")
+        })
+    }
+
+    func testSubjectOnlyKeyModeSharesBudgetAcrossMethodsAndPaths() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "2", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectOnly", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+        app.post("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "1")
+        })
+
+        try await app.testing().test(.POST, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testSubjectOnlyKeyModeStillRespectsExemptRoutes() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subject", 1)
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "/auth/login", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Remaining"))
+        })
+
+        try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+    }
+
+    func testSubjectOnlyKeyModeWithPolicyHeadersKeepsHeaderShapeStable() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectOnly", 1)
+        setenv("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS", "true", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy"), "default")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy-Path"), "default")
+        })
+
+        try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy"), "default")
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Policy-Path"), "default")
+        })
+    }
+
+    func testUnknownKeyModeDoesNotAccidentallyEnableSubjectOnlyBehavior() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectish", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+    }
+
+    func testSubjectOnlyModeDoesNotBypassMethodSpecificPolicyLimits() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "10", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectOnly", 1)
+        setenv("AUTH_RATE_LIMIT_POLICIES", "POST:/auth/login=1/60", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.post("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.POST, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+
+        try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "9")
+        })
+    }
+
+    func testSubjectOnlyModeKeepsExemptRouteNonMutatingForBudget() async throws {
+        setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)
+        setenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "1", 1)
+        setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60", 1)
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectOnly", 1)
+        setenv("AUTH_RATE_LIMIT_EXEMPT_PATHS", "/auth/login", 1)
+
+        let app = Application(.testing)
+        defer { app.shutdown() }
+
+        if let middleware = configuredMiddlewareIfEnabled() {
+            app.middleware.use(middleware)
+        }
+
+        app.get("auth", "login") { _ in ["ok": true] }
+        app.get("auth", "verify") { _ in ["ok": true] }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertNil(response.headers.first(name: "X-Auth-RateLimit-Remaining"))
+        })
+
+        try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+    }
+
 
     func testExemptAuthPathBypassesLimiterWhenEnabled() async throws {
         setenv("AUTH_RATE_LIMIT_ENABLED", "true", 1)

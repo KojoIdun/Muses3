@@ -134,6 +134,8 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
     private func bucketKey(subject: String, path: String, method: String) -> String {
         switch AppConfig.Auth.RateLimit.keyMode {
+        case .subjectOnly:
+            return subject
         case .pathOnly:
             return "\(subject)|\(path)"
         case .methodAndPath:

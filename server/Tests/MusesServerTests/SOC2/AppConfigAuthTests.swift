@@ -458,6 +458,17 @@ final class AppConfigAuthTests: XCTestCase {
         XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
     }
 
+    func testAuthRateLimitKeyModeSupportsSubjectOnlyAliases() {
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subjectOnly", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .subjectOnly)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subject", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .subjectOnly)
+
+        setenv("AUTH_RATE_LIMIT_KEY_MODE", "subject_only", 1)
+        XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .subjectOnly)
+    }
+
     func testAuthRateLimitKeyModeFallsBackForUnknownValue() {
         setenv("AUTH_RATE_LIMIT_KEY_MODE", "separateBucketsMaybe", 1)
         XCTAssertEqual(AppConfig.Auth.RateLimit.keyMode, .pathOnly)
