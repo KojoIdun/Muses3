@@ -332,7 +332,7 @@ actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
     private let throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration
 
     init(
-        redisURL: String,
+        endpoint: RedisRuntimeEndpoint?,
         keyPrefix: String = AuthRateLimitRedisConfiguration.defaultKeyPrefix,
         fallback: AuthRateLimitStore = AuthRateLimitStore(),
         runtimeClient: RedisRuntimeClient = .shared,
@@ -341,7 +341,7 @@ actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
         self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
         self.runtimeClient = runtimeClient
-        self.endpoint = try? RedisRuntimeEndpoint.parse(url: redisURL)
+        self.endpoint = endpoint
         self.throttleCooldown = throttleCooldown
     }
 

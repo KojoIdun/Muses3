@@ -34,7 +34,12 @@ struct RedisRuntimeEndpoint: Hashable, Sendable {
         self.writeTimeout = max(0.1, writeTimeout)
     }
 
-    static func parse(url rawURL: String) throws -> RedisRuntimeEndpoint {
+    static func parse(
+        url rawURL: String,
+        connectTimeout: TimeInterval = defaultConnectTimeout,
+        readTimeout: TimeInterval = defaultReadTimeout,
+        writeTimeout: TimeInterval = defaultWriteTimeout
+    ) throws -> RedisRuntimeEndpoint {
         guard let components = URLComponents(string: rawURL) else {
             throw RedisRuntimeClientError.invalidURL(rawURL)
         }
@@ -67,7 +72,10 @@ struct RedisRuntimeEndpoint: Hashable, Sendable {
             port: port,
             username: user?.isEmpty == true ? nil : user,
             password: password?.isEmpty == true ? nil : password,
-            database: database
+            database: database,
+            connectTimeout: connectTimeout,
+            readTimeout: readTimeout,
+            writeTimeout: writeTimeout
         )
     }
 }

@@ -9,12 +9,21 @@ enum AuthRateLimitBackend: Equatable {
 struct AuthRateLimitRedisConfiguration: Equatable {
     let url: String
     let keyPrefix: String
+    let connectTimeoutSeconds: TimeInterval
+    let readTimeoutSeconds: TimeInterval
+    let writeTimeoutSeconds: TimeInterval
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
+    static let defaultConnectTimeoutSeconds: TimeInterval = 2
+    static let defaultReadTimeoutSeconds: TimeInterval = 2
+    static let defaultWriteTimeoutSeconds: TimeInterval = 2
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
-        keyPrefix: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX")
+        keyPrefix: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX"),
+        connectTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_CONNECT_TIMEOUT_SECONDS"),
+        readTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_READ_TIMEOUT_SECONDS"),
+        writeTimeoutSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -24,7 +33,35 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nonEmpty ?? defaultKeyPrefix
 
-        return AuthRateLimitRedisConfiguration(url: rawURL, keyPrefix: normalizedPrefix)
+        return AuthRateLimitRedisConfiguration(
+            url: rawURL,
+            keyPrefix: normalizedPrefix,
+            connectTimeoutSeconds: normalizedTimeout(
+                connectTimeoutSeconds,
+                fallback: defaultConnectTimeoutSeconds
+            ),
+            readTimeoutSeconds: normalizedTimeout(
+                readTimeoutSeconds,
+                fallback: defaultReadTimeoutSeconds
+            ),
+            writeTimeoutSeconds: normalizedTimeout(
+                writeTimeoutSeconds,
+                fallback: defaultWriteTimeoutSeconds
+            )
+        )
+    }
+
+    private static func normalizedTimeout(
+        _ raw: String?,
+        fallback: TimeInterval
+    ) -> TimeInterval {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let seconds = TimeInterval(value),
+              seconds > 0
+        else {
+            return fallback
+        }
+        return max(0.1, seconds)
     }
 }
 
@@ -96,12 +133,20 @@ enum AuthRateLimitBackendSelector {
                 "auth_rate_limit_backend": .string("redis"),
                 "auth_rate_limit_backend_effective": .string("redis_socket_adapter"),
                 "auth_rate_limit_redis_url": .string(config.url),
-                "auth_rate_limit_redis_key_prefix": .string(config.keyPrefix)
+                "auth_rate_limit_redis_key_prefix": .string(config.keyPrefix),
+                "auth_rate_limit_redis_connect_timeout_seconds": .string(String(config.connectTimeoutSeconds)),
+                "auth_rate_limit_redis_read_timeout_seconds": .string(String(config.readTimeoutSeconds)),
+                "auth_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds))
             ]
         )
 
         return RedisAuthRateLimitStore(
-            redisURL: config.url,
+            endpoint: try? RedisRuntimeEndpoint.parse(
+                url: config.url,
+                connectTimeout: config.connectTimeoutSeconds,
+                readTimeout: config.readTimeoutSeconds,
+                writeTimeout: config.writeTimeoutSeconds
+            ),
             keyPrefix: config.keyPrefix,
             fallback: fallback,
             throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
