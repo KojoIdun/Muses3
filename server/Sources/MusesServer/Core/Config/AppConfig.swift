@@ -465,6 +465,12 @@ enum AppConfig {
             return max(1, parsed)
         }
 
+        /// Optional comma-separated per-route policy overrides.
+        /// Format: `/path=limit/window`, `/prefix/*=limit/window`, `METHOD:/path=limit/window`
+        static var policiesRaw: String? {
+            normalizedString(Environment.get("GLOBAL_RATE_LIMIT_POLICIES"))
+        }
+
         /// Comma-separated literal or prefix (`*`) path exemptions from global limiter.
         /// Example: `/health,/compliance/*`
         static var exemptPaths: [String] {

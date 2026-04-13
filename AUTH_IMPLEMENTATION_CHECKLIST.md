@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 limiter telemetry-context wiring for auth/global middleware**.
+- Next coding target: **D7 global limiter policy-override resolver + middleware wiring**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, global limiter policy-override resolver pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | Global limiter backend storage remains in-memory/deferred Redis; no Redis adapter implementation landed in `Core/Security/RateLimiter.swift`. |
+| in_progress | D7 global limiter rollout remains in progress with policy-override behavior now available but pending production policy map rollout. | Added parser/matcher support for `GLOBAL_RATE_LIMIT_POLICIES` (`exact`/`prefix`/`METHOD:/path`) and middleware wiring that resolves per-request limits/windows before store evaluation. |
+| finished | D7 per-route global limiter policy resolution is now implemented with deterministic precedence and no response-contract changes. | New resolver applies method-specific exact > any-method exact > method-specific prefix > any-method prefix > default precedence; middleware still returns existing global headers/payload contract while only changing selected limit/window inputs. |
 
 ## Round signal updates (2026-04-13, limiter telemetry-context wiring pass)
 

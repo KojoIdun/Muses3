@@ -1,11 +1,25 @@
 import Vapor
 
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
+    private let policyResolver: GlobalRateLimitPolicyResolver
+
+    init(
+        policyResolver: GlobalRateLimitPolicyResolver = .fromEnvironment()
+    ) {
+        self.policyResolver = policyResolver
+    }
+
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         let limiterEnabled = AppConfig.RateLimit.enabled
         let normalizedPath = normalizePath(request.url.path)
         let method = request.method.string.uppercased()
         let exemptPath = isExempt(path: normalizedPath)
+        let selection = policyResolver.selection(
+            path: normalizedPath,
+            method: method,
+            defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
+            defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
+        )
 
         if limiterEnabled == false || exemptPath {
             let decision: RateLimitTelemetryWriter.Decision = limiterEnabled ? .exempt : .skippedDisabled
@@ -14,9 +28,11 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                 decision: decision,
                 normalizedPath: normalizedPath,
                 method: method,
+                policySource: exemptPath ? "exempt" : "disabled",
+                policyMatchPath: exemptPath ? normalizedPath : "disabled",
                 subjectMode: AppConfig.RateLimit.subjectMode,
-                limit: AppConfig.RateLimit.defaultLimitPerWindow,
-                windowSeconds: AppConfig.RateLimit.defaultWindowSeconds,
+                limit: selection.policy.limit,
+                windowSeconds: selection.policy.windowSeconds,
                 modeLabel: nil,
                 bucketFingerprint: nil,
                 telemetryMode: AppConfig.RateLimit.telemetryMode
@@ -42,8 +58,8 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
         let decision = await GlobalRateLimiter.evaluate(
             key: bucket.storageKey,
             req: request,
-            defaultLimit: AppConfig.RateLimit.defaultLimitPerWindow,
-            defaultWindowSeconds: AppConfig.RateLimit.defaultWindowSeconds
+            defaultLimit: selection.policy.limit,
+            defaultWindowSeconds: selection.policy.windowSeconds
         )
 
         if decision.allowed == false {
@@ -52,9 +68,11 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                 decision: .throttled,
                 normalizedPath: normalizedPath,
                 method: method,
+                policySource: selection.source,
+                policyMatchPath: selection.matchPath,
                 subjectMode: AppConfig.RateLimit.subjectMode,
-                limit: AppConfig.RateLimit.defaultLimitPerWindow,
-                windowSeconds: AppConfig.RateLimit.defaultWindowSeconds,
+                limit: selection.policy.limit,
+                windowSeconds: selection.policy.windowSeconds,
                 modeLabel: "subject_only",
                 bucketFingerprint: bucket.fingerprint,
                 telemetryMode: AppConfig.RateLimit.telemetryMode
@@ -81,9 +99,11 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             decision: .allowed,
             normalizedPath: normalizedPath,
             method: method,
+            policySource: selection.source,
+            policyMatchPath: selection.matchPath,
             subjectMode: AppConfig.RateLimit.subjectMode,
-            limit: AppConfig.RateLimit.defaultLimitPerWindow,
-            windowSeconds: AppConfig.RateLimit.defaultWindowSeconds,
+            limit: selection.policy.limit,
+            windowSeconds: selection.policy.windowSeconds,
             modeLabel: "subject_only",
             bucketFingerprint: bucket.fingerprint,
             telemetryMode: AppConfig.RateLimit.telemetryMode
