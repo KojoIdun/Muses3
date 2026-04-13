@@ -645,7 +645,8 @@ enum GlobalRateLimiterStoreSelector {
                 policy: RedisRuntimeGovernanceDigestTracker.Policy(
                     enabled: config.governanceDigestTrackerEnabled,
                     historyLimit: config.governanceDigestTrackerHistoryLimit,
-                    changeScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold
+                    changeScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold,
+                    domainSummaryIntervalEvents: 20
                 ),
                 logger: logger
             )

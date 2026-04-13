@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance digest tracker stabilization pass**.
+- Next coding target: **D7 Redis runtime governance digest domain-summary emission pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -376,6 +376,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass updates governance diagnostics internals only.
 - [x] Digest tracker significance decisions affect logging level/shape only and do not mutate limiter allow/deny paths.
 - [x] Existing Redis runtime parse/error fallback behavior (Redis -> in-memory) remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest domain-summary emission pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-domain summary bootstrap work remains unstarted for aggregated governance risk visibility. | Added domain summary reporter utilities that aggregate digest risk bands/scores across tracker keys. |
+| in_progress | D7 governance hardening remains in progress with periodic digest-domain summary emission now integrated into digest tracker flow. | Digest tracker now tracks total event volume, computes domain summaries on interval boundaries, and logs on material risk shifts. |
+| finished | D7 runtime now emits deterministic domain-level digest summary metadata without request-path contract drift. | Added domain summary compact description + metadata fields and integrated reporter into digest tracker `recordAndLog(...)`. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest domain-summary emission pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates diagnostics/governance logging internals only.
+- [x] Domain summary emission is advisory telemetry and does not alter limiter evaluation/fallback behavior.
+- [x] Existing Redis runtime error handling and in-memory fallback semantics remain unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

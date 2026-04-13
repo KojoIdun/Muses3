@@ -6,17 +6,20 @@ actor RedisRuntimeGovernanceDigestTracker {
         let enabled: Bool
         let historyLimit: Int
         let changeScoreDeltaThreshold: Int
+        let domainSummaryIntervalEvents: Int
 
         static let disabled = Policy(
             enabled: false,
             historyLimit: 0,
-            changeScoreDeltaThreshold: 0
+            changeScoreDeltaThreshold: 0,
+            domainSummaryIntervalEvents: 0
         )
 
         static let `default` = Policy(
             enabled: true,
             historyLimit: 128,
-            changeScoreDeltaThreshold: 15
+            changeScoreDeltaThreshold: 15,
+            domainSummaryIntervalEvents: 20
         )
 
         var normalized: Policy {
@@ -26,7 +29,8 @@ actor RedisRuntimeGovernanceDigestTracker {
             return Policy(
                 enabled: true,
                 historyLimit: max(16, historyLimit),
-                changeScoreDeltaThreshold: max(5, changeScoreDeltaThreshold)
+                changeScoreDeltaThreshold: max(5, changeScoreDeltaThreshold),
+                domainSummaryIntervalEvents: max(5, domainSummaryIntervalEvents)
             )
         }
     }
@@ -43,12 +47,14 @@ actor RedisRuntimeGovernanceDigestTracker {
         let eventCount: Int
         let lastDigest: RedisRuntimeGovernanceDigest?
         let significantChangeCount: Int
+        let totalEvents: Int
 
         var metadata: Logger.Metadata {
             [
                 "redis_runtime_governance_digest_tracker_key": .string(key),
                 "redis_runtime_governance_digest_tracker_event_count": .string(String(eventCount)),
                 "redis_runtime_governance_digest_tracker_significant_change_count": .string(String(significantChangeCount)),
+                "redis_runtime_governance_digest_tracker_total_events": .string(String(totalEvents)),
                 "redis_runtime_governance_digest_tracker_last_risk_score": .string(String(lastDigest?.riskScore ?? -1)),
                 "redis_runtime_governance_digest_tracker_last_risk_band": .string(lastDigest?.riskBand ?? "unknown")
             ]
@@ -59,11 +65,13 @@ actor RedisRuntimeGovernanceDigestTracker {
         var policy: Policy
         var events: [DigestEvent]
         var significantChangeCount: Int
+        var totalEvents: Int
     }
 
     static let shared = RedisRuntimeGovernanceDigestTracker()
 
     private var states: [String: State] = [:]
+    private var lastDomainSummaryByDomain: [RedisLimiterDomain: RedisRuntimeGovernanceDigestDomainSummary] = [:]
 
     func configure(
         domain: RedisLimiterDomain,
@@ -88,11 +96,13 @@ actor RedisRuntimeGovernanceDigestTracker {
 
         let priorEvents = states[key]?.events ?? []
         let priorSignificant = states[key]?.significantChangeCount ?? 0
+        let priorTotalEvents = states[key]?.totalEvents ?? priorEvents.count
 
         states[key] = State(
             policy: normalized,
             events: Array(priorEvents.suffix(normalized.historyLimit)),
-            significantChangeCount: priorSignificant
+            significantChangeCount: priorSignificant,
+            totalEvents: priorTotalEvents
         )
 
         logger.notice(
@@ -101,7 +111,8 @@ actor RedisRuntimeGovernanceDigestTracker {
                 "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_enabled": .string("true"),
                 "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_key": .string(key),
                 "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_history_limit": .string(String(normalized.historyLimit)),
-                "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_score_delta_threshold": .string(String(normalized.changeScoreDeltaThreshold))
+                "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_score_delta_threshold": .string(String(normalized.changeScoreDeltaThreshold)),
+                "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_domain_summary_interval_events": .string(String(normalized.domainSummaryIntervalEvents))
             ]
         )
     }
@@ -144,6 +155,7 @@ actor RedisRuntimeGovernanceDigestTracker {
         if significantChange {
             state.significantChangeCount += 1
         }
+        state.totalEvents += 1
 
         states[key] = state
 
@@ -162,11 +174,34 @@ actor RedisRuntimeGovernanceDigestTracker {
             )
         }
 
+
+        if state.totalEvents % state.policy.domainSummaryIntervalEvents == 0 {
+            let domainDigests = latestDigestsByKey(for: domain)
+            let summary = RedisRuntimeGovernanceDigestDomainReporter.summarize(
+                domain: domain,
+                digestsByKey: domainDigests,
+                significantChangeCount: state.significantChangeCount
+            )
+            let previousSummary = lastDomainSummaryByDomain[domain]
+            let materialShift = RedisRuntimeGovernanceDigestDomainReporter.hasMaterialShift(
+                previous: previousSummary,
+                current: summary
+            )
+            RedisRuntimeGovernanceDigestDomainReporter.logSummary(
+                summary,
+                logger: logger,
+                metadataPrefix: metadataPrefix,
+                force: materialShift
+            )
+            lastDomainSummaryByDomain[domain] = summary
+        }
+
         let trackerSnapshot = Snapshot(
             key: key,
             eventCount: state.events.count,
             lastDigest: state.events.last?.digest,
-            significantChangeCount: state.significantChangeCount
+            significantChangeCount: state.significantChangeCount,
+            totalEvents: state.totalEvents
         )
         var metadata = trackerSnapshot.metadata
         metadata["\(metadataPrefix)_redis_runtime_governance_digest_tracker_significant_change"] = .string(significantChange ? "true" : "false")
@@ -187,7 +222,8 @@ actor RedisRuntimeGovernanceDigestTracker {
                 key: key,
                 eventCount: 0,
                 lastDigest: nil,
-                significantChangeCount: 0
+                significantChangeCount: 0,
+                totalEvents: 0
             )
         }
 
@@ -195,7 +231,8 @@ actor RedisRuntimeGovernanceDigestTracker {
             key: key,
             eventCount: state.events.count,
             lastDigest: state.events.last?.digest,
-            significantChangeCount: state.significantChangeCount
+            significantChangeCount: state.significantChangeCount,
+            totalEvents: state.totalEvents
         )
     }
 
@@ -211,6 +248,20 @@ actor RedisRuntimeGovernanceDigestTracker {
 
         let bounded = max(1, min(limit, state.policy.historyLimit))
         return Array(state.events.suffix(bounded))
+    }
+
+
+    private func latestDigestsByKey(for domain: RedisLimiterDomain) -> [String: RedisRuntimeGovernanceDigest] {
+        var result: [String: RedisRuntimeGovernanceDigest] = [:]
+        for (key, state) in states {
+            guard key.hasPrefix("\(domain.rawValue):") else {
+                continue
+            }
+            if let digest = state.events.last?.digest {
+                result[key] = digest
+            }
+        }
+        return result
     }
 
     private func isSignificantChange(
