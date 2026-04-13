@@ -108,6 +108,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 method: req.method.string.uppercased(),
                 policySource: "exempt",
                 policyMatchPath: normalizedPath,
+                policyMatchMethod: "any",
+                policyMethodQualified: false,
+                policyIsPrefix: false,
                 maxRequests: maxRequests,
                 windowSeconds: windowSeconds,
                 modeLabel: nil,
@@ -156,6 +159,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 method: method,
                 policySource: selection.headerSource,
                 policyMatchPath: selection.matchPath,
+                policyMatchMethod: selection.matchMethod,
+                policyMethodQualified: selection.isMethodQualified,
+                policyIsPrefix: selection.isPrefixRule,
                 maxRequests: policy.maxRequests,
                 windowSeconds: policy.windowSeconds,
                 modeLabel: bucket.modeLabel.rawValue,
@@ -187,6 +193,9 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             method: method,
             policySource: selection.headerSource,
             policyMatchPath: selection.matchPath,
+            policyMatchMethod: selection.matchMethod,
+            policyMethodQualified: selection.isMethodQualified,
+            policyIsPrefix: selection.isPrefixRule,
             maxRequests: policy.maxRequests,
             windowSeconds: policy.windowSeconds,
             modeLabel: bucket.modeLabel.rawValue,
@@ -570,6 +579,39 @@ private extension AuthRateLimitMiddleware.PolicySelection {
             return path
         case .default:
             return "default"
+        }
+    }
+
+    var matchMethod: String {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            let split = path.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard split.count == 2 else {
+                return "any"
+            }
+            return String(split[0]).uppercased()
+        case .default:
+            return "any"
+        }
+    }
+
+    var isMethodQualified: Bool {
+        switch self {
+        case let .exact(path, _),
+             let .prefix(path, _):
+            return path.contains(":")
+        case .default:
+            return false
+        }
+    }
+
+    var isPrefixRule: Bool {
+        switch self {
+        case let .prefix(path, _):
+            return path.hasSuffix("*")
+        case .exact, .default:
+            return false
         }
     }
 }

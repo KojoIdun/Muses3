@@ -28,6 +28,10 @@ enum RateLimitHeaderContracts {
         static let bypass = "X-RateLimit-Bypass"
         static let bypassReason = "X-RateLimit-Bypass-Reason"
 
+        static let policy = "X-RateLimit-Policy"
+        static let policyPath = "X-RateLimit-Policy-Path"
+        static let policyMethod = "X-RateLimit-Policy-Method"
+
         static let keyMode = "X-RateLimit-Key-Mode"
         static let bucketFingerprint = "X-RateLimit-Bucket-Fingerprint"
 

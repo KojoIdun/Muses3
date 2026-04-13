@@ -34,6 +34,9 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                 method: method,
                 policySource: exemptPath ? "exempt" : "disabled",
                 policyMatchPath: exemptPath ? normalizedPath : "disabled",
+                policyMatchMethod: exemptPath ? "any" : "any",
+                policyMethodQualified: false,
+                policyIsPrefix: false,
                 subjectMode: AppConfig.RateLimit.subjectMode,
                 limit: selection.policy.limit,
                 windowSeconds: selection.policy.windowSeconds,
@@ -49,6 +52,13 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                     emitBypassReasonHeaders: AppConfig.RateLimit.emitBypassReasonHeaders
                 )
             }
+            RateLimitResponseComposer.applyGlobalPolicyHeadersIfEnabled(
+                to: response,
+                source: exemptPath ? "exempt" : "disabled",
+                matchPath: exemptPath ? normalizedPath : "disabled",
+                matchMethod: "any",
+                enabled: AppConfig.RateLimit.emitPolicyHeaders
+            )
             return response
         }
 
@@ -74,6 +84,9 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                 method: method,
                 policySource: selection.source,
                 policyMatchPath: selection.matchPath,
+                policyMatchMethod: selection.matchMethod,
+                policyMethodQualified: selection.isMethodQualified,
+                policyIsPrefix: selection.isPrefixRule,
                 subjectMode: AppConfig.RateLimit.subjectMode,
                 limit: selection.policy.limit,
                 windowSeconds: selection.policy.windowSeconds,
@@ -94,6 +107,13 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                 fingerprint: bucket.fingerprint,
                 enabled: AppConfig.RateLimit.emitBucketDebugHeaders
             )
+            RateLimitResponseComposer.applyGlobalPolicyHeadersIfEnabled(
+                to: response,
+                source: selection.source,
+                matchPath: selection.matchPath,
+                matchMethod: selection.matchMethod,
+                enabled: AppConfig.RateLimit.emitPolicyHeaders
+            )
             try RateLimitResponseComposer.encodeGlobalThrottledPayload(on: response)
             return response
         }
@@ -105,6 +125,9 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             method: method,
             policySource: selection.source,
             policyMatchPath: selection.matchPath,
+            policyMatchMethod: selection.matchMethod,
+            policyMethodQualified: selection.isMethodQualified,
+            policyIsPrefix: selection.isPrefixRule,
             subjectMode: AppConfig.RateLimit.subjectMode,
             limit: selection.policy.limit,
             windowSeconds: selection.policy.windowSeconds,
@@ -120,6 +143,13 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             mode: "subject_only",
             fingerprint: bucket.fingerprint,
             enabled: AppConfig.RateLimit.emitBucketDebugHeaders
+        )
+        RateLimitResponseComposer.applyGlobalPolicyHeadersIfEnabled(
+            to: response,
+            source: selection.source,
+            matchPath: selection.matchPath,
+            matchMethod: selection.matchMethod,
+            enabled: AppConfig.RateLimit.emitPolicyHeaders
         )
         return response
     }
@@ -205,7 +235,9 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     }
 
     private func emitPolicyDiagnostics() {
-        let metadata = policyResolver.diagnosticsMetadata()
+        let metadata = policyResolver
+            .diagnosticsMetadata()
+            .merging(policyResolver.policyShapeMetadata()) { _, newValue in newValue }
         if metadata["global_rate_limit_policy_status"] == "has_issues" {
             diagnosticsLogger.warning(
                 "Global limiter policies loaded with ignored/invalid entries",

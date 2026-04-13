@@ -180,6 +180,32 @@ enum RateLimitResponseComposer {
         )
     }
 
+    /// Writes global policy headers when enabled.
+    static func applyGlobalPolicyHeadersIfEnabled(
+        to response: Response,
+        source: String,
+        matchPath: String,
+        matchMethod: String,
+        enabled: Bool
+    ) {
+        guard enabled else { return }
+
+        response.headers.replaceOrAdd(
+            name: RateLimitHeaderContracts.Global.policy,
+            value: source
+        )
+
+        response.headers.replaceOrAdd(
+            name: RateLimitHeaderContracts.Global.policyPath,
+            value: matchPath
+        )
+
+        response.headers.replaceOrAdd(
+            name: RateLimitHeaderContracts.Global.policyMethod,
+            value: matchMethod
+        )
+    }
+
     /// Writes global bypass headers when enabled.
     static func applyGlobalBypassHeadersIfEnabled(
         to response: Response,

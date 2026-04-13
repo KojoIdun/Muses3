@@ -86,8 +86,16 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 policy diagnostics + startup visibility hardening for auth/global limiters**.
+- Next coding target: **D7 global policy-header parity + policy-shape telemetry hardening**.
 - Constraint: keep this round at **200+ LOC**.
+
+## Round signal updates (2026-04-13, global policy-header parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | No backend adapter migration landed in `Core/Security/RateLimiter.swift`; runtime store behavior remains unchanged. |
+| in_progress | D7 global limiter rollout remains in progress with policy diagnostics now expanded to include rule-shape metadata and policy-header parity controls. | Added global policy header contract/composer/config gating and extended telemetry metadata to include policy method/shape classification for auth/global flows. |
+| finished | D7 global middleware now has policy-header observability parity with deterministic policy-selection context while preserving existing default contracts. | `GlobalRateLimitMiddleware` now emits opt-in policy headers (`policy`, `policy-path`, `policy-method`) for exempt/allowed/throttled flows and keeps them disabled by default; resolver selection exposes method-qualified/prefix metadata consumed by telemetry. |
 
 ## Round signal updates (2026-04-13, limiter policy diagnostics hardening pass)
 

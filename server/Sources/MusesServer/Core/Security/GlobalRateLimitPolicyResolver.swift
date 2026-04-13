@@ -20,6 +20,19 @@ struct GlobalRateLimitPolicyResolver: Sendable {
         let policy: Policy
         let source: String
         let matchPath: String
+        let matchMethod: String
+        let isMethodQualified: Bool
+        let isPrefixRule: Bool
+
+        var metadata: [String: String] {
+            [
+                "global_rate_limit_policy_source": source,
+                "global_rate_limit_policy_path": matchPath,
+                "global_rate_limit_policy_method": matchMethod,
+                "global_rate_limit_policy_method_qualified": isMethodQualified ? "true" : "false",
+                "global_rate_limit_policy_is_prefix": isPrefixRule ? "true" : "false"
+            ]
+        }
     }
 
     private struct ParsedKey: Equatable, Sendable {
@@ -110,6 +123,23 @@ struct GlobalRateLimitPolicyResolver: Sendable {
         return metadata
     }
 
+    /// Emits shape/count metadata for accepted rules to help rollout tuning dashboards.
+    func policyShapeMetadata(
+        metadataPrefix: String = "global_rate_limit_policy"
+    ) -> [String: String] {
+        let exactRules = entries.filter { $0.parsedKey.pattern.hasSuffix("*") == false }
+        let prefixRules = entries.filter { $0.parsedKey.pattern.hasSuffix("*") }
+        let methodQualified = entries.filter { $0.parsedKey.method != nil }
+        let anyMethod = entries.filter { $0.parsedKey.method == nil }
+
+        return [
+            "\(metadataPrefix)_exact_rules": String(exactRules.count),
+            "\(metadataPrefix)_prefix_rules": String(prefixRules.count),
+            "\(metadataPrefix)_method_qualified_rules": String(methodQualified.count),
+            "\(metadataPrefix)_any_method_rules": String(anyMethod.count)
+        ]
+    }
+
     func selection(
         path rawPath: String,
         method rawMethod: String,
@@ -124,22 +154,57 @@ struct GlobalRateLimitPolicyResolver: Sendable {
         )
 
         if let exactMethod = matchingExact(path: normalizedPath, method: method) {
-            return Selection(policy: exactMethod.policy, source: "exact", matchPath: exactMethod.rawKey)
+            return Selection(
+                policy: exactMethod.policy,
+                source: "exact",
+                matchPath: exactMethod.rawKey,
+                matchMethod: exactMethod.parsedKey.method ?? "any",
+                isMethodQualified: exactMethod.parsedKey.method != nil,
+                isPrefixRule: false
+            )
         }
 
         if let exactAnyMethod = matchingExact(path: normalizedPath, method: nil) {
-            return Selection(policy: exactAnyMethod.policy, source: "exact", matchPath: exactAnyMethod.rawKey)
+            return Selection(
+                policy: exactAnyMethod.policy,
+                source: "exact",
+                matchPath: exactAnyMethod.rawKey,
+                matchMethod: exactAnyMethod.parsedKey.method ?? "any",
+                isMethodQualified: false,
+                isPrefixRule: false
+            )
         }
 
         if let prefixMethod = matchingPrefix(path: normalizedPath, method: method) {
-            return Selection(policy: prefixMethod.policy, source: "prefix", matchPath: prefixMethod.rawKey)
+            return Selection(
+                policy: prefixMethod.policy,
+                source: "prefix",
+                matchPath: prefixMethod.rawKey,
+                matchMethod: prefixMethod.parsedKey.method ?? "any",
+                isMethodQualified: prefixMethod.parsedKey.method != nil,
+                isPrefixRule: true
+            )
         }
 
         if let prefixAnyMethod = matchingPrefix(path: normalizedPath, method: nil) {
-            return Selection(policy: prefixAnyMethod.policy, source: "prefix", matchPath: prefixAnyMethod.rawKey)
+            return Selection(
+                policy: prefixAnyMethod.policy,
+                source: "prefix",
+                matchPath: prefixAnyMethod.rawKey,
+                matchMethod: prefixAnyMethod.parsedKey.method ?? "any",
+                isMethodQualified: false,
+                isPrefixRule: true
+            )
         }
 
-        return Selection(policy: fallbackPolicy, source: "default", matchPath: "default")
+        return Selection(
+            policy: fallbackPolicy,
+            source: "default",
+            matchPath: "default",
+            matchMethod: "any",
+            isMethodQualified: false,
+            isPrefixRule: false
+        )
     }
 
     private func matchingExact(path: String, method: String?) -> ParsedEntry? {

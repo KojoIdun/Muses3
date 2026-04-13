@@ -570,6 +570,12 @@ enum AppConfig {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
         }
 
+        /// Emits global limiter policy headers (`default`/`exact`/`prefix`/`exempt`/`disabled`) for diagnostics.
+        /// Defaults false to preserve response header shape unless explicitly enabled.
+        static var emitPolicyHeaders: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
+        }
+
         /// Controls request-log metadata written by global limiter middleware.
         static var telemetryMode: TelemetryMode {
             guard let raw = normalizedString(Environment.get("GLOBAL_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {
