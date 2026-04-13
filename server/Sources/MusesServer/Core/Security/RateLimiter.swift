@@ -178,18 +178,24 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let connectTimeoutSeconds: TimeInterval
     let readTimeoutSeconds: TimeInterval
     let writeTimeoutSeconds: TimeInterval
+    let failureThreshold: Int
+    let failureCooldownSeconds: TimeInterval
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
     static let defaultReadTimeoutSeconds: TimeInterval = 2
     static let defaultWriteTimeoutSeconds: TimeInterval = 2
+    static let defaultFailureThreshold = 3
+    static let defaultFailureCooldownSeconds: TimeInterval = 5
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
         keyPrefix: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_KEY_PREFIX"),
         connectTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_CONNECT_TIMEOUT_SECONDS"),
         readTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_READ_TIMEOUT_SECONDS"),
-        writeTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS")
+        writeTimeoutSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_WRITE_TIMEOUT_SECONDS"),
+        failureThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_THRESHOLD"),
+        failureCooldownSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -213,6 +219,14 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             writeTimeoutSeconds: normalizedTimeout(
                 writeTimeoutSeconds,
                 fallback: defaultWriteTimeoutSeconds
+            ),
+            failureThreshold: normalizedInteger(
+                failureThreshold,
+                fallback: defaultFailureThreshold
+            ),
+            failureCooldownSeconds: normalizedTimeout(
+                failureCooldownSeconds,
+                fallback: defaultFailureCooldownSeconds
             )
         )
     }
@@ -228,6 +242,19 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             return fallback
         }
         return max(0.1, seconds)
+    }
+
+    private static func normalizedInteger(
+        _ raw: String?,
+        fallback: Int
+    ) -> Int {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Int(value),
+              parsed > 0
+        else {
+            return fallback
+        }
+        return parsed
     }
 }
 
@@ -411,6 +438,8 @@ enum GlobalRateLimiterStoreSelector {
                 "global_rate_limit_redis_connect_timeout_seconds": .string(String(config.connectTimeoutSeconds)),
                 "global_rate_limit_redis_read_timeout_seconds": .string(String(config.readTimeoutSeconds)),
                 "global_rate_limit_redis_write_timeout_seconds": .string(String(config.writeTimeoutSeconds)),
+                "global_rate_limit_redis_failure_threshold": .string(String(config.failureThreshold)),
+                "global_rate_limit_redis_failure_cooldown_seconds": .string(String(config.failureCooldownSeconds)),
                 "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
                 "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
             ]
@@ -424,6 +453,12 @@ enum GlobalRateLimiterStoreSelector {
                 writeTimeout: config.writeTimeoutSeconds
             ),
             fallback: fallback,
+            runtimeClient: RedisRuntimeClient(
+                failurePolicy: RedisRuntimeClient.FailurePolicy(
+                    consecutiveFailureThreshold: config.failureThreshold,
+                    cooldownSeconds: config.failureCooldownSeconds
+                )
+            ),
             throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration(
                 threshold: AppConfig.RateLimit.throttleCooldownThreshold,
                 cooldownSeconds: AppConfig.RateLimit.throttleCooldownSeconds

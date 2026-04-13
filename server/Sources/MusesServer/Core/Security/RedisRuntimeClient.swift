@@ -92,6 +92,7 @@ enum RedisRuntimeClientError: Error, Equatable, Sendable {
     case protocolError(String)
     case serverError(String)
     case invalidInteger(String)
+    case endpointCoolingDown(Int)
 }
 
 enum RedisRESPValue: Sendable, Equatable {
@@ -384,7 +385,52 @@ final class RedisSocket {
 actor RedisRuntimeClient {
     static let shared = RedisRuntimeClient()
 
+    struct FailurePolicy: Equatable, Sendable {
+        let consecutiveFailureThreshold: Int
+        let cooldownSeconds: TimeInterval
+
+        static let `default` = FailurePolicy(
+            consecutiveFailureThreshold: 3,
+            cooldownSeconds: 5
+        )
+
+        var isEnabled: Bool {
+            consecutiveFailureThreshold > 0 && cooldownSeconds > 0
+        }
+    }
+
+    struct EndpointHealthSnapshot: Equatable, Sendable {
+        let consecutiveFailures: Int
+        let totalFailures: Int
+        let totalSuccesses: Int
+        let cooldownUntil: Date?
+    }
+
+    private struct EndpointHealth: Sendable {
+        var consecutiveFailures: Int
+        var totalFailures: Int
+        var totalSuccesses: Int
+        var lastFailureAt: Date?
+        var cooldownUntil: Date?
+
+        static let empty = EndpointHealth(
+            consecutiveFailures: 0,
+            totalFailures: 0,
+            totalSuccesses: 0,
+            lastFailureAt: nil,
+            cooldownUntil: nil
+        )
+    }
+
+    private let failurePolicy: FailurePolicy
     private var sockets: [RedisRuntimeEndpoint: RedisSocket] = [:]
+    private var endpointHealth: [RedisRuntimeEndpoint: EndpointHealth] = [:]
+
+    init(
+        failurePolicy: FailurePolicy = .default
+    ) {
+        self.failurePolicy = failurePolicy
+    }
 
     func incr(key: String, endpoint: RedisRuntimeEndpoint) async throws -> Int {
         try await integerCommand(["INCR", key], endpoint: endpoint)
@@ -428,6 +474,10 @@ actor RedisRuntimeClient {
     }
 
     private func command(_ command: [String], endpoint: RedisRuntimeEndpoint) async throws -> RedisRESPValue {
+        if let cooldownRemaining = cooldownRemainingSeconds(endpoint: endpoint) {
+            throw RedisRuntimeClientError.endpointCoolingDown(cooldownRemaining)
+        }
+
         let socket = try connection(for: endpoint)
         do {
             try socket.send(command: command)
@@ -435,10 +485,12 @@ actor RedisRuntimeClient {
             if case .error(let serverError) = response {
                 throw RedisRuntimeClientError.serverError(serverError)
             }
+            recordSuccess(endpoint: endpoint)
             return response
         } catch {
             socket.closeConnection()
             sockets[endpoint] = nil
+            recordFailure(endpoint: endpoint)
             throw error
         }
     }
@@ -459,6 +511,77 @@ actor RedisRuntimeClient {
         try performHandshake(on: socket, endpoint: endpoint)
         sockets[endpoint] = socket
         return socket
+    }
+
+    func endpointHealthSnapshot(
+        endpoint: RedisRuntimeEndpoint
+    ) -> EndpointHealthSnapshot {
+        let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+        return EndpointHealthSnapshot(
+            consecutiveFailures: health.consecutiveFailures,
+            totalFailures: health.totalFailures,
+            totalSuccesses: health.totalSuccesses,
+            cooldownUntil: health.cooldownUntil
+        )
+    }
+
+    private func cooldownRemainingSeconds(
+        endpoint: RedisRuntimeEndpoint
+    ) -> Int? {
+        let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+        endpointHealth[endpoint] = health
+
+        guard let cooldownUntil = health.cooldownUntil else {
+            return nil
+        }
+
+        let remaining = Int(ceil(cooldownUntil.timeIntervalSinceNow))
+        guard remaining > 0 else {
+            return nil
+        }
+        return remaining
+    }
+
+    private func recordSuccess(endpoint: RedisRuntimeEndpoint) {
+        var health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+        health.consecutiveFailures = 0
+        health.totalSuccesses += 1
+        endpointHealth[endpoint] = health
+    }
+
+    private func recordFailure(endpoint: RedisRuntimeEndpoint) {
+        var health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+        health.consecutiveFailures += 1
+        health.totalFailures += 1
+        health.lastFailureAt = Date()
+
+        guard failurePolicy.isEnabled else {
+            endpointHealth[endpoint] = health
+            return
+        }
+
+        if health.consecutiveFailures >= failurePolicy.consecutiveFailureThreshold {
+            health.cooldownUntil = Date().addingTimeInterval(failurePolicy.cooldownSeconds)
+            health.consecutiveFailures = 0
+        }
+        endpointHealth[endpoint] = health
+    }
+
+    private func normalizedHealth(
+        _ health: EndpointHealth
+    ) -> EndpointHealth {
+        guard let cooldownUntil = health.cooldownUntil else {
+            return health
+        }
+
+        if cooldownUntil > Date() {
+            return health
+        }
+
+        var normalized = health
+        normalized.cooldownUntil = nil
+        normalized.consecutiveFailures = 0
+        return normalized
     }
 
     private func performHandshake(
