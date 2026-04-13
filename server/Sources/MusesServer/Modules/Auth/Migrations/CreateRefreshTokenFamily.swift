@@ -1,4 +1,5 @@
 import Fluent
+import SQLKit
 
 /// Creates refresh-token family table used for hashed refresh token lineage.
 struct CreateRefreshTokenFamily: AsyncMigration {
@@ -16,12 +17,14 @@ struct CreateRefreshTokenFamily: AsyncMigration {
             .field("created_at", .datetime)
             .create()
 
-        try await database.schema(RefreshTokenFamily.schema)
-            .index("idx_refresh_token_families_user_id", on: "user_id")
-            .index("idx_refresh_token_families_family_id", on: "family_id")
-            .index("idx_refresh_token_families_expires_at", on: "expires_at")
-            .index("idx_refresh_token_families_revoked_at", on: "revoked_at")
-            .update()
+        guard let sqlDatabase = database as? any SQLDatabase else {
+            return
+        }
+
+        try await sqlDatabase.raw("CREATE INDEX IF NOT EXISTS idx_refresh_token_families_user_id ON \(ident: RefreshTokenFamily.schema) (user_id)").run()
+        try await sqlDatabase.raw("CREATE INDEX IF NOT EXISTS idx_refresh_token_families_family_id ON \(ident: RefreshTokenFamily.schema) (family_id)").run()
+        try await sqlDatabase.raw("CREATE INDEX IF NOT EXISTS idx_refresh_token_families_expires_at ON \(ident: RefreshTokenFamily.schema) (expires_at)").run()
+        try await sqlDatabase.raw("CREATE INDEX IF NOT EXISTS idx_refresh_token_families_revoked_at ON \(ident: RefreshTokenFamily.schema) (revoked_at)").run()
     }
 
     func revert(on database: any Database) async throws {
