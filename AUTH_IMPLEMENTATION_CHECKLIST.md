@@ -589,6 +589,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added parser normalization regressions for lowercase/whitespace method policy entries (`post : /auth/login`) to confirm canonical key output.
 - [x] Added specificity regressions proving the most-specific method-qualified prefix (`POST:/auth/signup/*`) wins over broader method-qualified and method-agnostic prefix entries.
 
+## Round signal updates (2026-04-13, auth checklist integrity automation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis storage adapter implementation was introduced in this round. |
+| in_progress | D7 rollout governance remains in progress with automated checklist-discipline enforcement. | Added `tools/phase_a/check_auth_checklist_integrity.py` to validate signal-state completeness and non-breakage proof pairing for each round update. |
+| finished | Checklist proof-format enforcement is now codified and executable for each coding pass. | New validator now fails when required signal states are missing, proof checklists are missing/orphaned, or proof lists have no checked items; README wiring documents usage in local flow. |
+
+## Round non-breakage proof checklist (2026-04-13, auth checklist integrity automation)
+
+- [x] Added an executable integrity checker that verifies every round has all three required signal states (`unstarted`, `in_progress`, `finished`).
+- [x] Added validator rules that require each round signal section to have a matching round non-breakage proof checklist.
+- [x] Added validator rules that require proof checklists to include checked items so “prove non-breakage” is explicit and machine-checkable.
+- [x] Added CLI support for both human-readable and JSON reports to simplify local and CI auditing.
+- [x] Updated `tools/phase_a/README.md` recommended workflow to include the new checklist-integrity guard command.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
