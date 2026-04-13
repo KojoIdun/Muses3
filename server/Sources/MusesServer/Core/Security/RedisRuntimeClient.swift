@@ -410,11 +410,45 @@ actor RedisRuntimeClient {
         let idleSocketTTLSeconds: TimeInterval
         let healthRetentionTTLSeconds: TimeInterval
         let maxTrackedEndpoints: Int
+        let eventHistoryLimit: Int
 
         static let `default` = MaintenancePolicy(
             idleSocketTTLSeconds: 120,
             healthRetentionTTLSeconds: 600,
-            maxTrackedEndpoints: 5_000
+            maxTrackedEndpoints: 5_000,
+            eventHistoryLimit: 256
+        )
+    }
+
+    struct RuntimeEvent: Equatable, Sendable {
+        enum Kind: String, Sendable {
+            case commandSuccess
+            case commandFailure
+            case endpointCoolingDown
+            case socketPruned
+            case healthPruned
+            case endpointEvicted
+        }
+
+        let date: Date
+        let endpointHost: String
+        let endpointPort: Int
+        let kind: Kind
+        let command: String
+        let detail: String
+    }
+
+    struct RuntimeEventQuery: Sendable {
+        let limit: Int
+        let kind: RuntimeEvent.Kind?
+        let endpointHost: String?
+        let endpointPort: Int?
+
+        static let `default` = RuntimeEventQuery(
+            limit: 50,
+            kind: nil,
+            endpointHost: nil,
+            endpointPort: nil
         )
     }
 
@@ -424,6 +458,7 @@ actor RedisRuntimeClient {
         let coolingDownEndpointCount: Int
         let totalSuccesses: Int
         let totalFailures: Int
+        let eventCount: Int
     }
 
     private struct EndpointHealth: Sendable {
@@ -447,6 +482,7 @@ actor RedisRuntimeClient {
     private var sockets: [RedisRuntimeEndpoint: RedisSocket] = [:]
     private var endpointHealth: [RedisRuntimeEndpoint: EndpointHealth] = [:]
     private var endpointLastUsedAt: [RedisRuntimeEndpoint: Date] = [:]
+    private var runtimeEvents: [RuntimeEvent] = []
 
     init(
         failurePolicy: FailurePolicy = .default,
@@ -538,6 +574,12 @@ actor RedisRuntimeClient {
         performMaintenanceIfNeeded(now: Date())
 
         if let cooldownRemaining = cooldownRemainingSeconds(endpoint: endpoint) {
+            recordEvent(
+                endpoint: endpoint,
+                kind: .endpointCoolingDown,
+                command: command.first ?? "unknown",
+                detail: "cooldown_remaining=\(cooldownRemaining)"
+            )
             throw RedisRuntimeClientError.endpointCoolingDown(cooldownRemaining)
         }
 
@@ -550,12 +592,24 @@ actor RedisRuntimeClient {
             }
             recordSuccess(endpoint: endpoint)
             touchEndpoint(endpoint)
+            recordEvent(
+                endpoint: endpoint,
+                kind: .commandSuccess,
+                command: command.first ?? "unknown",
+                detail: "ok"
+            )
             return response
         } catch {
             socket.closeConnection()
             sockets[endpoint] = nil
             recordFailure(endpoint: endpoint)
             touchEndpoint(endpoint)
+            recordEvent(
+                endpoint: endpoint,
+                kind: .commandFailure,
+                command: command.first ?? "unknown",
+                detail: String(describing: error)
+            )
             throw error
         }
     }
@@ -661,8 +715,79 @@ actor RedisRuntimeClient {
             trackedEndpointCount: endpointHealth.count,
             coolingDownEndpointCount: coolingDownEndpoints,
             totalSuccesses: totalSuccesses,
-            totalFailures: totalFailures
+            totalFailures: totalFailures,
+            eventCount: runtimeEvents.count
         )
+    }
+
+    func recentEvents(limit: Int = 50) -> [RuntimeEvent] {
+        performMaintenanceIfNeeded(now: Date())
+        let bounded = max(1, min(limit, maintenancePolicy.eventHistoryLimit))
+        return Array(runtimeEvents.suffix(bounded))
+    }
+
+    func queryEvents(
+        _ query: RuntimeEventQuery = .default
+    ) -> [RuntimeEvent] {
+        performMaintenanceIfNeeded(now: Date())
+        let bounded = max(1, min(query.limit, maintenancePolicy.eventHistoryLimit))
+
+        let filtered = runtimeEvents.filter { event in
+            if let kind = query.kind, event.kind != kind {
+                return false
+            }
+            if let endpointHost = query.endpointHost, event.endpointHost != endpointHost {
+                return false
+            }
+            if let endpointPort = query.endpointPort, event.endpointPort != endpointPort {
+                return false
+            }
+            return true
+        }
+
+        return Array(filtered.suffix(bounded))
+    }
+
+    func clearEventHistory() {
+        runtimeEvents = []
+    }
+
+    func closeAllConnections() {
+        let endpoints = Array(sockets.keys)
+        for endpoint in endpoints {
+            sockets[endpoint]?.closeConnection()
+            sockets[endpoint] = nil
+            recordEvent(
+                endpoint: endpoint,
+                kind: .socketPruned,
+                command: "maintenance",
+                detail: "close_all_connections"
+            )
+        }
+    }
+
+    func endpointSummary(
+        endpoint: RedisRuntimeEndpoint
+    ) -> String {
+        performMaintenanceIfNeeded(now: Date())
+        let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+        let activeSocket = sockets[endpoint]?.isConnected == true
+        let cooldownSeconds: Int
+        if let cooldown = health.cooldownUntil {
+            cooldownSeconds = max(0, Int(ceil(cooldown.timeIntervalSinceNow)))
+        } else {
+            cooldownSeconds = 0
+        }
+        let lastUsed = endpointLastUsedAt[endpoint] ?? .distantPast
+        let secondsSinceLastUsed = max(0, Int(Date().timeIntervalSince(lastUsed)))
+        return """
+        endpoint=\\(endpoint.host):\\(endpoint.port) \
+        socket_active=\\(activeSocket) \
+        cooldown_seconds=\\(cooldownSeconds) \
+        total_successes=\\(health.totalSuccesses) \
+        total_failures=\\(health.totalFailures) \
+        seconds_since_last_used=\\(secondsSinceLastUsed)
+        """
     }
 
     private func cooldownRemainingSeconds(
@@ -728,6 +853,29 @@ actor RedisRuntimeClient {
         endpointLastUsedAt[endpoint] = Date()
     }
 
+    private func recordEvent(
+        endpoint: RedisRuntimeEndpoint,
+        kind: RuntimeEvent.Kind,
+        command: String,
+        detail: String
+    ) {
+        runtimeEvents.append(
+            RuntimeEvent(
+                date: Date(),
+                endpointHost: endpoint.host,
+                endpointPort: endpoint.port,
+                kind: kind,
+                command: command,
+                detail: detail
+            )
+        )
+
+        let cap = max(32, maintenancePolicy.eventHistoryLimit)
+        if runtimeEvents.count > cap {
+            runtimeEvents = Array(runtimeEvents.suffix(cap))
+        }
+    }
+
     private func performMaintenanceIfNeeded(now: Date) {
         pruneIdleSockets(now: now)
         pruneStaleHealth(now: now)
@@ -751,6 +899,12 @@ actor RedisRuntimeClient {
         for endpoint in removalCandidates {
             sockets[endpoint]?.closeConnection()
             sockets[endpoint] = nil
+            recordEvent(
+                endpoint: endpoint,
+                kind: .socketPruned,
+                command: "maintenance",
+                detail: "idle_socket_ttl_exceeded"
+            )
         }
     }
 
@@ -782,6 +936,12 @@ actor RedisRuntimeClient {
             endpointLastUsedAt[endpoint] = nil
             sockets[endpoint]?.closeConnection()
             sockets[endpoint] = nil
+            recordEvent(
+                endpoint: endpoint,
+                kind: .healthPruned,
+                command: "maintenance",
+                detail: "health_retention_ttl_exceeded"
+            )
         }
     }
 
@@ -816,6 +976,12 @@ actor RedisRuntimeClient {
             endpointLastUsedAt[endpoint] = nil
             sockets[endpoint]?.closeConnection()
             sockets[endpoint] = nil
+            recordEvent(
+                endpoint: endpoint,
+                kind: .endpointEvicted,
+                command: "maintenance",
+                detail: "max_tracked_endpoints_overflow"
+            )
         }
     }
 

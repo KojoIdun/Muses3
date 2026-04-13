@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime maintenance-policy hardening (idle socket + health retention pruning)**.
+- Next coding target: **D7 Redis runtime event-history diagnostics and retention hardening**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -183,6 +183,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; updates are internal runtime lifecycle management and startup config parsing only.
 - [x] Invalid/missing maintenance env knobs normalize to deterministic defaults and do not prevent startup.
 - [x] Redis failures still preserve service continuity through existing in-memory fallback paths in auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime event-history diagnostics pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 runtime observability bootstrap tasks remain unstarted for native Redis command execution. | Redis runtime already exposes pooled command execution and now includes bounded event-history capture over the same endpoint lifecycle controls. |
+| in_progress | D7 operational diagnostics hardening remains in progress with runtime event-history retention controls now configurable. | Added runtime events for command success/failure, cooldown rejections, and maintenance pruning actions; added auth/global env knobs and maintenance policy wiring for history retention size. |
+| finished | D7 runtime now emits bounded in-process event telemetry suitable for rollout diagnostics without contract drift. | `RedisRuntimeClient` now tracks recent structured events, trims by configured cap, and exposes recent events/snapshot counts while maintaining existing fallback behaviors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime event-history diagnostics pass)
+
+- [x] API request/response contracts remain unchanged; this pass adds internal runtime diagnostics state only.
+- [x] Event history retention is bounded and normalized via deterministic default configuration values.
+- [x] Existing Redis failure handling and in-memory fallback behavior in auth/global stores remains unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

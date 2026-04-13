@@ -183,6 +183,7 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let idleSocketTTLSeconds: TimeInterval
     let healthRetentionTTLSeconds: TimeInterval
     let maxTrackedEndpoints: Int
+    let eventHistoryLimit: Int
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -193,6 +194,7 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultIdleSocketTTLSeconds: TimeInterval = 120
     static let defaultHealthRetentionTTLSeconds: TimeInterval = 600
     static let defaultMaxTrackedEndpoints = 5_000
+    static let defaultEventHistoryLimit = 256
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -204,7 +206,8 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         failureCooldownSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_FAILURE_COOLDOWN_SECONDS"),
         idleSocketTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_IDLE_SOCKET_TTL_SECONDS"),
         healthRetentionTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_HEALTH_RETENTION_TTL_SECONDS"),
-        maxTrackedEndpoints: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_MAX_TRACKED_ENDPOINTS")
+        maxTrackedEndpoints: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_MAX_TRACKED_ENDPOINTS"),
+        eventHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_EVENT_HISTORY_LIMIT")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -248,6 +251,10 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             maxTrackedEndpoints: normalizedInteger(
                 maxTrackedEndpoints,
                 fallback: defaultMaxTrackedEndpoints
+            ),
+            eventHistoryLimit: normalizedInteger(
+                eventHistoryLimit,
+                fallback: defaultEventHistoryLimit
             )
         )
     }
@@ -437,6 +444,7 @@ enum GlobalRateLimiterStoreSelector {
                 "global_rate_limit_redis_idle_socket_ttl_seconds": .string(String(config.idleSocketTTLSeconds)),
                 "global_rate_limit_redis_health_retention_ttl_seconds": .string(String(config.healthRetentionTTLSeconds)),
                 "global_rate_limit_redis_max_tracked_endpoints": .string(String(config.maxTrackedEndpoints)),
+                "global_rate_limit_redis_event_history_limit": .string(String(config.eventHistoryLimit)),
                 "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
                 "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
             ]
@@ -458,7 +466,8 @@ enum GlobalRateLimiterStoreSelector {
                 maintenancePolicy: RedisRuntimeClient.MaintenancePolicy(
                     idleSocketTTLSeconds: config.idleSocketTTLSeconds,
                     healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
-                    maxTrackedEndpoints: config.maxTrackedEndpoints
+                    maxTrackedEndpoints: config.maxTrackedEndpoints,
+                    eventHistoryLimit: config.eventHistoryLimit
                 )
             ),
             throttleCooldown: InMemoryRateLimitStore.ThrottleCooldownConfiguration(
