@@ -199,6 +199,9 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let governanceTransitionHistoryLimit: Int
     let governanceDomainSummaryLogIntervalSeconds: TimeInterval
     let governanceStaleStateTTLSeconds: TimeInterval
+    let governanceDigestTrackerEnabled: Bool
+    let governanceDigestTrackerHistoryLimit: Int
+    let governanceDigestTrackerScoreDeltaThreshold: Int
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -225,6 +228,9 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceTransitionHistoryLimit = 128
     static let defaultGovernanceDomainSummaryLogIntervalSeconds: TimeInterval = 180
     static let defaultGovernanceStaleStateTTLSeconds: TimeInterval = 1_800
+    static let defaultGovernanceDigestTrackerEnabled = true
+    static let defaultGovernanceDigestTrackerHistoryLimit = 128
+    static let defaultGovernanceDigestTrackerScoreDeltaThreshold = 15
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -252,7 +258,10 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         governanceSummaryLogIntervalSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_SUMMARY_LOG_INTERVAL_SECONDS"),
         governanceTransitionHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT"),
         governanceDomainSummaryLogIntervalSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DOMAIN_SUMMARY_LOG_INTERVAL_SECONDS"),
-        governanceStaleStateTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS")
+        governanceStaleStateTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS"),
+        governanceDigestTrackerEnabled: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_ENABLED"),
+        governanceDigestTrackerHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_HISTORY_LIMIT"),
+        governanceDigestTrackerScoreDeltaThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_SCORE_DELTA_THRESHOLD")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -362,6 +371,18 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             governanceStaleStateTTLSeconds: normalizedTimeout(
                 governanceStaleStateTTLSeconds,
                 fallback: defaultGovernanceStaleStateTTLSeconds
+            ),
+            governanceDigestTrackerEnabled: normalizedBool(
+                governanceDigestTrackerEnabled,
+                fallback: defaultGovernanceDigestTrackerEnabled
+            ),
+            governanceDigestTrackerHistoryLimit: normalizedInteger(
+                governanceDigestTrackerHistoryLimit,
+                fallback: defaultGovernanceDigestTrackerHistoryLimit
+            ),
+            governanceDigestTrackerScoreDeltaThreshold: normalizedInteger(
+                governanceDigestTrackerScoreDeltaThreshold,
+                fallback: defaultGovernanceDigestTrackerScoreDeltaThreshold
             )
         )
     }
@@ -614,6 +635,17 @@ enum GlobalRateLimiterStoreSelector {
                     severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
                     domainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
                     staleStateTTLSeconds: config.governanceStaleStateTTLSeconds
+                ),
+                logger: logger
+            )
+
+            await RedisRuntimeGovernanceDigestTracker.shared.configure(
+                domain: .global,
+                endpoint: endpoint,
+                policy: RedisRuntimeGovernanceDigestTracker.Policy(
+                    enabled: config.governanceDigestTrackerEnabled,
+                    historyLimit: config.governanceDigestTrackerHistoryLimit,
+                    changeScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold
                 ),
                 logger: logger
             )

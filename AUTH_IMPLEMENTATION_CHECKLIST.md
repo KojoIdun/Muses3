@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance digest scoring integration**.
+- Next coding target: **D7 Redis runtime governance digest tracker stabilization pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -360,6 +360,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass adds internal governance diagnostics logging only.
 - [x] Digest scoring is advisory telemetry and does not mutate limiter decisioning or fallback behavior.
 - [x] Existing Redis parse/runtime failure handling and in-memory fallback semantics remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest tracker stabilization pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-tracker bootstrap tasks remain unstarted for persistent digest change tracking. | Added governance digest tracker actor with bounded event history, score-delta thresholds, and per-key snapshots. |
+| in_progress | D7 governance hardening remains in progress with digest change detection and tracker snapshots now wired into runtime decision logging. | Governance policy now routes digest logs through tracker-aware record-and-log flow and emits tracker snapshot metadata each cycle. |
+| finished | D7 runtime now emits deterministic digest-tracker diagnostics and supports querying recent digest events by domain/endpoint. | Added digest tracker configure/snapshot/recent-events APIs and wired startup configuration in auth/global backend selectors with env-normalized policy knobs. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest tracker stabilization pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates governance diagnostics internals only.
+- [x] Digest tracker significance decisions affect logging level/shape only and do not mutate limiter allow/deny paths.
+- [x] Existing Redis runtime parse/error fallback behavior (Redis -> in-memory) remains unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

@@ -40,6 +40,9 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let governanceTransitionHistoryLimit: Int
     let governanceDomainSummaryLogIntervalSeconds: TimeInterval
     let governanceStaleStateTTLSeconds: TimeInterval
+    let governanceDigestTrackerEnabled: Bool
+    let governanceDigestTrackerHistoryLimit: Int
+    let governanceDigestTrackerScoreDeltaThreshold: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -70,7 +73,10 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_governance_summary_log_interval_seconds": .string(String(governanceSummaryLogIntervalSeconds)),
             "\(domain.metadataPrefix)_redis_governance_transition_history_limit": .string(String(governanceTransitionHistoryLimit)),
             "\(domain.metadataPrefix)_redis_governance_domain_summary_log_interval_seconds": .string(String(governanceDomainSummaryLogIntervalSeconds)),
-            "\(domain.metadataPrefix)_redis_governance_stale_state_ttl_seconds": .string(String(governanceStaleStateTTLSeconds))
+            "\(domain.metadataPrefix)_redis_governance_stale_state_ttl_seconds": .string(String(governanceStaleStateTTLSeconds)),
+            "\(domain.metadataPrefix)_redis_governance_digest_tracker_enabled": .string(governanceDigestTrackerEnabled ? "true" : "false"),
+            "\(domain.metadataPrefix)_redis_governance_digest_tracker_history_limit": .string(String(governanceDigestTrackerHistoryLimit)),
+            "\(domain.metadataPrefix)_redis_governance_digest_tracker_score_delta_threshold": .string(String(governanceDigestTrackerScoreDeltaThreshold))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
@@ -99,7 +105,7 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var governanceProfile: String {
-        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit),domain_summary_interval=\(governanceDomainSummaryLogIntervalSeconds),stale_state_ttl=\(governanceStaleStateTTLSeconds)"
+        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit),domain_summary_interval=\(governanceDomainSummaryLogIntervalSeconds),stale_state_ttl=\(governanceStaleStateTTLSeconds),digest_tracker_enabled=\(governanceDigestTrackerEnabled),digest_tracker_history=\(governanceDigestTrackerHistoryLimit),digest_tracker_score_delta=\(governanceDigestTrackerScoreDeltaThreshold)"
     }
 
     var monitorProfile: String {
@@ -140,7 +146,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceSummaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
             governanceTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
             governanceDomainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
-            governanceStaleStateTTLSeconds: config.governanceStaleStateTTLSeconds
+            governanceStaleStateTTLSeconds: config.governanceStaleStateTTLSeconds,
+            governanceDigestTrackerEnabled: config.governanceDigestTrackerEnabled,
+            governanceDigestTrackerHistoryLimit: config.governanceDigestTrackerHistoryLimit,
+            governanceDigestTrackerScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold
         )
     }
 
@@ -176,7 +185,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceSummaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
             governanceTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
             governanceDomainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
-            governanceStaleStateTTLSeconds: config.governanceStaleStateTTLSeconds
+            governanceStaleStateTTLSeconds: config.governanceStaleStateTTLSeconds,
+            governanceDigestTrackerEnabled: config.governanceDigestTrackerEnabled,
+            governanceDigestTrackerHistoryLimit: config.governanceDigestTrackerHistoryLimit,
+            governanceDigestTrackerScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold
         )
     }
 
@@ -237,6 +249,12 @@ enum RedisRuntimeDiagnosticsMetadata {
             return true
         }
         if snapshot.governanceTrackerEnabled, snapshot.governanceStaleStateTTLSeconds < 600 {
+            return true
+        }
+        if snapshot.governanceDigestTrackerEnabled, snapshot.governanceDigestTrackerHistoryLimit < 32 {
+            return true
+        }
+        if snapshot.governanceDigestTrackerEnabled, snapshot.governanceDigestTrackerScoreDeltaThreshold < 8 {
             return true
         }
         return false
@@ -309,6 +327,15 @@ enum RedisRuntimeDiagnosticsMetadata {
         }
         if snapshot.governanceTrackerEnabled, snapshot.governanceStaleStateTTLSeconds < 600 {
             messages.append("very_low_governance_stale_state_ttl")
+        }
+        if snapshot.governanceDigestTrackerEnabled == false {
+            messages.append("governance_digest_tracker_disabled")
+        }
+        if snapshot.governanceDigestTrackerEnabled, snapshot.governanceDigestTrackerHistoryLimit < 32 {
+            messages.append("low_governance_digest_tracker_history_limit")
+        }
+        if snapshot.governanceDigestTrackerEnabled, snapshot.governanceDigestTrackerScoreDeltaThreshold < 8 {
+            messages.append("aggressive_governance_digest_score_delta")
         }
 
         return messages

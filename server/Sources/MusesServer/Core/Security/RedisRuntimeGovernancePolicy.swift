@@ -176,8 +176,10 @@ enum RedisRuntimeGovernancePolicy {
                 trackerSnapshot: trackerSnapshot,
                 domainSummary: domainSummary
             )
-            RedisRuntimeGovernanceDigestReporter.logDigest(
-                governanceDigest,
+            await RedisRuntimeGovernanceDigestTracker.shared.recordAndLog(
+                digest: governanceDigest,
+                domain: domain,
+                endpoint: endpoint,
                 logger: logger,
                 metadataPrefix: domain.metadataPrefix
             )
