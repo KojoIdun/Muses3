@@ -675,6 +675,23 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added route tests proving subject-only key mode does not bypass method-specific policy limits.
 - [x] Added route tests proving exempt-route requests remain non-mutating for subject-only budget counters.
 
+## Round signal updates (2026-04-13, rate-limit header contract centralization + global bucket-debug pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No distributed Redis adapter/persistence implementation was added in this round. |
+| in_progress | D7 observability rollout is in progress with safer diagnostics across auth/global middleware. | Added global limiter bucket debug descriptor + config-gated fingerprint headers and centralized shared header constants for auth/global limiter contracts. |
+| finished | Header-contract centralization and debug-header safety scaffolding are implemented with default-off rollout behavior. | Added `RateLimitHeaderContracts` constants, migrated auth/global middleware string literals to shared constants, and added config-gated global bucket-fingerprint headers that avoid exposing raw subject keys. |
+
+## Round non-breakage proof checklist (2026-04-13, rate-limit header contract centralization + global bucket-debug)
+
+- [x] Centralized auth/global rate-limit header keys and error payload values in `RateLimitHeaderContracts` to reduce string-drift risk.
+- [x] Preserved existing header names/payload keys by migrating middleware to constants with unchanged literal values.
+- [x] Added global limiter debug fingerprint descriptor that emits deterministic fingerprints instead of raw subject keys.
+- [x] Added config gate `GLOBAL_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS` (default false) so default response shapes stay unchanged.
+- [x] Preserved throttling response contract semantics (`429`, `Retry-After`, unchanged error keys) while adding optional diagnostics.
+- [x] Kept auth/global bypass-header behavior unchanged and opt-in as before.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

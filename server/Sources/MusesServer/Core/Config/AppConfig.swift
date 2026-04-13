@@ -354,6 +354,13 @@ enum AppConfig {
             static var emitPolicyHeaders: Bool {
                 parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
             }
+
+            /// Emits additional auth limiter diagnostics headers that expose key mode and
+            /// an obfuscated bucket fingerprint (never the raw subject key).
+            /// Defaults false to avoid header-shape drift unless explicitly enabled.
+            static var emitBucketDebugHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
+            }
         }
 
         /// Maximum number of concurrently active sessions per user.
@@ -516,6 +523,12 @@ enum AppConfig {
         /// Defaults false so existing response header shape remains unchanged unless enabled.
         static var emitBypassReasonHeaders: Bool {
             parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
+        }
+
+        /// Emits optional global limiter key-mode/fingerprint diagnostics headers.
+        /// Defaults false to preserve header contracts unless explicitly enabled.
+        static var emitBucketDebugHeaders: Bool {
+            parseBool(Environment.get("GLOBAL_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
         }
     }
 
