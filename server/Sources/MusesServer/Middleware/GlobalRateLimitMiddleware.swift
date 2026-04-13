@@ -239,13 +239,6 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             logger: diagnosticsLogger,
             resolver: policyResolver
         )
-
-        diagnosticsLogger.info(
-            "Global limiter runtime safeguards loaded",
-            metadata: [
-                "global_rate_limit_throttle_cooldown_threshold": .string(String(AppConfig.RateLimit.throttleCooldownThreshold)),
-                "global_rate_limit_throttle_cooldown_seconds": .string(String(Int(AppConfig.RateLimit.throttleCooldownSeconds)))
-            ]
-        )
+        RateLimitRuntimeSafeguardsReporter.logGlobalStartup(logger: diagnosticsLogger)
     }
 }

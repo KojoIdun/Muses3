@@ -90,6 +90,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
 
+## Round signal updates (2026-04-13, runtime safeguards reporter unification pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 Redis-backed distributed limiter backend remains unstarted. | Backend mode `redis` still maps to deferred in-memory fallback behavior and not a native Redis limiter adapter implementation. |
+| in_progress | D7 operational hardening remains in progress with startup rollout visibility now centralized. | Added a shared runtime safeguards reporter that emits normalized auth/global limiter safeguard metadata at startup from one production source. |
+| finished | D7 startup safeguard observability for auth/global middleware is now unified in system code without response-contract drift. | Auth and global middleware now call `RateLimitRuntimeSafeguardsReporter` for consistent startup metadata emission, while request-path throttling headers/payloads remain unchanged. |
+
+### Non-breakage proof checklist (2026-04-13, runtime safeguards reporter unification pass)
+
+- [x] Request-path limiter behavior is unchanged; this pass only centralizes startup metadata emission.
+- [x] Existing response header/payload contracts remain unchanged because no request-time response composer logic was modified.
+- [x] Auth/global middleware still emit existing policy diagnostics; shared safeguards reporter is additive and deterministic.
+- [x] No checklist validator tooling files were updated in this round.
+- [x] This round remains system-code focused (no new test-suite expansion).
+
 ## Round signal updates (2026-04-13, global cooldown-escalation parity pass)
 
 | Signal | Items updated this round | Evidence |
