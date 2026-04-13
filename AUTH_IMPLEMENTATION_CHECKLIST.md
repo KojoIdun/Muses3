@@ -86,9 +86,330 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 subject-normalization telemetry enrichment for auth/global limiter observability**.
+- Next coding target: **D7 Redis runtime governance digest domain-history controls pass**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction.
+- Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
+
+## Round signal updates (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 is no longer unstarted for native Redis limiter backend wiring. | Auth/global limiter selectors now construct concrete Redis-backed store actors when Redis backend is requested with a URL, rather than deferred in-memory shims. |
+| in_progress | D7 remains in progress while broader rollout hardening and production validation continue. | New Redis runtime command path is live for INCR/EXPIRE/TTL-driven limiter windows with guarded in-memory fallback on runtime/parse failures. |
+| finished | D7 backend runtime now includes persistent in-process Redis socket reuse with handshake support. | Added native RESP runtime client with URL parsing, AUTH/SELECT handshake, per-endpoint socket reuse, and idempotent connection invalidation/reconnect behavior on command errors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
+
+- [x] Response contracts remain unchanged; auth/global limiter headers and payload behavior are preserved.
+- [x] Missing Redis URL configuration still degrades safely to in-memory behavior with explicit startup metadata.
+- [x] Runtime Redis failures preserve service continuity by falling back to existing in-memory stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime timeout hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 backend wiring remains unstarted for native socket runtime bootstrapping. | Auth/global selectors already route `redis` through native socket stores when URLs are present. |
+| in_progress | D7 operational hardening remains in progress with explicit Redis runtime timeout controls now configurable per limiter domain. | Added auth/global Redis config parsing for connect/read/write timeout env knobs and propagated values into endpoint construction metadata and runtime socket settings. |
+| finished | D7 Redis endpoint bootstrapping now supports bounded, explicit socket timeout policy with deterministic fallback defaults. | `RedisRuntimeEndpoint.parse` now accepts timeout overrides and both auth/global backend selectors wire parsed timeout values into the runtime endpoint passed to Redis-backed stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime timeout hardening pass)
+
+- [x] Existing response/header contracts remain unchanged; updates are startup/runtime configuration only.
+- [x] Missing/invalid timeout env values normalize to safe defaults and do not block startup.
+- [x] Redis parse/runtime failures still degrade to existing in-memory store behavior.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime failure circuit hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 backend bootstrap blockers remain unstarted for Redis command-path activation. | Auth/global selectors continue to instantiate native Redis-backed stores when Redis backend mode is selected and URL config is supplied. |
+| in_progress | D7 resiliency hardening remains in progress with endpoint failure-circuit controls now added to native Redis runtime. | Added per-endpoint failure tracking and cooldown/quarantine behavior in `RedisRuntimeClient`, plus auth/global env knobs for failure threshold and cooldown tuning. |
+| finished | D7 runtime now enforces bounded failure backoff to reduce repeated connection churn during Redis outages. | Redis command execution now short-circuits endpoints in cooldown (`endpointCoolingDown`) after thresholded failures and resumes automatically after cooldown expiry, with in-memory fallback preserved in limiter stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime failure circuit hardening pass)
+
+- [x] Request/response contracts remain unchanged; this pass only affects internal runtime failure handling and config parsing.
+- [x] Missing/invalid failure-circuit env values normalize to deterministic defaults and do not block startup.
+- [x] Auth/global Redis stores still fall back to in-memory behavior on endpoint parse/runtime errors.
+- [x] Checklist validator tooling files (`check_auth_checklist_integrity.py` / test file) were not modified in this round.
+- [x] This round remains system-code focused and adds no new test suites.
+
+## Round signal updates (2026-04-13, D7 Redis Lua script atomic evaluation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 Redis execution-path bootstrap work remains unstarted for command correctness. | Native auth/global Redis stores already initialize endpoint/runtime wiring and now execute script-backed decisions over that existing runtime path. |
+| in_progress | D7 runtime correctness hardening remains in progress with atomic limiter decisioning now centralized in Redis script evaluation. | Added a shared Redis script engine and runtime `EVAL` command support so window/cooldown/streak operations execute atomically server-side instead of multi-command client sequences. |
+| finished | D7 limiter request-path now has a single atomic Redis decision flow for both auth/global stores. | Auth/global Redis stores now consume `RedisRateLimitScriptEngine.evaluate(...)`, returning allowed/remaining/reset values directly from one Redis script execution per request with existing in-memory fallback preserved. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis Lua script atomic evaluation pass)
+
+- [x] Request/response contracts remain unchanged; this pass only refactors internal Redis execution to a single atomic script call.
+- [x] Existing fallback behavior remains intact: any Redis runtime/script failure still routes through in-memory store evaluation.
+- [x] Cooldown/window semantics remain domain-configurable via existing auth/global config knobs and are now enforced atomically in Redis.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis EVALSHA cache + NOSCRIPT recovery pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new Redis execution bootstrap blockers are unstarted for script-based limiter decisioning. | Redis script execution path is active and now includes script SHA caching and reload pathways per endpoint. |
+| in_progress | D7 performance/reliability hardening remains in progress with script cache and recovery controls now added. | Added runtime `SCRIPT LOAD` + `EVALSHA` support and script-engine registry logic that caches per-endpoint SHAs, clears stale SHAs, and recovers on `NOSCRIPT`. |
+| finished | D7 request-path script execution now supports fast-path cached SHA evaluation with safe fallback behavior. | Script engine now runs cached `EVALSHA` when possible, auto-loads scripts when absent, and falls back to direct `EVAL` on post-load `NOSCRIPT` races while preserving in-memory fallback in caller stores. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis EVALSHA cache + NOSCRIPT recovery pass)
+
+- [x] Request/response contracts remain unchanged; this pass modifies only internal Redis execution strategy.
+- [x] Redis script availability drift is handled safely (`NOSCRIPT` cache clear + reload/fallback) without changing limiter API behavior.
+- [x] Existing auth/global in-memory fallback behavior remains intact on Redis runtime failures.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime maintenance policy pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 runtime-lifecycle bootstrap items remain unstarted for native Redis limiter operation. | Runtime client already performs pooled socket command execution and now includes lifecycle maintenance controls over the same endpoint map. |
+| in_progress | D7 operational resiliency remains in progress with explicit runtime maintenance policies now configurable by limiter domain. | Added maintenance policy controls for idle socket TTL, health retention TTL, and endpoint-cap pruning, plus auth/global environment knobs and selector wiring for those controls. |
+| finished | D7 Redis runtime now enforces bounded endpoint/sockets retention to reduce stale-state accumulation risks. | `RedisRuntimeClient` now performs maintenance passes that prune idle sockets, prune stale health records, enforce tracked-endpoint caps, and exposes aggregate runtime snapshots. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime maintenance policy pass)
+
+- [x] Request/response contracts remain unchanged; updates are internal runtime lifecycle management and startup config parsing only.
+- [x] Invalid/missing maintenance env knobs normalize to deterministic defaults and do not prevent startup.
+- [x] Redis failures still preserve service continuity through existing in-memory fallback paths in auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime event-history diagnostics pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 runtime observability bootstrap tasks remain unstarted for native Redis command execution. | Redis runtime already exposes pooled command execution and now includes bounded event-history capture over the same endpoint lifecycle controls. |
+| in_progress | D7 operational diagnostics hardening remains in progress with runtime event-history retention controls now configurable. | Added runtime events for command success/failure, cooldown rejections, and maintenance pruning actions; added auth/global env knobs and maintenance policy wiring for history retention size. |
+| finished | D7 runtime now emits bounded in-process event telemetry suitable for rollout diagnostics without contract drift. | `RedisRuntimeClient` now tracks recent structured events, trims by configured cap, and exposes recent events/snapshot counts while maintaining existing fallback behaviors. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime event-history diagnostics pass)
+
+- [x] API request/response contracts remain unchanged; this pass adds internal runtime diagnostics state only.
+- [x] Event history retention is bounded and normalized via deterministic default configuration values.
+- [x] Existing Redis failure handling and in-memory fallback behavior in auth/global stores remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime diagnostics metadata canonicalization pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 runtime diagnostics bootstrap items remain unstarted for Redis-backed limiter configuration visibility. | Auth/global runtime logging now routes through shared diagnostics metadata builders for Redis configuration snapshots. |
+| in_progress | D7 observability hardening remains in progress with richer advisory diagnostics for runtime config risk profiles. | Added shared metadata canonicalization utilities that emit compact runtime profiles and advisory vectors for timeout/failure/maintenance knob combinations. |
+| finished | D7 startup diagnostics for Redis runtime configuration are now centralized and domain-consistent across auth/global selectors. | Auth/global backend selectors now use `RedisRuntimeDiagnosticsMetadata` snapshots + advisory metadata helpers instead of duplicated ad-hoc metadata dictionaries. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime diagnostics metadata canonicalization pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates startup diagnostics metadata construction only.
+- [x] Existing Redis runtime behavior and fallback execution paths remain unchanged.
+- [x] Auth/global startup logs keep prior core fields and now add advisory metadata in a deterministic format.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime startup self-test pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 startup runtime validation scaffolding remains unstarted for Redis-backed backend selection. | Auth/global selectors now trigger async runtime self-tests whenever Redis adapter mode is selected and endpoint configuration is present. |
+| in_progress | D7 rollout hardening remains in progress with startup self-test diagnostics now added for runtime readiness checks. | Added a shared self-test runner that validates ping reachability and runtime diagnostics API invariants (snapshot/event query) and emits structured startup log metadata. |
+| finished | D7 startup now includes deterministic runtime readiness logging for both auth/global Redis paths. | Backend selectors now execute `RedisRuntimeSelfTestRunner.run(...)` and publish healthy/unhealthy check metadata without changing request-time limiter response contracts. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime startup self-test pass)
+
+- [x] Request/response contracts remain unchanged; self-test runs asynchronously at startup selection time only.
+- [x] Redis runtime self-test failures produce diagnostics logs but do not block store construction or fallback behavior.
+- [x] Existing in-memory fallback behavior in auth/global stores remains unchanged on Redis runtime errors.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime background health monitor pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 runtime health-loop bootstrap work remains unstarted for Redis-backed limiter selectors. | Auth/global selectors now wire runtime health-monitor start calls alongside startup self-test execution. |
+| in_progress | D7 operational readiness hardening remains in progress with periodic background health checks now enabled via configurable monitor policy. | Added background health monitor actor with per-domain/per-endpoint task lifecycle, interval polling, unhealthy streak tracking, threshold warnings, and stop/restart semantics. |
+| finished | D7 Redis runtime now includes periodic post-startup readiness verification and transition logging for both auth/global backends. | Monitor loop repeatedly runs shared self-test checks, logs state transitions/threshold breaches, and remains non-blocking for request-time limiter behavior/contracts. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime background health monitor pass)
+
+- [x] Request/response contracts remain unchanged; monitoring runs asynchronously and does not alter limiter response payload/header paths.
+- [x] Monitor failures emit diagnostics only and do not block store construction or remove in-memory fallback behavior.
+- [x] Health-monitor config values are normalized with deterministic defaults and exposed through canonical diagnostics metadata.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis health-monitor policy expansion pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No additional D7 health-monitor policy bootstrap items remain unstarted for auth/global Redis selectors. | Monitor policy inputs are now parsed and wired for both auth/global backend selectors through expanded config models. |
+| in_progress | D7 runtime readiness hardening remains in progress with richer monitor policy controls and advisory diagnostics. | Added monitor startup delay, interval jitter ratio, and transition history controls across auth/global config parsing, monitor policy wiring, and diagnostics metadata/advisories. |
+| finished | D7 background monitor now supports tunable startup cadence and bounded transition retention for rollout-safe health tracking. | `RedisRuntimeHealthMonitor` now supports startup delay, jittered intervals, transition history capping, and exposes monitor snapshot/transition query surfaces for runtime diagnostics. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis health-monitor policy expansion pass)
+
+- [x] Request/response contracts remain unchanged; enhancements are limited to background monitor policy and diagnostics metadata.
+- [x] Monitor policy values are normalized and bounded to deterministic ranges (including jitter cap and history limits).
+- [x] Existing Redis fallback behavior and non-blocking startup semantics remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime governance policy integration pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance bootstrap work remains unstarted for runtime health decision computation. | Added dedicated governance policy types for severity/action/reasoning and wired them into self-test and health-monitor workflows. |
+| in_progress | D7 operational governance remains in progress with explicit runtime severity/action recommendation logic now centralized in system code. | Added governance evaluation that consumes runtime snapshots, monitor snapshots, and self-test reports to classify healthy/degraded/unhealthy states with deterministic reasons. |
+| finished | D7 now emits structured governance decisions during startup self-tests and background monitor cycles. | Self-test and monitor paths now call `RedisRuntimeGovernancePolicy` helpers and log severity/action metadata with domain-scoped context fields. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime governance policy integration pass)
+
+- [x] Request/response contracts remain unchanged; governance logic affects diagnostics logging only.
+- [x] Governance decisions are advisory and do not mutate limiter request-time allow/deny behavior.
+- [x] Existing fallback behavior (Redis failures → in-memory store) remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+
+## Round signal updates (2026-04-13, D7 Redis runtime governance escalation tracker pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance-escalation bootstrap work remains unstarted for runtime decision tracking. | Auth/global Redis selectors now parse governance tracker policy knobs and configure a shared tracker actor at startup. |
+| in_progress | D7 operational governance remains in progress with configurable escalation thresholds and bounded decision history retention now wired in runtime code. | Added governance tracker policy normalization (enabled/history/degraded threshold/unhealthy threshold), startup configuration logs, and escalation warning emission when thresholds are reached. |
+| finished | D7 runtime now persists bounded governance decision history and computes escalation recommendations per domain/endpoint context. | Governance policy decision logging now records events into `RedisRuntimeGovernanceTracker`, and diagnostics snapshots include governance profile metadata plus advisories for risky governance settings. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime governance escalation tracker pass)
+
+- [x] Request/response contracts remain unchanged; updates are limited to runtime diagnostics/governance internals.
+- [x] Governance tracking/escalation is advisory logging only and does not alter request-time limiter allow/deny outcomes.
+- [x] Existing Redis failure handling and in-memory fallback behavior remains unchanged for both auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance transition telemetry hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance-transition telemetry bootstrap tasks remain unstarted for runtime decision tracking. | Governance tracker policy now includes escalation cooldown, periodic summary interval, and transition-history retention knobs parsed for auth/global selectors. |
+| in_progress | D7 governance hardening remains in progress with bounded severity-transition telemetry and summary cadence controls now centralized in tracker policy/state. | Tracker now records severity transitions, maintains bounded transition history, emits periodic summaries, and rate-limits escalation warnings via cooldown controls. |
+| finished | D7 runtime now emits deterministic governance transition diagnostics and periodic tracker snapshots without changing limiter contracts. | Backend selector wiring now configures the expanded governance policy, while diagnostics metadata snapshots/advisories include governance cooldown, summary, and transition-retention fields. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance transition telemetry hardening pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates internal governance diagnostics/state only.
+- [x] Governance transition/summary/escalation logs are advisory and do not alter request-time allow/deny decisions.
+- [x] Existing Redis parse/runtime failure handling and in-memory fallback behavior remain unchanged for auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance domain-summary aggregation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance aggregation bootstrap tasks remain unstarted for per-domain runtime oversight. | Governance tracker policy now includes domain-summary emission cadence and auth/global env parsing for that new control knob. |
+| in_progress | D7 governance hardening remains in progress with domain-level aggregation telemetry now maintained alongside per-endpoint decision tracking. | Tracker now stores per-state domain attribution and last-updated timestamps, computes per-domain aggregate counts, and rate-limits domain summary logs by policy interval. |
+| finished | D7 runtime now emits deterministic per-domain governance summary diagnostics without changing limiter API behavior. | Added `domainSummary(...)` and `snapshots(domain:)` query surfaces in `RedisRuntimeGovernanceTracker`, and diagnostics metadata snapshots include domain summary interval profile/advisory fields. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance domain-summary aggregation pass)
+
+- [x] Request/response contracts remain unchanged; this pass is limited to internal governance telemetry/state aggregation.
+- [x] Domain summary/transition/escalation logs are advisory and do not alter request-time limiter allow/deny outcomes.
+- [x] Existing Redis runtime fallback behavior (Redis failure -> in-memory store) remains unchanged in auth/global selector wiring.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance runbook recommendation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance runbook scaffolding remains unstarted for operator guidance synthesis. | Added a dedicated governance runbook module that defines prioritized step plans from decision/tracker/domain-summary context. |
+| in_progress | D7 governance hardening remains in progress with advisory operator action synthesis now coupled to runtime decision streams. | Governance decision logging now records tracker state and builds runbook plans that vary by severity, streaks, monitor status, and startup context. |
+| finished | D7 runtime now emits structured runbook recommendation metadata without altering request-time limiter behavior. | Added runbook plan metadata emission and log-level mapping based on highest recommendation priority (low/medium/high/critical). |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance runbook recommendation pass)
+
+- [x] Request/response contracts remain unchanged; this pass adds governance advisory logging only.
+- [x] Runbook recommendations do not mutate limiter allow/deny outcomes or fallback selection paths.
+- [x] Existing Redis failure handling and in-memory fallback behavior remain unchanged across auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest scoring pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance digest-scoring bootstrap work remains unstarted for consolidated risk summaries. | Added dedicated governance digest types/reporter utilities that compute compact risk summaries from tracker and domain aggregate state. |
+| in_progress | D7 governance hardening remains in progress with risk-band scoring and significant-change digest logging now integrated into decision flow. | Governance decision pipeline now builds digest payloads (score + band + compact description + counters) after tracker/runbook synthesis. |
+| finished | D7 runtime now emits structured governance digest metadata for operators without altering request-time limiter contracts. | Added digest logger with low/medium/high/critical severity mapping and deterministic metadata fields for decision/transition/domain counters. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest scoring pass)
+
+- [x] Request/response contracts remain unchanged; this pass adds internal governance diagnostics logging only.
+- [x] Digest scoring is advisory telemetry and does not mutate limiter decisioning or fallback behavior.
+- [x] Existing Redis parse/runtime failure handling and in-memory fallback semantics remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest tracker stabilization pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-tracker bootstrap tasks remain unstarted for persistent digest change tracking. | Added governance digest tracker actor with bounded event history, score-delta thresholds, and per-key snapshots. |
+| in_progress | D7 governance hardening remains in progress with digest change detection and tracker snapshots now wired into runtime decision logging. | Governance policy now routes digest logs through tracker-aware record-and-log flow and emits tracker snapshot metadata each cycle. |
+| finished | D7 runtime now emits deterministic digest-tracker diagnostics and supports querying recent digest events by domain/endpoint. | Added digest tracker configure/snapshot/recent-events APIs and wired startup configuration in auth/global backend selectors with env-normalized policy knobs. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest tracker stabilization pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates governance diagnostics internals only.
+- [x] Digest tracker significance decisions affect logging level/shape only and do not mutate limiter allow/deny paths.
+- [x] Existing Redis runtime parse/error fallback behavior (Redis -> in-memory) remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest domain-summary emission pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-domain summary bootstrap work remains unstarted for aggregated governance risk visibility. | Added domain summary reporter utilities that aggregate digest risk bands/scores across tracker keys. |
+| in_progress | D7 governance hardening remains in progress with periodic digest-domain summary emission now integrated into digest tracker flow. | Digest tracker now tracks total event volume, computes domain summaries on interval boundaries, and logs on material risk shifts. |
+| finished | D7 runtime now emits deterministic domain-level digest summary metadata without request-path contract drift. | Added domain summary compact description + metadata fields and integrated reporter into digest tracker `recordAndLog(...)`. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest domain-summary emission pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates diagnostics/governance logging internals only.
+- [x] Domain summary emission is advisory telemetry and does not alter limiter evaluation/fallback behavior.
+- [x] Existing Redis runtime error handling and in-memory fallback semantics remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest domain-history controls pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-domain history control bootstrap work remains unstarted for governance telemetry retention tuning. | Added digest tracker/domain summary policy controls for summary interval events and history retention limits. |
+| in_progress | D7 governance hardening remains in progress with configurable domain summary retention and query surfaces now integrated. | Digest tracker now maintains domain summary history buffers, emits summary snapshots, and exposes recent-domain-summary query APIs. |
+| finished | D7 runtime now emits deterministic domain-level digest summary history telemetry with advisory metadata for risky settings. | Auth/global config parsing and diagnostics metadata now include digest-domain summary interval/history controls with normalization and advisories. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest domain-history controls pass)
+
+- [x] Request/response contracts remain unchanged; updates are internal diagnostics/governance metadata only.
+- [x] Domain summary history controls do not change limiter allow/deny execution or fallback routing.
+- [x] Existing Redis runtime parse/error fallback behavior (Redis -> in-memory) remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, D15 layered lifetime enforcement system pass)
 
