@@ -485,3 +485,46 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Proved exempt-path behavior: reason headers appear only on exempt-route responses when full observability is explicitly enabled.
 - [x] Proved enforced-route behavior: non-exempt success/429 responses continue without bypass marker/reason leakage.
 - [x] Preserved existing throttling payload contracts and header semantics for non-exempt paths.
+- Round proof (2026-04-13): Refactored auth/global limiter exempt-path flow to compute exempt state once per request while preserving decision/header behavior.
+
+## Round signal updates (2026-04-13, bypass-reason non-leakage hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete distributed Redis limiter persistence remains unstarted. | No Redis storage adapter changes were made; selector paths remain deferred/in-memory in this round. |
+| in_progress | D7 observability hardening is in progress with stronger non-leakage guarantees for bypass reason headers. | Added middleware regressions proving reason headers remain absent on non-exempt and limiter-disabled paths for both auth/global limiters. |
+| finished | D7 bypass-reason observability contract is now more robust and explicitly regression-proven for leakage safety. | Added explicit tests for non-exempt `200/429` paths and disabled-limiter paths, and refactored middleware to evaluate exempt status once per request without behavior drift. |
+
+## Round non-breakage proof checklist (2026-04-13, bypass-reason non-leakage hardening)
+
+- [x] Added non-exempt-path tests proving bypass reason headers are never emitted on enforced auth/global paths.
+- [x] Added disabled-limiter tests proving bypass reason headers are never emitted when limiter enable flags are off.
+- [x] Preserved response payload/header contracts on enforced `429` paths (`auth_rate_limit_exceeded` / `rate_limit_exceeded`, `Retry-After`).
+- [x] Kept default behavior unchanged because bypass marker/reason headers remain opt-in.
+- [x] Refactored exempt-path checks to reduce duplicate middleware evaluation while maintaining previous semantics.
+- [x] Added explicit alias-parsing regressions for bypass-reason env flags (`1/yes/on` and `0/no/off`) in both auth and global config suites.
+- [x] Added non-exempt auth limiter regression proving no bypass reason header on first allowed response and subsequent `429` response.
+- [x] Added non-exempt global limiter regression proving no bypass reason header on first allowed response and subsequent `429` response.
+- [x] Added limiter-disabled auth/global regressions proving bypass reason headers remain absent even when bypass observability env toggles are true.
+- [x] Preserved middleware throttling error payload contracts while expanding observability-specific guardrails.
+- [x] Verified middleware refactor computes exemption once per request and retains existing opt-in header behavior.
+- Round proof (2026-04-13): Re-ran bypass observability hardening with deterministic matrix coverage for all bypass/reason flag combinations on exempt auth/global routes.
+
+## Round signal updates (2026-04-13, bypass observability matrix revalidation pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 distributed Redis adapter implementation remains unstarted. | No Redis backend storage implementation landed; this pass focused on middleware determinism + test matrix coverage. |
+| in_progress | D7 observability rollout remains in progress with expanded deterministic header-shape validation. | Added matrix tests for all combinations of bypass/reason flags on exempt routes for both auth and global limiters. |
+| finished | D7 bypass observability contract now has explicit four-state combination proofs and cleaned middleware helper flow. | Added helper-based header emission paths and regression tests proving expected header shape for every flag combination while preserving non-exempt/disabled non-leakage guarantees. |
+
+## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
+
+- [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
+- [x] Confirmed `emitReason=true` without `emitBypass=true` does not emit bypass or reason headers.
+- [x] Confirmed `emitBypass=true` and `emitReason=false` emits marker-only headers.
+- [x] Confirmed `emitBypass=true` and `emitReason=true` emits marker + reason with stable `exempt_path` value.
+- [x] Refactored middleware header emission into focused helper functions without changing default-off behavior.
+- [x] Kept existing non-exempt and disabled-limiter non-leakage guarantees proven by prior and current regressions.
+- [x] Added non-exempt matrix regressions to prove no bypass/reason leakage for every bypass/reason flag combination.
+- [x] Revalidated stable `X-*-RateLimit-Remaining` semantics for enforced-path first-hit responses under every observability flag combination.

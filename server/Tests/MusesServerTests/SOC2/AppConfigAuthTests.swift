@@ -509,8 +509,38 @@ final class AppConfigAuthTests: XCTestCase {
         XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
     }
 
+    func testAuthRateLimitBypassReasonHeaderEmissionParsesTruthyAliases() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "1", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "on", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "yes", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitBypassReasonHeaderEmissionParsesFalsyAliases() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "0", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "off", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "no", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
     func testAuthRateLimitBypassReasonHeaderEmissionFallsBackForUnknownValue() {
         setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "sometimes", 1)
+        XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+    }
+
+    func testAuthRateLimitBypassReasonHeaderEmissionTrimsWhitespace() {
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "  true  ", 1)
+        XCTAssertTrue(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
+
+        setenv("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS", "  false  ", 1)
         XCTAssertFalse(AppConfig.Auth.RateLimit.emitBypassReasonHeaders)
     }
 

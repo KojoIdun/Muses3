@@ -2,13 +2,13 @@ import Vapor
 
 struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
-        if AppConfig.RateLimit.enabled == false || isExempt(path: request.url.path) {
+        let limiterEnabled = AppConfig.RateLimit.enabled
+        let exemptPath = isExempt(path: request.url.path)
+
+        if limiterEnabled == false || exemptPath {
             let response = try await next.respond(to: request)
-            if AppConfig.RateLimit.enabled, isExempt(path: request.url.path), AppConfig.RateLimit.emitBypassHeaders {
-                response.headers.replaceOrAdd(name: "X-RateLimit-Bypass", value: "true")
-                if AppConfig.RateLimit.emitBypassReasonHeaders {
-                    response.headers.replaceOrAdd(name: "X-RateLimit-Bypass-Reason", value: "exempt_path")
-                }
+            if limiterEnabled, exemptPath, AppConfig.RateLimit.emitBypassHeaders {
+                addBypassHeadersIfEnabled(to: response)
             }
             return response
         }
@@ -36,6 +36,13 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             response.headers.replaceOrAdd(name: header.name, value: header.value)
         }
         return response
+    }
+
+    private func addBypassHeadersIfEnabled(to response: Response) {
+        response.headers.replaceOrAdd(name: "X-RateLimit-Bypass", value: "true")
+        if AppConfig.RateLimit.emitBypassReasonHeaders {
+            response.headers.replaceOrAdd(name: "X-RateLimit-Bypass-Reason", value: "exempt_path")
+        }
     }
 
     private func isExempt(path: String) -> Bool {

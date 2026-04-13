@@ -726,3 +726,26 @@ For each phase, promotion requires:
   2) reason-header emission is explicitly enabled.
 - Added config parsing regressions for defaults, aliases, and unknown-value fallback to preserve deterministic env behavior.
 - Added middleware wiring regressions proving no reason-header leakage on non-exempt or bypass-disabled paths, preserving existing response/header contracts by default.
+
+### Bypass-reason non-leakage hardening update (2026-04-13)
+
+- Expanded auth/global limiter regressions to prove bypass reason headers do not leak onto non-exempt enforced paths (`200` and `429` cases).
+- Added disabled-limiter regressions proving bypass reason headers are absent even when bypass observability env flags are enabled.
+- Refactored middleware exempt-path flow to evaluate exemption once per request for consistency/readability while preserving existing enforcement and header behavior.
+- Preserved default rollout safety: bypass and reason headers remain opt-in and existing response contracts remain unchanged by default.
+- Added explicit config-alias regressions for bypass-reason flags to maintain deterministic parse behavior across rollout env variants.
+- Added auth-limiter non-exempt-path proof (`200` then `429`) that bypass reason headers remain absent while rate-limit enforcement headers and payload remain intact.
+- Added global-limiter non-exempt-path proof (`200` then `429`) that bypass reason headers remain absent while rate-limit enforcement headers and payload remain intact.
+- Added disabled-limiter proof for auth/global that bypass reason headers remain absent even if both bypass observability toggles are set true.
+
+### Bypass observability matrix revalidation update (2026-04-13)
+
+- Added deterministic matrix regression coverage for exempt-route bypass observability in both auth and global limiters across all four flag combinations:
+  - bypass=false, reason=false
+  - bypass=true, reason=false
+  - bypass=false, reason=true
+  - bypass=true, reason=true
+- Confirmed reason headers are strictly dependent on bypass marker enablement and never emit independently.
+- Refactored middleware bypass-header emission into focused helper paths to reduce conditional drift risk while preserving existing behavior.
+- Added non-exempt matrix regressions to guarantee bypass/reason headers remain absent across all observability flag combinations.
+- Revalidated enforced-path `X-*-RateLimit-Remaining` behavior under each observability flag combination.

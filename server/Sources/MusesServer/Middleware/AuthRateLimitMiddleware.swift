@@ -40,14 +40,11 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
 
         let path = req.url.path // Include path so /auth/login and /auth/verify can have separate buckets if desired.
-        if isExempt(path: path) {
+        let exemptPath = isExempt(path: path)
+
+        if exemptPath {
             let response = try await next.respond(to: req)
-            if AppConfig.Auth.RateLimit.emitBypassHeaders {
-                response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass", value: "true")
-                if AppConfig.Auth.RateLimit.emitBypassReasonHeaders {
-                    response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass-Reason", value: "exempt_path")
-                }
-            }
+            addBypassHeadersIfEnabled(to: response)
             return response
         }
 
@@ -74,6 +71,17 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Remaining", value: String(decision.remaining))
         response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
         return response
+    }
+
+    private func addBypassHeadersIfEnabled(to response: Response) {
+        guard AppConfig.Auth.RateLimit.emitBypassHeaders else {
+            return
+        }
+
+        response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass", value: "true")
+        if AppConfig.Auth.RateLimit.emitBypassReasonHeaders {
+            response.headers.replaceOrAdd(name: "X-Auth-RateLimit-Bypass-Reason", value: "exempt_path")
+        }
     }
 
     private func rateLimitSubject(for req: Request) -> String {
