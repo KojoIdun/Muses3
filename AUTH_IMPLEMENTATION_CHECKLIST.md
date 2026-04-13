@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime configuration diagnostics canonicalization pass**.
+- Next coding target: **D7 Redis runtime startup self-test execution hardening**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -215,6 +215,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass updates startup diagnostics metadata construction only.
 - [x] Existing Redis runtime behavior and fallback execution paths remain unchanged.
 - [x] Auth/global startup logs keep prior core fields and now add advisory metadata in a deterministic format.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 Redis runtime startup self-test pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 startup runtime validation scaffolding remains unstarted for Redis-backed backend selection. | Auth/global selectors now trigger async runtime self-tests whenever Redis adapter mode is selected and endpoint configuration is present. |
+| in_progress | D7 rollout hardening remains in progress with startup self-test diagnostics now added for runtime readiness checks. | Added a shared self-test runner that validates ping reachability and runtime diagnostics API invariants (snapshot/event query) and emits structured startup log metadata. |
+| finished | D7 startup now includes deterministic runtime readiness logging for both auth/global Redis paths. | Backend selectors now execute `RedisRuntimeSelfTestRunner.run(...)` and publish healthy/unhealthy check metadata without changing request-time limiter response contracts. |
+
+### Non-breakage proof checklist (2026-04-13, D7 Redis runtime startup self-test pass)
+
+- [x] Request/response contracts remain unchanged; self-test runs asynchronously at startup selection time only.
+- [x] Redis runtime self-test failures produce diagnostics logs but do not block store construction or fallback behavior.
+- [x] Existing in-memory fallback behavior in auth/global stores remains unchanged on Redis runtime errors.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

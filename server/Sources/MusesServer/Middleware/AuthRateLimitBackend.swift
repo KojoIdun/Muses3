@@ -191,27 +191,39 @@ enum AuthRateLimitBackendSelector {
             metadata: metadata
         )
 
-        return RedisAuthRateLimitStore(
-            endpoint: try? RedisRuntimeEndpoint.parse(
-                url: config.url,
-                connectTimeout: config.connectTimeoutSeconds,
-                readTimeout: config.readTimeoutSeconds,
-                writeTimeout: config.writeTimeoutSeconds
+        let endpoint = try? RedisRuntimeEndpoint.parse(
+            url: config.url,
+            connectTimeout: config.connectTimeoutSeconds,
+            readTimeout: config.readTimeoutSeconds,
+            writeTimeout: config.writeTimeoutSeconds
+        )
+        let runtimeClient = RedisRuntimeClient(
+            failurePolicy: RedisRuntimeClient.FailurePolicy(
+                consecutiveFailureThreshold: config.failureThreshold,
+                cooldownSeconds: config.failureCooldownSeconds
             ),
+            maintenancePolicy: RedisRuntimeClient.MaintenancePolicy(
+                idleSocketTTLSeconds: config.idleSocketTTLSeconds,
+                healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
+                maxTrackedEndpoints: config.maxTrackedEndpoints,
+                eventHistoryLimit: config.eventHistoryLimit
+            )
+        )
+
+        Task {
+            _ = await RedisRuntimeSelfTestRunner.run(
+                domain: .auth,
+                runtimeClient: runtimeClient,
+                endpoint: endpoint,
+                logger: logger
+            )
+        }
+
+        return RedisAuthRateLimitStore(
+            endpoint: endpoint,
             keyPrefix: config.keyPrefix,
             fallback: fallback,
-            runtimeClient: RedisRuntimeClient(
-                failurePolicy: RedisRuntimeClient.FailurePolicy(
-                    consecutiveFailureThreshold: config.failureThreshold,
-                    cooldownSeconds: config.failureCooldownSeconds
-                ),
-                maintenancePolicy: RedisRuntimeClient.MaintenancePolicy(
-                    idleSocketTTLSeconds: config.idleSocketTTLSeconds,
-                    healthRetentionTTLSeconds: config.healthRetentionTTLSeconds,
-                    maxTrackedEndpoints: config.maxTrackedEndpoints,
-                    eventHistoryLimit: config.eventHistoryLimit
-                )
-            ),
+            runtimeClient: runtimeClient,
             throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
                 threshold: AppConfig.Auth.RateLimit.throttleCooldownThreshold,
                 cooldownSeconds: AppConfig.Auth.RateLimit.throttleCooldownSeconds

@@ -508,6 +508,18 @@ actor RedisRuntimeClient {
         try await integerCommand(["DEL", key], endpoint: endpoint)
     }
 
+    func ping(endpoint: RedisRuntimeEndpoint) async throws -> Bool {
+        let response = try await command(["PING"], endpoint: endpoint)
+        switch response {
+        case .simpleString(let value):
+            return value.uppercased() == "PONG"
+        case .bulkString(let value):
+            return value?.uppercased() == "PONG"
+        default:
+            return false
+        }
+    }
+
     func setEx(key: String, value: String, seconds: Int, endpoint: RedisRuntimeEndpoint) async throws {
         let response = try await command(["SET", key, value, "EX", String(max(1, seconds))], endpoint: endpoint)
         switch response {
