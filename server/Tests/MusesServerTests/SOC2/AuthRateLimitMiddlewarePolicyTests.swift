@@ -35,7 +35,7 @@ final class AuthRateLimitMiddlewarePolicyTests: XCTestCase {
         let parsed = AuthRateLimitMiddleware.parsePolicies(" auth/login/=3/60 , auth/reset/*=2/120 ")
 
         XCTAssertEqual(parsed["/auth/login"], .init(maxRequests: 3, windowSeconds: 60))
-        XCTAssertEqual(parsed["/auth/reset*"], .init(maxRequests: 2, windowSeconds: 120))
+        XCTAssertEqual(parsed["/auth/reset/*"], .init(maxRequests: 2, windowSeconds: 120))
         XCTAssertEqual(parsed.count, 2)
     }
 
@@ -152,6 +152,81 @@ final class AuthRateLimitMiddlewarePolicyTests: XCTestCase {
         try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
             XCTAssertEqual(response.status, .ok)
             XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "1")
+        })
+    }
+
+    func testPrefixPolicyWithSlashWildcardDoesNotMatchSiblingPrefixLookalike() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "/auth/login/*": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = Application(.testing)
+        defer { app.shutdown() }
+        app.middleware.use(middleware)
+        app.get("auth", "login", ":step") { _ in ProbePayload(ok: true) }
+        app.get("auth", "login-helper") { _ in ProbePayload(ok: true) }
+
+        try await app.testing().test(.GET, "auth/login/step-1", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/login-helper", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "9")
+        })
+    }
+
+    func testLongestPrefixPolicyWinsWhenMultiplePrefixPoliciesMatch() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "/auth/*": .init(maxRequests: 3, windowSeconds: 60),
+                "/auth/signup/*": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = Application(.testing)
+        defer { app.shutdown() }
+        app.middleware.use(middleware)
+        app.get("auth", "signup", "verify") { _ in ProbePayload(ok: true) }
+
+        try await app.testing().test(.GET, "auth/signup/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/signup/verify", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
+        })
+    }
+
+    func testSegmentPrefixPolicyAlsoMatchesBasePath() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "/auth/login/*": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = Application(.testing)
+        defer { app.shutdown() }
+        app.middleware.use(middleware)
+        app.get("auth", "login") { _ in ProbePayload(ok: true) }
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/login", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
         })
     }
 

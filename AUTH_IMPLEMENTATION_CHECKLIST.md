@@ -536,6 +536,23 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Added trailing-slash route regression proving normalized exact-policy matching does not reintroduce path-fragment drift.
 - [x] Added AppConfig parsing tests proving new policy-header flag defaults false and respects bool aliases (`1/yes/on`, `0/no/off`).
 
+## Round signal updates (2026-04-13, auth prefix-policy determinism + boundary hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter implementation landed; backend selector still routes to in-memory/deferred stores. |
+| in_progress | D7 auth limiter policy observability rollout remains in progress with deterministic prefix matching hardening. | Added deterministic longest-prefix policy resolution and segment-aware wildcard prefix matching (`/path/*`) to prevent sibling-prefix drift. |
+| finished | D7 auth policy parser/matcher safety is now regression-proven for prefix specificity and boundary isolation without default behavior drift. | Added middleware + wiring tests proving most-specific prefix precedence, sibling route non-leakage (`/auth/login/*` does not capture `/auth/login-helper`), base-path inclusion semantics, and unchanged default/payload contracts. |
+
+## Round non-breakage proof checklist (2026-04-13, auth prefix-policy determinism + boundary hardening)
+
+- [x] Added regression tests proving longest prefix policy wins deterministically when multiple prefix rules match.
+- [x] Added regression tests proving segment wildcard rules (`/auth/login/*`) do not leak to sibling-prefix routes (`/auth/login-helper`).
+- [x] Added regression tests proving segment wildcard rules still include the base route path (`/auth/login`) for backwards-safe endpoint grouping.
+- [x] Preserved default header/payload contracts: rate-limit error body and `Retry-After` semantics remain unchanged.
+- [x] Kept policy observability default-off behavior intact; policy headers are still emitted only when explicitly enabled.
+- [x] Added parser normalization regression coverage for wildcard suffix normalization (`/path/*`) while rejecting wildcard-only entries.
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.

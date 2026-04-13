@@ -168,11 +168,20 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             return .exact(path: normalizedPath, policy: exact)
         }
 
-        for (pattern, policy) in pathPolicies where pattern.hasSuffix("*") {
-            let normalizedPattern = normalizePath(pattern)
-            let prefix = String(normalizedPattern.dropLast())
-            if normalizedPath.hasPrefix(prefix) {
-                return .prefix(path: normalizedPattern, policy: policy)
+        let sortedPrefixPolicies = pathPolicies
+            .filter { $0.key.hasSuffix("*") }
+            .sorted { lhs, rhs in
+                let lhsRank = prefixRank(for: lhs.key)
+                let rhsRank = prefixRank(for: rhs.key)
+                if lhsRank != rhsRank {
+                    return lhsRank > rhsRank
+                }
+                return lhs.key < rhs.key
+            }
+
+        for (pattern, policy) in sortedPrefixPolicies {
+            if prefixPatternMatches(path: normalizedPath, pattern: pattern) {
+                return .prefix(path: pattern, policy: policy)
             }
         }
 
@@ -211,6 +220,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         guard value.isEmpty == false else { return nil }
 
         let isPrefix = value.hasSuffix("*")
+        let hadSlashBeforeWildcard = value.dropLast().hasSuffix("/")
         if isPrefix {
             value = String(value.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
             guard value.isEmpty == false else { return nil }
@@ -226,7 +236,42 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             }
         }
 
-        return isPrefix ? "\(value)*" : value
+        if isPrefix {
+            if hadSlashBeforeWildcard {
+                return value == "/" ? "/*" : "\(value)/*"
+            }
+            return "\(value)*"
+        }
+
+        return value
+    }
+
+    private func prefixPatternMatches(path: String, pattern: String) -> Bool {
+        guard pattern.hasSuffix("*") else {
+            return false
+        }
+
+        if pattern.hasSuffix("/*") {
+            let trimmed = String(pattern.dropLast(2))
+            let base = trimmed.isEmpty ? "/" : trimmed
+            if base == "/" {
+                return true
+            }
+            if path == base {
+                return true
+            }
+            return path.hasPrefix("\(base)/")
+        }
+
+        let base = String(pattern.dropLast())
+        return path.hasPrefix(base)
+    }
+
+    private func prefixRank(for pattern: String) -> Int {
+        if pattern.hasSuffix("/*") {
+            return pattern.count + 10_000
+        }
+        return pattern.count
     }
 }
 
