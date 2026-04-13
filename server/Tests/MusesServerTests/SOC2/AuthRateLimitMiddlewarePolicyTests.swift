@@ -31,6 +31,22 @@ final class AuthRateLimitMiddlewarePolicyTests: XCTestCase {
         XCTAssertEqual(parsed.count, 1)
     }
 
+    func testParsePoliciesNormalizesMissingLeadingSlashAndTrailingSlash() {
+        let parsed = AuthRateLimitMiddleware.parsePolicies(" auth/login/=3/60 , auth/reset/*=2/120 ")
+
+        XCTAssertEqual(parsed["/auth/login"], .init(maxRequests: 3, windowSeconds: 60))
+        XCTAssertEqual(parsed["/auth/reset*"], .init(maxRequests: 2, windowSeconds: 120))
+        XCTAssertEqual(parsed.count, 2)
+    }
+
+    func testParsePoliciesSkipsInvalidWildcardOnlyPathEntries() {
+        let parsed = AuthRateLimitMiddleware.parsePolicies("*=3/60,/auth/login=2/60")
+
+        XCTAssertNil(parsed["/*"])
+        XCTAssertEqual(parsed["/auth/login"], .init(maxRequests: 2, windowSeconds: 60))
+        XCTAssertEqual(parsed.count, 1)
+    }
+
     func testParsePoliciesIgnoresMalformedEntries() {
         let parsed = AuthRateLimitMiddleware.parsePolicies("missing-separator,/auth/login=bad,/auth/verify=0/60,/auth/reset=2/-1,/auth/ok=2/60")
 
@@ -136,6 +152,28 @@ final class AuthRateLimitMiddlewarePolicyTests: XCTestCase {
         try await app.testing().test(.GET, "auth/verify", afterResponse: { response async throws in
             XCTAssertEqual(response.status, .ok)
             XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "1")
+        })
+    }
+
+    func testExactPathPolicyMatchesTrailingSlashRequest() async throws {
+        let middleware = AuthRateLimitMiddleware(
+            store: AuthRateLimitStore(),
+            maxRequests: 10,
+            windowSeconds: 60,
+            pathPolicies: [
+                "/auth/login": .init(maxRequests: 1, windowSeconds: 60)
+            ]
+        )
+        let app = makeApp(middleware: middleware)
+        defer { app.shutdown() }
+
+        try await app.testing().test(.GET, "auth/login/", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .ok)
+            XCTAssertEqual(response.headers.first(name: "X-Auth-RateLimit-Remaining"), "0")
+        })
+
+        try await app.testing().test(.GET, "auth/login/", afterResponse: { response async throws in
+            XCTAssertEqual(response.status, .tooManyRequests)
         })
     }
 

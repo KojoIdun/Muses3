@@ -518,6 +518,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | in_progress | D7 observability rollout remains in progress with expanded deterministic header-shape validation. | Added matrix tests for all combinations of bypass/reason flags on exempt routes for both auth and global limiters. |
 | finished | D7 bypass observability contract now has explicit four-state combination proofs and cleaned middleware helper flow. | Added helper-based header emission paths and regression tests proving expected header shape for every flag combination while preserving non-exempt/disabled non-leakage guarantees. |
 
+## Round signal updates (2026-04-13, auth limiter policy-source observability + normalized policy matching pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D7 concrete Redis-backed distributed limiter persistence remains unstarted. | No Redis adapter implementation was added; auth/global selector paths remain in-memory/deferred behavior. |
+| in_progress | D7 auth limiter observability rollout remains in progress with optional policy-source diagnostics. | Added config-gated policy-source headers (`X-Auth-RateLimit-Policy`, `X-Auth-RateLimit-Policy-Path`) and normalized policy matching for exact/prefix/default/exempt resolution. |
+| finished | D7 policy-source telemetry and normalized policy parsing/matching are now regression-proven without default header drift. | Added config and middleware tests proving default header compatibility (no policy headers unless enabled), exact/prefix/default/exempt policy-source emission, throttled `429` contract stability, and normalized path matching for trailing slash and missing leading slash policy entries. |
+
+## Round non-breakage proof checklist (2026-04-13, auth limiter policy-source observability + normalization)
+
+- [x] Added regression tests proving default behavior remains unchanged when `AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS` is unset.
+- [x] Added regression tests proving policy-source headers are emitted only when explicitly enabled and are stable across exact/prefix/default/exempt flows.
+- [x] Added throttled-response regression proving `429` payload/header contract (`auth_rate_limit_exceeded`, `Retry-After`) remains intact while policy headers are opt-in.
+- [x] Added parser normalization coverage proving policy entries with missing leading slashes and trailing slashes normalize safely.
+- [x] Added wildcard safety regression proving wildcard-only policy entries remain ignored and do not disable limiter enforcement.
+- [x] Added trailing-slash route regression proving normalized exact-policy matching does not reintroduce path-fragment drift.
+- [x] Added AppConfig parsing tests proving new policy-header flag defaults false and respects bool aliases (`1/yes/on`, `0/no/off`).
+
 ## Round non-breakage proof checklist (2026-04-13, matrix revalidation)
 
 - [x] Added explicit matrix tests for exempt auth/global routes across all four bypass/reason flag combinations.
