@@ -362,63 +362,34 @@ actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
         }
         let limit = max(1, maxRequests)
         let window = max(1, Int(windowSeconds.rounded(.up)))
-        let cooldownEnabled = throttleCooldown.isEnabled
         let cooldownKey = "\(scopedKey):cooldown"
         let streakKey = "\(scopedKey):streak"
 
         do {
-            var cooldownTTL = 0
-            if cooldownEnabled {
-                cooldownTTL = try await runtimeClient.ttl(key: cooldownKey, endpoint: endpoint)
-                if cooldownTTL > 0 {
-                    return AuthRateLimitDecision(
-                        allowed: false,
-                        remaining: 0,
-                        resetAt: now.addingTimeInterval(TimeInterval(cooldownTTL))
-                    )
-                }
-            }
+            let result = try await RedisRateLimitScriptEngine.evaluate(
+                runtimeClient: runtimeClient,
+                endpoint: endpoint,
+                bucketKey: scopedKey,
+                streakKey: streakKey,
+                cooldownKey: cooldownKey,
+                limit: limit,
+                windowSeconds: window,
+                cooldownThreshold: throttleCooldown.threshold,
+                cooldownSeconds: Int(throttleCooldown.cooldownSeconds.rounded(.up))
+            )
 
-            let count = try await runtimeClient.incr(key: scopedKey, endpoint: endpoint)
-            if count == 1 {
-                _ = try await runtimeClient.expire(key: scopedKey, seconds: window, endpoint: endpoint)
-            }
-            let windowTTL = max(1, try await safeWindowTTL(key: scopedKey, fallbackWindow: window))
-
-            if count > limit {
-                if cooldownEnabled {
-                    let streak = try await runtimeClient.incr(key: streakKey, endpoint: endpoint)
-                    if streak == 1 {
-                        _ = try await runtimeClient.expire(key: streakKey, seconds: window, endpoint: endpoint)
-                    }
-                    if streak >= throttleCooldown.threshold {
-                        try await runtimeClient.setEx(
-                            key: cooldownKey,
-                            value: "1",
-                            seconds: Int(throttleCooldown.cooldownSeconds.rounded(.up)),
-                            endpoint: endpoint
-                        )
-                        _ = try await runtimeClient.del(key: streakKey, endpoint: endpoint)
-                        cooldownTTL = Int(throttleCooldown.cooldownSeconds.rounded(.up))
-                    }
-                }
-
-                let resetInterval = max(windowTTL, cooldownTTL)
+            if result.allowed == false {
                 return AuthRateLimitDecision(
                     allowed: false,
                     remaining: 0,
-                    resetAt: now.addingTimeInterval(TimeInterval(resetInterval))
+                    resetAt: now.addingTimeInterval(TimeInterval(result.resetAfterSeconds))
                 )
             }
 
-            if cooldownEnabled {
-                _ = try await runtimeClient.del(key: streakKey, endpoint: endpoint)
-            }
-            let remaining = max(0, limit - count)
             return AuthRateLimitDecision(
                 allowed: true,
-                remaining: remaining,
-                resetAt: now.addingTimeInterval(TimeInterval(windowTTL))
+                remaining: result.remaining,
+                resetAt: now.addingTimeInterval(TimeInterval(result.resetAfterSeconds))
             )
         } catch {
             return await fallback.evaluate(

@@ -458,6 +458,19 @@ actor RedisRuntimeClient {
         }
     }
 
+    func eval(
+        script: String,
+        keys: [String],
+        args: [String],
+        endpoint: RedisRuntimeEndpoint
+    ) async throws -> [Int] {
+        let response = try await command(
+            ["EVAL", script, String(keys.count)] + keys + args,
+            endpoint: endpoint
+        )
+        return try parseIntegerArrayResponse(response)
+    }
+
     private func integerCommand(_ command: [String], endpoint: RedisRuntimeEndpoint) async throws -> Int {
         let response = try await self.command(command, endpoint: endpoint)
         switch response {
@@ -493,6 +506,33 @@ actor RedisRuntimeClient {
             recordFailure(endpoint: endpoint)
             throw error
         }
+    }
+
+    private func parseIntegerArrayResponse(
+        _ response: RedisRESPValue
+    ) throws -> [Int] {
+        guard case .array(let payload) = response,
+              let payload
+        else {
+            throw RedisRuntimeClientError.protocolError("expected_array_response")
+        }
+
+        var parsed: [Int] = []
+        parsed.reserveCapacity(payload.count)
+        for value in payload {
+            switch value {
+            case .integer(let integerValue):
+                parsed.append(integerValue)
+            case .bulkString(let maybeValue):
+                guard let maybeValue, let integerValue = Int(maybeValue) else {
+                    throw RedisRuntimeClientError.protocolError("expected_integer_bulk_value")
+                }
+                parsed.append(integerValue)
+            default:
+                throw RedisRuntimeClientError.protocolError("expected_integer_array_element")
+            }
+        }
+        return parsed
     }
 
     private func connection(for endpoint: RedisRuntimeEndpoint) throws -> RedisSocket {
