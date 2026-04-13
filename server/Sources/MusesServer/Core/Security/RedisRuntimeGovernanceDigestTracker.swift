@@ -7,19 +7,22 @@ actor RedisRuntimeGovernanceDigestTracker {
         let historyLimit: Int
         let changeScoreDeltaThreshold: Int
         let domainSummaryIntervalEvents: Int
+        let domainSummaryHistoryLimit: Int
 
         static let disabled = Policy(
             enabled: false,
             historyLimit: 0,
             changeScoreDeltaThreshold: 0,
-            domainSummaryIntervalEvents: 0
+            domainSummaryIntervalEvents: 0,
+            domainSummaryHistoryLimit: 0
         )
 
         static let `default` = Policy(
             enabled: true,
             historyLimit: 128,
             changeScoreDeltaThreshold: 15,
-            domainSummaryIntervalEvents: 20
+            domainSummaryIntervalEvents: 20,
+            domainSummaryHistoryLimit: 64
         )
 
         var normalized: Policy {
@@ -30,7 +33,8 @@ actor RedisRuntimeGovernanceDigestTracker {
                 enabled: true,
                 historyLimit: max(16, historyLimit),
                 changeScoreDeltaThreshold: max(5, changeScoreDeltaThreshold),
-                domainSummaryIntervalEvents: max(5, domainSummaryIntervalEvents)
+                domainSummaryIntervalEvents: max(5, domainSummaryIntervalEvents),
+                domainSummaryHistoryLimit: max(8, domainSummaryHistoryLimit)
             )
         }
     }
@@ -61,6 +65,21 @@ actor RedisRuntimeGovernanceDigestTracker {
         }
     }
 
+
+    struct DomainSummarySnapshot: Sendable, Equatable {
+        let domain: RedisLimiterDomain
+        let summaryCount: Int
+        let lastSummary: RedisRuntimeGovernanceDigestDomainSummary?
+
+        var metadata: Logger.Metadata {
+            [
+                "redis_runtime_governance_digest_domain_summary_count": .string(String(summaryCount)),
+                "redis_runtime_governance_digest_domain_summary_last_band": .string(lastSummary?.overallRiskBand ?? "unknown"),
+                "redis_runtime_governance_digest_domain_summary_last_avg_risk": .string(String(format: "%.2f", lastSummary?.averageRiskScore ?? 0))
+            ]
+        }
+    }
+
     private struct State: Sendable {
         var policy: Policy
         var events: [DigestEvent]
@@ -72,6 +91,7 @@ actor RedisRuntimeGovernanceDigestTracker {
 
     private var states: [String: State] = [:]
     private var lastDomainSummaryByDomain: [RedisLimiterDomain: RedisRuntimeGovernanceDigestDomainSummary] = [:]
+    private var domainSummaryHistoryByDomain: [RedisLimiterDomain: [RedisRuntimeGovernanceDigestDomainSummary]] = [:]
 
     func configure(
         domain: RedisLimiterDomain,
@@ -112,7 +132,8 @@ actor RedisRuntimeGovernanceDigestTracker {
                 "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_key": .string(key),
                 "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_history_limit": .string(String(normalized.historyLimit)),
                 "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_score_delta_threshold": .string(String(normalized.changeScoreDeltaThreshold)),
-                "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_domain_summary_interval_events": .string(String(normalized.domainSummaryIntervalEvents))
+                "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_domain_summary_interval_events": .string(String(normalized.domainSummaryIntervalEvents)),
+                "\(domain.metadataPrefix)_redis_runtime_governance_digest_tracker_domain_summary_history_limit": .string(String(normalized.domainSummaryHistoryLimit))
             ]
         )
     }
@@ -194,6 +215,12 @@ actor RedisRuntimeGovernanceDigestTracker {
                 force: materialShift
             )
             lastDomainSummaryByDomain[domain] = summary
+            var history = domainSummaryHistoryByDomain[domain] ?? []
+            history.append(summary)
+            if history.count > state.policy.domainSummaryHistoryLimit {
+                history = Array(history.suffix(state.policy.domainSummaryHistoryLimit))
+            }
+            domainSummaryHistoryByDomain[domain] = history
         }
 
         let trackerSnapshot = Snapshot(
@@ -250,6 +277,33 @@ actor RedisRuntimeGovernanceDigestTracker {
         return Array(state.events.suffix(bounded))
     }
 
+
+
+    func domainSummarySnapshot(
+        domain: RedisLimiterDomain
+    ) -> DomainSummarySnapshot {
+        let history = domainSummaryHistoryByDomain[domain] ?? []
+        return DomainSummarySnapshot(
+            domain: domain,
+            summaryCount: history.count,
+            lastSummary: history.last
+        )
+    }
+
+    func recentDomainSummaries(
+        domain: RedisLimiterDomain,
+        limit: Int = 20
+    ) -> [RedisRuntimeGovernanceDigestDomainSummary] {
+        let history = domainSummaryHistoryByDomain[domain] ?? []
+
+        let configuredLimit = states
+            .filter { $0.key.hasPrefix("\(domain.rawValue):") }
+            .map { $0.value.policy.domainSummaryHistoryLimit }
+            .max() ?? 20
+
+        let bounded = max(1, min(limit, configuredLimit))
+        return Array(history.suffix(bounded))
+    }
 
     private func latestDigestsByKey(for domain: RedisLimiterDomain) -> [String: RedisRuntimeGovernanceDigest] {
         var result: [String: RedisRuntimeGovernanceDigest] = [:]

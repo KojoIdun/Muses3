@@ -202,6 +202,8 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let governanceDigestTrackerEnabled: Bool
     let governanceDigestTrackerHistoryLimit: Int
     let governanceDigestTrackerScoreDeltaThreshold: Int
+    let governanceDigestTrackerDomainSummaryIntervalEvents: Int
+    let governanceDigestTrackerDomainSummaryHistoryLimit: Int
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -231,6 +233,8 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceDigestTrackerEnabled = true
     static let defaultGovernanceDigestTrackerHistoryLimit = 128
     static let defaultGovernanceDigestTrackerScoreDeltaThreshold = 15
+    static let defaultGovernanceDigestTrackerDomainSummaryIntervalEvents = 20
+    static let defaultGovernanceDigestTrackerDomainSummaryHistoryLimit = 64
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -261,7 +265,9 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         governanceStaleStateTTLSeconds: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS"),
         governanceDigestTrackerEnabled: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_ENABLED"),
         governanceDigestTrackerHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_HISTORY_LIMIT"),
-        governanceDigestTrackerScoreDeltaThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_SCORE_DELTA_THRESHOLD")
+        governanceDigestTrackerScoreDeltaThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_SCORE_DELTA_THRESHOLD"),
+        governanceDigestTrackerDomainSummaryIntervalEvents: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_INTERVAL_EVENTS"),
+        governanceDigestTrackerDomainSummaryHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_HISTORY_LIMIT")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -383,6 +389,14 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             governanceDigestTrackerScoreDeltaThreshold: normalizedInteger(
                 governanceDigestTrackerScoreDeltaThreshold,
                 fallback: defaultGovernanceDigestTrackerScoreDeltaThreshold
+            ),
+            governanceDigestTrackerDomainSummaryIntervalEvents: normalizedInteger(
+                governanceDigestTrackerDomainSummaryIntervalEvents,
+                fallback: defaultGovernanceDigestTrackerDomainSummaryIntervalEvents
+            ),
+            governanceDigestTrackerDomainSummaryHistoryLimit: normalizedInteger(
+                governanceDigestTrackerDomainSummaryHistoryLimit,
+                fallback: defaultGovernanceDigestTrackerDomainSummaryHistoryLimit
             )
         )
     }
@@ -646,7 +660,8 @@ enum GlobalRateLimiterStoreSelector {
                     enabled: config.governanceDigestTrackerEnabled,
                     historyLimit: config.governanceDigestTrackerHistoryLimit,
                     changeScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold,
-                    domainSummaryIntervalEvents: 20
+                    domainSummaryIntervalEvents: config.governanceDigestTrackerDomainSummaryIntervalEvents,
+                    domainSummaryHistoryLimit: config.governanceDigestTrackerDomainSummaryHistoryLimit
                 ),
                 logger: logger
             )

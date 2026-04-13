@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance digest domain-summary emission pass**.
+- Next coding target: **D7 Redis runtime governance digest domain-history controls pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -392,6 +392,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass updates diagnostics/governance logging internals only.
 - [x] Domain summary emission is advisory telemetry and does not alter limiter evaluation/fallback behavior.
 - [x] Existing Redis runtime error handling and in-memory fallback semantics remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance digest domain-history controls pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-domain history control bootstrap work remains unstarted for governance telemetry retention tuning. | Added digest tracker/domain summary policy controls for summary interval events and history retention limits. |
+| in_progress | D7 governance hardening remains in progress with configurable domain summary retention and query surfaces now integrated. | Digest tracker now maintains domain summary history buffers, emits summary snapshots, and exposes recent-domain-summary query APIs. |
+| finished | D7 runtime now emits deterministic domain-level digest summary history telemetry with advisory metadata for risky settings. | Auth/global config parsing and diagnostics metadata now include digest-domain summary interval/history controls with normalization and advisories. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance digest domain-history controls pass)
+
+- [x] Request/response contracts remain unchanged; updates are internal diagnostics/governance metadata only.
+- [x] Domain summary history controls do not change limiter allow/deny execution or fallback routing.
+- [x] Existing Redis runtime parse/error fallback behavior (Redis -> in-memory) remains unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 
