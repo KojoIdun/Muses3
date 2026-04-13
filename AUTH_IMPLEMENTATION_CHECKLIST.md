@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance escalation tracker integration**.
+- Next coding target: **D7 Redis runtime governance severity-transition + summary telemetry hardening**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -296,6 +296,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; updates are limited to runtime diagnostics/governance internals.
 - [x] Governance tracking/escalation is advisory logging only and does not alter request-time limiter allow/deny outcomes.
 - [x] Existing Redis failure handling and in-memory fallback behavior remains unchanged for both auth/global stores.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-13, D7 governance transition telemetry hardening pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 governance-transition telemetry bootstrap tasks remain unstarted for runtime decision tracking. | Governance tracker policy now includes escalation cooldown, periodic summary interval, and transition-history retention knobs parsed for auth/global selectors. |
+| in_progress | D7 governance hardening remains in progress with bounded severity-transition telemetry and summary cadence controls now centralized in tracker policy/state. | Tracker now records severity transitions, maintains bounded transition history, emits periodic summaries, and rate-limits escalation warnings via cooldown controls. |
+| finished | D7 runtime now emits deterministic governance transition diagnostics and periodic tracker snapshots without changing limiter contracts. | Backend selector wiring now configures the expanded governance policy, while diagnostics metadata snapshots/advisories include governance cooldown, summary, and transition-retention fields. |
+
+### Non-breakage proof checklist (2026-04-13, D7 governance transition telemetry hardening pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates internal governance diagnostics/state only.
+- [x] Governance transition/summary/escalation logs are advisory and do not alter request-time allow/deny decisions.
+- [x] Existing Redis parse/runtime failure handling and in-memory fallback behavior remain unchanged for auth/global stores.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

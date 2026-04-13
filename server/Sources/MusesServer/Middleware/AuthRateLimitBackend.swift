@@ -28,6 +28,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     let governanceDecisionHistoryLimit: Int
     let governanceDegradedEscalationThreshold: Int
     let governanceUnhealthyEscalationThreshold: Int
+    let governanceEscalationCooldownSeconds: TimeInterval
+    let governanceSummaryLogIntervalSeconds: TimeInterval
+    let governanceTransitionHistoryLimit: Int
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -49,6 +52,9 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceDecisionHistoryLimit = 128
     static let defaultGovernanceDegradedEscalationThreshold = 4
     static let defaultGovernanceUnhealthyEscalationThreshold = 1
+    static let defaultGovernanceEscalationCooldownSeconds: TimeInterval = 30
+    static let defaultGovernanceSummaryLogIntervalSeconds: TimeInterval = 120
+    static let defaultGovernanceTransitionHistoryLimit = 128
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
@@ -71,7 +77,10 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         governanceTrackerEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRACKER_ENABLED"),
         governanceDecisionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DECISION_HISTORY_LIMIT"),
         governanceDegradedEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DEGRADED_ESCALATION_THRESHOLD"),
-        governanceUnhealthyEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD")
+        governanceUnhealthyEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD"),
+        governanceEscalationCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_ESCALATION_COOLDOWN_SECONDS"),
+        governanceSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_SUMMARY_LOG_INTERVAL_SECONDS"),
+        governanceTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -161,6 +170,18 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             governanceUnhealthyEscalationThreshold: normalizedInteger(
                 governanceUnhealthyEscalationThreshold,
                 fallback: defaultGovernanceUnhealthyEscalationThreshold
+            ),
+            governanceEscalationCooldownSeconds: normalizedTimeout(
+                governanceEscalationCooldownSeconds,
+                fallback: defaultGovernanceEscalationCooldownSeconds
+            ),
+            governanceSummaryLogIntervalSeconds: normalizedTimeout(
+                governanceSummaryLogIntervalSeconds,
+                fallback: defaultGovernanceSummaryLogIntervalSeconds
+            ),
+            governanceTransitionHistoryLimit: normalizedInteger(
+                governanceTransitionHistoryLimit,
+                fallback: defaultGovernanceTransitionHistoryLimit
             )
         )
     }
@@ -324,7 +345,10 @@ enum AuthRateLimitBackendSelector {
                     enabled: config.governanceTrackerEnabled,
                     decisionHistoryLimit: config.governanceDecisionHistoryLimit,
                     degradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
-                    unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold
+                    unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
+                    escalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
+                    summaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
+                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit
                 ),
                 logger: logger
             )

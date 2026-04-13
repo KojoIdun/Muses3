@@ -35,6 +35,9 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let governanceDecisionHistoryLimit: Int
     let governanceDegradedEscalationThreshold: Int
     let governanceUnhealthyEscalationThreshold: Int
+    let governanceEscalationCooldownSeconds: TimeInterval
+    let governanceSummaryLogIntervalSeconds: TimeInterval
+    let governanceTransitionHistoryLimit: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -60,7 +63,10 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_governance_tracker_enabled": .string(governanceTrackerEnabled ? "true" : "false"),
             "\(domain.metadataPrefix)_redis_governance_decision_history_limit": .string(String(governanceDecisionHistoryLimit)),
             "\(domain.metadataPrefix)_redis_governance_degraded_escalation_threshold": .string(String(governanceDegradedEscalationThreshold)),
-            "\(domain.metadataPrefix)_redis_governance_unhealthy_escalation_threshold": .string(String(governanceUnhealthyEscalationThreshold))
+            "\(domain.metadataPrefix)_redis_governance_unhealthy_escalation_threshold": .string(String(governanceUnhealthyEscalationThreshold)),
+            "\(domain.metadataPrefix)_redis_governance_escalation_cooldown_seconds": .string(String(governanceEscalationCooldownSeconds)),
+            "\(domain.metadataPrefix)_redis_governance_summary_log_interval_seconds": .string(String(governanceSummaryLogIntervalSeconds)),
+            "\(domain.metadataPrefix)_redis_governance_transition_history_limit": .string(String(governanceTransitionHistoryLimit))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
@@ -89,7 +95,7 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var governanceProfile: String {
-        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold)"
+        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit)"
     }
 
     var monitorProfile: String {
@@ -125,7 +131,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceTrackerEnabled: config.governanceTrackerEnabled,
             governanceDecisionHistoryLimit: config.governanceDecisionHistoryLimit,
             governanceDegradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
-            governanceUnhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold
+            governanceUnhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
+            governanceEscalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
+            governanceSummaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
+            governanceTransitionHistoryLimit: config.governanceTransitionHistoryLimit
         )
     }
 
@@ -156,7 +165,10 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceTrackerEnabled: config.governanceTrackerEnabled,
             governanceDecisionHistoryLimit: config.governanceDecisionHistoryLimit,
             governanceDegradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
-            governanceUnhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold
+            governanceUnhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
+            governanceEscalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
+            governanceSummaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
+            governanceTransitionHistoryLimit: config.governanceTransitionHistoryLimit
         )
     }
 
@@ -205,6 +217,12 @@ enum RedisRuntimeDiagnosticsMetadata {
             return true
         }
         if snapshot.governanceTrackerEnabled, snapshot.governanceDegradedEscalationThreshold <= 1 {
+            return true
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceSummaryLogIntervalSeconds < 30 {
+            return true
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceTransitionHistoryLimit < 32 {
             return true
         }
         return false
@@ -262,6 +280,15 @@ enum RedisRuntimeDiagnosticsMetadata {
         }
         if snapshot.governanceTrackerEnabled, snapshot.governanceDegradedEscalationThreshold <= 1 {
             messages.append("aggressive_governance_degraded_escalation")
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceEscalationCooldownSeconds < 10 {
+            messages.append("very_low_governance_escalation_cooldown")
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceSummaryLogIntervalSeconds < 30 {
+            messages.append("very_low_governance_summary_interval")
+        }
+        if snapshot.governanceTrackerEnabled, snapshot.governanceTransitionHistoryLimit < 32 {
+            messages.append("low_governance_transition_history_limit")
         }
 
         return messages
