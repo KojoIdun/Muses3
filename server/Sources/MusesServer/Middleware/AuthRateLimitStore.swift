@@ -324,20 +324,25 @@ actor AuthRateLimitStore: AuthRateLimitEvaluating { // Actor guarantees only one
     }
 }
 
-/// Temporary shim backend used while Redis wiring lands.
-///
-/// This keeps backend-selection semantics and observability stable without changing
-/// runtime limiter behavior in environments that have not rolled out Redis yet.
-actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
-    private let fallback: AuthRateLimitStore
+actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
+    private let runtimeClient: RedisRuntimeClient
+    private let endpoint: RedisRuntimeEndpoint?
     private let keyPrefix: String
+    private let fallback: AuthRateLimitStore
+    private let throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration
 
     init(
+        redisURL: String,
         keyPrefix: String = AuthRateLimitRedisConfiguration.defaultKeyPrefix,
-        fallback: AuthRateLimitStore = AuthRateLimitStore()
+        fallback: AuthRateLimitStore = AuthRateLimitStore(),
+        runtimeClient: RedisRuntimeClient = .shared,
+        throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration = .disabled
     ) {
         self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
+        self.runtimeClient = runtimeClient
+        self.endpoint = try? RedisRuntimeEndpoint.parse(url: redisURL)
+        self.throttleCooldown = throttleCooldown
     }
 
     func evaluate(
@@ -346,13 +351,83 @@ actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
         windowSeconds: TimeInterval,
         now: Date
     ) async -> AuthRateLimitDecision {
-        let scoped = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
-        await fallback.evaluate(
-            key: scoped,
-            maxRequests: maxRequests,
-            windowSeconds: windowSeconds,
-            now: now
-        )
+        let scopedKey = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
+        guard let endpoint else {
+            return await fallback.evaluate(
+                key: scopedKey,
+                maxRequests: maxRequests,
+                windowSeconds: windowSeconds,
+                now: now
+            )
+        }
+        let limit = max(1, maxRequests)
+        let window = max(1, Int(windowSeconds.rounded(.up)))
+        let cooldownEnabled = throttleCooldown.isEnabled
+        let cooldownKey = "\(scopedKey):cooldown"
+        let streakKey = "\(scopedKey):streak"
+
+        do {
+            var cooldownTTL = 0
+            if cooldownEnabled {
+                cooldownTTL = try await runtimeClient.ttl(key: cooldownKey, endpoint: endpoint)
+                if cooldownTTL > 0 {
+                    return AuthRateLimitDecision(
+                        allowed: false,
+                        remaining: 0,
+                        resetAt: now.addingTimeInterval(TimeInterval(cooldownTTL))
+                    )
+                }
+            }
+
+            let count = try await runtimeClient.incr(key: scopedKey, endpoint: endpoint)
+            if count == 1 {
+                _ = try await runtimeClient.expire(key: scopedKey, seconds: window, endpoint: endpoint)
+            }
+            let windowTTL = max(1, try await safeWindowTTL(key: scopedKey, fallbackWindow: window))
+
+            if count > limit {
+                if cooldownEnabled {
+                    let streak = try await runtimeClient.incr(key: streakKey, endpoint: endpoint)
+                    if streak == 1 {
+                        _ = try await runtimeClient.expire(key: streakKey, seconds: window, endpoint: endpoint)
+                    }
+                    if streak >= throttleCooldown.threshold {
+                        try await runtimeClient.setEx(
+                            key: cooldownKey,
+                            value: "1",
+                            seconds: Int(throttleCooldown.cooldownSeconds.rounded(.up)),
+                            endpoint: endpoint
+                        )
+                        _ = try await runtimeClient.del(key: streakKey, endpoint: endpoint)
+                        cooldownTTL = Int(throttleCooldown.cooldownSeconds.rounded(.up))
+                    }
+                }
+
+                let resetInterval = max(windowTTL, cooldownTTL)
+                return AuthRateLimitDecision(
+                    allowed: false,
+                    remaining: 0,
+                    resetAt: now.addingTimeInterval(TimeInterval(resetInterval))
+                )
+            }
+
+            if cooldownEnabled {
+                _ = try await runtimeClient.del(key: streakKey, endpoint: endpoint)
+            }
+            let remaining = max(0, limit - count)
+            return AuthRateLimitDecision(
+                allowed: true,
+                remaining: remaining,
+                resetAt: now.addingTimeInterval(TimeInterval(windowTTL))
+            )
+        } catch {
+            return await fallback.evaluate(
+                key: scopedKey,
+                maxRequests: limit,
+                windowSeconds: TimeInterval(window),
+                now: now
+            )
+        }
     }
 
     func cleanup(
@@ -360,5 +435,17 @@ actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
         windowSeconds: TimeInterval
     ) async {
         await fallback.cleanup(olderThan: cutoff, windowSeconds: windowSeconds)
+    }
+
+    private func safeWindowTTL(
+        key: String,
+        fallbackWindow: Int
+    ) async throws -> Int {
+        let ttl = try await runtimeClient.ttl(key: key, endpoint: endpoint)
+        if ttl > 0 {
+            return ttl
+        }
+        _ = try await runtimeClient.expire(key: key, seconds: fallbackWindow, endpoint: endpoint)
+        return fallbackWindow
     }
 }

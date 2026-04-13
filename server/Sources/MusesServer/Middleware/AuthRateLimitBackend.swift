@@ -91,18 +91,23 @@ enum AuthRateLimitBackendSelector {
         }
 
         logger.warning(
-            "AUTH rate-limit Redis backend requested; Redis adapter is deferred in this phase and currently mirrors in-memory behavior",
+            "AUTH rate-limit Redis backend requested; using native socket RESP adapter",
             metadata: [
                 "auth_rate_limit_backend": .string("redis"),
-                "auth_rate_limit_backend_effective": .string("redis_deferred"),
+                "auth_rate_limit_backend_effective": .string("redis_socket_adapter"),
                 "auth_rate_limit_redis_url": .string(config.url),
                 "auth_rate_limit_redis_key_prefix": .string(config.keyPrefix)
             ]
         )
 
-        return RedisDeferredAuthRateLimitStore(
+        return RedisAuthRateLimitStore(
+            redisURL: config.url,
             keyPrefix: config.keyPrefix,
-            fallback: fallback
+            fallback: fallback,
+            throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration(
+                threshold: AppConfig.Auth.RateLimit.throttleCooldownThreshold,
+                cooldownSeconds: AppConfig.Auth.RateLimit.throttleCooldownSeconds
+            )
         )
     }
 }
