@@ -37,21 +37,24 @@ public actor OfflineQueueCoordinator {
     public func replayDueItems(now: Date = Date(), limit: Int = 20) async {
         let items = await queue.dueItems(now: now, limit: limit)
         for item in items {
-            await telemetry.replayStarted(operation: item.operation, featureArea: item.featureArea)
+            await telemetry.replayStarted(operation: item.operation, featureArea: item.featureArea, attemptCount: item.attemptCount)
             do {
                 try await replayHandler(item)
                 await queue.markSucceeded(id: item.id)
                 await telemetry.replaySucceeded(operation: item.operation, featureArea: item.featureArea)
             } catch {
-                let appError = await telemetry.replayFailed(operation: item.operation, featureArea: item.featureArea, error: error)
+                let nextAttemptCount = item.attemptCount + 1
+                let appError = await telemetry.replayFailed(operation: item.operation, featureArea: item.featureArea, attemptCount: nextAttemptCount, error: error)
                 if item.attemptCount + 1 >= maxAttempts {
                     await queue.markSucceeded(id: item.id)
-                    await telemetry.deadLettered(operation: item.operation, featureArea: item.featureArea, reason: appError.code.rawValue)
+                    await telemetry.deadLettered(operation: item.operation, featureArea: item.featureArea, attemptCount: nextAttemptCount, reason: appError.code.rawValue)
                     continue
                 }
 
                 let retryDelay = baseRetryDelay * pow(2, Double(item.attemptCount))
-                await queue.markFailed(id: item.id, retryAt: now.addingTimeInterval(retryDelay))
+                let retryAt = now.addingTimeInterval(retryDelay)
+                await queue.markFailed(id: item.id, retryAt: retryAt)
+                await telemetry.retryScheduled(operation: item.operation, featureArea: item.featureArea, attemptCount: nextAttemptCount, retryAt: retryAt)
             }
         }
     }

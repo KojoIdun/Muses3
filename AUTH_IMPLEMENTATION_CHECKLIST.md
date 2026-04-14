@@ -69,9 +69,9 @@ Signal states: `unstarted` | `in_progress` | `finished`
 |---|---|---|---|
 | D11 | `ios-app/Muses3/PlatformCore/Storage/OfflineQueue.swift` | Implement unified queue abstraction. | finished |
 | D11 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueCoordinator.swift` | Add replay coordinator. | finished |
-| D12 | `ios-app/Muses3/Infrastructure/Storage/ClientLocalPersistenceStores.swift` | Wire retry/dead-letter policy integration. | unstarted |
-| D12 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueTelemetry.swift` | Emit replay/dead-letter telemetry for diagnostics. | unstarted |
-| D13 | `ios-app/Muses3/Infrastructure/Networking/Core/AuthenticatedAPIClient.swift` | Shared authenticated client wrapper for all slices. | unstarted |
+| D12 | `ios-app/Muses3/Infrastructure/Storage/ClientLocalPersistenceStores.swift` | Wire retry/dead-letter policy integration. | finished |
+| D12 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueTelemetry.swift` | Emit replay/dead-letter telemetry for diagnostics. | finished |
+| D13 | `ios-app/Muses3/Infrastructure/Networking/Core/AuthenticatedAPIClient.swift` | Shared authenticated client wrapper for all slices. | finished |
 
 ## Phase 4 — Hardening + strict enforcement
 
@@ -86,8 +86,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D12**.
-- Next coding target: **D12 retry/dead-letter policy integration + telemetry wiring**.
+- Active deliverable: **D13**.
+- Next coding target: **None (D12 + D13 closed in this pass)**.
 - Constraint: keep this round at **≤200 LOC**.
 - Execution note: closure-first: keep D3/D4/D8/D9/D10/D11/D14/D15 closed while moving to D12.
 

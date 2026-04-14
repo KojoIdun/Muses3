@@ -42,6 +42,7 @@ public nonisolated struct ClientLocalPersistenceStores: Sendable {
     public let breadcrumbRingBuffer: BreadcrumbRingBufferStoring
     public let featureStateSnapshot: FeatureStateSnapshotStoring
     public let retryOperationQueue: RetryOperationQueueStoring
+    public let offlineQueue: OfflineQueue
     public let crashStagingReport: CrashStagingReportStoring
 
     public init(engine: LocalDatabaseEngine = try! LocalDatabaseEngine(), retentionPolicy: ClientLocalStoreRetentionPolicy = .init()) {
@@ -49,6 +50,7 @@ public nonisolated struct ClientLocalPersistenceStores: Sendable {
         breadcrumbRingBuffer = ClientLocalBreadcrumbRingBufferStore(engine: engine, retentionPolicy: retentionPolicy)
         featureStateSnapshot = ClientLocalFeatureStateSnapshotStore(engine: engine, retentionPolicy: retentionPolicy)
         retryOperationQueue = ClientLocalRetryOperationQueueStore(engine: engine, retentionPolicy: retentionPolicy)
+        offlineQueue = ClientLocalOfflineQueueStore(retryStore: retryOperationQueue)
         crashStagingReport = ClientLocalCrashStagingReportStore(engine: engine, retentionPolicy: retentionPolicy)
     }
 }
@@ -255,6 +257,54 @@ public final class ClientLocalRetryOperationQueueStore: RetryOperationQueueStori
 
     private func saveRecords(_ records: [RetryOperationRecord]) async throws {
         try await engine.writeCollection(records, named: "retry_operation_queue")
+    }
+}
+
+public actor ClientLocalOfflineQueueStore: OfflineQueue {
+    private let retryStore: RetryOperationQueueStoring
+
+    public init(retryStore: RetryOperationQueueStoring) {
+        self.retryStore = retryStore
+    }
+
+    public func enqueue(_ item: OfflineQueueItem) async {
+        let record = RetryOperationRecord(
+            operationID: item.id,
+            operationName: item.operation,
+            payload: item.payload,
+            idempotencyKey: item.featureArea.rawValue,
+            createdAt: item.createdAt,
+            nextRetryAt: item.nextAttemptAt,
+            attemptCount: item.attemptCount
+        )
+        try? await retryStore.enqueue(record)
+    }
+
+    public func dueItems(now: Date, limit: Int) async -> [OfflineQueueItem] {
+        guard let records = try? await retryStore.dueOperations(asOf: now, limit: limit) else { return [] }
+        return records.map { record in
+            OfflineQueueItem(
+                id: record.operationID,
+                operation: record.operationName,
+                payload: record.payload,
+                featureArea: FeatureArea(rawValue: record.idempotencyKey) ?? .platformCore,
+                createdAt: record.createdAt,
+                attemptCount: record.attemptCount,
+                nextAttemptAt: record.nextRetryAt
+            )
+        }
+    }
+
+    public func markSucceeded(id: UUID) async {
+        try? await retryStore.remove(operationIDs: [id])
+    }
+
+    public func markFailed(id: UUID, retryAt: Date) async {
+        try? await retryStore.markRetryScheduled(
+            operationIDs: [id],
+            nextRetryAt: retryAt,
+            reason: "offline_queue_replay_failed"
+        )
     }
 }
 
