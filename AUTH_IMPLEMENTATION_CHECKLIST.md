@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 diagnostics contract-invariant proofing + startup consistency reporting pass**.
+- Next coding target: **D7 diagnostics contract policy-governance + duplicate-suppression hardening pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 diagnostics contract policy-governance + duplicate-suppression pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 contract-governance scaffolding remains unstarted for startup diagnostics policy controls. | Added env-driven contract policy parsing for minimum-level gating, duplicate suppression intervals, metadata issue caps, and optional strict both-domain requirements. |
+| in_progress | D7 remains in progress pending production rollout and live-traffic diagnostics tuning. | Core D7 rows remain `in_progress`; this pass hardens diagnostics-only governance and log hygiene without touching request-time limiter contracts. |
+| finished | D7 startup contract reporting now supports configurable suppression and policy-bound emission behavior. | Contract reporting now fingerprints issue sets, suppresses duplicate emissions within policy windows, and logs resolved policy metadata at startup. |
+
+### Non-breakage proof checklist (2026-04-14, D7 diagnostics contract policy-governance + duplicate-suppression pass)
+
+- [x] Request-time auth/global allow/deny decisions and rate-limit response/header behavior were not modified in this pass.
+- [x] Redis runtime command execution, Lua script evaluation, and in-memory fallback semantics remain unchanged.
+- [x] New behavior is diagnostics contract policy parsing, duplicate log suppression, and startup metadata/reporting only.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 diagnostics contract-invariant proofing pass)
 

@@ -28,7 +28,7 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
             summary: summary,
             logger: logger
         )
-        RateLimitMiddlewareDiagnosticsContract.logReport(
+        await RateLimitMiddlewareDiagnosticsContract.logReport(
             auth: auth,
             global: global,
             summary: summary,
@@ -43,7 +43,7 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
         logger: Logger
     ) async {
         let summary = await RateLimitMiddlewareDiagnosticsCoordinator.shared.crossDomainSummary()
-        RateLimitMiddlewareDiagnosticsContract.logReport(
+        await RateLimitMiddlewareDiagnosticsContract.logReport(
             auth: auth,
             global: global,
             summary: summary,
