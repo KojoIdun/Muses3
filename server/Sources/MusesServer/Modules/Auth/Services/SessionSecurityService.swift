@@ -595,7 +595,7 @@ private extension SessionSecurityService {
         let userAgentHash: String?
     }
 
-    static func sessionRequestMetadata(from req: Request) -> SessionRequestMetadata {
+    private static func sessionRequestMetadata(from req: Request) -> SessionRequestMetadata {
         let deviceName = sanitizeMetadataHeader(req.headers.first(name: "X-Device-Name"), maxLength: 64)
         let clientPlatform = sanitizeMetadataHeader(req.headers.first(name: "X-Client-Platform"), maxLength: 32)
         let clientVersion = sanitizeMetadataHeader(req.headers.first(name: "X-Client-Version"), maxLength: 32)
