@@ -1,4 +1,6 @@
+import Foundation
 import Fluent
+import Crypto
 import Vapor
 
 enum SessionSecurityService {
@@ -51,7 +53,18 @@ enum SessionSecurityService {
         let token = TokenGenerator.issueSessionHandle()
         let now = Date()
         let expiresAt = sessionExpiryDate(from: now)
-        let session = Session(userID: userID, token: token, expiresAt: expiresAt, lastSeenAt: now)
+        let metadata = sessionRequestMetadata(from: req)
+        let session = Session(
+            userID: userID,
+            token: token,
+            expiresAt: expiresAt,
+            lastSeenAt: now,
+            deviceName: metadata.deviceName,
+            clientPlatform: metadata.clientPlatform,
+            clientVersion: metadata.clientVersion,
+            lastIPHash: metadata.ipHash,
+            lastUserAgentHash: metadata.userAgentHash
+        )
         try await session.save(on: req.db)
 
         await SessionAuditService.record(
@@ -111,6 +124,9 @@ enum SessionSecurityService {
                 expiresAt: session.expiresAt,
                 createdAt: session.createdAt,
                 lastSeenAt: session.lastSeenAt,
+                deviceName: session.deviceName,
+                clientPlatform: session.clientPlatform,
+                clientVersion: session.clientVersion,
                 revokedAt: session.revokedAt,
                 revokedReason: session.revokedReason
             )
@@ -462,9 +478,10 @@ private extension SessionSecurityService {
             .all()
 
         guard activeSessions.isEmpty == false else {
-            return
+            throw Abort(.unauthorized, reason: "No active session available for refresh")
         }
 
+        var hasPolicyCompliantSession = false
         for session in activeSessions {
             guard let createdAt = session.createdAt else {
                 continue
@@ -476,24 +493,35 @@ private extension SessionSecurityService {
                 now: now
             )
 
-            if (try? AuthPolicy.enforceSessionLifetime(snapshot)) == nil {
-                session.revokedAt = now
-                session.revokedReason = "session_lifetime_exceeded"
-                try await session.save(on: req.db)
-
-                await SessionAuditService.record(
-                    userID: userID,
-                    sessionID: session.id,
-                    eventType: SessionAuditEvent.revokedPolicy.rawValue,
-                    metadata: [
-                        "reason": "session_lifetime_exceeded",
-                        "created_at": ISO8601DateFormatter().string(from: createdAt),
-                        "last_seen_at": ISO8601DateFormatter().string(from: lastSeenAt)
-                    ],
-                    on: req.db,
-                    logger: req.logger
-                )
+            if let _ = try? AuthPolicy.enforceSessionLifetime(snapshot) {
+                hasPolicyCompliantSession = true
+                continue
             }
+
+            session.revokedAt = now
+            session.revokedReason = "session_lifetime_exceeded"
+            try await session.save(on: req.db)
+
+            await SessionAuditService.record(
+                userID: userID,
+                sessionID: session.id,
+                eventType: SessionAuditEvent.revokedPolicy.rawValue,
+                metadata: [
+                    "reason": "session_lifetime_exceeded",
+                    "created_at": ISO8601DateFormatter().string(from: createdAt),
+                    "last_seen_at": ISO8601DateFormatter().string(from: lastSeenAt)
+                ],
+                on: req.db,
+                logger: req.logger
+            )
+        }
+
+        guard hasPolicyCompliantSession else {
+            _ = try await revokeRefreshFamiliesForUser(
+                userID: userID,
+                req: req
+            )
+            throw Abort(.unauthorized, reason: "Session lifetime exceeded")
         }
     }
 
@@ -509,8 +537,14 @@ private extension SessionSecurityService {
         }
 
         if let existingSession = try await Session.find(sessionID, on: req.db), existingSession.$user.id == userID {
+            let metadata = sessionRequestMetadata(from: req)
             existingSession.lastSeenAt = now
             existingSession.expiresAt = sessionExpiryDate(from: now)
+            existingSession.deviceName = metadata.deviceName ?? existingSession.deviceName
+            existingSession.clientPlatform = metadata.clientPlatform ?? existingSession.clientPlatform
+            existingSession.clientVersion = metadata.clientVersion ?? existingSession.clientVersion
+            existingSession.lastIPHash = metadata.ipHash ?? existingSession.lastIPHash
+            existingSession.lastUserAgentHash = metadata.userAgentHash ?? existingSession.lastUserAgentHash
             try await existingSession.save(on: req.db)
             return
         }
@@ -518,12 +552,18 @@ private extension SessionSecurityService {
         // Refresh rows are authoritative for user identity; if no matching session
         // exists for the rotated token row id, create a new deterministic session row
         // so lifetime policy and session-management surfaces remain coherent.
+        let metadata = sessionRequestMetadata(from: req)
         let session = Session(
             id: sessionID,
             userID: userID,
             token: TokenGenerator.issueSessionHandle(),
             expiresAt: sessionExpiryDate(from: now),
-            lastSeenAt: now
+            lastSeenAt: now,
+            deviceName: metadata.deviceName,
+            clientPlatform: metadata.clientPlatform,
+            clientVersion: metadata.clientVersion,
+            lastIPHash: metadata.ipHash,
+            lastUserAgentHash: metadata.userAgentHash
         )
         try await session.save(on: req.db)
         await SessionAuditService.record(
@@ -537,5 +577,44 @@ private extension SessionSecurityService {
             on: req.db,
             logger: req.logger
         )
+    }
+
+    private struct SessionRequestMetadata {
+        let deviceName: String?
+        let clientPlatform: String?
+        let clientVersion: String?
+        let ipHash: String?
+        let userAgentHash: String?
+    }
+
+    static func sessionRequestMetadata(from req: Request) -> SessionRequestMetadata {
+        let deviceName = sanitizeMetadataHeader(req.headers.first(name: "X-Device-Name"), maxLength: 64)
+        let clientPlatform = sanitizeMetadataHeader(req.headers.first(name: "X-Client-Platform"), maxLength: 32)
+        let clientVersion = sanitizeMetadataHeader(req.headers.first(name: "X-Client-Version"), maxLength: 32)
+        let ipHash = hashedMetadataValue(req.remoteAddress?.ipAddress)
+        let userAgentHash = hashedMetadataValue(req.headers.first(name: .userAgent))
+
+        return SessionRequestMetadata(
+            deviceName: deviceName,
+            clientPlatform: clientPlatform,
+            clientVersion: clientVersion,
+            ipHash: ipHash,
+            userAgentHash: userAgentHash
+        )
+    }
+
+    private static func sanitizeMetadataHeader(_ raw: String?, maxLength: Int) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return nil }
+        return String(trimmed.prefix(maxLength))
+    }
+
+    private static func hashedMetadataValue(_ raw: String?) -> String? {
+        guard let sanitized = sanitizeMetadataHeader(raw, maxLength: 512) else {
+            return nil
+        }
+        let digest = SHA256.hash(data: Data(sanitized.utf8))
+        return digest.compactMap { String(format: "%02x", $0) }.joined()
     }
 }

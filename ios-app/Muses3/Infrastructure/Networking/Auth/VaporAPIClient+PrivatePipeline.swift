@@ -99,9 +99,13 @@ extension VaporAPIClient {
             case 404, 409, 410, 422:
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Request could not be completed.").asAppError(correlation: telemetryContext.correlation)
             case 401:
-                throw APIClientError.unauthorized(reason: decodeServerReason(from: data) ?? "Unauthorized.").asAppError(correlation: telemetryContext.correlation)
+                let reason = decodeServerReason(from: data) ?? "Unauthorized."
+                await handleAuthorizationFailure(reason: reason)
+                throw APIClientError.unauthorized(reason: reason).asAppError(correlation: telemetryContext.correlation)
             case 403:
-                throw APIClientError.unauthorized(reason: decodeServerReason(from: data) ?? "Access denied.").asAppError(correlation: telemetryContext.correlation)
+                let reason = decodeServerReason(from: data) ?? "Access denied."
+                await handleAuthorizationFailure(reason: reason)
+                throw APIClientError.unauthorized(reason: reason).asAppError(correlation: telemetryContext.correlation)
             case 429:
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Too many attempts. Please wait and try again.").asAppError(correlation: telemetryContext.correlation)
             default:

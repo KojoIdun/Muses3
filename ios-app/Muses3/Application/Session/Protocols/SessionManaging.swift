@@ -113,10 +113,21 @@ public protocol SessionManaging: AnyObject {
     ///   - future scenarios where only in-memory state should be dropped
     ///     before a refresh/revalidation step
     func endSession(clearPersistedToken: Bool)
+
+    /// Forces sign-out when private authenticated pipeline cannot recover from auth failure.
+    ///
+    /// This is used by centralized networking auth-recovery flow (401/403 handling).
+    func forceSignOutAfterAuthFailure(reason: String)
     
     /// Clears the session if it has already expired.
     ///
     /// This keeps auth state honest when the app returns to foreground or
     /// when a caller wants to re-validate local runtime state.
     func clearExpiredSessionIfNeeded()
+}
+
+public extension SessionManaging {
+    func forceSignOutAfterAuthFailure(reason: String) {
+        endSession(clearPersistedToken: true)
+    }
 }
