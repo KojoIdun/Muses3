@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 diagnostics contract policy-governance + duplicate-suppression hardening pass**.
+- Next coding target: **D7 delivery-progress tracker + unresolved-slice diagnostics pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 delivery-progress tracker + unresolved-slice diagnostics pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 delivery-tracker scaffolding remains unstarted for startup progress visibility. | Added a D7 delivery tracker that models sub-deliverable states and emits startup metadata/recommendations using `unstarted`, `in_progress`, and `finished` states. |
+| in_progress | D7 remains in progress and is explicitly treated as unfinished in startup diagnostics until all tracked slices report finished. | Bootstrap now emits unresolved-slice summaries and completion percentage metadata so operators can see that D7 is still active. |
+| finished | D7 startup diagnostics now include bounded unresolved-slice reporting and completion telemetry metadata. | Cross-domain summary bootstrap now merges delivery-tracker metadata and logs unresolved slice details/recommendations without touching request-time limiter contracts. |
+
+### Non-breakage proof checklist (2026-04-14, D7 delivery-progress tracker + unresolved-slice diagnostics pass)
+
+- [x] Request-time auth/global allow/deny decisions and response/header behavior were not modified in this pass.
+- [x] Redis runtime command execution, Lua script engine behavior, and in-memory fallback semantics remain unchanged.
+- [x] New behavior is startup-only delivery-progress diagnostics metadata/recommendations and unresolved-slice reporting.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 diagnostics contract policy-governance + duplicate-suppression pass)
 
