@@ -208,6 +208,7 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let governanceDigestAuditHistoryLimit: Int
     let governanceDigestAuditCriticalOnly: Bool
     let governanceDigestAuditSnapshotIntervalEvents: Int
+    let governanceDigestAuditTrendWindowSize: Int
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -243,6 +244,7 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceDigestAuditHistoryLimit = 256
     static let defaultGovernanceDigestAuditCriticalOnly = false
     static let defaultGovernanceDigestAuditSnapshotIntervalEvents = 25
+    static let defaultGovernanceDigestAuditTrendWindowSize = 20
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -279,7 +281,8 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         governanceDigestAuditEnabled: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_ENABLED"),
         governanceDigestAuditHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_HISTORY_LIMIT"),
         governanceDigestAuditCriticalOnly: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_CRITICAL_ONLY"),
-        governanceDigestAuditSnapshotIntervalEvents: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_SNAPSHOT_INTERVAL_EVENTS")
+        governanceDigestAuditSnapshotIntervalEvents: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_SNAPSHOT_INTERVAL_EVENTS"),
+        governanceDigestAuditTrendWindowSize: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_TREND_WINDOW_SIZE")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -425,6 +428,10 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             governanceDigestAuditSnapshotIntervalEvents: normalizedInteger(
                 governanceDigestAuditSnapshotIntervalEvents,
                 fallback: defaultGovernanceDigestAuditSnapshotIntervalEvents
+            ),
+            governanceDigestAuditTrendWindowSize: normalizedInteger(
+                governanceDigestAuditTrendWindowSize,
+                fallback: defaultGovernanceDigestAuditTrendWindowSize
             )
         )
     }
@@ -700,7 +707,8 @@ enum GlobalRateLimiterStoreSelector {
                     enabled: config.governanceDigestAuditEnabled,
                     historyLimit: config.governanceDigestAuditHistoryLimit,
                     criticalOnly: config.governanceDigestAuditCriticalOnly,
-                    snapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents
+                    snapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents,
+                    trendWindowSize: config.governanceDigestAuditTrendWindowSize
                 ),
                 logger: logger
             )

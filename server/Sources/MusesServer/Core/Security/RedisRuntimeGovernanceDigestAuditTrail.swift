@@ -7,19 +7,22 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
         let historyLimit: Int
         let criticalOnly: Bool
         let snapshotIntervalEvents: Int
+        let trendWindowSize: Int
 
         static let disabled = Policy(
             enabled: false,
             historyLimit: 0,
             criticalOnly: false,
-            snapshotIntervalEvents: 25
+            snapshotIntervalEvents: 0,
+            trendWindowSize: 0
         )
 
         static let `default` = Policy(
             enabled: true,
             historyLimit: 256,
             criticalOnly: false,
-            snapshotIntervalEvents: 0
+            snapshotIntervalEvents: 25,
+            trendWindowSize: 20
         )
 
         var normalized: Policy {
@@ -27,11 +30,19 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
                 return .disabled
             }
 
+            let normalizedInterval: Int
+            if snapshotIntervalEvents <= 0 {
+                normalizedInterval = 0
+            } else {
+                normalizedInterval = max(5, snapshotIntervalEvents)
+            }
+
             return Policy(
                 enabled: true,
                 historyLimit: max(32, historyLimit),
                 criticalOnly: criticalOnly,
-                snapshotIntervalEvents: max(5, snapshotIntervalEvents)
+                snapshotIntervalEvents: normalizedInterval,
+                trendWindowSize: max(5, trendWindowSize)
             )
         }
     }
@@ -80,10 +91,40 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
         }
     }
 
+    struct TrendSnapshot: Sendable, Equatable {
+        let domain: RedisLimiterDomain
+        let windowSize: Int
+        let averageRiskScore: Double
+        let minRiskScore: Int
+        let maxRiskScore: Int
+        let criticalRate: Double
+        let significantChangeRate: Double
+        let trendDirection: String
+        let lastUpdated: Date?
+
+        var metadata: Logger.Metadata {
+            [
+                "redis_runtime_governance_audit_trend_window_size": .string(String(windowSize)),
+                "redis_runtime_governance_audit_trend_average_risk_score": .string(String(format: "%.2f", averageRiskScore)),
+                "redis_runtime_governance_audit_trend_min_risk_score": .string(String(minRiskScore)),
+                "redis_runtime_governance_audit_trend_max_risk_score": .string(String(maxRiskScore)),
+                "redis_runtime_governance_audit_trend_critical_rate": .string(String(format: "%.3f", criticalRate)),
+                "redis_runtime_governance_audit_trend_significant_change_rate": .string(String(format: "%.3f", significantChangeRate)),
+                "redis_runtime_governance_audit_trend_direction": .string(trendDirection),
+                "redis_runtime_governance_audit_trend_last_updated": .string(lastUpdated?.ISO8601Format() ?? "n/a")
+            ]
+        }
+
+        var compactDescription: String {
+            "domain=\(domain.rawValue) window=\(windowSize) avg=\(String(format: "%.2f", averageRiskScore)) min=\(minRiskScore) max=\(maxRiskScore) critical_rate=\(String(format: "%.3f", criticalRate)) significant_rate=\(String(format: "%.3f", significantChangeRate)) direction=\(trendDirection)"
+        }
+    }
+
     static let shared = RedisRuntimeGovernanceDigestAuditTrail()
 
     private var policies: [RedisLimiterDomain: Policy] = [:]
     private var entriesByDomain: [RedisLimiterDomain: [Entry]] = [:]
+    private var totalRecordedByDomain: [RedisLimiterDomain: Int] = [:]
 
     func configure(
         domain: RedisLimiterDomain,
@@ -95,6 +136,7 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
 
         if normalized.enabled == false {
             entriesByDomain[domain] = []
+            totalRecordedByDomain[domain] = 0
             logger.notice(
                 "Redis governance digest audit trail disabled",
                 metadata: [
@@ -113,7 +155,8 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
                 "\(domain.metadataPrefix)_redis_runtime_governance_audit_enabled": .string("true"),
                 "\(domain.metadataPrefix)_redis_runtime_governance_audit_history_limit": .string(String(normalized.historyLimit)),
                 "\(domain.metadataPrefix)_redis_runtime_governance_audit_critical_only": .string(normalized.criticalOnly ? "true" : "false"),
-                "\(domain.metadataPrefix)_redis_runtime_governance_audit_snapshot_interval_events": .string(String(normalized.snapshotIntervalEvents))
+                "\(domain.metadataPrefix)_redis_runtime_governance_audit_snapshot_interval_events": .string(String(normalized.snapshotIntervalEvents)),
+                "\(domain.metadataPrefix)_redis_runtime_governance_audit_trend_window_size": .string(String(normalized.trendWindowSize))
             ]
         )
     }
@@ -150,13 +193,15 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
             entries = Array(entries.suffix(policy.historyLimit))
         }
         entriesByDomain[domain] = entries
+        totalRecordedByDomain[domain, default: 0] += 1
 
-
-        if entries.count % policy.snapshotIntervalEvents == 0 {
-            let snapshot = snapshot(domain: domain)
-            var metadata = snapshot.metadata
-            metadata["\(metadataPrefix)_redis_runtime_governance_audit_snapshot"] = .string(snapshot.compactDescription)
-            logger.notice("Redis governance digest audit trail snapshot", metadata: metadata)
+        if shouldEmitSnapshot(policy: policy, retainedEntryCount: entries.count, totalRecorded: totalRecordedByDomain[domain] ?? 0) {
+            await logPeriodicSnapshot(
+                domain: domain,
+                policy: policy,
+                logger: logger,
+                metadataPrefix: metadataPrefix
+            )
         }
 
         if significantChange || digest.riskBand == "critical" {
@@ -168,6 +213,49 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
             } else {
                 logger.warning("Redis governance digest audit trail event", metadata: metadata)
             }
+        }
+    }
+
+    private func shouldEmitSnapshot(
+        policy: Policy,
+        retainedEntryCount: Int,
+        totalRecorded: Int
+    ) -> Bool {
+        guard policy.snapshotIntervalEvents > 0 else {
+            return false
+        }
+        guard retainedEntryCount > 0, totalRecorded > 0 else {
+            return false
+        }
+        return totalRecorded % policy.snapshotIntervalEvents == 0
+    }
+
+    private func logPeriodicSnapshot(
+        domain: RedisLimiterDomain,
+        policy: Policy,
+        logger: Logger,
+        metadataPrefix: String
+    ) async {
+        let snapshot = snapshot(domain: domain)
+        let trend = trendSnapshot(domain: domain, window: policy.trendWindowSize)
+        var metadata = snapshot.metadata
+        metadata["\(metadataPrefix)_redis_runtime_governance_audit_snapshot"] = .string(snapshot.compactDescription)
+        metadata["\(metadataPrefix)_redis_runtime_governance_audit_trend"] = .string(trend.compactDescription)
+
+        for (key, value) in trend.metadata {
+            metadata["\(metadataPrefix)_\(key)"] = value
+        }
+        metadata["\(metadataPrefix)_redis_runtime_governance_audit_total_recorded"] = .string(
+            String(totalRecordedByDomain[domain] ?? 0)
+        )
+
+        switch trend.trendDirection {
+        case "deteriorating":
+            logger.warning("Redis governance digest audit trail snapshot", metadata: metadata)
+        case "improving":
+            logger.notice("Redis governance digest audit trail snapshot", metadata: metadata)
+        default:
+            logger.notice("Redis governance digest audit trail snapshot", metadata: metadata)
         }
     }
 
@@ -209,7 +297,10 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
         window: Int = 20
     ) -> [Int] {
         let entries = entriesByDomain[domain] ?? []
-        let bounded = max(1, min(window, entries.count == 0 ? 1 : entries.count))
+        guard entries.isEmpty == false else {
+            return []
+        }
+        let bounded = max(1, min(window, entries.count))
         return entries.suffix(bounded).map(\.riskScore)
     }
 
@@ -269,12 +360,85 @@ actor RedisRuntimeGovernanceDigestAuditTrail {
         return Double(criticalCount) / Double(entries.count)
     }
 
+    func trendSnapshot(
+        domain: RedisLimiterDomain,
+        window: Int = 20
+    ) -> TrendSnapshot {
+        let entries = entriesByDomain[domain] ?? []
+        guard entries.isEmpty == false else {
+            return TrendSnapshot(
+                domain: domain,
+                windowSize: 0,
+                averageRiskScore: 0,
+                minRiskScore: 0,
+                maxRiskScore: 0,
+                criticalRate: 0,
+                significantChangeRate: 0,
+                trendDirection: "stable",
+                lastUpdated: nil
+            )
+        }
+
+        let bounded = max(1, min(window, entries.count))
+        let scoped = Array(entries.suffix(bounded))
+        let scores = scoped.map(\.riskScore)
+        let total = scores.reduce(0, +)
+        let average = Double(total) / Double(scoped.count)
+        let minScore = scores.min() ?? 0
+        let maxScore = scores.max() ?? 0
+        let criticalCount = scoped.reduce(0) { partial, entry in
+            partial + (entry.riskBand == "critical" ? 1 : 0)
+        }
+        let significantCount = scoped.reduce(0) { partial, entry in
+            partial + (entry.significantChange ? 1 : 0)
+        }
+
+        let firstHalf = Array(scoped.prefix(max(1, scoped.count / 2)))
+        let secondHalf = Array(scoped.suffix(max(1, scoped.count / 2)))
+        let firstAverage = firstHalf.isEmpty
+            ? 0
+            : Double(firstHalf.reduce(0) { $0 + $1.riskScore }) / Double(firstHalf.count)
+        let secondAverage = secondHalf.isEmpty
+            ? 0
+            : Double(secondHalf.reduce(0) { $0 + $1.riskScore }) / Double(secondHalf.count)
+
+        let direction: String
+        if secondAverage - firstAverage >= 10 {
+            direction = "deteriorating"
+        } else if firstAverage - secondAverage >= 10 {
+            direction = "improving"
+        } else {
+            direction = "stable"
+        }
+
+        return TrendSnapshot(
+            domain: domain,
+            windowSize: scoped.count,
+            averageRiskScore: average,
+            minRiskScore: minScore,
+            maxRiskScore: maxScore,
+            criticalRate: Double(criticalCount) / Double(scoped.count),
+            significantChangeRate: Double(significantCount) / Double(scoped.count),
+            trendDirection: direction,
+            lastUpdated: scoped.last?.timestamp
+        )
+    }
+
     func recentEntries(
         domain: RedisLimiterDomain,
         limit: Int = 20
     ) -> [Entry] {
         let entries = entriesByDomain[domain] ?? []
-        let bounded = max(1, min(limit, entries.count == 0 ? 1 : entries.count))
+        guard entries.isEmpty == false else {
+            return []
+        }
+        let bounded = max(1, min(limit, entries.count))
         return Array(entries.suffix(bounded))
+    }
+
+    func totalRecorded(
+        domain: RedisLimiterDomain
+    ) -> Int {
+        totalRecordedByDomain[domain] ?? 0
     }
 }

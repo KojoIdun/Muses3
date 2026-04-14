@@ -86,9 +86,26 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance digest audit policy controls pass**.
+- Next coding target: **D7 Redis digest audit trend telemetry + safe snapshot interval semantics pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
+
+## Round signal updates (2026-04-14, D7 Redis digest audit trend telemetry + interval safety pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 digest-audit bootstrap items remain unstarted for baseline observability controls. | Auth/global selectors already parse and wire digest-audit policy values; this round extends that same policy surface with trend-window controls and periodic snapshot safety logic. |
+| in_progress | D7 governance hardening remains in progress with richer trend telemetry and deterministic snapshot emission behavior. | Digest audit trail now tracks per-domain retained vs total-recorded counts, computes trend snapshots (avg/min/max/critical-rate/significant-rate/direction), and only emits periodic snapshots when interval policy is explicitly enabled. |
+| finished | D7 digest-audit runtime now supports non-breaking opt-out for periodic snapshots and bounded trend-window diagnostics. | `snapshotIntervalEvents` now treats `<=0` as disabled (instead of coercing to frequent logging), and auth/global env config includes explicit digest-audit trend-window sizing wired into diagnostics metadata and advisory evaluation. |
+
+### Non-breakage proof checklist (2026-04-14, D7 Redis digest audit trend telemetry + interval safety pass)
+
+- [x] Request/response contracts remain unchanged; updates only affect internal governance telemetry and startup diagnostics metadata.
+- [x] Existing Redis runtime failure handling and in-memory fallback behavior remain unchanged in auth/global store selection paths.
+- [x] Digest audit periodic logging cannot divide by zero and now degrades safely to “disabled snapshots” semantics when interval is unset/zero.
+- [x] New auth/global trend-window env knobs normalize through existing integer normalization and are bounded by audit policy normalization at runtime.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This pass remains system-code focused with no new test-suite additions.
 
 ## Round signal updates (2026-04-13, D7 native Redis socket adapter + pooled runtime pass)
 

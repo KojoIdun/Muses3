@@ -49,6 +49,7 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let governanceDigestAuditHistoryLimit: Int
     let governanceDigestAuditCriticalOnly: Bool
     let governanceDigestAuditSnapshotIntervalEvents: Int
+    let governanceDigestAuditTrendWindowSize: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -88,7 +89,8 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_governance_digest_audit_enabled": .string(governanceDigestAuditEnabled ? "true" : "false"),
             "\(domain.metadataPrefix)_redis_governance_digest_audit_history_limit": .string(String(governanceDigestAuditHistoryLimit)),
             "\(domain.metadataPrefix)_redis_governance_digest_audit_critical_only": .string(governanceDigestAuditCriticalOnly ? "true" : "false"),
-            "\(domain.metadataPrefix)_redis_governance_digest_audit_snapshot_interval_events": .string(String(governanceDigestAuditSnapshotIntervalEvents))
+            "\(domain.metadataPrefix)_redis_governance_digest_audit_snapshot_interval_events": .string(String(governanceDigestAuditSnapshotIntervalEvents)),
+            "\(domain.metadataPrefix)_redis_governance_digest_audit_trend_window_size": .string(String(governanceDigestAuditTrendWindowSize))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
@@ -117,7 +119,7 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var governanceProfile: String {
-        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit),domain_summary_interval=\(governanceDomainSummaryLogIntervalSeconds),stale_state_ttl=\(governanceStaleStateTTLSeconds),digest_tracker_enabled=\(governanceDigestTrackerEnabled),digest_tracker_history=\(governanceDigestTrackerHistoryLimit),digest_tracker_score_delta=\(governanceDigestTrackerScoreDeltaThreshold),digest_domain_interval=\(governanceDigestTrackerDomainSummaryIntervalEvents),digest_domain_history=\(governanceDigestTrackerDomainSummaryHistoryLimit),digest_audit_enabled=\(governanceDigestAuditEnabled),digest_audit_history=\(governanceDigestAuditHistoryLimit),digest_audit_critical_only=\(governanceDigestAuditCriticalOnly),digest_audit_snapshot_interval=\(governanceDigestAuditSnapshotIntervalEvents)"
+        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit),domain_summary_interval=\(governanceDomainSummaryLogIntervalSeconds),stale_state_ttl=\(governanceStaleStateTTLSeconds),digest_tracker_enabled=\(governanceDigestTrackerEnabled),digest_tracker_history=\(governanceDigestTrackerHistoryLimit),digest_tracker_score_delta=\(governanceDigestTrackerScoreDeltaThreshold),digest_domain_interval=\(governanceDigestTrackerDomainSummaryIntervalEvents),digest_domain_history=\(governanceDigestTrackerDomainSummaryHistoryLimit),digest_audit_enabled=\(governanceDigestAuditEnabled),digest_audit_history=\(governanceDigestAuditHistoryLimit),digest_audit_critical_only=\(governanceDigestAuditCriticalOnly),digest_audit_snapshot_interval=\(governanceDigestAuditSnapshotIntervalEvents),digest_audit_trend_window=\(governanceDigestAuditTrendWindowSize)"
     }
 
     var monitorProfile: String {
@@ -167,7 +169,8 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceDigestAuditEnabled: config.governanceDigestAuditEnabled,
             governanceDigestAuditHistoryLimit: config.governanceDigestAuditHistoryLimit,
             governanceDigestAuditCriticalOnly: config.governanceDigestAuditCriticalOnly,
-            governanceDigestAuditSnapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents
+            governanceDigestAuditSnapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents,
+            governanceDigestAuditTrendWindowSize: config.governanceDigestAuditTrendWindowSize
         )
     }
 
@@ -212,7 +215,8 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceDigestAuditEnabled: config.governanceDigestAuditEnabled,
             governanceDigestAuditHistoryLimit: config.governanceDigestAuditHistoryLimit,
             governanceDigestAuditCriticalOnly: config.governanceDigestAuditCriticalOnly,
-            governanceDigestAuditSnapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents
+            governanceDigestAuditSnapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents,
+            governanceDigestAuditTrendWindowSize: config.governanceDigestAuditTrendWindowSize
         )
     }
 
@@ -290,7 +294,10 @@ enum RedisRuntimeDiagnosticsMetadata {
         if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditHistoryLimit < 64 {
             return true
         }
-        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents < 5 {
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents > 0, snapshot.governanceDigestAuditSnapshotIntervalEvents < 5 {
+            return true
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditTrendWindowSize < 5 {
             return true
         }
         return false
@@ -385,8 +392,14 @@ enum RedisRuntimeDiagnosticsMetadata {
         if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditHistoryLimit < 64 {
             messages.append("low_governance_digest_audit_history_limit")
         }
-        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents < 5 {
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents == 0 {
+            messages.append("governance_digest_audit_snapshot_disabled")
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents > 0, snapshot.governanceDigestAuditSnapshotIntervalEvents < 5 {
             messages.append("very_low_governance_digest_audit_snapshot_interval")
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditTrendWindowSize < 5 {
+            messages.append("low_governance_digest_audit_trend_window")
         }
 
         return messages
