@@ -25,6 +25,7 @@ struct Muses3App: App {
     private let sessionBootstrapService: SessionBootstrapService
     private let lifecycleManager: AppLifecycleManager
     @StateObject private var themeManager: ThemeManager
+    @State private var hasBootstrappedSession = false
 
     // MARK: - Init
 
