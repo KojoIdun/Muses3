@@ -504,6 +504,22 @@ actor RedisRuntimeClient {
         let summaryLine: String
     }
 
+    struct CommandAttemptRecord: Equatable, Sendable {
+        let endpointHost: String
+        let endpointPort: Int
+        let success: Bool
+        let errorDescription: String?
+        let durationMs: Int
+    }
+
+    struct MultiEndpointCommandResult: Equatable, Sendable {
+        let command: String
+        let succeededEndpointHost: String
+        let succeededEndpointPort: Int
+        let attempts: [CommandAttemptRecord]
+        let totalDurationMs: Int
+    }
+
     private struct EndpointHealth: Sendable {
         var consecutiveFailures: Int
         var totalFailures: Int
@@ -590,6 +606,155 @@ actor RedisRuntimeClient {
         return try parseIntegerArrayResponse(response)
     }
 
+    func commandWithFallback(
+        _ command: [String],
+        endpoints: [RedisRuntimeEndpoint],
+        maxAttemptsPerEndpoint: Int = 1
+    ) async throws -> (RedisRESPValue, MultiEndpointCommandResult) {
+        guard command.isEmpty == false else {
+            throw RedisRuntimeClientError.protocolError("empty_command")
+        }
+        guard endpoints.isEmpty == false else {
+            throw RedisRuntimeClientError.protocolError("missing_endpoints")
+        }
+
+        let startedAt = Date()
+        let boundedAttempts = max(1, min(maxAttemptsPerEndpoint, 3))
+        var attempts: [CommandAttemptRecord] = []
+        var lastError: Error?
+
+        for endpoint in endpoints {
+            for _ in 0..<boundedAttempts {
+                let attemptStartedAt = Date()
+                do {
+                    let response = try await self.command(command, endpoint: endpoint)
+                    let durationMs = max(0, Int(Date().timeIntervalSince(attemptStartedAt) * 1_000))
+                    attempts.append(
+                        CommandAttemptRecord(
+                            endpointHost: endpoint.host,
+                            endpointPort: endpoint.port,
+                            success: true,
+                            errorDescription: nil,
+                            durationMs: durationMs
+                        )
+                    )
+                    let totalDurationMs = max(0, Int(Date().timeIntervalSince(startedAt) * 1_000))
+                    let result = MultiEndpointCommandResult(
+                        command: command.first ?? "unknown",
+                        succeededEndpointHost: endpoint.host,
+                        succeededEndpointPort: endpoint.port,
+                        attempts: attempts,
+                        totalDurationMs: totalDurationMs
+                    )
+                    return (response, result)
+                } catch {
+                    lastError = error
+                    let durationMs = max(0, Int(Date().timeIntervalSince(attemptStartedAt) * 1_000))
+                    attempts.append(
+                        CommandAttemptRecord(
+                            endpointHost: endpoint.host,
+                            endpointPort: endpoint.port,
+                            success: false,
+                            errorDescription: String(describing: error),
+                            durationMs: durationMs
+                        )
+                    )
+
+                    if shouldRetryAcrossEndpoints(error: error) == false {
+                        break
+                    }
+                }
+            }
+        }
+
+        if let lastError {
+            throw lastError
+        }
+        throw RedisRuntimeClientError.connectionFailed("multi_endpoint_command_failed")
+    }
+
+    func integerCommandWithFallback(
+        _ command: [String],
+        endpoints: [RedisRuntimeEndpoint],
+        maxAttemptsPerEndpoint: Int = 1
+    ) async throws -> (Int, MultiEndpointCommandResult) {
+        let (response, result) = try await commandWithFallback(
+            command,
+            endpoints: endpoints,
+            maxAttemptsPerEndpoint: maxAttemptsPerEndpoint
+        )
+
+        switch response {
+        case .integer(let value):
+            return (value, result)
+        case .bulkString(let value):
+            guard let value, let parsed = Int(value) else {
+                throw RedisRuntimeClientError.invalidInteger(value ?? "nil")
+            }
+            return (parsed, result)
+        default:
+            throw RedisRuntimeClientError.protocolError("expected_integer")
+        }
+    }
+
+    func evalShaWithFallback(
+        sha: String,
+        keys: [String],
+        args: [String],
+        endpoints: [RedisRuntimeEndpoint],
+        maxAttemptsPerEndpoint: Int = 1
+    ) async throws -> ([Int], MultiEndpointCommandResult) {
+        let command = ["EVALSHA", sha, String(keys.count)] + keys + args
+        let (response, result) = try await commandWithFallback(
+            command,
+            endpoints: endpoints,
+            maxAttemptsPerEndpoint: maxAttemptsPerEndpoint
+        )
+        let parsed = try parseIntegerArrayResponse(response)
+        return (parsed, result)
+    }
+
+    func commandAttemptMetadata(
+        _ result: MultiEndpointCommandResult
+    ) -> [String: String] {
+        var metadata: [String: String] = [
+            "redis_runtime_command": result.command,
+            "redis_runtime_command_total_duration_ms": String(result.totalDurationMs),
+            "redis_runtime_command_attempt_count": String(result.attempts.count),
+            "redis_runtime_command_succeeded_endpoint": "\(result.succeededEndpointHost):\(result.succeededEndpointPort)"
+        ]
+
+        for (index, attempt) in result.attempts.prefix(8).enumerated() {
+            metadata["redis_runtime_command_attempt_\(index)_endpoint"] = "\(attempt.endpointHost):\(attempt.endpointPort)"
+            metadata["redis_runtime_command_attempt_\(index)_success"] = attempt.success ? "true" : "false"
+            metadata["redis_runtime_command_attempt_\(index)_duration_ms"] = String(attempt.durationMs)
+            if let errorDescription = attempt.errorDescription {
+                metadata["redis_runtime_command_attempt_\(index)_error"] = errorDescription
+            }
+        }
+
+        if result.attempts.count > 8 {
+            metadata["redis_runtime_command_attempts_truncated"] = "true"
+        }
+
+        return metadata
+    }
+
+    func commandAttemptSummary(
+        _ result: MultiEndpointCommandResult
+    ) -> String {
+        let failedAttempts = result.attempts.filter { $0.success == false }.count
+        let successfulAttempts = result.attempts.count - failedAttempts
+        return """
+        command=\(result.command) \
+        succeeded_endpoint=\(result.succeededEndpointHost):\(result.succeededEndpointPort) \
+        attempts=\(result.attempts.count) \
+        successful_attempts=\(successfulAttempts) \
+        failed_attempts=\(failedAttempts) \
+        total_duration_ms=\(result.totalDurationMs)
+        """
+    }
+
     func scriptLoad(
         script: String,
         endpoint: RedisRuntimeEndpoint
@@ -626,6 +791,31 @@ actor RedisRuntimeClient {
             throw RedisRuntimeClientError.invalidInteger(value ?? "nil")
         default:
             throw RedisRuntimeClientError.protocolError("expected_integer")
+        }
+    }
+
+    private func shouldRetryAcrossEndpoints(error: Error) -> Bool {
+        guard let runtimeError = error as? RedisRuntimeClientError else {
+            return true
+        }
+
+        switch runtimeError {
+        case .protocolError:
+            return false
+        case .invalidInteger:
+            return false
+        case .unsupportedScheme,
+             .invalidURL,
+             .missingHost,
+             .invalidPort,
+             .invalidDatabase:
+            return false
+        case .endpointCoolingDown,
+             .connectionFailed,
+             .readFailed,
+             .writeFailed,
+             .serverError:
+            return true
         }
     }
 

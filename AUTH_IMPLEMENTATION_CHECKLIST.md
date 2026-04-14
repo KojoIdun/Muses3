@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 core Redis runtime adaptive-cooldown + endpoint-risk scoring pass**.
+- Next coding target: **D7 core Redis multi-endpoint fallback execution pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 core Redis multi-endpoint fallback execution pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 core multi-endpoint fallback command scaffolding remains unstarted. | Redis runtime client now exposes multi-endpoint command execution with bounded attempts, per-attempt telemetry records, and fallback retries across endpoints. |
+| in_progress | D7 remains in progress while production rollout policy and endpoint-list wiring are finalized in calling layers. | Core runtime APIs for fallback are in place, but broader rollout integration still requires staged adoption by higher-level stores/selectors. |
+| finished | D7 core runtime now includes reusable fallback command helpers and structured attempt metadata output. | Added `commandWithFallback`, `integerCommandWithFallback`, `evalShaWithFallback`, retry classification, and command-attempt metadata shaping. |
+
+### Non-breakage proof checklist (2026-04-14, D7 core Redis multi-endpoint fallback execution pass)
+
+- [x] Request-time auth/global allow/deny contracts and rate-limit headers were not modified in this pass.
+- [x] Existing single-endpoint Redis command paths remain unchanged and available.
+- [x] New functionality is additive runtime-client fallback helpers and diagnostics metadata only.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 core Redis runtime adaptive-cooldown + endpoint-risk scoring pass)
 
