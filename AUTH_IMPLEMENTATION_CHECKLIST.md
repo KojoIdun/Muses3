@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 core Redis multi-endpoint fallback execution pass**.
+- Next coding target: **D7 core Redis script-engine endpoint-fallback execution trace pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 core Redis script-engine endpoint-fallback execution trace pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 script-engine endpoint-fallback trace scaffolding remains unstarted. | Script engine now includes fallback evaluation APIs that accept endpoint lists and build structured execution traces across SHA-cache/load/fallback-eval phases. |
+| in_progress | D7 remains in progress while higher-level store wiring adopts multi-endpoint lists end-to-end. | Core script engine now supports endpoint fallback execution and trace metadata, but broader rollout still requires caller-level endpoint list integration policy. |
+| finished | D7 core script engine now emits deterministic attempt traces for cached SHA, load+EVALSHA, and NOSCRIPT fallback EVAL paths. | Added `EvaluationTrace`/`EvaluationResult`, endpoint fallback execution helper, and trace metadata shaping for operator diagnostics. |
+
+### Non-breakage proof checklist (2026-04-14, D7 core Redis script-engine endpoint-fallback execution trace pass)
+
+- [x] Request-time auth/global allow/deny contracts and response headers were not modified in this pass.
+- [x] Existing single-endpoint `evaluate(...)` behavior remains unchanged and still supported.
+- [x] New behavior is additive script-engine fallback helpers and diagnostics trace metadata only.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 core Redis multi-endpoint fallback execution pass)
 

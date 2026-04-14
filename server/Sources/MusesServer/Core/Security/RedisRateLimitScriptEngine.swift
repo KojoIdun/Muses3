@@ -8,6 +8,66 @@ struct RedisRateLimitScriptResult: Sendable, Equatable {
 }
 
 enum RedisRateLimitScriptEngine {
+    struct EvaluationAttempt: Sendable, Equatable {
+        let endpointHost: String
+        let endpointPort: Int
+        let command: String
+        let success: Bool
+        let detail: String
+    }
+
+    struct EvaluationTrace: Sendable, Equatable {
+        let attemptedEndpoints: [String]
+        let loadedSHAByEndpoint: [String: String]
+        let attempts: [EvaluationAttempt]
+        let selectedEndpoint: String?
+        let noScriptRecoveryCount: Int
+        let usedFallbackEval: Bool
+        let totalAttempts: Int
+
+        var metadata: [String: String] {
+            var metadata: [String: String] = [
+                "redis_script_trace_attempted_endpoint_count": String(attemptedEndpoints.count),
+                "redis_script_trace_loaded_sha_count": String(loadedSHAByEndpoint.count),
+                "redis_script_trace_total_attempts": String(totalAttempts),
+                "redis_script_trace_no_script_recovery_count": String(noScriptRecoveryCount),
+                "redis_script_trace_used_fallback_eval": usedFallbackEval ? "true" : "false",
+                "redis_script_trace_selected_endpoint": selectedEndpoint ?? "n/a"
+            ]
+
+            for (index, endpoint) in attemptedEndpoints.prefix(6).enumerated() {
+                metadata["redis_script_trace_endpoint_\(index)"] = endpoint
+            }
+            if attemptedEndpoints.count > 6 {
+                metadata["redis_script_trace_endpoint_truncated"] = "true"
+            }
+
+            for (index, attempt) in attempts.prefix(8).enumerated() {
+                metadata["redis_script_trace_attempt_\(index)_endpoint"] = "\(attempt.endpointHost):\(attempt.endpointPort)"
+                metadata["redis_script_trace_attempt_\(index)_command"] = attempt.command
+                metadata["redis_script_trace_attempt_\(index)_success"] = attempt.success ? "true" : "false"
+                metadata["redis_script_trace_attempt_\(index)_detail"] = attempt.detail
+            }
+            if attempts.count > 8 {
+                metadata["redis_script_trace_attempt_truncated"] = "true"
+            }
+
+            for (endpoint, sha) in loadedSHAByEndpoint.sorted(by: { $0.key < $1.key }).prefix(6) {
+                metadata["redis_script_trace_sha_\(endpoint)"] = sha
+            }
+            if loadedSHAByEndpoint.count > 6 {
+                metadata["redis_script_trace_sha_truncated"] = "true"
+            }
+
+            return metadata
+        }
+    }
+
+    struct EvaluationResult: Sendable, Equatable {
+        let decision: RedisRateLimitScriptResult
+        let trace: EvaluationTrace
+    }
+
     struct Input: Sendable, Equatable {
         let bucketKey: String
         let streakKey: String
@@ -187,6 +247,46 @@ enum RedisRateLimitScriptEngine {
         return try parseResult(response)
     }
 
+    static func evaluateWithFallback(
+        runtimeClient: RedisRuntimeClient,
+        endpoints: [RedisRuntimeEndpoint],
+        bucketKey: String,
+        streakKey: String,
+        cooldownKey: String,
+        limit: Int,
+        windowSeconds: Int,
+        cooldownThreshold: Int,
+        cooldownSeconds: Int,
+        maxAttemptsPerEndpoint: Int = 1
+    ) async throws -> EvaluationResult {
+        let normalizedInput = Input(
+            bucketKey: bucketKey,
+            streakKey: streakKey,
+            cooldownKey: cooldownKey,
+            limit: limit,
+            windowSeconds: windowSeconds,
+            cooldownThreshold: cooldownThreshold,
+            cooldownSeconds: cooldownSeconds
+        ).normalized
+
+        let traceState = TraceBuilder(
+            endpoints: endpoints.map { "\($0.host):\($0.port)" }
+        )
+        let response = try await executeScriptWithEndpointFallback(
+            runtimeClient: runtimeClient,
+            endpoints: endpoints,
+            input: normalizedInput,
+            maxAttemptsPerEndpoint: maxAttemptsPerEndpoint,
+            traceBuilder: traceState
+        )
+
+        let decision = try parseResult(response)
+        return EvaluationResult(
+            decision: decision,
+            trace: traceState.snapshot()
+        )
+    }
+
     private static func executeScript(
         runtimeClient: RedisRuntimeClient,
         endpoint: RedisRuntimeEndpoint,
@@ -238,6 +338,203 @@ enum RedisRateLimitScriptEngine {
         }
     }
 
+    private final class TraceBuilder: @unchecked Sendable {
+        private var attempts: [EvaluationAttempt] = []
+        private var loadedSHAByEndpoint: [String: String] = [:]
+        private var selectedEndpoint: String?
+        private var noScriptRecoveryCount = 0
+        private var usedFallbackEval = false
+        private let attemptedEndpoints: [String]
+
+        init(endpoints: [String]) {
+            self.attemptedEndpoints = endpoints
+        }
+
+        func appendAttempt(
+            endpoint: RedisRuntimeEndpoint,
+            command: String,
+            success: Bool,
+            detail: String
+        ) {
+            attempts.append(
+                EvaluationAttempt(
+                    endpointHost: endpoint.host,
+                    endpointPort: endpoint.port,
+                    command: command,
+                    success: success,
+                    detail: detail
+                )
+            )
+        }
+
+        func recordLoadedSHA(
+            endpoint: RedisRuntimeEndpoint,
+            sha: String
+        ) {
+            loadedSHAByEndpoint["\(endpoint.host):\(endpoint.port)"] = sha
+        }
+
+        func recordSelectedEndpoint(_ endpoint: RedisRuntimeEndpoint) {
+            selectedEndpoint = "\(endpoint.host):\(endpoint.port)"
+        }
+
+        func incrementNoScriptRecovery() {
+            noScriptRecoveryCount += 1
+        }
+
+        func markFallbackEvalUsed() {
+            usedFallbackEval = true
+        }
+
+        func snapshot() -> EvaluationTrace {
+            EvaluationTrace(
+                attemptedEndpoints: attemptedEndpoints,
+                loadedSHAByEndpoint: loadedSHAByEndpoint,
+                attempts: attempts,
+                selectedEndpoint: selectedEndpoint,
+                noScriptRecoveryCount: noScriptRecoveryCount,
+                usedFallbackEval: usedFallbackEval,
+                totalAttempts: attempts.count
+            )
+        }
+    }
+
+    private static func executeScriptWithEndpointFallback(
+        runtimeClient: RedisRuntimeClient,
+        endpoints: [RedisRuntimeEndpoint],
+        input: Input,
+        maxAttemptsPerEndpoint: Int,
+        traceBuilder: TraceBuilder
+    ) async throws -> [Int] {
+        guard endpoints.isEmpty == false else {
+            throw RedisRuntimeClientError.protocolError("missing_endpoints")
+        }
+
+        var cachedPairs: [(endpoint: RedisRuntimeEndpoint, sha: String)] = []
+        var uncachedEndpoints: [RedisRuntimeEndpoint] = []
+
+        for endpoint in endpoints {
+            if let cachedSHA = await scriptRegistry.cachedSHA(endpoint: endpoint) {
+                cachedPairs.append((endpoint: endpoint, sha: cachedSHA))
+            } else {
+                uncachedEndpoints.append(endpoint)
+            }
+        }
+
+        for pair in cachedPairs {
+            do {
+                let (response, commandResult) = try await runtimeClient.evalShaWithFallback(
+                    sha: pair.sha,
+                    keys: input.keys,
+                    args: input.args,
+                    endpoints: [pair.endpoint],
+                    maxAttemptsPerEndpoint: maxAttemptsPerEndpoint
+                )
+                let summary = runtimeClient.commandAttemptSummary(commandResult)
+                traceBuilder.appendAttempt(
+                    endpoint: pair.endpoint,
+                    command: "EVALSHA",
+                    success: true,
+                    detail: summary
+                )
+                traceBuilder.recordSelectedEndpoint(pair.endpoint)
+                return response
+            } catch {
+                let detail = String(describing: error)
+                traceBuilder.appendAttempt(
+                    endpoint: pair.endpoint,
+                    command: "EVALSHA",
+                    success: false,
+                    detail: detail
+                )
+                if isNoScriptError(error) {
+                    await scriptRegistry.clear(endpoint: pair.endpoint)
+                    await scriptRegistry.recordNoScriptRecovery()
+                    traceBuilder.incrementNoScriptRecovery()
+                    uncachedEndpoints.append(pair.endpoint)
+                    continue
+                }
+                if shouldContinueEndpointFallback(error) {
+                    uncachedEndpoints.append(pair.endpoint)
+                    continue
+                }
+                throw error
+            }
+        }
+
+        var lastError: Error?
+        for endpoint in uniqueEndpoints(uncachedEndpoints) {
+            do {
+                let loadedSHA = try await loadScript(
+                    runtimeClient: runtimeClient,
+                    endpoint: endpoint
+                )
+                traceBuilder.recordLoadedSHA(endpoint: endpoint, sha: loadedSHA)
+                let response = try await runtimeClient.evalSha(
+                    sha: loadedSHA,
+                    keys: input.keys,
+                    args: input.args,
+                    endpoint: endpoint
+                )
+                traceBuilder.appendAttempt(
+                    endpoint: endpoint,
+                    command: "SCRIPT_LOAD+EVALSHA",
+                    success: true,
+                    detail: "loaded_sha_and_evaluated"
+                )
+                traceBuilder.recordSelectedEndpoint(endpoint)
+                return response
+            } catch {
+                lastError = error
+                traceBuilder.appendAttempt(
+                    endpoint: endpoint,
+                    command: "SCRIPT_LOAD+EVALSHA",
+                    success: false,
+                    detail: String(describing: error)
+                )
+                if isNoScriptError(error) {
+                    await scriptRegistry.clear(endpoint: endpoint)
+                    await scriptRegistry.recordNoScriptRecovery()
+                    traceBuilder.incrementNoScriptRecovery()
+                    do {
+                        let fallbackResponse = try await runtimeClient.eval(
+                            script: fixedWindowWithCooldownScript,
+                            keys: input.keys,
+                            args: input.args,
+                            endpoint: endpoint
+                        )
+                        traceBuilder.markFallbackEvalUsed()
+                        traceBuilder.appendAttempt(
+                            endpoint: endpoint,
+                            command: "EVAL",
+                            success: true,
+                            detail: "noscript_fallback_eval"
+                        )
+                        traceBuilder.recordSelectedEndpoint(endpoint)
+                        return fallbackResponse
+                    } catch {
+                        lastError = error
+                        traceBuilder.appendAttempt(
+                            endpoint: endpoint,
+                            command: "EVAL",
+                            success: false,
+                            detail: String(describing: error)
+                        )
+                    }
+                }
+
+                if shouldContinueEndpointFallback(error) == false {
+                    throw error
+                }
+            }
+        }
+
+        if let lastError {
+            throw lastError
+        }
+        throw RedisRuntimeClientError.connectionFailed("script_eval_fallback_failed")
+    }
+
     static func scriptCacheStats() async -> ScriptSHARegistry.Stats {
         await scriptRegistry.snapshot()
     }
@@ -255,6 +552,43 @@ enum RedisRateLimitScriptEngine {
             sha: loadedSHA
         )
         return loadedSHA
+    }
+
+    private static func uniqueEndpoints(
+        _ endpoints: [RedisRuntimeEndpoint]
+    ) -> [RedisRuntimeEndpoint] {
+        var seen: Set<RedisRuntimeEndpoint> = []
+        var ordered: [RedisRuntimeEndpoint] = []
+        for endpoint in endpoints where seen.contains(endpoint) == false {
+            seen.insert(endpoint)
+            ordered.append(endpoint)
+        }
+        return ordered
+    }
+
+    private static func shouldContinueEndpointFallback(
+        _ error: Error
+    ) -> Bool {
+        guard let runtimeError = error as? RedisRuntimeClientError else {
+            return true
+        }
+
+        switch runtimeError {
+        case .invalidURL,
+             .unsupportedScheme,
+             .missingHost,
+             .invalidPort,
+             .invalidDatabase,
+             .protocolError,
+             .invalidInteger:
+            return false
+        case .endpointCoolingDown,
+             .connectionFailed,
+             .readFailed,
+             .writeFailed,
+             .serverError:
+            return true
+        }
     }
 
     private static func isNoScriptError(
