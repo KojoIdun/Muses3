@@ -1,6 +1,6 @@
 import Vapor
 
-func complianceRoutes(_ app: Application) throws {
-    let protected = app.grouped(PermissionMiddleware(requiredPermission: "compliance.view"))
+func complianceRoutes(_ routes: any RoutesBuilder) throws {
+    let protected = routes.grouped(PermissionMiddleware(requiredPermission: "compliance.view"))
     try protected.register(collection: ComplianceController())
 }

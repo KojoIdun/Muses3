@@ -6,6 +6,9 @@ struct SessionListItemDTO: Content, Sendable {
     let expiresAt: Date
     let createdAt: Date?
     let lastSeenAt: Date?
+    let deviceName: String?
+    let clientPlatform: String?
+    let clientVersion: String?
     let revokedAt: Date?
     let revokedReason: String?
 }
