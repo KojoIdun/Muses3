@@ -86,9 +86,26 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis digest audit trend telemetry + safe snapshot interval semantics pass**.
+- Active deliverable: **D7**.
+- Next coding target: **D7 Redis digest-audit explicit zero-interval normalization + config regression test pass**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
+- Execution note: include focused regression tests for env-normalization semantics and preserve request/response contract behavior.
+
+## Round signal updates (2026-04-14, D7 digest-audit zero-interval normalization + regression tests pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new D7 digest-audit config plumbing items remain unstarted for snapshot disable controls. | Auth/global Redis config parsers already accept digest-audit fields and now explicitly parse zero snapshot intervals as a valid opt-out value. |
+| in_progress | D7 hardening remains in progress while rollout validation expands beyond startup diagnostics into targeted normalization regressions. | Added dedicated SOC2 configuration normalization tests covering auth/global zero interval acceptance, negative fallback behavior, trend window positivity constraints, and policy clamping semantics. |
+| finished | D7 snapshot-disable behavior is now end-to-end representable from env parsing through normalized policy semantics. | `normalizedInteger(..., allowZero: true)` now powers only digest-audit snapshot interval parsing in auth/global config models, and audit policy normalization preserves `0` as “disabled snapshots.” |
+
+### Non-breakage proof checklist (2026-04-14, D7 digest-audit zero-interval normalization + regression tests pass)
+
+- [x] Request/response contracts remain unchanged; updates are confined to configuration normalization and governance telemetry internals.
+- [x] Existing Redis fallback behavior is preserved because limiter request-path execution logic was not modified.
+- [x] Zero-interval snapshot behavior is now explicitly tested for both auth/global configuration models and policy normalization.
+- [x] Negative/invalid interval inputs still safely fall back to deterministic defaults, avoiding unsafe runtime values.
+- [x] Checklist validator tooling files were not modified in this round.
 
 ## Round signal updates (2026-04-14, D7 Redis digest audit trend telemetry + interval safety pass)
 

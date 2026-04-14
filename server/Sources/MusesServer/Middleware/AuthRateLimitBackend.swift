@@ -261,7 +261,8 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             ),
             governanceDigestAuditSnapshotIntervalEvents: normalizedInteger(
                 governanceDigestAuditSnapshotIntervalEvents,
-                fallback: defaultGovernanceDigestAuditSnapshotIntervalEvents
+                fallback: defaultGovernanceDigestAuditSnapshotIntervalEvents,
+                allowZero: true
             ),
             governanceDigestAuditTrendWindowSize: normalizedInteger(
                 governanceDigestAuditTrendWindowSize,
@@ -285,12 +286,23 @@ struct AuthRateLimitRedisConfiguration: Equatable {
 
     private static func normalizedInteger(
         _ raw: String?,
-        fallback: Int
+        fallback: Int,
+        allowZero: Bool = false
     ) -> Int {
         guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              let parsed = Int(value),
-              parsed > 0
+              let parsed = Int(value)
         else {
+            return fallback
+        }
+
+        if allowZero {
+            guard parsed >= 0 else {
+                return fallback
+            }
+            return parsed
+        }
+
+        guard parsed > 0 else {
             return fallback
         }
         return parsed
