@@ -204,6 +204,10 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     let governanceDigestTrackerScoreDeltaThreshold: Int
     let governanceDigestTrackerDomainSummaryIntervalEvents: Int
     let governanceDigestTrackerDomainSummaryHistoryLimit: Int
+    let governanceDigestAuditEnabled: Bool
+    let governanceDigestAuditHistoryLimit: Int
+    let governanceDigestAuditCriticalOnly: Bool
+    let governanceDigestAuditSnapshotIntervalEvents: Int
 
     static let defaultKeyPrefix = "muses:global:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -235,6 +239,10 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
     static let defaultGovernanceDigestTrackerScoreDeltaThreshold = 15
     static let defaultGovernanceDigestTrackerDomainSummaryIntervalEvents = 20
     static let defaultGovernanceDigestTrackerDomainSummaryHistoryLimit = 64
+    static let defaultGovernanceDigestAuditEnabled = true
+    static let defaultGovernanceDigestAuditHistoryLimit = 256
+    static let defaultGovernanceDigestAuditCriticalOnly = false
+    static let defaultGovernanceDigestAuditSnapshotIntervalEvents = 25
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_URL"),
@@ -267,7 +275,11 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
         governanceDigestTrackerHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_HISTORY_LIMIT"),
         governanceDigestTrackerScoreDeltaThreshold: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_SCORE_DELTA_THRESHOLD"),
         governanceDigestTrackerDomainSummaryIntervalEvents: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_INTERVAL_EVENTS"),
-        governanceDigestTrackerDomainSummaryHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_HISTORY_LIMIT")
+        governanceDigestTrackerDomainSummaryHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_HISTORY_LIMIT"),
+        governanceDigestAuditEnabled: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_ENABLED"),
+        governanceDigestAuditHistoryLimit: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_HISTORY_LIMIT"),
+        governanceDigestAuditCriticalOnly: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_CRITICAL_ONLY"),
+        governanceDigestAuditSnapshotIntervalEvents: String? = Environment.get("GLOBAL_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_SNAPSHOT_INTERVAL_EVENTS")
     ) -> GlobalRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -397,6 +409,22 @@ struct GlobalRateLimitRedisConfiguration: Equatable {
             governanceDigestTrackerDomainSummaryHistoryLimit: normalizedInteger(
                 governanceDigestTrackerDomainSummaryHistoryLimit,
                 fallback: defaultGovernanceDigestTrackerDomainSummaryHistoryLimit
+            ),
+            governanceDigestAuditEnabled: normalizedBool(
+                governanceDigestAuditEnabled,
+                fallback: defaultGovernanceDigestAuditEnabled
+            ),
+            governanceDigestAuditHistoryLimit: normalizedInteger(
+                governanceDigestAuditHistoryLimit,
+                fallback: defaultGovernanceDigestAuditHistoryLimit
+            ),
+            governanceDigestAuditCriticalOnly: normalizedBool(
+                governanceDigestAuditCriticalOnly,
+                fallback: defaultGovernanceDigestAuditCriticalOnly
+            ),
+            governanceDigestAuditSnapshotIntervalEvents: normalizedInteger(
+                governanceDigestAuditSnapshotIntervalEvents,
+                fallback: defaultGovernanceDigestAuditSnapshotIntervalEvents
             )
         )
     }
@@ -668,7 +696,12 @@ enum GlobalRateLimiterStoreSelector {
 
             await RedisRuntimeGovernanceDigestAuditTrail.shared.configure(
                 domain: .global,
-                policy: RedisRuntimeGovernanceDigestAuditTrail.Policy.default,
+                policy: RedisRuntimeGovernanceDigestAuditTrail.Policy(
+                    enabled: config.governanceDigestAuditEnabled,
+                    historyLimit: config.governanceDigestAuditHistoryLimit,
+                    criticalOnly: config.governanceDigestAuditCriticalOnly,
+                    snapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents
+                ),
                 logger: logger
             )
 

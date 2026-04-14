@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance digest audit-trail integration pass**.
+- Next coding target: **D7 Redis runtime governance digest audit policy controls pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -424,6 +424,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; this pass only adds diagnostics/governance audit logging internals.
 - [x] Audit trail retention/alerts do not alter limiter allow/deny behavior or fallback routing.
 - [x] Existing Redis runtime error handling and in-memory fallback behavior remain unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-14, D7 governance digest audit policy controls pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-audit policy control bootstrap items remain unstarted for domain-level audit tuning. | Added auth/global configuration knobs for digest audit enablement, history retention, critical-only filtering, and snapshot cadence. |
+| in_progress | D7 governance hardening remains in progress with configurable audit-trail snapshot cadence and retention now wired into startup/runtime behavior. | Audit trail now supports snapshot interval policy and emits periodic domain audit snapshots while keeping bounded history. |
+| finished | D7 runtime now emits deterministic digest-audit policy diagnostics/advisories and startup policy configuration for both limiter domains. | Diagnostics metadata snapshots now include digest-audit policy fields and advisory checks for risky audit settings. |
+
+### Non-breakage proof checklist (2026-04-14, D7 governance digest audit policy controls pass)
+
+- [x] Request/response contracts remain unchanged; this pass updates diagnostics and audit policy plumbing only.
+- [x] Digest-audit policy controls affect observability only and do not alter limiter allow/deny or fallback behavior.
+- [x] Existing Redis runtime parse/runtime error handling and in-memory fallback semantics remain unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

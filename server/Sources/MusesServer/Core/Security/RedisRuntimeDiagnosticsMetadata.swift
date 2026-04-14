@@ -45,6 +45,10 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     let governanceDigestTrackerScoreDeltaThreshold: Int
     let governanceDigestTrackerDomainSummaryIntervalEvents: Int
     let governanceDigestTrackerDomainSummaryHistoryLimit: Int
+    let governanceDigestAuditEnabled: Bool
+    let governanceDigestAuditHistoryLimit: Int
+    let governanceDigestAuditCriticalOnly: Bool
+    let governanceDigestAuditSnapshotIntervalEvents: Int
 
     var metadata: Logger.Metadata {
         var metadata: Logger.Metadata = [
@@ -80,7 +84,11 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
             "\(domain.metadataPrefix)_redis_governance_digest_tracker_history_limit": .string(String(governanceDigestTrackerHistoryLimit)),
             "\(domain.metadataPrefix)_redis_governance_digest_tracker_score_delta_threshold": .string(String(governanceDigestTrackerScoreDeltaThreshold)),
             "\(domain.metadataPrefix)_redis_governance_digest_tracker_domain_summary_interval_events": .string(String(governanceDigestTrackerDomainSummaryIntervalEvents)),
-            "\(domain.metadataPrefix)_redis_governance_digest_tracker_domain_summary_history_limit": .string(String(governanceDigestTrackerDomainSummaryHistoryLimit))
+            "\(domain.metadataPrefix)_redis_governance_digest_tracker_domain_summary_history_limit": .string(String(governanceDigestTrackerDomainSummaryHistoryLimit)),
+            "\(domain.metadataPrefix)_redis_governance_digest_audit_enabled": .string(governanceDigestAuditEnabled ? "true" : "false"),
+            "\(domain.metadataPrefix)_redis_governance_digest_audit_history_limit": .string(String(governanceDigestAuditHistoryLimit)),
+            "\(domain.metadataPrefix)_redis_governance_digest_audit_critical_only": .string(governanceDigestAuditCriticalOnly ? "true" : "false"),
+            "\(domain.metadataPrefix)_redis_governance_digest_audit_snapshot_interval_events": .string(String(governanceDigestAuditSnapshotIntervalEvents))
         ]
 
         metadata["\(domain.metadataPrefix)_redis_timeout_profile"] = .string(timeoutProfile)
@@ -109,7 +117,7 @@ struct RedisRuntimeConfigurationSnapshot: Sendable, Equatable {
     }
 
     var governanceProfile: String {
-        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit),domain_summary_interval=\(governanceDomainSummaryLogIntervalSeconds),stale_state_ttl=\(governanceStaleStateTTLSeconds),digest_tracker_enabled=\(governanceDigestTrackerEnabled),digest_tracker_history=\(governanceDigestTrackerHistoryLimit),digest_tracker_score_delta=\(governanceDigestTrackerScoreDeltaThreshold),digest_domain_interval=\(governanceDigestTrackerDomainSummaryIntervalEvents),digest_domain_history=\(governanceDigestTrackerDomainSummaryHistoryLimit)"
+        "enabled=\(governanceTrackerEnabled),history=\(governanceDecisionHistoryLimit),degraded_threshold=\(governanceDegradedEscalationThreshold),unhealthy_threshold=\(governanceUnhealthyEscalationThreshold),cooldown_seconds=\(governanceEscalationCooldownSeconds),summary_interval=\(governanceSummaryLogIntervalSeconds),transition_history=\(governanceTransitionHistoryLimit),domain_summary_interval=\(governanceDomainSummaryLogIntervalSeconds),stale_state_ttl=\(governanceStaleStateTTLSeconds),digest_tracker_enabled=\(governanceDigestTrackerEnabled),digest_tracker_history=\(governanceDigestTrackerHistoryLimit),digest_tracker_score_delta=\(governanceDigestTrackerScoreDeltaThreshold),digest_domain_interval=\(governanceDigestTrackerDomainSummaryIntervalEvents),digest_domain_history=\(governanceDigestTrackerDomainSummaryHistoryLimit),digest_audit_enabled=\(governanceDigestAuditEnabled),digest_audit_history=\(governanceDigestAuditHistoryLimit),digest_audit_critical_only=\(governanceDigestAuditCriticalOnly),digest_audit_snapshot_interval=\(governanceDigestAuditSnapshotIntervalEvents)"
     }
 
     var monitorProfile: String {
@@ -155,7 +163,11 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceDigestTrackerHistoryLimit: config.governanceDigestTrackerHistoryLimit,
             governanceDigestTrackerScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold,
             governanceDigestTrackerDomainSummaryIntervalEvents: config.governanceDigestTrackerDomainSummaryIntervalEvents,
-            governanceDigestTrackerDomainSummaryHistoryLimit: config.governanceDigestTrackerDomainSummaryHistoryLimit
+            governanceDigestTrackerDomainSummaryHistoryLimit: config.governanceDigestTrackerDomainSummaryHistoryLimit,
+            governanceDigestAuditEnabled: config.governanceDigestAuditEnabled,
+            governanceDigestAuditHistoryLimit: config.governanceDigestAuditHistoryLimit,
+            governanceDigestAuditCriticalOnly: config.governanceDigestAuditCriticalOnly,
+            governanceDigestAuditSnapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents
         )
     }
 
@@ -196,7 +208,11 @@ enum RedisRuntimeDiagnosticsMetadata {
             governanceDigestTrackerHistoryLimit: config.governanceDigestTrackerHistoryLimit,
             governanceDigestTrackerScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold,
             governanceDigestTrackerDomainSummaryIntervalEvents: config.governanceDigestTrackerDomainSummaryIntervalEvents,
-            governanceDigestTrackerDomainSummaryHistoryLimit: config.governanceDigestTrackerDomainSummaryHistoryLimit
+            governanceDigestTrackerDomainSummaryHistoryLimit: config.governanceDigestTrackerDomainSummaryHistoryLimit,
+            governanceDigestAuditEnabled: config.governanceDigestAuditEnabled,
+            governanceDigestAuditHistoryLimit: config.governanceDigestAuditHistoryLimit,
+            governanceDigestAuditCriticalOnly: config.governanceDigestAuditCriticalOnly,
+            governanceDigestAuditSnapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents
         )
     }
 
@@ -269,6 +285,12 @@ enum RedisRuntimeDiagnosticsMetadata {
             return true
         }
         if snapshot.governanceDigestTrackerEnabled, snapshot.governanceDigestTrackerDomainSummaryHistoryLimit < 16 {
+            return true
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditHistoryLimit < 64 {
+            return true
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents < 5 {
             return true
         }
         return false
@@ -356,6 +378,15 @@ enum RedisRuntimeDiagnosticsMetadata {
         }
         if snapshot.governanceDigestTrackerEnabled, snapshot.governanceDigestTrackerDomainSummaryHistoryLimit < 16 {
             messages.append("low_governance_digest_domain_summary_history_limit")
+        }
+        if snapshot.governanceDigestAuditEnabled == false {
+            messages.append("governance_digest_audit_disabled")
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditHistoryLimit < 64 {
+            messages.append("low_governance_digest_audit_history_limit")
+        }
+        if snapshot.governanceDigestAuditEnabled, snapshot.governanceDigestAuditSnapshotIntervalEvents < 5 {
+            messages.append("very_low_governance_digest_audit_snapshot_interval")
         }
 
         return messages
