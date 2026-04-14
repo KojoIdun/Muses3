@@ -581,6 +581,19 @@ actor RedisGlobalRateLimitStore: GlobalRateLimitEvaluating {
     func cleanup(olderThan cutoff: Date, windowSeconds: Int) async {
         await fallback.cleanup(olderThan: cutoff, windowSeconds: windowSeconds)
     }
+
+    private func safeWindowTTL(
+        key: String,
+        fallbackWindow: Int,
+        endpoint: RedisRuntimeEndpoint
+    ) async throws -> Int {
+        let ttl = try await runtimeClient.ttl(key: key, endpoint: endpoint)
+        if ttl > 0 {
+            return ttl
+        }
+        _ = try await runtimeClient.expire(key: key, seconds: fallbackWindow, endpoint: endpoint)
+        return fallbackWindow
+    }
 }
 
 enum GlobalRateLimiterStoreSelector {
