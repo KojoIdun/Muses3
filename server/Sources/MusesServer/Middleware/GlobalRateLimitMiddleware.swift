@@ -293,10 +293,18 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     private func emitPolicyDiagnostics() {
         RateLimitConfigurationGuardrails.logGlobal(logger: diagnosticsLogger)
         RateLimitMiddlewareDiagnosticsBootstrap.configureCoordinatorIfNeeded(logger: diagnosticsLogger)
+        let snapshot = runtimeDiagnosticsSnapshot()
         GlobalRateLimitMiddlewareDiagnosticsReporter.logRuntimeSnapshot(
-            snapshot: runtimeDiagnosticsSnapshot(),
+            snapshot: snapshot,
             logger: diagnosticsLogger
         )
+        Task {
+            await RateLimitMiddlewareDiagnosticsBootstrap.logStartupContract(
+                auth: nil,
+                global: snapshot,
+                logger: diagnosticsLogger
+            )
+        }
         RateLimitPolicyDiagnosticsReporter.logGlobalStartup(
             logger: diagnosticsLogger,
             resolver: policyResolver,

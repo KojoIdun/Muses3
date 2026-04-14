@@ -550,10 +550,18 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         RateLimitConfigurationGuardrails.logAuth(logger: diagnosticsLogger)
         RateLimitRuntimeSafeguardsReporter.logAuthStartup(logger: diagnosticsLogger)
         RateLimitMiddlewareDiagnosticsBootstrap.configureCoordinatorIfNeeded(logger: diagnosticsLogger)
+        let snapshot = runtimeDiagnosticsSnapshot()
         AuthRateLimitMiddlewareDiagnosticsReporter.logRuntimeSnapshot(
-            snapshot: runtimeDiagnosticsSnapshot(),
+            snapshot: snapshot,
             logger: diagnosticsLogger
         )
+        Task {
+            await RateLimitMiddlewareDiagnosticsBootstrap.logStartupContract(
+                auth: snapshot,
+                global: nil,
+                logger: diagnosticsLogger
+            )
+        }
 
         if let resolver = policyResolverDiagnosticsSource {
             RateLimitPolicyDiagnosticsReporter.logAuthStartupWithOverrides(

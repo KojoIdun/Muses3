@@ -8,7 +8,11 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
         }
     }
 
-    static func logCrossDomainSummary(logger: Logger) async {
+    static func logCrossDomainSummary(
+        logger: Logger,
+        auth: AuthRateLimitMiddleware.RuntimeDiagnosticsSnapshot? = nil,
+        global: GlobalRateLimitMiddleware.RuntimeDiagnosticsSnapshot? = nil
+    ) async {
         let summary = await RateLimitMiddlewareDiagnosticsCoordinator.shared.crossDomainSummary()
         var metadata: Logger.Metadata = [:]
         for (key, value) in summary {
@@ -21,6 +25,27 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
         )
 
         RateLimitMiddlewareDiagnosticsRunbook.logRecommendations(
+            summary: summary,
+            logger: logger
+        )
+        RateLimitMiddlewareDiagnosticsContract.logReport(
+            auth: auth,
+            global: global,
+            summary: summary,
+            logger: logger
+        )
+    }
+
+
+    static func logStartupContract(
+        auth: AuthRateLimitMiddleware.RuntimeDiagnosticsSnapshot?,
+        global: GlobalRateLimitMiddleware.RuntimeDiagnosticsSnapshot?,
+        logger: Logger
+    ) async {
+        let summary = await RateLimitMiddlewareDiagnosticsCoordinator.shared.crossDomainSummary()
+        RateLimitMiddlewareDiagnosticsContract.logReport(
+            auth: auth,
+            global: global,
             summary: summary,
             logger: logger
         )

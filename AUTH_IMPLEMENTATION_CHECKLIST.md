@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 diagnostics coordinator stale-domain policy + middleware runbook emission pass**.
+- Next coding target: **D7 diagnostics contract-invariant proofing + startup consistency reporting pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 diagnostics contract-invariant proofing pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 diagnostics-contract scaffolding remains unstarted for startup invariant checks. | Added middleware diagnostics contract evaluator that validates auth/global snapshot bounds, cross-domain header parity, and summary-shape invariants. |
+| in_progress | D7 remains in progress pending production rollout validation and runtime tuning under live traffic. | Core D7 rows remain `in_progress`; this pass adds diagnostics-only invariant verification and operator metadata without request-path modifications. |
+| finished | D7 diagnostics startup now emits explicit non-breaking contract reports across auth/global middleware surfaces. | Bootstrap summary flow now logs a structured contract report and each middleware emits startup contract checks with severity-ranked invariant issues/metadata. |
+
+### Non-breakage proof checklist (2026-04-14, D7 diagnostics contract-invariant proofing pass)
+
+- [x] Request-time auth/global allow/deny decisions and response headers were not modified in this pass.
+- [x] Redis runtime command execution, script evaluation, and in-memory fallback behavior remain unchanged.
+- [x] New behavior is startup diagnostics contract evaluation/logging plus coordinator severity ordering hardening only.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 diagnostics stale-domain policy + runbook pass)
 

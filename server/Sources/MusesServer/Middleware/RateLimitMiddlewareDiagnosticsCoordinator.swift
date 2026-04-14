@@ -285,6 +285,13 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
     }
 
     private func crossDomainSeverity(_ snapshot: CrossDomainSnapshot) -> Logger.Level {
+        let severities = [snapshot.auth?.severity, snapshot.global?.severity]
+            .compactMap { $0 }
+
+        if severities.contains("error") {
+            return .error
+        }
+
         if staleDomainLabels(now: snapshot.timestamp).isEmpty == false {
             return .warning
         }
@@ -297,17 +304,7 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
             return .warning
         }
 
-        let hasErrorSeverity = [snapshot.auth?.severity, snapshot.global?.severity]
-            .compactMap { $0 }
-            .contains("error")
-        if hasErrorSeverity {
-            return .error
-        }
-
-        let hasWarningSeverity = [snapshot.auth?.severity, snapshot.global?.severity]
-            .compactMap { $0 }
-            .contains("warning")
-        if hasWarningSeverity {
+        if severities.contains("warning") {
             return .warning
         }
 
