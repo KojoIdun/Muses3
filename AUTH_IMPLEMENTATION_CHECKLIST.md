@@ -67,8 +67,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D11 | `ios-app/Muses3/PlatformCore/Storage/OfflineQueue.swift` | Implement unified queue abstraction. | unstarted |
-| D11 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueCoordinator.swift` | Add replay coordinator. | unstarted |
+| D11 | `ios-app/Muses3/PlatformCore/Storage/OfflineQueue.swift` | Implement unified queue abstraction. | finished |
+| D11 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueCoordinator.swift` | Add replay coordinator. | finished |
 | D12 | `ios-app/Muses3/Infrastructure/Storage/ClientLocalPersistenceStores.swift` | Wire retry/dead-letter policy integration. | unstarted |
 | D12 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueTelemetry.swift` | Emit replay/dead-letter telemetry for diagnostics. | unstarted |
 | D13 | `ios-app/Muses3/Infrastructure/Networking/Core/AuthenticatedAPIClient.swift` | Shared authenticated client wrapper for all slices. | unstarted |
@@ -86,10 +86,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D11**.
-- Next coding target: **D11 unified offline queue abstraction (`OfflineQueue.swift`)**.
+- Active deliverable: **D12**.
+- Next coding target: **D12 retry/dead-letter policy integration + telemetry wiring**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D4/D8/D9/D10/D14/D15 closed while moving to D11.
+- Execution note: closure-first: keep D3/D4/D8/D9/D10/D11/D14/D15 closed while moving to D12.
+
+## Round signal updates (2026-04-14, D11 offline queue abstraction + replay coordinator closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D12 policy integration work remains unstarted for this pass. | This round only implemented D11 queue abstraction/coordinator files and did not modify D12 persistence/telemetry integration files. |
+| in_progress | D12 becomes the active in-progress deliverable after D11 closure. | Current objective now points to retry/dead-letter policy integration and telemetry wiring. |
+| finished | D11 unified queue abstraction and replay coordinator are now implemented. | Added `OfflineQueue` protocol + `InMemoryOfflineQueue` actor with enqueue/due/success/failure lifecycle methods, and added `OfflineQueueCoordinator` with telemetry hooks, bounded retry policy, exponential retry scheduling, and dead-letter handling. This round changed offline queue core abstractions/coordinator wiring to satisfy deliverable D11 acceptance criteria for unified queue + replay coordination. |
+
+### Non-breakage proof checklist (2026-04-14, D11 offline queue abstraction + replay coordinator closure pass)
+
+- [x] Existing auth/session/login routes and iOS session lifecycle code were not modified in this pass.
+- [x] Offline queue additions are additive abstractions and do not change existing API client request execution paths.
+- [x] Replay failures remain observable through existing `OfflineQueueTelemetry` hooks (started/succeeded/failed/dead-lettered).
 
 ## Round signal updates (2026-04-14, D10 lifecycle auth orchestration closure pass)
 
