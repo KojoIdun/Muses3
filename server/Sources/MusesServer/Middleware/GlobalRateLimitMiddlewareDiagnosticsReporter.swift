@@ -53,6 +53,16 @@ enum GlobalRateLimitMiddlewareDiagnosticsReporter {
         default:
             logger.notice("Global middleware runtime diagnostics snapshot", metadata: metadata)
         }
+
+        Task {
+            await RateLimitMiddlewareDiagnosticsCoordinator.shared.recordGlobal(
+                score: assessment.score,
+                severity: severityLabel(assessment.severity),
+                advisories: assessment.advisories,
+                compactDescription: assessment.compactDescription,
+                logger: logger
+            )
+        }
     }
 
     private static func snapshotMetadata(

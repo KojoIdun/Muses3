@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 global middleware runtime diagnostics snapshot + severity/advisory reporter parity pass**.
+- Next coding target: **D7 cross-domain middleware diagnostics coordination + drift visibility pass**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: system-code only (no test-file additions) and keep request-path limiter contracts unchanged.
+- Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 middleware cross-domain diagnostics coordination pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 cross-domain middleware diagnostics coordination scaffolding remains unstarted. | Added a shared diagnostics coordinator actor that ingests auth/global middleware assessments and persists bounded cross-domain snapshots. |
+| in_progress | D7 remains in progress while final rollout and operational validation continue. | Core D7 checklist rows are still `in_progress`; this round improves operator cross-domain visibility without changing limiter contracts. |
+| finished | D7 startup diagnostics now include cross-domain drift and combined-advisory visibility. | Auth/global middleware reporters now forward scored assessments to a coordinator that emits cross-domain severity logs and maintains bounded recent history/summary surfaces. |
+
+### Non-breakage proof checklist (2026-04-14, D7 middleware cross-domain diagnostics coordination pass)
+
+- [x] Request-time allow/deny decisions and rate-limit response headers were not modified in this pass.
+- [x] Redis runtime/store execution and fallback semantics are unchanged.
+- [x] New behavior is startup/diagnostics reporting and in-process coordinator state only.
+- [x] This round follows direction by avoiding any new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 global middleware diagnostics reporter parity pass)
 

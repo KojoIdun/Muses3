@@ -54,6 +54,16 @@ enum AuthRateLimitMiddlewareDiagnosticsReporter {
         default:
             logger.notice("Auth middleware runtime diagnostics snapshot", metadata: metadata)
         }
+
+        Task {
+            await RateLimitMiddlewareDiagnosticsCoordinator.shared.recordAuth(
+                score: assessment.score,
+                severity: assessment.severity.label,
+                advisories: assessment.advisoryMessages,
+                compactDescription: assessment.compactDescription,
+                logger: logger
+            )
+        }
     }
 
     private static func snapshotMetadata(
