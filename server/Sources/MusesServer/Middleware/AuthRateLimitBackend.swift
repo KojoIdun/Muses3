@@ -417,6 +417,12 @@ enum AuthRateLimitBackendSelector {
                 logger: logger
             )
 
+            await RedisRuntimeGovernanceDigestAuditTrail.shared.configure(
+                domain: .auth,
+                policy: RedisRuntimeGovernanceDigestAuditTrail.Policy.default,
+                logger: logger
+            )
+
             _ = await RedisRuntimeSelfTestRunner.run(
                 domain: .auth,
                 runtimeClient: runtimeClient,

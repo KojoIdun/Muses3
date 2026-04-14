@@ -86,7 +86,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Next coding target: **D7 Redis runtime governance digest domain-history controls pass**.
+- Next coding target: **D7 Redis runtime governance digest audit-trail integration pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: prioritize **system code only**; avoid adding new test suites in this round per current direction (no new tests for now).
 
@@ -408,6 +408,22 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Request/response contracts remain unchanged; updates are internal diagnostics/governance metadata only.
 - [x] Domain summary history controls do not change limiter allow/deny execution or fallback routing.
 - [x] Existing Redis runtime parse/error fallback behavior (Redis -> in-memory) remains unchanged.
+- [x] Checklist validator tooling files were not modified in this round.
+- [x] This round remains system-code focused with no new test-suite additions.
+
+## Round signal updates (2026-04-14, D7 governance digest audit-trail integration pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-audit bootstrap work remains unstarted for persistent governance event retention. | Added a dedicated governance digest audit-trail actor with policy controls and per-domain snapshots/recent-entry queries. |
+| in_progress | D7 governance hardening remains in progress with digest audit events now captured alongside tracker summaries for on-call forensics. | Digest tracker now forwards digest events into audit trail recording with significant-change/critical event logging semantics. |
+| finished | D7 runtime now emits deterministic digest audit metadata and startup audit policy configuration for auth/global domains. | Auth/global backend startup flows now configure digest audit trail policy and preserve bounded history semantics per domain. |
+
+### Non-breakage proof checklist (2026-04-14, D7 governance digest audit-trail integration pass)
+
+- [x] Request/response contracts remain unchanged; this pass only adds diagnostics/governance audit logging internals.
+- [x] Audit trail retention/alerts do not alter limiter allow/deny behavior or fallback routing.
+- [x] Existing Redis runtime error handling and in-memory fallback behavior remain unchanged.
 - [x] Checklist validator tooling files were not modified in this round.
 - [x] This round remains system-code focused with no new test-suite additions.
 

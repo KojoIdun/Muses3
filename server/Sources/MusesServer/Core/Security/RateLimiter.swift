@@ -666,6 +666,12 @@ enum GlobalRateLimiterStoreSelector {
                 logger: logger
             )
 
+            await RedisRuntimeGovernanceDigestAuditTrail.shared.configure(
+                domain: .global,
+                policy: RedisRuntimeGovernanceDigestAuditTrail.Policy.default,
+                logger: logger
+            )
+
             _ = await RedisRuntimeSelfTestRunner.run(
                 domain: .global,
                 runtimeClient: runtimeClient,

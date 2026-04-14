@@ -223,6 +223,13 @@ actor RedisRuntimeGovernanceDigestTracker {
             domainSummaryHistoryByDomain[domain] = history
         }
 
+        await RedisRuntimeGovernanceDigestAuditTrail.shared.record(
+            digest: digest,
+            significantChange: significantChange,
+            logger: logger,
+            metadataPrefix: metadataPrefix
+        )
+
         let trackerSnapshot = Snapshot(
             key: key,
             eventCount: state.events.count,
