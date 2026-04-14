@@ -407,4 +407,16 @@ actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
     ) async {
         await fallback.cleanup(olderThan: cutoff, windowSeconds: windowSeconds)
     }
+
+    private func safeWindowTTL(
+        key: String,
+        fallbackWindow: Int
+    ) async throws -> Int {
+        let ttl = try await runtimeClient.ttl(key: key, endpoint: endpoint)
+        if ttl > 0 {
+            return ttl
+        }
+        _ = try await runtimeClient.expire(key: key, seconds: fallbackWindow, endpoint: endpoint)
+        return fallbackWindow
+    }
 }
