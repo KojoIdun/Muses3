@@ -134,6 +134,21 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] Access token issuance still emits active `kid`; verification now rejects missing `kid` instead of using legacy fallback.
 - [x] Startup validation still supports `off`/`warn`/`fail` modes while now failing deterministically for invalid active key IDs.
 
+## Round signal updates (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D4 test-suite closure (`JWTManagerTests.swift`) remains unstarted for this pass. | This round intentionally avoided test-file edits per execution note and focused only on production JWT manager logic. |
+| in_progress | D4 remains in progress while broader rotation boundary tests and final checklist closure are still pending. | `JWTManager.swift` now enforces required `kid` presence and active key-id normalization, but checklist D4 test row is still `in_progress`. |
+| finished | D4 key resolver compatibility-shim removal and active key-id startup validation are now implemented in production code. | Verification no longer falls back to active secret when `kid` is missing, header validation requires `kid`, and startup config validation now rejects invalid/blank active key IDs deterministically. This round changed `JWTManager` key-id resolution and startup validation to satisfy deliverable D4 acceptance criteria for deterministic runtime key selection and verification behavior. |
+
+### Non-breakage proof checklist (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
+
+- [x] Request-time auth/global limiter behavior and rate-limit headers were not modified in this pass.
+- [x] JWT algorithm/type validation (`HS256` + `JWT`) remains unchanged; only `kid` handling was hardened.
+- [x] Access token issuance still emits active `kid`; verification now rejects missing `kid` instead of using legacy fallback.
+- [x] Startup validation still supports `off`/`warn`/`fail` modes while now failing deterministically for invalid active key IDs.
+
 ## Round signal updates (2026-04-14, D7 closure + D4 forward-plan reset pass)
 
 | Signal | Items updated this round | Evidence |
