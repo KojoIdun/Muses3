@@ -388,11 +388,31 @@ actor RedisRuntimeClient {
     struct FailurePolicy: Equatable, Sendable {
         let consecutiveFailureThreshold: Int
         let cooldownSeconds: TimeInterval
+        let maxCooldownSeconds: TimeInterval
+        let cooldownBackoffMultiplier: Double
+        let cooldownJitterRatio: Double
 
         static let `default` = FailurePolicy(
             consecutiveFailureThreshold: 3,
-            cooldownSeconds: 5
+            cooldownSeconds: 5,
+            maxCooldownSeconds: 60,
+            cooldownBackoffMultiplier: 1.8,
+            cooldownJitterRatio: 0.15
         )
+
+        init(
+            consecutiveFailureThreshold: Int,
+            cooldownSeconds: TimeInterval,
+            maxCooldownSeconds: TimeInterval = 60,
+            cooldownBackoffMultiplier: Double = 1.8,
+            cooldownJitterRatio: Double = 0.15
+        ) {
+            self.consecutiveFailureThreshold = max(0, consecutiveFailureThreshold)
+            self.cooldownSeconds = max(0, cooldownSeconds)
+            self.maxCooldownSeconds = max(cooldownSeconds, maxCooldownSeconds)
+            self.cooldownBackoffMultiplier = max(1, cooldownBackoffMultiplier)
+            self.cooldownJitterRatio = max(0, min(1, cooldownJitterRatio))
+        }
 
         var isEnabled: Bool {
             consecutiveFailureThreshold > 0 && cooldownSeconds > 0
@@ -403,6 +423,8 @@ actor RedisRuntimeClient {
         let consecutiveFailures: Int
         let totalFailures: Int
         let totalSuccesses: Int
+        let cooldownActivationCount: Int
+        let lastCooldownSeconds: Int
         let cooldownUntil: Date?
     }
 
@@ -458,13 +480,36 @@ actor RedisRuntimeClient {
         let coolingDownEndpointCount: Int
         let totalSuccesses: Int
         let totalFailures: Int
+        let totalCooldownActivations: Int
         let eventCount: Int
+    }
+
+    struct EndpointScore: Equatable, Sendable {
+        let host: String
+        let port: Int
+        let score: Double
+        let totalSuccesses: Int
+        let totalFailures: Int
+        let cooldownActivationCount: Int
+        let coolingDown: Bool
+    }
+
+    struct RuntimeStabilityReport: Equatable, Sendable {
+        let generatedAt: Date
+        let endpointCount: Int
+        let unstableEndpointCount: Int
+        let coolingDownEndpointCount: Int
+        let aggregateRiskScore: Double
+        let highestRiskEndpoint: EndpointScore?
+        let summaryLine: String
     }
 
     private struct EndpointHealth: Sendable {
         var consecutiveFailures: Int
         var totalFailures: Int
         var totalSuccesses: Int
+        var cooldownActivationCount: Int
+        var lastCooldownDuration: TimeInterval
         var lastFailureAt: Date?
         var cooldownUntil: Date?
 
@@ -472,6 +517,8 @@ actor RedisRuntimeClient {
             consecutiveFailures: 0,
             totalFailures: 0,
             totalSuccesses: 0,
+            cooldownActivationCount: 0,
+            lastCooldownDuration: 0,
             lastFailureAt: nil,
             cooldownUntil: nil
         )
@@ -701,6 +748,8 @@ actor RedisRuntimeClient {
             consecutiveFailures: health.consecutiveFailures,
             totalFailures: health.totalFailures,
             totalSuccesses: health.totalSuccesses,
+            cooldownActivationCount: health.cooldownActivationCount,
+            lastCooldownSeconds: max(0, Int(health.lastCooldownDuration.rounded())),
             cooldownUntil: health.cooldownUntil
         )
     }
@@ -711,12 +760,14 @@ actor RedisRuntimeClient {
         var totalSuccesses = 0
         var totalFailures = 0
         var coolingDownEndpoints = 0
+        var cooldownActivations = 0
 
         for endpoint in endpointHealth.keys {
             let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
             endpointHealth[endpoint] = health
             totalSuccesses += health.totalSuccesses
             totalFailures += health.totalFailures
+            cooldownActivations += health.cooldownActivationCount
             if let cooldownUntil = health.cooldownUntil, cooldownUntil > Date() {
                 coolingDownEndpoints += 1
             }
@@ -728,8 +779,97 @@ actor RedisRuntimeClient {
             coolingDownEndpointCount: coolingDownEndpoints,
             totalSuccesses: totalSuccesses,
             totalFailures: totalFailures,
+            totalCooldownActivations: cooldownActivations,
             eventCount: runtimeEvents.count
         )
+    }
+
+    func endpointScores(limit: Int = 20) -> [EndpointScore] {
+        performMaintenanceIfNeeded(now: Date())
+        let bounded = max(1, min(limit, maintenancePolicy.maxTrackedEndpoints))
+        let now = Date()
+
+        let scored = endpointHealth.keys.map { endpoint -> EndpointScore in
+            let health = normalizedHealth(endpointHealth[endpoint] ?? .empty)
+            endpointHealth[endpoint] = health
+            let score = computeEndpointScore(health: health)
+            let coolingDown = health.cooldownUntil.map { $0 > now } ?? false
+            return EndpointScore(
+                host: endpoint.host,
+                port: endpoint.port,
+                score: score,
+                totalSuccesses: health.totalSuccesses,
+                totalFailures: health.totalFailures,
+                cooldownActivationCount: health.cooldownActivationCount,
+                coolingDown: coolingDown
+            )
+        }
+
+        return Array(
+            scored.sorted { lhs, rhs in
+                if lhs.score != rhs.score {
+                    return lhs.score > rhs.score
+                }
+                if lhs.totalFailures != rhs.totalFailures {
+                    return lhs.totalFailures > rhs.totalFailures
+                }
+                if lhs.host != rhs.host {
+                    return lhs.host < rhs.host
+                }
+                return lhs.port < rhs.port
+            }
+            .prefix(bounded)
+        )
+    }
+
+    func runtimeStabilityReport(
+        riskThreshold: Double = 0.45,
+        limit: Int = 20
+    ) -> RuntimeStabilityReport {
+        performMaintenanceIfNeeded(now: Date())
+        let scores = endpointScores(limit: limit)
+        let endpointCount = scores.count
+        let unstableCount = scores.filter { $0.score >= riskThreshold }.count
+        let coolingDownCount = scores.filter(\.coolingDown).count
+        let aggregateRisk = aggregateRiskScore(scores)
+        let highestRisk = scores.first
+        let summary = buildStabilitySummary(
+            endpointCount: endpointCount,
+            unstableCount: unstableCount,
+            coolingDownCount: coolingDownCount,
+            aggregateRisk: aggregateRisk,
+            highestRisk: highestRisk
+        )
+
+        return RuntimeStabilityReport(
+            generatedAt: Date(),
+            endpointCount: endpointCount,
+            unstableEndpointCount: unstableCount,
+            coolingDownEndpointCount: coolingDownCount,
+            aggregateRiskScore: aggregateRisk,
+            highestRiskEndpoint: highestRisk,
+            summaryLine: summary
+        )
+    }
+
+    func endpointScoreSummary(
+        limit: Int = 20,
+        minimumScore: Double = 0.0
+    ) -> [String] {
+        let boundedMinimum = max(0, min(1, minimumScore))
+        return endpointScores(limit: limit)
+            .filter { $0.score >= boundedMinimum }
+            .map { score in
+                let percent = Int((score.score * 100).rounded())
+                return """
+                endpoint=\(score.host):\(score.port) \
+                risk=\(percent)% \
+                successes=\(score.totalSuccesses) \
+                failures=\(score.totalFailures) \
+                cooldowns=\(score.cooldownActivationCount) \
+                cooling_down=\(score.coolingDown)
+                """
+            }
     }
 
     func recentEvents(limit: Int = 50) -> [RuntimeEvent] {
@@ -838,7 +978,10 @@ actor RedisRuntimeClient {
         }
 
         if health.consecutiveFailures >= failurePolicy.consecutiveFailureThreshold {
-            health.cooldownUntil = Date().addingTimeInterval(failurePolicy.cooldownSeconds)
+            let cooldown = computedCooldownSeconds(endpoint: endpoint, health: health)
+            health.cooldownUntil = Date().addingTimeInterval(cooldown)
+            health.cooldownActivationCount += 1
+            health.lastCooldownDuration = cooldown
             health.consecutiveFailures = 0
         }
         endpointHealth[endpoint] = health
@@ -886,6 +1029,85 @@ actor RedisRuntimeClient {
         if runtimeEvents.count > cap {
             runtimeEvents = Array(runtimeEvents.suffix(cap))
         }
+    }
+
+    private func computedCooldownSeconds(
+        endpoint: RedisRuntimeEndpoint,
+        health: EndpointHealth
+    ) -> TimeInterval {
+        let base = max(0, failurePolicy.cooldownSeconds)
+        guard base > 0 else {
+            return 0
+        }
+
+        let strikeCount = max(0, health.cooldownActivationCount)
+        let exponential = pow(failurePolicy.cooldownBackoffMultiplier, Double(strikeCount))
+        let raw = base * exponential
+        let capped = min(raw, failurePolicy.maxCooldownSeconds)
+
+        guard failurePolicy.cooldownJitterRatio > 0 else {
+            return capped
+        }
+
+        let jitterSeed = endpoint.host.hashValue ^ endpoint.port ^ strikeCount
+        let normalized = Double(abs(jitterSeed % 1_000)) / 1_000.0
+        let jitterFactor = 1.0 - failurePolicy.cooldownJitterRatio + (normalized * failurePolicy.cooldownJitterRatio * 2.0)
+        return max(base, min(failurePolicy.maxCooldownSeconds, capped * jitterFactor))
+    }
+
+    private func computeEndpointScore(
+        health: EndpointHealth
+    ) -> Double {
+        let successes = Double(health.totalSuccesses)
+        let failures = Double(health.totalFailures)
+        let cooldowns = Double(health.cooldownActivationCount)
+        let volume = max(1, successes + failures)
+        let failureRate = failures / volume
+        let cooldownRate = cooldowns / volume
+        let cooldownPenalty = min(1, cooldownRate * 2.0)
+        let score = (failureRate * 0.7) + (cooldownPenalty * 0.3)
+        return max(0, min(1, score))
+    }
+
+    private func aggregateRiskScore(
+        _ scores: [EndpointScore]
+    ) -> Double {
+        guard scores.isEmpty == false else {
+            return 0
+        }
+
+        let total = scores.reduce(0) { partial, score in
+            partial + score.score
+        }
+        return max(0, min(1, total / Double(scores.count)))
+    }
+
+    private func buildStabilitySummary(
+        endpointCount: Int,
+        unstableCount: Int,
+        coolingDownCount: Int,
+        aggregateRisk: Double,
+        highestRisk: EndpointScore?
+    ) -> String {
+        let aggregatePercent = Int((aggregateRisk * 100).rounded())
+        if let highestRisk {
+            let highestPercent = Int((highestRisk.score * 100).rounded())
+            return """
+            endpoints=\(endpointCount) \
+            unstable=\(unstableCount) \
+            cooling_down=\(coolingDownCount) \
+            aggregate_risk=\(aggregatePercent)% \
+            highest_risk=\(highestRisk.host):\(highestRisk.port)@\(highestPercent)%
+            """
+        }
+
+        return """
+        endpoints=\(endpointCount) \
+        unstable=\(unstableCount) \
+        cooling_down=\(coolingDownCount) \
+        aggregate_risk=\(aggregatePercent)% \
+        highest_risk=n/a
+        """
     }
 
     private func performMaintenanceIfNeeded(now: Date) {

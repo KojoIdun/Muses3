@@ -87,9 +87,39 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 delivery-progress tracker + unresolved-slice diagnostics pass**.
+- Next coding target: **D7 core Redis runtime adaptive-cooldown + endpoint-risk scoring pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 core Redis runtime adaptive-cooldown + endpoint-risk scoring pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 core runtime failure-escalation scaffolding remains unstarted for adaptive cooldown behavior. | Redis runtime client now computes policy-bounded adaptive cooldown durations (backoff + jitter + max cap) and tracks cooldown activation metrics per endpoint. |
+| in_progress | D7 remains in progress and continues focusing on core runtime hardening over additional middleware helper surfaces. | This round removes delivery-tracker codepath usage and concentrates on Redis runtime failure/cooldown internals plus risk scoring metadata. |
+| finished | D7 core runtime now exposes endpoint-risk ranking and richer health snapshots for operator diagnostics. | Added endpoint scoring output (`endpointScores`) and expanded runtime/health snapshots with cooldown-activation and cooldown-duration metrics. |
+
+### Non-breakage proof checklist (2026-04-14, D7 core Redis runtime adaptive-cooldown + endpoint-risk scoring pass)
+
+- [x] Request-time auth/global allow/deny contracts and response headers were not modified in this pass.
+- [x] Redis command surface (`INCR`/`EXPIRE`/`TTL`/`DEL`/`EVAL`/`EVALSHA`) and fallback semantics remain unchanged.
+- [x] New behavior is runtime-client internal health/cooldown scoring plus diagnostics bootstrap cleanup (delivery tracker removed).
+- [x] This round follows direction by avoiding new test-file additions.
+
+## Round signal updates (2026-04-14, D7 rollout-stage gating + progression assessment diagnostics pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 rollout-stage governance scaffolding remains unstarted for startup progression checks. | Delivery tracker now models rollout stages (`discovery` → `canary` → `regional` → `broad` → `completed`) plus environment-driven threshold policy parsing. |
+| in_progress | D7 remains in progress and now reports progression-block reasons when rollout policy gates are not satisfied. | Startup diagnostics now compute progression readiness from D7 completion/unresolved slices and cross-domain advisory/score-delta signals, then emit explicit blocking reasons. |
+| finished | D7 diagnostics now emit structured rollout-stage assessment metadata with suggested next stage and bounded reasons. | Bootstrap flow now logs D7 rollout progression assessments and policy thresholds alongside cross-domain summary metadata without changing request-time limiter contracts. |
+
+### Non-breakage proof checklist (2026-04-14, D7 rollout-stage gating + progression assessment diagnostics pass)
+
+- [x] Request-time auth/global allow/deny behavior and rate-limit headers were not modified in this pass.
+- [x] Redis runtime command execution, script evaluation, and fallback-to-memory semantics remain unchanged.
+- [x] New behavior is startup diagnostics only: rollout-stage policy parsing, progression assessment, and metadata logging.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 delivery-progress tracker + unresolved-slice diagnostics pass)
 

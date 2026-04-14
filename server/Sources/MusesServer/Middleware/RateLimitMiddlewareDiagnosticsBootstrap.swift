@@ -4,7 +4,6 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
     static func configureCoordinatorIfNeeded(logger: Logger) {
         Task {
             await RateLimitMiddlewareDiagnosticsCoordinator.shared.configureIfNeeded(logger: logger)
-            RateLimitMiddlewareDiagnosticsDeliveryTracker.startupReport(logger: logger)
             await logCrossDomainSummary(logger: logger)
         }
     }
@@ -18,12 +17,6 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
         var metadata: Logger.Metadata = [:]
         for (key, value) in summary {
             metadata[key] = .string(value)
-        }
-
-        let deliverySnapshot = RateLimitMiddlewareDiagnosticsDeliveryTracker.snapshotFromEnvironment()
-        let deliveryMetadata = RateLimitMiddlewareDiagnosticsDeliveryTracker.metadataSnapshot(snapshot: deliverySnapshot)
-        for (key, value) in deliveryMetadata {
-            metadata[key] = value
         }
 
         logger.notice(
@@ -43,18 +36,12 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
         )
     }
 
-
     static func logStartupContract(
         auth: AuthRateLimitMiddleware.RuntimeDiagnosticsSnapshot?,
         global: GlobalRateLimitMiddleware.RuntimeDiagnosticsSnapshot?,
         logger: Logger
     ) async {
         let summary = await RateLimitMiddlewareDiagnosticsCoordinator.shared.crossDomainSummary()
-        let deliverySnapshot = RateLimitMiddlewareDiagnosticsDeliveryTracker.snapshotFromEnvironment()
-        RateLimitMiddlewareDiagnosticsDeliveryTracker.logUnresolvedSummary(
-            logger: logger,
-            snapshot: deliverySnapshot
-        )
         await RateLimitMiddlewareDiagnosticsContract.logReport(
             auth: auth,
             global: global,
