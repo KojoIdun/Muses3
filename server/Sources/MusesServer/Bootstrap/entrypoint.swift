@@ -50,7 +50,10 @@ enum Entrypoint {
     }
 
     private static func isMissingDatabaseRoleError(_ error: any Error) -> Bool {
-        let description = String(describing: error).lowercased()
+        // PSQLError.description is intentionally generic to prevent data leakage.
+        // The full server info (including sqlState) is only in debugDescription, which
+        // String(reflecting:) surfaces — matching the format the connection pool uses to log.
+        let description = String(reflecting: error).lowercased()
         return description.contains("sqlstate: 28000") && description.contains("role") && description.contains("does not exist")
     }
 }
