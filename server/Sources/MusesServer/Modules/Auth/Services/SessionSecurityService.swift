@@ -462,9 +462,10 @@ private extension SessionSecurityService {
             .all()
 
         guard activeSessions.isEmpty == false else {
-            return
+            throw Abort(.unauthorized, reason: "No active session available for refresh")
         }
 
+        var hasPolicyCompliantSession = false
         for session in activeSessions {
             guard let createdAt = session.createdAt else {
                 continue
@@ -476,24 +477,35 @@ private extension SessionSecurityService {
                 now: now
             )
 
-            if (try? AuthPolicy.enforceSessionLifetime(snapshot)) == nil {
-                session.revokedAt = now
-                session.revokedReason = "session_lifetime_exceeded"
-                try await session.save(on: req.db)
-
-                await SessionAuditService.record(
-                    userID: userID,
-                    sessionID: session.id,
-                    eventType: SessionAuditEvent.revokedPolicy.rawValue,
-                    metadata: [
-                        "reason": "session_lifetime_exceeded",
-                        "created_at": ISO8601DateFormatter().string(from: createdAt),
-                        "last_seen_at": ISO8601DateFormatter().string(from: lastSeenAt)
-                    ],
-                    on: req.db,
-                    logger: req.logger
-                )
+            if let _ = try? AuthPolicy.enforceSessionLifetime(snapshot) {
+                hasPolicyCompliantSession = true
+                continue
             }
+
+            session.revokedAt = now
+            session.revokedReason = "session_lifetime_exceeded"
+            try await session.save(on: req.db)
+
+            await SessionAuditService.record(
+                userID: userID,
+                sessionID: session.id,
+                eventType: SessionAuditEvent.revokedPolicy.rawValue,
+                metadata: [
+                    "reason": "session_lifetime_exceeded",
+                    "created_at": ISO8601DateFormatter().string(from: createdAt),
+                    "last_seen_at": ISO8601DateFormatter().string(from: lastSeenAt)
+                ],
+                on: req.db,
+                logger: req.logger
+            )
+        }
+
+        guard hasPolicyCompliantSession else {
+            _ = try await revokeRefreshFamiliesForUser(
+                userID: userID,
+                req: req
+            )
+            throw Abort(.unauthorized, reason: "Session lifetime exceeded")
         }
     }
 
