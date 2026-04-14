@@ -41,7 +41,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D5 | `server/Tests/MusesServerTests/SOC2/TokenGeneratorTests.swift` | Validate refresh token generation/hash/verify helper behavior. | finished |
 | D5 | `server/Tests/MusesServerTests/SOC2/RefreshTokenFamilyStoreTests.swift` | Validate family store issue/match/rotation/reuse/revoke semantics. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
-| D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
+| D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceRefreshFamilyTests.swift` | Validate additive refresh-family rotation/reuse/revoke helpers in service layer. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshFamilyRouteTests.swift` | Validate `/auth/refresh` route behavior for refresh-family rotation/replay/rejection semantics. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
@@ -90,6 +90,20 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - Next coding target: **D4 `JWTManagerTests.swift` rotation-boundary closure when explicitly approved**.
 - Constraint: keep this round at **≤200 LOC**.
 - Execution note: closure-first: keep D3/D14/D15 closed; do not modify test files unless explicitly requested.
+
+## Round signal updates (2026-04-14, D6 service-row closure audit pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new coding slices were started in this pass. | This pass is a closure audit/status alignment update only and intentionally avoids new subsystem work. |
+| in_progress | D4 test-file closure remains the only in-progress checklist item pending explicit approval. | `JWTManagerTests.swift` remains unchanged and still marked `in_progress`. |
+| finished | D6 `SessionSecurityService.swift` row is now closed as finished based on existing refresh rotation/revoke/reuse-detection implementation already present in production code. | Updated D6 phase table status from `in_progress` to `finished` after closure audit of `SessionSecurityService` refresh/revoke/reuse paths. This round changed checklist status alignment to satisfy deliverable D6 acceptance criteria by closing already-complete service implementation work. |
+
+### Non-breakage proof checklist (2026-04-14, D6 service-row closure audit pass)
+
+- [x] No server production code files changed in this pass (checklist-only status correction).
+- [x] Existing auth refresh/revoke route behavior and JWT/rate-limit contracts remain unchanged.
+- [x] Current round objective still tracks the remaining unfinished item (D4 test closure approval gate).
 
 ## Round signal updates (2026-04-14, D14 session metadata + sanitized DTO closure pass)
 
