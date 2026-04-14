@@ -41,6 +41,9 @@ enum ComplianceRetentionScheduler {
     }
 
     static func stop(on app: Application) {
+        guard app.storage[RetentionSchedulerTaskKey.self] != nil else {
+            return
+        }
         app.storage[RetentionSchedulerTaskKey.self]?.cancel()
         app.storage[RetentionSchedulerTaskKey.self] = nil
         app.logger.info("compliance.retention.scheduler.stopped")

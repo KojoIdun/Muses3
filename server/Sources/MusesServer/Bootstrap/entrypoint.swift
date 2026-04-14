@@ -39,6 +39,15 @@ enum Entrypoint {
                         ]
                     )
                 }
+                if isMissingTableOwnerError(error) {
+                    app.logger.critical(
+                        "Migration failed because the connecting role does not own the target table. Transfer table ownership to the connecting role before running migrations.",
+                        metadata: [
+                            "hint": "run as a PostgreSQL superuser: ALTER TABLE <table> OWNER TO <role>;",
+                            "database_username": .string(Environment.get("DATABASE_USERNAME") ?? "admin")
+                        ]
+                    )
+                }
                 try? await app.asyncShutdown()
                 exit(1)
             }
@@ -47,6 +56,13 @@ enum Entrypoint {
             print("Fatal startup error: \(error)")
             exit(1)
         }
+    }
+
+    private static func isMissingTableOwnerError(_ error: any Error) -> Bool {
+        // sqlState 42501 = insufficient_privilege. The "must be owner of table" message confirms the
+        // failure is specifically about ALTER TABLE ownership, not some other privilege check.
+        let description = String(reflecting: error).lowercased()
+        return description.contains("sqlstate: 42501") && description.contains("must be owner of table")
     }
 
     private static func isMissingDatabaseRoleError(_ error: any Error) -> Bool {
