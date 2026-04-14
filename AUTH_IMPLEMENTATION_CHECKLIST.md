@@ -22,7 +22,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
 | D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
 | D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | finished |
-| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | in_progress |
+| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | finished |
 | D3 | `server/Tests/MusesServerTests/SOC2/AuthGuardMiddlewareTests.swift` | Verify guard rejects anonymous and allows authenticated actors. | finished |
 | D3 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Verify protected auth session routes reject anonymous requests. | finished |
 
@@ -30,7 +30,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | in_progress |
+| D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | finished |
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | in_progress |
 | D4 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Add JWT bearer middleware actor hydration path. | finished |
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTAccessTokenAuthMiddlewareTests.swift` | Verify valid JWT authenticates and invalid JWT is ignored. | finished |
@@ -86,10 +86,53 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D4**.
-- Next coding target: **D4 JWTManager key-rotation closure pass**.
-- Constraint: keep this round at **200+ LOC**.
-- Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+- Active deliverable: **D15**.
+- Next coding target: **D15 layered lifetime enforcement completion in `SessionSecurityService.swift`**.
+- Constraint: keep this round at **≤200 LOC**.
+- Execution note: closure-first: keep D3/D4 closed and avoid test-file additions unless explicitly requested.
+
+## Round signal updates (2026-04-14, D3 explicit route-group closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D15 service-layer hardening work remains unstarted for this pass. | This round focused only on D3 route-ownership cleanup and did not modify `AuthPolicy.swift` or `SessionSecurityService.swift`. |
+| in_progress | D15 remains the next in-progress deliverable after D3 closure. | Current round objective now points to D15 layered lifetime enforcement completion. |
+| finished | D3 route-group ownership is now explicit and closed in production route wiring. | `routes.swift` now separates public and authenticated registration paths, and operations/compliance route modules now register through `RoutesBuilder` scopes so authenticated grouping is explicit in bootstrap wiring. This round changed server bootstrap route registration to satisfy deliverable D3 acceptance criteria for clear public/authenticated route ownership. |
+
+### Non-breakage proof checklist (2026-04-14, D3 explicit route-group closure pass)
+
+- [x] Public root and `/hello` routes remain publicly reachable in the public registration block.
+- [x] `AuthController` registration remains in the public block, preserving controller-level protected route guards already defined inside auth routes.
+- [x] Operations/compliance routes now register under an authenticated grouped builder without changing permission middleware requirements.
+
+## Round signal updates (2026-04-14, D4 closure audit + D3 handoff pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D3 route cleanup implementation remains unstarted for this pass. | This round only performed D4 closure audit + phase-table status correction and did not change `routes.swift`. |
+| in_progress | D4 test row remains in progress pending explicit approval for test-file work. | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` remains `in_progress` and unchanged in this pass. |
+| finished | D4 JWT manager production row is now closed as finished after deterministic key-id enforcement landed in code. | Updated phase table status for `server/Sources/MusesServer/Core/Security/JWTManager.swift` from `in_progress` to `finished` and moved current objective to D3 per priority order. This round changed phase-table D4 status and objective routing to satisfy deliverable D4 acceptance criteria requiring closure-first behavior once JWT manager criteria were met. |
+
+### Non-breakage proof checklist (2026-04-14, D4 closure audit + D3 handoff pass)
+
+- [x] No additional request-path auth middleware or limiter behavior changed in this pass.
+- [x] No JWT signing/verification code changed in this pass; this is a status/objective alignment update only.
+- [x] D4 closure follows source-of-truth phase table semantics and preserves unchanged D4 test-row tracking.
+
+## Round signal updates (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D4 test-suite closure (`JWTManagerTests.swift`) remains unstarted for this pass. | This round intentionally avoided test-file edits per execution note and focused only on production JWT manager logic. |
+| in_progress | D4 remains in progress while broader rotation boundary tests and final checklist closure are still pending. | `JWTManager.swift` now enforces required `kid` presence and active key-id normalization, but checklist D4 test row is still `in_progress`. |
+| finished | D4 key resolver compatibility-shim removal and active key-id startup validation are now implemented in production code. | Verification no longer falls back to active secret when `kid` is missing, header validation requires `kid`, and startup config validation now rejects invalid/blank active key IDs deterministically. This round changed `JWTManager` key-id resolution and startup validation to satisfy deliverable D4 acceptance criteria for deterministic runtime key selection and verification behavior. |
+
+### Non-breakage proof checklist (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
+
+- [x] Request-time auth/global limiter behavior and rate-limit headers were not modified in this pass.
+- [x] JWT algorithm/type validation (`HS256` + `JWT`) remains unchanged; only `kid` handling was hardened.
+- [x] Access token issuance still emits active `kid`; verification now rejects missing `kid` instead of using legacy fallback.
+- [x] Startup validation still supports `off`/`warn`/`fail` modes while now failing deterministically for invalid active key IDs.
 
 ## Round signal updates (2026-04-14, D7 closure + D4 forward-plan reset pass)
 
