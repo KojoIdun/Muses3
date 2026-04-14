@@ -79,17 +79,31 @@ Signal states: `unstarted` | `in_progress` | `finished`
 |---|---|---|---|
 | D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | unstarted |
 | D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | unstarted |
-| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | in_progress |
-| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | in_progress |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | finished |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | finished |
 | D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
 | D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep JWT-only auth middleware chain and remove compatibility drift. | finished |
 
 ## Current round objective
 
-- Active deliverable: **D15**.
-- Next coding target: **D15 layered lifetime enforcement completion in `SessionSecurityService.swift`**.
+- Active deliverable: **D14**.
+- Next coding target: **D14 session metadata model + DTO sanitization completion**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D4 closed and avoid test-file additions unless explicitly requested.
+- Execution note: closure-first: keep D3/D4/D15 closed and avoid test-file additions unless explicitly requested.
+
+## Round signal updates (2026-04-14, D15 lifetime-enforcement closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D14 metadata model/DTO completion remains unstarted for this pass. | This round only touched D15 service enforcement and did not modify `Session.swift` or `SessionManagementDTOs.swift`. |
+| in_progress | D14 now becomes the active in-progress target after D15 closure. | Current objective has moved to D14 session metadata and DTO sanitization completion. |
+| finished | D15 policy + service rows are now closed with deterministic refresh rejection when no policy-compliant session remains. | `enforceSessionLifetimesForRefreshRotation` now rejects refresh when no active session exists, revokes policy-violating session rows, and denies refresh after revoking all non-compliant sessions so idle/absolute lifetime enforcement is consistent in refresh flow. This round changed refresh-path session lifetime gating to satisfy deliverable D15 acceptance criteria for deterministic idle/absolute enforcement. |
+
+### Non-breakage proof checklist (2026-04-14, D15 lifetime-enforcement closure pass)
+
+- [x] Refresh token normalization and bad-request validation behavior remain unchanged.
+- [x] Existing refresh-family absolute/idle/token-expiry checks remain in canonical policy order before session enforcement.
+- [x] Request-path auth/public route registration and limiter headers were not modified in this pass.
 
 ## Round signal updates (2026-04-14, D3 explicit route-group closure pass)
 
@@ -118,21 +132,6 @@ Signal states: `unstarted` | `in_progress` | `finished`
 - [x] No additional request-path auth middleware or limiter behavior changed in this pass.
 - [x] No JWT signing/verification code changed in this pass; this is a status/objective alignment update only.
 - [x] D4 closure follows source-of-truth phase table semantics and preserves unchanged D4 test-row tracking.
-
-## Round signal updates (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
-
-| Signal | Items updated this round | Evidence |
-|---|---|---|
-| unstarted | D4 test-suite closure (`JWTManagerTests.swift`) remains unstarted for this pass. | This round intentionally avoided test-file edits per execution note and focused only on production JWT manager logic. |
-| in_progress | D4 remains in progress while broader rotation boundary tests and final checklist closure are still pending. | `JWTManager.swift` now enforces required `kid` presence and active key-id normalization, but checklist D4 test row is still `in_progress`. |
-| finished | D4 key resolver compatibility-shim removal and active key-id startup validation are now implemented in production code. | Verification no longer falls back to active secret when `kid` is missing, header validation requires `kid`, and startup config validation now rejects invalid/blank active key IDs deterministically. This round changed `JWTManager` key-id resolution and startup validation to satisfy deliverable D4 acceptance criteria for deterministic runtime key selection and verification behavior. |
-
-### Non-breakage proof checklist (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
-
-- [x] Request-time auth/global limiter behavior and rate-limit headers were not modified in this pass.
-- [x] JWT algorithm/type validation (`HS256` + `JWT`) remains unchanged; only `kid` handling was hardened.
-- [x] Access token issuance still emits active `kid`; verification now rejects missing `kid` instead of using legacy fallback.
-- [x] Startup validation still supports `off`/`warn`/`fail` modes while now failing deterministically for invalid active key IDs.
 
 ## Round signal updates (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
 
