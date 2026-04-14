@@ -1,6 +1,7 @@
 import Fluent // Fluent ORM for database models and migrations
 import FluentPostgresDriver // PostgreSQL driver used by Fluent
 import Leaf // Template engine (installed but unused for our API slice)
+import NIOSSL
 import Vapor // Core Vapor framework
 
 /// This function runs during server startup and configures
@@ -69,13 +70,15 @@ public func configure(_ app: Application) async throws {
     }
 
     let tlsEnabled = Environment.get("DATABASE_TLS_ENABLED")?.lowercased() == "true"
+    let postgresTLS: TLSConfiguration = .makeClientConfiguration()
+    let postgresTLSContext = try NIOSSLContext(configuration: postgresTLS)
     let postgresConfig = SQLPostgresConfiguration(
         hostname: hostname,
         port: port,
         username: username,
         password: password,
         database: database,
-        tls: tlsEnabled ? .require : .disable
+        tls: tlsEnabled ? .require(postgresTLSContext) : .disable
     )
 
     app.databases.use(
