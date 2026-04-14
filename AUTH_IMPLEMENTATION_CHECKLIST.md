@@ -31,7 +31,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | ID | File | Action | Status |
 |---|---|---|---|
 | D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | finished |
-| D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | in_progress |
+| D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | finished |
 | D4 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Add JWT bearer middleware actor hydration path. | finished |
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTAccessTokenAuthMiddlewareTests.swift` | Verify valid JWT authenticates and invalid JWT is ignored. | finished |
 | D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | finished |
@@ -86,10 +86,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D4 test-closure follow-up (requires explicit test-work approval)**.
-- Next coding target: **D4 `JWTManagerTests.swift` rotation-boundary closure when explicitly approved**.
+- Active deliverable: **D8**.
+- Next coding target: **D8 launch restore/revalidate flow (`SessionBootstrapService.swift`)**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D14/D15 closed; do not modify test files unless explicitly requested.
+- Execution note: closure-first: keep D3/D4/D14/D15 closed while beginning Phase 2 iOS auth cutover.
+
+## Round signal updates (2026-04-14, D4 JWTManagerTests closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D8 iOS bootstrap/cutover implementation remains unstarted for this pass. | This round only closed remaining D4 JWT test alignment and did not modify iOS application/session files. |
+| in_progress | D8 is now the active in-progress deliverable after full D4 closure. | Current objective now points at D8 launch restore/revalidate flow. |
+| finished | D4 test row is now closed by aligning JWT tests with required `kid` enforcement + telemetry mapping behavior. | `JWTManagerTests.swift` now asserts missing-`kid` rejection (`missingKeyID`) and validates both classification and failure-code mappings for the new integrity error, closing the remaining D4 checklist test item. This round changed JWTManager test expectations to satisfy deliverable D4 acceptance criteria for deterministic key-id verification behavior. |
+
+### Non-breakage proof checklist (2026-04-14, D4 JWTManagerTests closure pass)
+
+- [x] Production JWT issuance/verification code paths were not modified in this pass (test alignment only).
+- [x] Existing rotated-key acceptance and unknown/invalid `kid` rejection assertions remain covered in JWT manager tests.
+- [x] Checklist objective now advances to the next unfinished deliverable (D8) after D4 closure.
 
 ## Round signal updates (2026-04-14, D6 service-row closure audit pass)
 
