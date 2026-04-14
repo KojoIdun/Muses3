@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 auth middleware runtime diagnostics snapshot surface + regression tests**.
+- Next coding target: **D7 auth middleware diagnostics reporter + startup severity/advisory scoring**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: add non-breaking middleware observability helpers and verify their metadata/snapshot behavior with focused SOC2 tests.
+- Execution note: system-code only in this pass (no test-file additions) and preserve request-path behavior.
+
+## Round signal updates (2026-04-14, D7 auth middleware diagnostics reporter scoring pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 middleware diagnostics-reporting scaffolding remains unstarted for startup observability. | Added a dedicated reporter that assesses middleware runtime snapshots and emits structured advisory/severity metadata during startup diagnostics. |
+| in_progress | D7 remains in progress pending full rollout completion and final integration signoff. | Core D7 rows are still `in_progress`; this round tightens operator-facing diagnostics and risk scoring without altering limiter decision paths. |
+| finished | D7 middleware diagnostics reporting now includes deterministic scoring and advisory narratives. | Reporter now computes advisory vectors, normalized risk scores, severity mapping, and compact descriptions from middleware snapshot fields and logs them through startup diagnostics. |
+
+### Non-breakage proof checklist (2026-04-14, D7 auth middleware diagnostics reporter scoring pass)
+
+- [x] Request-time rate-limit evaluation logic and headers are unchanged; updates are diagnostics-only helpers and startup logging enrichment.
+- [x] Redis runtime/store fallback execution paths are unchanged; no command execution or storage semantics were modified.
+- [x] This round intentionally avoids new test files per current direction and limits changes to system code + checklist updates.
+- [x] Checklist validator tooling files were not modified in this round.
 
 ## Round signal updates (2026-04-14, D7 auth middleware runtime diagnostics snapshot pass)
 
