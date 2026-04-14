@@ -43,5 +43,15 @@ extension Logger {
             level: mapped.status.code >= 500 ? .error : .warning,
             "\(message): \(mapped.errorCode) - \(mapped.reason)"
         )
+
+        // When the error could not be mapped to a known type, log the raw error so
+        // the underlying cause (e.g. a Fluent/PostgreSQL failure) is not silently
+        // discarded behind the generic UNKNOWN label.
+        if mapped.code == .unknown {
+            logger.log(
+                level: .error,
+                "Underlying error: \(String(reflecting: error))"
+            )
+        }
     }
 }
