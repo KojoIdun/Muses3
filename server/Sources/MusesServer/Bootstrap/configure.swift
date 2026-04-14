@@ -53,7 +53,7 @@ public func configure(_ app: Application) async throws {
         Environment.get("DATABASE_PORT")
         .flatMap(Int.init)
         ?? SQLPostgresConfiguration.ianaPortNumber
-    let username = Environment.get("DATABASE_USERNAME") ?? "muses"
+    let username = Environment.get("DATABASE_USERNAME") ?? "admin"
     let password = Environment.get("DATABASE_PASSWORD") ?? ""
     let database = Environment.get("DATABASE_NAME") ?? "muses"
 
