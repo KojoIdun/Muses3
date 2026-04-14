@@ -23,23 +23,23 @@ struct SignupGuidelinesView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Community Guidelines")
                         .font(theme.typography.title)
-                        .foregroundColor(.black)
+                        .foregroundColor(theme.colors.textPrimary)
 
                     Text("Please read and accept before finishing signup.")
                         .font(theme.typography.micro)
-                        .foregroundColor(.black)
+                        .foregroundColor(theme.colors.textSecondary)
 
-                    IndicatorStyledScrollView(showsIndicators: true, indicatorStyle: .black) {
+                    IndicatorStyledScrollView(showsIndicators: true) {
                         VStack(alignment: .leading, spacing: 14) {
                             ForEach(guidelines) { rule in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(rule.title)
                                         .font(theme.typography.button)
-                                        .foregroundColor(.black)
+                                        .foregroundColor(theme.colors.textPrimary)
 
                                     Text(rule.description)
                                         .font(theme.typography.body)
-                                        .foregroundColor(.black)
+                                        .foregroundColor(theme.colors.textPrimary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -48,7 +48,6 @@ struct SignupGuidelinesView: View {
                         .padding(.horizontal, 16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .environment(\.colorScheme, .light)
                     .frame(height: 290)
                 }
                 .frame(maxWidth: 560)
@@ -60,7 +59,7 @@ struct SignupGuidelinesView: View {
                         } label: {
                             Image(systemName: flow.hasAcceptedTCPP ? "checkmark.square.fill" : "square")
                                 .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.black)
+                                .foregroundColor(theme.colors.textPrimary)
                         }
                         .buttonStyle(.plain)
 
@@ -93,7 +92,7 @@ struct SignupGuidelinesView: View {
         VStack(alignment: .leading, spacing: 2) {
                 Text("I have also read the official")
                 .font(theme.typography.micro)
-                .foregroundColor(.black)
+                .foregroundColor(theme.colors.textPrimary)
 
             HStack(spacing: 4) {
                 NavigationLink("terms and conditions") {
@@ -103,7 +102,7 @@ struct SignupGuidelinesView: View {
 
                 Text("as well as the")
                     .font(theme.typography.micro)
-                    .foregroundColor(.black)
+                    .foregroundColor(theme.colors.textSecondary)
 
                 NavigationLink("privacy policy") {
                     PrivacyPolicyPlaceholderView()

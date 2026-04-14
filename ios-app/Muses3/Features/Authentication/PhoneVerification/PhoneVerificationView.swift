@@ -43,6 +43,7 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
     // MARK: - Body
 
     var body: some View { // Declarative SwiftUI body describing the phone verification screen.
+        ScreenContainer {
         VStack(spacing: 24) { // Vertical layout keeps the flow simple and aligned with the matching email verification screen.
 
             Text("Verify Your Phone") // Title communicates the purpose of this step clearly.
@@ -118,5 +119,6 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
         .onAppear {
             presenter.onScreenEntered()
         }
+        } // ScreenContainer
     }
 }

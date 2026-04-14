@@ -21,7 +21,19 @@ struct DarkGlassTheme: ThemeProtocol {
         tagStroke: Color.white.opacity(0.28),
         iconButtonFill: Color.white.opacity(0.12),
         iconButtonStroke: Color.white.opacity(0.25),
-        primaryActionFill: .white
+        primaryActionFill: .white,
+        background: .black,
+        surface: Color(white: 0.12),
+        textSecondary: Color.white.opacity(0.78),
+        textMuted: Color.white.opacity(0.56),
+        accent: .white,
+        dividerSubtle: Color.white.opacity(0.08),
+        success: .green,
+        warning: .orange,
+        overlay: Color.black.opacity(0.7),
+        inputFill: Color.white.opacity(0.06),
+        activeLine: .white,
+        track: Color.white.opacity(0.2)
     )
 
     let typography = ThemeTypography(
@@ -68,7 +80,19 @@ struct LightGlassTheme: ThemeProtocol {
         tagStroke: Color.black.opacity(0.16),
         iconButtonFill: Color.black.opacity(0.08),
         iconButtonStroke: Color.black.opacity(0.16),
-        primaryActionFill: Color.black.opacity(0.9)
+        primaryActionFill: Color.black.opacity(0.9),
+        background: .white,
+        surface: Color(white: 0.97),
+        textSecondary: Color.black.opacity(0.58),
+        textMuted: Color.black.opacity(0.74),
+        accent: .black,
+        dividerSubtle: Color.black.opacity(0.08),
+        success: .green,
+        warning: .orange,
+        overlay: Color.black.opacity(0.6),
+        inputFill: Color.black.opacity(0.04),
+        activeLine: .black,
+        track: Color.black.opacity(0.16)
     )
     let typography = DarkGlassTheme().typography
     let spacing = DarkGlassTheme().spacing
@@ -90,7 +114,19 @@ struct FrostedGlassTheme: ThemeProtocol {
         tagStroke: Color.white.opacity(0.32),
         iconButtonFill: Color.white.opacity(0.16),
         iconButtonStroke: Color.white.opacity(0.3),
-        primaryActionFill: Color.white.opacity(0.95)
+        primaryActionFill: Color.white.opacity(0.95),
+        background: Color(red: 0.04, green: 0.07, blue: 0.12),
+        surface: Color(red: 0.08, green: 0.12, blue: 0.18),
+        textSecondary: Color.white.opacity(0.78),
+        textMuted: Color.white.opacity(0.56),
+        accent: .white,
+        dividerSubtle: Color.white.opacity(0.08),
+        success: .green,
+        warning: .orange,
+        overlay: Color.black.opacity(0.7),
+        inputFill: Color.white.opacity(0.06),
+        activeLine: .white,
+        track: Color.white.opacity(0.2)
     )
     let typography = DarkGlassTheme().typography
     let spacing = DarkGlassTheme().spacing
@@ -112,7 +148,19 @@ struct BrandTheme: ThemeProtocol {
         tagStroke: Color(red: 1.0, green: 0.55, blue: 0.95).opacity(0.5),
         iconButtonFill: Color.white.opacity(0.12),
         iconButtonStroke: Color.white.opacity(0.24),
-        primaryActionFill: Color(red: 1.0, green: 0.32, blue: 0.76)
+        primaryActionFill: Color(red: 1.0, green: 0.32, blue: 0.76),
+        background: Color(red: 0.07, green: 0.02, blue: 0.16),
+        surface: Color(red: 0.12, green: 0.05, blue: 0.24),
+        textSecondary: Color.white.opacity(0.78),
+        textMuted: Color.white.opacity(0.56),
+        accent: Color(red: 1.0, green: 0.32, blue: 0.76),
+        dividerSubtle: Color.white.opacity(0.08),
+        success: .green,
+        warning: .orange,
+        overlay: Color.black.opacity(0.7),
+        inputFill: Color.white.opacity(0.06),
+        activeLine: Color(red: 1.0, green: 0.32, blue: 0.76),
+        track: Color.white.opacity(0.2)
     )
     let typography = DarkGlassTheme().typography
     let spacing = DarkGlassTheme().spacing

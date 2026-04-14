@@ -68,7 +68,7 @@ struct SignupUsernameView: View {
                     .autocorrectionDisabled(true)
                     .keyboardType(.asciiCapable)
                     .submitLabel(.done)
-                    .foregroundColor(.black)
+                    .foregroundColor(theme.colors.textPrimary)
                     .focused($isUsernameFieldFocused)
                     .onSubmit {
                         Task {

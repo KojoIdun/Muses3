@@ -17,6 +17,7 @@ struct VerificationMethodSelectionView: View {
     }
 
     var body: some View {
+        ScreenContainer {
         VStack(spacing: 32) {
 
             Text("Verify Your Account")
@@ -53,5 +54,6 @@ struct VerificationMethodSelectionView: View {
         .onAppear {
             presenter.onScreenEntered()
         }
+        } // ScreenContainer
     }
 }
