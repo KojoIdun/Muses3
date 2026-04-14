@@ -18,6 +18,16 @@
 import Foundation // Needed for URL, URLSession, JSONEncoder, JSONDecoder, TimeInterval, and ISO8601 date formatting.
 
 final class VaporAPIClient: APIClient { // Concrete implementation of the app's networking boundary for the current auth slice.
+    actor AuthorizationRecoveryGate {
+        private var inFlight = false
+
+        func run(_ operation: @escaping @Sendable () async -> Void) async {
+            guard inFlight == false else { return }
+            inFlight = true
+            defer { inFlight = false }
+            await operation()
+        }
+    }
 
     // MARK: - Dependencies
 
@@ -25,6 +35,8 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
      let baseURL: URL // Stored base URL ensures endpoints are built from one trusted root.
      let tokenStore: AuthTokenStore // Stored token persistence boundary allows authenticated endpoints to attach Authorization safely.
      let telemetry: InfrastructureTelemetry // Shared infrastructure telemetry lets every request emit normalized observability events.
+     let onAuthorizationFailure: @Sendable (String) async -> Void
+     let authorizationRecoveryGate = AuthorizationRecoveryGate()
 
     // MARK: - Constants
 
@@ -41,12 +53,14 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
         session: URLSession = .shared, // Shared session is acceptable for runtime while still allowing tests to inject a mocked session.
         baseURL: URL = NetworkEnvironment.currentBaseURL, // Shared network environment keeps API and observability delivery pointed at the same backend root by default.
         tokenStore: AuthTokenStore, // Token store is injected so the client never reaches into global state.
-        telemetry: InfrastructureTelemetry
+        telemetry: InfrastructureTelemetry,
+        onAuthorizationFailure: @escaping @Sendable (String) async -> Void = { _ in }
     ) {
         self.session = session // Persist transport dependency because every request execution depends on it.
         self.baseURL = baseURL // Persist base URL because all auth endpoints are derived from this root.
         self.tokenStore = tokenStore // Persist token store because authenticated requests will depend on it now or in upcoming slices.
         self.telemetry = telemetry // Persist infrastructure telemetry so shared networking can emit audits and analytics automatically.
+        self.onAuthorizationFailure = onAuthorizationFailure
 
         let encoder = JSONEncoder() // Create one shared encoder so date formatting and JSON output stay identical across requests.
         encoder.dateEncodingStrategy = .iso8601 // Encode Date as ISO-8601 string because backend signup-start currently expects birthday in string form, not numeric timestamp.
@@ -56,5 +70,11 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
 
         self.encoder = encoder // Store configured encoder so request-body encoding always uses the same date strategy.
         self.decoder = decoder // Store configured decoder so response and error decoding always uses the same date strategy.
+    }
+
+    func handleAuthorizationFailure(reason: String) async {
+        await authorizationRecoveryGate.run {
+            await self.onAuthorizationFailure(reason)
+        }
     }
 }

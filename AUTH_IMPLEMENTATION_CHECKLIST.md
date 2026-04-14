@@ -59,8 +59,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 |---|---|---|---|
 | D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | finished |
 | D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | finished |
-| D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | unstarted |
-| D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | unstarted |
+| D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | finished |
+| D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | finished |
 | D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | unstarted |
 
 ## Phase 3 — Offline/resiliency + cross-slice client abstraction
@@ -86,10 +86,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D9**.
-- Next coding target: **D9 centralized 401 handling + single-flight refresh pipeline**.
+- Active deliverable: **D10**.
+- Next coding target: **D10 foreground/background auth orchestration (`AppLifecycleManager.swift`)**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D4/D8/D14/D15 closed while moving to D9.
+- Execution note: closure-first: keep D3/D4/D8/D9/D14/D15 closed while moving to D10.
+
+## Round signal updates (2026-04-14, D9 centralized unauthorized recovery + single-flight signout closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D10 lifecycle orchestration remains unstarted for this pass. | This round only touched D9 networking/session failure handling and did not modify lifecycle manager implementation. |
+| in_progress | D10 becomes the active in-progress deliverable after D9 closure. | Current objective now points to foreground/background auth orchestration in `AppLifecycleManager.swift`. |
+| finished | D9 private pipeline + session forced-signout paths are now closed with centralized unauthorized handling and single-flight gating. | `VaporAPIClient` now routes 401/403 through one authorization-failure handler with actor-based single-flight gating, and `SessionManager` now exposes explicit forced-signout behavior used by app-root client wiring on unauthorized failures. This round changed centralized unauthorized recovery wiring to satisfy deliverable D9 acceptance criteria for single-flight auth-failure handling and forced signout path integration. |
+
+### Non-breakage proof checklist (2026-04-14, D9 centralized unauthorized recovery + single-flight signout closure pass)
+
+- [x] Existing success-path request encoding/decoding and non-auth HTTP status handling remain unchanged in the private pipeline.
+- [x] Auth failure handling is additive and centralized; 401/403 still surface as `APIClientError.unauthorized`.
+- [x] Server-side auth/JWT/session persistence code was not modified in this iOS-only D9 pass.
 
 ## Round signal updates (2026-04-14, D8 launch bootstrap restore/revalidate closure pass)
 
