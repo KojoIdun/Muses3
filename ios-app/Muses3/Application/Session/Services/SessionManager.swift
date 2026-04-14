@@ -254,4 +254,24 @@ public final class SessionManager: SessionManaging {
         }
         endSession(clearPersistedToken: true) // Expired authenticated state must be removed from both memory and token storage.
     }
+
+    public func forceSignOutAfterAuthFailure(reason: String) {
+        let current = session
+        Task {
+            await telemetry.trackSession(
+                .forcedSignout,
+                severity: .warning,
+                correlation: CorrelationContext(
+                    sessionId: current?.sessionID.stringValue,
+                    userId: current?.userID.stringValue
+                ),
+                metadata: [
+                    "reason": reason,
+                    "source": "private_pipeline"
+                ],
+                outcome: "forced_signout"
+            )
+        }
+        endSession(clearPersistedToken: true)
+    }
 }

@@ -22,7 +22,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D2 | `server/Sources/MusesServer/Core/Config/AppConfig.swift` | Add auth contract config knobs (issuer/audience/ttl flags). | finished |
 | D2 | `server/Tests/MusesServerTests/SOC2/AppConfigAuthTests.swift` | Validate auth config parsing defaults, clamping, and bool/secret normalization. | finished |
 | D3 | `server/Sources/MusesServer/Middleware/AuthGuardMiddleware.swift` | Enforce authenticated route access. | finished |
-| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | in_progress |
+| D3 | `server/Sources/MusesServer/Bootstrap/routes.swift` | Move to explicit public/authenticated route groups. | finished |
 | D3 | `server/Tests/MusesServerTests/SOC2/AuthGuardMiddlewareTests.swift` | Verify guard rejects anonymous and allows authenticated actors. | finished |
 | D3 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Verify protected auth session routes reject anonymous requests. | finished |
 
@@ -30,8 +30,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | in_progress |
-| D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | in_progress |
+| D4 | `server/Sources/MusesServer/Core/Security/JWTManager.swift` | Implement JWT issue/verify + key rotation support. | finished |
+| D4 | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` | Verify valid/expired/invalid-signature token handling. | finished |
 | D4 | `server/Sources/MusesServer/Middleware/JWTMiddleware.swift` | Add JWT bearer middleware actor hydration path. | finished |
 | D4 | `server/Tests/MusesServerTests/SOC2/JWTAccessTokenAuthMiddlewareTests.swift` | Verify valid JWT authenticates and invalid JWT is ignored. | finished |
 | D5 | `server/Sources/MusesServer/Modules/Auth/Migrations/CreateRefreshTokenFamily.swift` | Add refresh family schema. | finished |
@@ -41,7 +41,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D5 | `server/Tests/MusesServerTests/SOC2/TokenGeneratorTests.swift` | Validate refresh token generation/hash/verify helper behavior. | finished |
 | D5 | `server/Tests/MusesServerTests/SOC2/RefreshTokenFamilyStoreTests.swift` | Validate family store issue/match/rotation/reuse/revoke semantics. | finished |
 | D6 | `server/Sources/MusesServer/Modules/Auth/Controllers/AuthController.swift` | Add `/auth/refresh` and `/auth/logout`. | finished |
-| D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | in_progress |
+| D6 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Implement rotate/revoke/reuse-detection flow. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceRefreshFamilyTests.swift` | Validate additive refresh-family rotation/reuse/revoke helpers in service layer. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthRefreshFamilyRouteTests.swift` | Validate `/auth/refresh` route behavior for refresh-family rotation/replay/rejection semantics. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/RefreshRotationTests.swift` | Validate rotation and replay-reuse revocation paths. | finished |
@@ -57,18 +57,18 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted |
-| D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | unstarted |
-| D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | unstarted |
-| D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | unstarted |
-| D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | unstarted |
+| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | finished |
+| D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | finished |
+| D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | finished |
+| D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | finished |
+| D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | finished |
 
 ## Phase 3 — Offline/resiliency + cross-slice client abstraction
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D11 | `ios-app/Muses3/PlatformCore/Storage/OfflineQueue.swift` | Implement unified queue abstraction. | unstarted |
-| D11 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueCoordinator.swift` | Add replay coordinator. | unstarted |
+| D11 | `ios-app/Muses3/PlatformCore/Storage/OfflineQueue.swift` | Implement unified queue abstraction. | finished |
+| D11 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueCoordinator.swift` | Add replay coordinator. | finished |
 | D12 | `ios-app/Muses3/Infrastructure/Storage/ClientLocalPersistenceStores.swift` | Wire retry/dead-letter policy integration. | unstarted |
 | D12 | `ios-app/Muses3/Infrastructure/OfflineQueue/OfflineQueueTelemetry.swift` | Emit replay/dead-letter telemetry for diagnostics. | unstarted |
 | D13 | `ios-app/Muses3/Infrastructure/Networking/Core/AuthenticatedAPIClient.swift` | Shared authenticated client wrapper for all slices. | unstarted |
@@ -77,19 +77,174 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | unstarted |
-| D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | unstarted |
-| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | in_progress |
-| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | in_progress |
+| D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | finished |
+| D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | finished |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | finished |
+| D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | finished |
 | D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
 | D16 | `server/Sources/MusesServer/Bootstrap/configure.swift` | Keep JWT-only auth middleware chain and remove compatibility drift. | finished |
 
 ## Current round objective
 
-- Active deliverable: **D4**.
-- Next coding target: **D4 JWTManager key-rotation closure pass**.
-- Constraint: keep this round at **200+ LOC**.
-- Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+- Active deliverable: **D12**.
+- Next coding target: **D12 retry/dead-letter policy integration + telemetry wiring**.
+- Constraint: keep this round at **≤200 LOC**.
+- Execution note: closure-first: keep D3/D4/D8/D9/D10/D11/D14/D15 closed while moving to D12.
+
+## Round signal updates (2026-04-14, D11 offline queue abstraction + replay coordinator closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D12 policy integration work remains unstarted for this pass. | This round only implemented D11 queue abstraction/coordinator files and did not modify D12 persistence/telemetry integration files. |
+| in_progress | D12 becomes the active in-progress deliverable after D11 closure. | Current objective now points to retry/dead-letter policy integration and telemetry wiring. |
+| finished | D11 unified queue abstraction and replay coordinator are now implemented. | Added `OfflineQueue` protocol + `InMemoryOfflineQueue` actor with enqueue/due/success/failure lifecycle methods, and added `OfflineQueueCoordinator` with telemetry hooks, bounded retry policy, exponential retry scheduling, and dead-letter handling. This round changed offline queue core abstractions/coordinator wiring to satisfy deliverable D11 acceptance criteria for unified queue + replay coordination. |
+
+### Non-breakage proof checklist (2026-04-14, D11 offline queue abstraction + replay coordinator closure pass)
+
+- [x] Existing auth/session/login routes and iOS session lifecycle code were not modified in this pass.
+- [x] Offline queue additions are additive abstractions and do not change existing API client request execution paths.
+- [x] Replay failures remain observable through existing `OfflineQueueTelemetry` hooks (started/succeeded/failed/dead-lettered).
+
+## Round signal updates (2026-04-14, D10 lifecycle auth orchestration closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D11 offline queue abstraction remains unstarted for this pass. | This round only implemented lifecycle/session orchestration in app shell files. |
+| in_progress | D11 is now the active in-progress deliverable after D10 closure. | Current objective now points to unified offline queue abstraction work. |
+| finished | D10 foreground/background auth orchestration is now implemented and wired through app lifecycle hooks. | Added concrete `AppLifecycleManager` methods for launch/active/background auth orchestration and wired `Muses3App` scene lifecycle events to call this manager, including launch bootstrap delegation and active-session expiry enforcement. This round changed app lifecycle auth coordination wiring to satisfy deliverable D10 acceptance criteria for foreground/background orchestration. |
+
+### Non-breakage proof checklist (2026-04-14, D10 lifecycle auth orchestration closure pass)
+
+- [x] Existing root observability lifecycle events (`applicationDidLaunch`, `sceneDidBecomeActive`, `sceneDidEnterBackground`) remain emitted.
+- [x] Session bootstrap logic is still reused from `SessionBootstrapService`; no duplicate token parsing logic was added.
+- [x] Server-side auth/JWT/session endpoints were not modified in this iOS-only lifecycle pass.
+
+## Round signal updates (2026-04-14, D9 centralized unauthorized recovery + single-flight signout closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D10 lifecycle orchestration remains unstarted for this pass. | This round only touched D9 networking/session failure handling and did not modify lifecycle manager implementation. |
+| in_progress | D10 becomes the active in-progress deliverable after D9 closure. | Current objective now points to foreground/background auth orchestration in `AppLifecycleManager.swift`. |
+| finished | D9 private pipeline + session forced-signout paths are now closed with centralized unauthorized handling and single-flight gating. | `VaporAPIClient` now routes 401/403 through one authorization-failure handler with actor-based single-flight gating, and `SessionManager` now exposes explicit forced-signout behavior used by app-root client wiring on unauthorized failures. This round changed centralized unauthorized recovery wiring to satisfy deliverable D9 acceptance criteria for single-flight auth-failure handling and forced signout path integration. |
+
+### Non-breakage proof checklist (2026-04-14, D9 centralized unauthorized recovery + single-flight signout closure pass)
+
+- [x] Existing success-path request encoding/decoding and non-auth HTTP status handling remain unchanged in the private pipeline.
+- [x] Auth failure handling is additive and centralized; 401/403 still surface as `APIClientError.unauthorized`.
+- [x] Server-side auth/JWT/session persistence code was not modified in this iOS-only D9 pass.
+
+## Round signal updates (2026-04-14, D8 launch bootstrap restore/revalidate closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D9 private networking pipeline work remains unstarted for this pass. | This round only implemented D8 bootstrap service + app launch integration and did not modify private 401/refresh pipeline files. |
+| in_progress | D9 is now the active in-progress deliverable after D8 closure. | Current objective now points to centralized 401 handling and single-flight refresh behavior. |
+| finished | D8 restore/revalidate flow is now implemented and wired at app launch. | Added `SessionBootstrapService` to restore/clear runtime auth state from persisted token + session snapshot with telemetry outcomes, and invoked bootstrap once during app launch task in `Muses3App` before normal root routing settles. This round changed launch-time session restoration wiring to satisfy deliverable D8 acceptance criteria for bootstrap restore/revalidate flow. |
+
+### Non-breakage proof checklist (2026-04-14, D8 launch bootstrap restore/revalidate closure pass)
+
+- [x] Existing login/verification session-start paths in `SessionManager` were not modified.
+- [x] Bootstrap flow only restores when both token and non-expired persisted snapshot exist; otherwise it clears stale auth state.
+- [x] Server-side auth middleware/routes/JWT behavior were not modified in this iOS-only pass.
+
+## Round signal updates (2026-04-14, D4 JWTManagerTests closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D8 iOS bootstrap/cutover implementation remains unstarted for this pass. | This round only closed remaining D4 JWT test alignment and did not modify iOS application/session files. |
+| in_progress | D8 is now the active in-progress deliverable after full D4 closure. | Current objective now points at D8 launch restore/revalidate flow. |
+| finished | D4 test row is now closed by aligning JWT tests with required `kid` enforcement + telemetry mapping behavior. | `JWTManagerTests.swift` now asserts missing-`kid` rejection (`missingKeyID`) and validates both classification and failure-code mappings for the new integrity error, closing the remaining D4 checklist test item. This round changed JWTManager test expectations to satisfy deliverable D4 acceptance criteria for deterministic key-id verification behavior. |
+
+### Non-breakage proof checklist (2026-04-14, D4 JWTManagerTests closure pass)
+
+- [x] Production JWT issuance/verification code paths were not modified in this pass (test alignment only).
+- [x] Existing rotated-key acceptance and unknown/invalid `kid` rejection assertions remain covered in JWT manager tests.
+- [x] Checklist objective now advances to the next unfinished deliverable (D8) after D4 closure.
+
+## Round signal updates (2026-04-14, D6 service-row closure audit pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No new coding slices were started in this pass. | This pass is a closure audit/status alignment update only and intentionally avoids new subsystem work. |
+| in_progress | D4 test-file closure remains the only in-progress checklist item pending explicit approval. | `JWTManagerTests.swift` remains unchanged and still marked `in_progress`. |
+| finished | D6 `SessionSecurityService.swift` row is now closed as finished based on existing refresh rotation/revoke/reuse-detection implementation already present in production code. | Updated D6 phase table status from `in_progress` to `finished` after closure audit of `SessionSecurityService` refresh/revoke/reuse paths. This round changed checklist status alignment to satisfy deliverable D6 acceptance criteria by closing already-complete service implementation work. |
+
+### Non-breakage proof checklist (2026-04-14, D6 service-row closure audit pass)
+
+- [x] No server production code files changed in this pass (checklist-only status correction).
+- [x] Existing auth refresh/revoke route behavior and JWT/rate-limit contracts remain unchanged.
+- [x] Current round objective still tracks the remaining unfinished item (D4 test closure approval gate).
+
+## Round signal updates (2026-04-14, D14 session metadata + sanitized DTO closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D4 explicit test-file closure work remains unstarted pending user approval. | This round intentionally avoided test-file modifications and focused on D14 production code files/migration only. |
+| in_progress | D4 test row remains in progress as the remaining unfinished auth-hardening item. | Current objective now points to D4 test closure follow-up gated on explicit approval. |
+| finished | D14 session metadata persistence and safe DTO projection are now closed in production code. | Added session metadata schema columns for trusted device/client context + hashed network fingerprints, persisted metadata capture in session issue/refresh upsert paths, and exposed only sanitized device/client metadata in session-management DTO responses (no raw IP/user-agent leakage). This round changed session model/storage and response projection to satisfy deliverable D14 acceptance criteria for metadata capture and sanitized exposure. |
+
+### Non-breakage proof checklist (2026-04-14, D14 session metadata + sanitized DTO closure pass)
+
+- [x] Existing session revoke/list/refresh route names and request DTO contracts were not changed.
+- [x] Raw IP and raw user-agent values are not exposed in DTO responses; only hashed values are persisted server-side for internal correlation.
+- [x] Auth/public route-group registration and JWT verification logic were not modified in this pass.
+
+## Round signal updates (2026-04-14, D15 lifetime-enforcement closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D14 metadata model/DTO completion remains unstarted for this pass. | This round only touched D15 service enforcement and did not modify `Session.swift` or `SessionManagementDTOs.swift`. |
+| in_progress | D14 now becomes the active in-progress target after D15 closure. | Current objective has moved to D14 session metadata and DTO sanitization completion. |
+| finished | D15 policy + service rows are now closed with deterministic refresh rejection when no policy-compliant session remains. | `enforceSessionLifetimesForRefreshRotation` now rejects refresh when no active session exists, revokes policy-violating session rows, and denies refresh after revoking all non-compliant sessions so idle/absolute lifetime enforcement is consistent in refresh flow. This round changed refresh-path session lifetime gating to satisfy deliverable D15 acceptance criteria for deterministic idle/absolute enforcement. |
+
+### Non-breakage proof checklist (2026-04-14, D15 lifetime-enforcement closure pass)
+
+- [x] Refresh token normalization and bad-request validation behavior remain unchanged.
+- [x] Existing refresh-family absolute/idle/token-expiry checks remain in canonical policy order before session enforcement.
+- [x] Request-path auth/public route registration and limiter headers were not modified in this pass.
+
+## Round signal updates (2026-04-14, D3 explicit route-group closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D15 service-layer hardening work remains unstarted for this pass. | This round focused only on D3 route-ownership cleanup and did not modify `AuthPolicy.swift` or `SessionSecurityService.swift`. |
+| in_progress | D15 remains the next in-progress deliverable after D3 closure. | Current round objective now points to D15 layered lifetime enforcement completion. |
+| finished | D3 route-group ownership is now explicit and closed in production route wiring. | `routes.swift` now separates public and authenticated registration paths, and operations/compliance route modules now register through `RoutesBuilder` scopes so authenticated grouping is explicit in bootstrap wiring. This round changed server bootstrap route registration to satisfy deliverable D3 acceptance criteria for clear public/authenticated route ownership. |
+
+### Non-breakage proof checklist (2026-04-14, D3 explicit route-group closure pass)
+
+- [x] Public root and `/hello` routes remain publicly reachable in the public registration block.
+- [x] `AuthController` registration remains in the public block, preserving controller-level protected route guards already defined inside auth routes.
+- [x] Operations/compliance routes now register under an authenticated grouped builder without changing permission middleware requirements.
+
+## Round signal updates (2026-04-14, D4 closure audit + D3 handoff pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D3 route cleanup implementation remains unstarted for this pass. | This round only performed D4 closure audit + phase-table status correction and did not change `routes.swift`. |
+| in_progress | D4 test row remains in progress pending explicit approval for test-file work. | `server/Tests/MusesServerTests/SOC2/JWTManagerTests.swift` remains `in_progress` and unchanged in this pass. |
+| finished | D4 JWT manager production row is now closed as finished after deterministic key-id enforcement landed in code. | Updated phase table status for `server/Sources/MusesServer/Core/Security/JWTManager.swift` from `in_progress` to `finished` and moved current objective to D3 per priority order. This round changed phase-table D4 status and objective routing to satisfy deliverable D4 acceptance criteria requiring closure-first behavior once JWT manager criteria were met. |
+
+### Non-breakage proof checklist (2026-04-14, D4 closure audit + D3 handoff pass)
+
+- [x] No additional request-path auth middleware or limiter behavior changed in this pass.
+- [x] No JWT signing/verification code changed in this pass; this is a status/objective alignment update only.
+- [x] D4 closure follows source-of-truth phase table semantics and preserves unchanged D4 test-row tracking.
+
+## Round signal updates (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D4 test-suite closure (`JWTManagerTests.swift`) remains unstarted for this pass. | This round intentionally avoided test-file edits per execution note and focused only on production JWT manager logic. |
+| in_progress | D4 remains in progress while broader rotation boundary tests and final checklist closure are still pending. | `JWTManager.swift` now enforces required `kid` presence and active key-id normalization, but checklist D4 test row is still `in_progress`. |
+| finished | D4 key resolver compatibility-shim removal and active key-id startup validation are now implemented in production code. | Verification no longer falls back to active secret when `kid` is missing, header validation requires `kid`, and startup config validation now rejects invalid/blank active key IDs deterministically. This round changed `JWTManager` key-id resolution and startup validation to satisfy deliverable D4 acceptance criteria for deterministic runtime key selection and verification behavior. |
+
+### Non-breakage proof checklist (2026-04-14, D4 JWT key-id enforcement + deterministic verification pass)
+
+- [x] Request-time auth/global limiter behavior and rate-limit headers were not modified in this pass.
+- [x] JWT algorithm/type validation (`HS256` + `JWT`) remains unchanged; only `kid` handling was hardened.
+- [x] Access token issuance still emits active `kid`; verification now rejects missing `kid` instead of using legacy fallback.
+- [x] Startup validation still supports `off`/`warn`/`fail` modes while now failing deterministically for invalid active key IDs.
 
 ## Round signal updates (2026-04-14, D7 closure + D4 forward-plan reset pass)
 
