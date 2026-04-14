@@ -156,6 +156,14 @@ enum SessionSecurityService {
             throw Abort(.forbidden, reason: "Cannot revoke another user's session")
         }
 
+        if session.revokedAt != nil {
+            return RevokeSessionResponseDTO(
+                sessionID: sessionID,
+                revoked: true,
+                reason: session.revokedReason ?? "already_revoked"
+            )
+        }
+
         let normalizedReason = normalizeRevocationReason(reason)
         session.revokedAt = Date()
         session.revokedReason = normalizedReason

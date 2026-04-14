@@ -45,13 +45,33 @@ public nonisolated struct ClientLocalPersistenceStores: Sendable {
     public let offlineQueue: OfflineQueue
     public let crashStagingReport: CrashStagingReportStoring
 
-    public init(engine: LocalDatabaseEngine = try! LocalDatabaseEngine(), retentionPolicy: ClientLocalStoreRetentionPolicy = .init()) {
+    public init(engine: LocalDatabaseEngine, retentionPolicy: ClientLocalStoreRetentionPolicy = .init()) {
         telemetryOutbox = ClientLocalTelemetryOutboxStore(engine: engine, retentionPolicy: retentionPolicy)
         breadcrumbRingBuffer = ClientLocalBreadcrumbRingBufferStore(engine: engine, retentionPolicy: retentionPolicy)
         featureStateSnapshot = ClientLocalFeatureStateSnapshotStore(engine: engine, retentionPolicy: retentionPolicy)
         retryOperationQueue = ClientLocalRetryOperationQueueStore(engine: engine, retentionPolicy: retentionPolicy)
         offlineQueue = ClientLocalOfflineQueueStore(retryStore: retryOperationQueue)
         crashStagingReport = ClientLocalCrashStagingReportStore(engine: engine, retentionPolicy: retentionPolicy)
+    }
+
+    /// Convenience initializer that resolves the persistence engine from the standard app-support
+    /// directory and falls back to a temp-directory-backed engine if that fails (e.g. first-launch
+    /// permission edge cases). The app-support path is always writable in the iOS sandbox, so the
+    /// temp fallback is an extreme last resort — not a normal operating mode.
+    public init(retentionPolicy: ClientLocalStoreRetentionPolicy = .init()) {
+        let engine: LocalDatabaseEngine
+        if let config = try? LocalDatabaseEngine.Configuration.default(),
+           let e = try? LocalDatabaseEngine(configuration: config) {
+            engine = e
+        } else {
+            let tempConfig = LocalDatabaseEngine.Configuration(
+                rootDirectoryURL: FileManager.default.temporaryDirectory
+                    .appendingPathComponent("Muses3/Persistence", isDirectory: true)
+            )
+            // The temp directory is always available. If this also fails the device is in a broken state.
+            engine = try! LocalDatabaseEngine(configuration: tempConfig)
+        }
+        self.init(engine: engine, retentionPolicy: retentionPolicy)
     }
 }
 
@@ -262,6 +282,10 @@ public final class ClientLocalRetryOperationQueueStore: RetryOperationQueueStori
 
 public actor ClientLocalOfflineQueueStore: OfflineQueue {
     private let retryStore: RetryOperationQueueStoring
+    /// In-memory buffer for items that failed to persist (e.g. disk write error).
+    /// These items are still replayed during the current session; they are not durable
+    /// across restarts, but at least they are not silently dropped at enqueue time.
+    private var memoryFallback: [OfflineQueueItem] = []
 
     public init(retryStore: RetryOperationQueueStoring) {
         self.retryStore = retryStore
@@ -277,10 +301,25 @@ public actor ClientLocalOfflineQueueStore: OfflineQueue {
             nextRetryAt: item.nextAttemptAt,
             attemptCount: item.attemptCount
         )
-        try? await retryStore.enqueue(record)
+        if (try? await retryStore.enqueue(record)) == nil {
+            // Persistence failed — buffer in memory so the coordinator can still replay
+            // this item during the current session.
+            memoryFallback.append(item)
+        }
     }
 
     public func dueItems(now: Date, limit: Int) async -> [OfflineQueueItem] {
+        // Drain any in-memory buffered items first (they are session-scoped and highest priority).
+        let fromMemory = memoryFallback
+            .filter { $0.nextAttemptAt <= now }
+            .sorted { $0.createdAt < $1.createdAt }
+            .prefix(limit)
+            .map { $0 }
+
+        if !fromMemory.isEmpty {
+            return fromMemory
+        }
+
         guard let records = try? await retryStore.dueOperations(asOf: now, limit: limit) else { return [] }
         return records.map { record in
             OfflineQueueItem(
@@ -296,10 +335,16 @@ public actor ClientLocalOfflineQueueStore: OfflineQueue {
     }
 
     public func markSucceeded(id: UUID) async {
+        memoryFallback.removeAll { $0.id == id }
         try? await retryStore.remove(operationIDs: [id])
     }
 
     public func markFailed(id: UUID, retryAt: Date) async {
+        if let index = memoryFallback.firstIndex(where: { $0.id == id }) {
+            memoryFallback[index].attemptCount += 1
+            memoryFallback[index].nextAttemptAt = retryAt
+            return
+        }
         try? await retryStore.markRetryScheduled(
             operationIDs: [id],
             nextRetryAt: retryAt,

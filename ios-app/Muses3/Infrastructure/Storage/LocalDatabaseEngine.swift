@@ -29,7 +29,7 @@ public actor LocalDatabaseEngine {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    public init(configuration: Configuration = try! .default()) throws {
+    public init(configuration: Configuration) throws {
         self.configuration = configuration
         try FileManager.default.createDirectory(at: configuration.rootDirectoryURL, withIntermediateDirectories: true)
     }

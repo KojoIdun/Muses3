@@ -52,17 +52,30 @@ public func configure(_ app: Application) async throws {
         Environment.get("DATABASE_PORT")
         .flatMap(Int.init)
         ?? SQLPostgresConfiguration.ianaPortNumber
-    let username = Environment.get("DATABASE_USERNAME") ?? "kashk"
+    let username = Environment.get("DATABASE_USERNAME") ?? "muses"
     let password = Environment.get("DATABASE_PASSWORD") ?? ""
     let database = Environment.get("DATABASE_NAME") ?? "muses"
 
+    // Validate critical production credentials at startup.
+    // Use DATABASE_TLS_ENABLED=true and set a real JWT_SIGNING_SECRET in every production deployment.
+    if app.environment == .production {
+        if password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            app.logger.critical("DATABASE_PASSWORD is empty — production deployment requires an explicit password.", metadata: ["startup_check": "database_password"])
+        }
+        let jwtSecret = AppConfig.Auth.JWT.activeSigningSecret
+        if jwtSecret == "dev-signing-secret-change-me" {
+            app.logger.critical("JWT_SIGNING_SECRET is set to the dev placeholder — replace it before serving production traffic.", metadata: ["startup_check": "jwt_signing_secret"])
+        }
+    }
+
+    let tlsEnabled = Environment.get("DATABASE_TLS_ENABLED")?.lowercased() == "true"
     let postgresConfig = SQLPostgresConfiguration(
         hostname: hostname,
         port: port,
         username: username,
         password: password,
         database: database,
-        tls: .disable
+        tls: tlsEnabled ? .require : .disable
     )
 
     app.databases.use(
