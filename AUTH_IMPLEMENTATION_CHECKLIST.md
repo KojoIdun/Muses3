@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 Redis digest-audit runtime behavior regression pass (actor-level coverage)**.
+- Next coding target: **D7 auth middleware runtime diagnostics snapshot surface + regression tests**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: expand unit coverage around digest-audit actor behavior (history bounds, critical-only gate, trend snapshots, disable reset semantics) without changing request contracts.
+- Execution note: add non-breaking middleware observability helpers and verify their metadata/snapshot behavior with focused SOC2 tests.
+
+## Round signal updates (2026-04-14, D7 auth middleware runtime diagnostics snapshot pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 middleware observability-surface scaffolding remains unstarted. | `AuthRateLimitMiddleware` now exposes a deterministic runtime diagnostics snapshot/metadata API for backend type, policy parsing counts, exempt-path summary, and header emission flags. |
+| in_progress | D7 overall remains in progress pending final rollout/integration completion across middleware and backend validation. | Core D7 rows remain `in_progress`; this pass improves visibility and regression coverage without changing request-time contracts. |
+| finished | D7 middleware diagnostics snapshot behavior is now implemented and regression-tested. | Added SOC2 tests validating snapshot counts, default behavior, AppConfig-driven header flag projection, and metadata shape from middleware diagnostics helpers. |
+
+### Non-breakage proof checklist (2026-04-14, D7 auth middleware runtime diagnostics snapshot pass)
+
+- [x] Request/response rate-limit logic and headers were not modified in this pass; added helpers are read-only diagnostics surfaces.
+- [x] Backend selection and fallback execution paths remain unchanged; no Redis command-path code was altered.
+- [x] New tests target middleware diagnostics helper output only and do not mutate production runtime behavior.
+- [x] Checklist validator tooling files were not modified in this round.
 
 ## Round signal updates (2026-04-14, D7 digest-audit actor regression coverage pass)
 
