@@ -76,6 +76,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateUser())
     app.migrations.add(CreateSession())
     app.migrations.add(AddSessionSecurityColumns())
+    app.migrations.add(AddSessionMetadataColumns())
     app.migrations.add(CreateRefreshTokenFamily())
     app.migrations.add(AddRefreshTokenLookupHashToFamily())
     app.migrations.add(CreateSessionAuditRecord())
