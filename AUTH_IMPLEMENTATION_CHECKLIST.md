@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 Redis digest-audit explicit zero-interval normalization + config regression test pass**.
+- Next coding target: **D7 Redis digest-audit runtime behavior regression pass (actor-level coverage)**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: include focused regression tests for env-normalization semantics and preserve request/response contract behavior.
+- Execution note: expand unit coverage around digest-audit actor behavior (history bounds, critical-only gate, trend snapshots, disable reset semantics) without changing request contracts.
+
+## Round signal updates (2026-04-14, D7 digest-audit actor regression coverage pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 digest-audit behavior-coverage scaffolding remains unstarted for core actor flows. | Added a dedicated SOC2 test suite for `RedisRuntimeGovernanceDigestAuditTrail` that exercises record, snapshot, trend, and reset pathways with deterministic digests. |
+| in_progress | D7 remains in progress while final production rollout evidence and full integration validation continue. | Checklist D7 rows for runtime wiring and middleware remain `in_progress`, but unit-level confidence on audit behavior has expanded substantially in this round. |
+| finished | D7 digest-audit actor semantics are now explicitly regression-tested for key non-breaking invariants. | New tests validate disabled snapshot interval normalization, critical-only filtering, bounded history retention, trend-direction computation, and disable-policy state reset behavior. |
+
+### Non-breakage proof checklist (2026-04-14, D7 digest-audit actor regression coverage pass)
+
+- [x] No request/response path code was changed in this round; scope is checklist updates plus new unit tests only.
+- [x] Existing runtime fallback and backend wiring semantics are unchanged because production source files under `server/Sources` were not modified.
+- [x] Added tests are isolated to actor-level governance telemetry behavior and do not alter middleware/header/payload contracts.
+- [x] Checklist validator tooling files were not modified in this round.
 
 ## Round signal updates (2026-04-14, D7 digest-audit zero-interval normalization + regression tests pass)
 
