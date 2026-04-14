@@ -107,7 +107,7 @@ enum AppConfig {
                 guard
                     let raw = normalizedString(Environment.get("JWT_STARTUP_VALIDATION_MODE"))?.lowercased()
                 else {
-                    return .warn
+                    return .fail
                 }
 
                 switch raw {
@@ -118,7 +118,7 @@ enum AppConfig {
                 case StartupValidationMode.fail.rawValue, "strict", "enforce":
                     return .fail
                 default:
-                    return .warn
+                    return .fail
                 }
             }
         }
