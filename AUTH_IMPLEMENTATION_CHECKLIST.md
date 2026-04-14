@@ -61,7 +61,7 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | finished |
 | D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | finished |
 | D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | finished |
-| D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | unstarted |
+| D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | finished |
 
 ## Phase 3 — Offline/resiliency + cross-slice client abstraction
 
@@ -86,10 +86,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D10**.
-- Next coding target: **D10 foreground/background auth orchestration (`AppLifecycleManager.swift`)**.
+- Active deliverable: **D11**.
+- Next coding target: **D11 unified offline queue abstraction (`OfflineQueue.swift`)**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D4/D8/D9/D14/D15 closed while moving to D10.
+- Execution note: closure-first: keep D3/D4/D8/D9/D10/D14/D15 closed while moving to D11.
+
+## Round signal updates (2026-04-14, D10 lifecycle auth orchestration closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D11 offline queue abstraction remains unstarted for this pass. | This round only implemented lifecycle/session orchestration in app shell files. |
+| in_progress | D11 is now the active in-progress deliverable after D10 closure. | Current objective now points to unified offline queue abstraction work. |
+| finished | D10 foreground/background auth orchestration is now implemented and wired through app lifecycle hooks. | Added concrete `AppLifecycleManager` methods for launch/active/background auth orchestration and wired `Muses3App` scene lifecycle events to call this manager, including launch bootstrap delegation and active-session expiry enforcement. This round changed app lifecycle auth coordination wiring to satisfy deliverable D10 acceptance criteria for foreground/background orchestration. |
+
+### Non-breakage proof checklist (2026-04-14, D10 lifecycle auth orchestration closure pass)
+
+- [x] Existing root observability lifecycle events (`applicationDidLaunch`, `sceneDidBecomeActive`, `sceneDidEnterBackground`) remain emitted.
+- [x] Session bootstrap logic is still reused from `SessionBootstrapService`; no duplicate token parsing logic was added.
+- [x] Server-side auth/JWT/session endpoints were not modified in this iOS-only lifecycle pass.
 
 ## Round signal updates (2026-04-14, D9 centralized unauthorized recovery + single-flight signout closure pass)
 

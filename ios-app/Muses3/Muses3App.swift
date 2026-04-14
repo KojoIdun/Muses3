@@ -23,6 +23,7 @@ struct Muses3App: App {
     /// This prevents subtle bugs where coordinators deallocate.
     private let rootState: AppRootState
     private let sessionBootstrapService: SessionBootstrapService
+    private let lifecycleManager: AppLifecycleManager
     @StateObject private var themeManager: ThemeManager
     @State private var hasBootstrappedSession = false
 
@@ -58,6 +59,11 @@ struct Muses3App: App {
             tokenStore: sharedAuthTokenStore,
             telemetry: infrastructureTelemetry
         )
+        self.lifecycleManager = AppLifecycleManager(
+            sessionManager: sessionManager,
+            bootstrapService: sessionBootstrapService,
+            telemetry: infrastructureTelemetry
+        )
     }
 
     // MARK: - Scene
@@ -72,19 +78,19 @@ struct Muses3App: App {
                 .environmentObject(themeManager)
                 .task {
                     await rootState.observability.lifecycle.applicationDidLaunch()
-                    guard hasBootstrappedSession == false else { return }
-                    hasBootstrappedSession = true
-                    await sessionBootstrapService.bootstrapSessionState()
+                    await lifecycleManager.handleAppLaunch()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
                         Task {
                             await rootState.observability.lifecycle.sceneDidBecomeActive()
+                            await lifecycleManager.handleDidBecomeActive()
                         }
                     case .background:
                         Task {
                             await rootState.observability.lifecycle.sceneDidEnterBackground()
+                            await lifecycleManager.handleDidEnterBackground()
                         }
                     default:
                         break
