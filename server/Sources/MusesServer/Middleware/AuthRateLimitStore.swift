@@ -324,20 +324,25 @@ actor AuthRateLimitStore: AuthRateLimitEvaluating { // Actor guarantees only one
     }
 }
 
-/// Temporary shim backend used while Redis wiring lands.
-///
-/// This keeps backend-selection semantics and observability stable without changing
-/// runtime limiter behavior in environments that have not rolled out Redis yet.
-actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
-    private let fallback: AuthRateLimitStore
+actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
+    private let runtimeClient: RedisRuntimeClient
+    private let endpoint: RedisRuntimeEndpoint?
     private let keyPrefix: String
+    private let fallback: AuthRateLimitStore
+    private let throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration
 
     init(
+        endpoint: RedisRuntimeEndpoint?,
         keyPrefix: String = AuthRateLimitRedisConfiguration.defaultKeyPrefix,
-        fallback: AuthRateLimitStore = AuthRateLimitStore()
+        fallback: AuthRateLimitStore = AuthRateLimitStore(),
+        runtimeClient: RedisRuntimeClient = .shared,
+        throttleCooldown: AuthRateLimitStore.ThrottleCooldownConfiguration = .disabled
     ) {
         self.keyPrefix = RateLimitRedisKeyScoping.normalizedPrefix(keyPrefix)
         self.fallback = fallback
+        self.runtimeClient = runtimeClient
+        self.endpoint = endpoint
+        self.throttleCooldown = throttleCooldown
     }
 
     func evaluate(
@@ -346,13 +351,54 @@ actor RedisDeferredAuthRateLimitStore: AuthRateLimitEvaluating {
         windowSeconds: TimeInterval,
         now: Date
     ) async -> AuthRateLimitDecision {
-        let scoped = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
-        await fallback.evaluate(
-            key: scoped,
-            maxRequests: maxRequests,
-            windowSeconds: windowSeconds,
-            now: now
-        )
+        let scopedKey = RateLimitRedisKeyScoping.scopedKey(prefix: keyPrefix, rawKey: key)
+        guard let endpoint else {
+            return await fallback.evaluate(
+                key: scopedKey,
+                maxRequests: maxRequests,
+                windowSeconds: windowSeconds,
+                now: now
+            )
+        }
+        let limit = max(1, maxRequests)
+        let window = max(1, Int(windowSeconds.rounded(.up)))
+        let cooldownKey = "\(scopedKey):cooldown"
+        let streakKey = "\(scopedKey):streak"
+
+        do {
+            let result = try await RedisRateLimitScriptEngine.evaluate(
+                runtimeClient: runtimeClient,
+                endpoint: endpoint,
+                bucketKey: scopedKey,
+                streakKey: streakKey,
+                cooldownKey: cooldownKey,
+                limit: limit,
+                windowSeconds: window,
+                cooldownThreshold: throttleCooldown.threshold,
+                cooldownSeconds: Int(throttleCooldown.cooldownSeconds.rounded(.up))
+            )
+
+            if result.allowed == false {
+                return AuthRateLimitDecision(
+                    allowed: false,
+                    remaining: 0,
+                    resetAt: now.addingTimeInterval(TimeInterval(result.resetAfterSeconds))
+                )
+            }
+
+            return AuthRateLimitDecision(
+                allowed: true,
+                remaining: result.remaining,
+                resetAt: now.addingTimeInterval(TimeInterval(result.resetAfterSeconds))
+            )
+        } catch {
+            return await fallback.evaluate(
+                key: scopedKey,
+                maxRequests: limit,
+                windowSeconds: TimeInterval(window),
+                now: now
+            )
+        }
     }
 
     func cleanup(
