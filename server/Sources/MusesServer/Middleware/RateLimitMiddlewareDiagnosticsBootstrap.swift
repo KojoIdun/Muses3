@@ -19,6 +19,11 @@ enum RateLimitMiddlewareDiagnosticsBootstrap {
             "Rate-limit middleware diagnostics cross-domain summary",
             metadata: metadata
         )
+
+        RateLimitMiddlewareDiagnosticsRunbook.logRecommendations(
+            summary: summary,
+            logger: logger
+        )
     }
 
     static func metadataSnapshot() async -> Logger.Metadata {

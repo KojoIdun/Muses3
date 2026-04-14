@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 cross-domain diagnostics coordinator policy controls + bounded log cadence pass**.
+- Next coding target: **D7 diagnostics coordinator stale-domain policy + middleware runbook emission pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 diagnostics stale-domain policy + runbook pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 middleware diagnostics policy-control scaffolding remains unstarted for stale-domain detection and cadence controls. | Coordinator policy now supports stale-domain TTL and periodic summary cadence knobs, both normalized from environment-backed inputs. |
+| in_progress | D7 remains in progress pending broader production integration and rollout validation. | Existing D7 rows remain `in_progress`; this pass extends diagnostics operator guidance and policy controls without request-path changes. |
+| finished | D7 middleware diagnostics now emit actionable runbook recommendations from cross-domain summary state. | Added middleware diagnostics runbook helper that converts cross-domain summary scores/advisory totals into bounded recommendation metadata and severity-based logs. |
+
+### Non-breakage proof checklist (2026-04-14, D7 diagnostics stale-domain policy + runbook pass)
+
+- [x] Request-time auth/global limiter decisions and response headers were not modified in this pass.
+- [x] Redis runtime execution path, script engine behavior, and fallback semantics are unchanged.
+- [x] New behavior is diagnostics coordinator policy/stale detection plus startup runbook logging only.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 cross-domain diagnostics coordinator policy-controls pass)
 

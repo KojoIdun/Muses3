@@ -52,12 +52,16 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
         let scoreDeltaWarnThreshold: Int
         let combinedAdvisoryWarnThreshold: Int
         let logIntervalSeconds: TimeInterval
+        let staleDomainSeconds: TimeInterval
+        let summaryLogEveryRecords: Int
 
         static let `default` = Policy(
             historyLimit: 64,
             scoreDeltaWarnThreshold: 40,
             combinedAdvisoryWarnThreshold: 10,
-            logIntervalSeconds: 30
+            logIntervalSeconds: 30,
+            staleDomainSeconds: 180,
+            summaryLogEveryRecords: 5
         )
 
         var normalized: Policy {
@@ -65,7 +69,9 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
                 historyLimit: max(16, min(512, historyLimit)),
                 scoreDeltaWarnThreshold: max(10, min(100, scoreDeltaWarnThreshold)),
                 combinedAdvisoryWarnThreshold: max(2, min(100, combinedAdvisoryWarnThreshold)),
-                logIntervalSeconds: max(0, min(300, logIntervalSeconds))
+                logIntervalSeconds: max(0, min(300, logIntervalSeconds)),
+                staleDomainSeconds: max(30, min(3_600, staleDomainSeconds)),
+                summaryLogEveryRecords: max(1, min(100, summaryLogEveryRecords))
             )
         }
 
@@ -73,13 +79,17 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
             historyLimit: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_HISTORY_LIMIT"),
             scoreDeltaWarnThreshold: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_SCORE_DELTA_WARN_THRESHOLD"),
             combinedAdvisoryWarnThreshold: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_COMBINED_ADVISORY_WARN_THRESHOLD"),
-            logIntervalSeconds: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_LOG_INTERVAL_SECONDS")
+            logIntervalSeconds: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_LOG_INTERVAL_SECONDS"),
+            staleDomainSeconds: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_STALE_DOMAIN_SECONDS"),
+            summaryLogEveryRecords: String? = Environment.get("RATE_LIMIT_MIDDLEWARE_DIAGNOSTICS_SUMMARY_LOG_EVERY_RECORDS")
         ) -> Policy {
             Policy(
                 historyLimit: normalizedInt(historyLimit, fallback: Policy.default.historyLimit),
                 scoreDeltaWarnThreshold: normalizedInt(scoreDeltaWarnThreshold, fallback: Policy.default.scoreDeltaWarnThreshold),
                 combinedAdvisoryWarnThreshold: normalizedInt(combinedAdvisoryWarnThreshold, fallback: Policy.default.combinedAdvisoryWarnThreshold),
-                logIntervalSeconds: normalizedTime(logIntervalSeconds, fallback: Policy.default.logIntervalSeconds)
+                logIntervalSeconds: normalizedTime(logIntervalSeconds, fallback: Policy.default.logIntervalSeconds),
+                staleDomainSeconds: normalizedTime(staleDomainSeconds, fallback: Policy.default.staleDomainSeconds),
+                summaryLogEveryRecords: normalizedInt(summaryLogEveryRecords, fallback: Policy.default.summaryLogEveryRecords)
             ).normalized
         }
 
@@ -111,6 +121,7 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
     private var policy: Policy = .default
     private var isConfigured = false
     private var lastCrossDomainLogAt: Date?
+    private var recordCount = 0
 
     func configureIfNeeded(logger: Logger) {
         guard isConfigured == false else {
@@ -210,6 +221,7 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
             compactDescription: compactDescription
         )
         recordsByDomain[domain] = record
+        recordCount += 1
 
         let snapshot = CrossDomainSnapshot(
             timestamp: now,
@@ -218,6 +230,7 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
         )
         appendHistory(snapshot)
         logCrossDomainSnapshotIfNeeded(snapshot, logger: logger)
+        logCoordinatorSummaryIfNeeded(snapshot: snapshot, logger: logger)
     }
 
     private func appendHistory(_ snapshot: CrossDomainSnapshot) {
@@ -246,6 +259,9 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
         metadata["rate_limit_middleware_diag_policy_score_delta_warn_threshold"] = .string(String(policy.scoreDeltaWarnThreshold))
         metadata["rate_limit_middleware_diag_policy_combined_advisory_warn_threshold"] = .string(String(policy.combinedAdvisoryWarnThreshold))
         metadata["rate_limit_middleware_diag_policy_log_interval_seconds"] = .string(String(Int(policy.logIntervalSeconds)))
+        metadata["rate_limit_middleware_diag_policy_stale_domain_seconds"] = .string(String(Int(policy.staleDomainSeconds)))
+        metadata["rate_limit_middleware_diag_policy_summary_log_every_records"] = .string(String(policy.summaryLogEveryRecords))
+        metadata["rate_limit_middleware_diag_stale_domains"] = .string(staleDomainLabels(now: snapshot.timestamp).joined(separator: ","))
 
         let level = crossDomainSeverity(snapshot)
         switch level {
@@ -269,6 +285,10 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
     }
 
     private func crossDomainSeverity(_ snapshot: CrossDomainSnapshot) -> Logger.Level {
+        if staleDomainLabels(now: snapshot.timestamp).isEmpty == false {
+            return .warning
+        }
+
         if snapshot.scoreDelta >= policy.scoreDeltaWarnThreshold {
             return .warning
         }
@@ -311,8 +331,42 @@ actor RateLimitMiddlewareDiagnosticsCoordinator {
                 "rate_limit_middleware_diag_policy_history_limit": .string(String(policy.historyLimit)),
                 "rate_limit_middleware_diag_policy_score_delta_warn_threshold": .string(String(policy.scoreDeltaWarnThreshold)),
                 "rate_limit_middleware_diag_policy_combined_advisory_warn_threshold": .string(String(policy.combinedAdvisoryWarnThreshold)),
-                "rate_limit_middleware_diag_policy_log_interval_seconds": .string(String(Int(policy.logIntervalSeconds)))
+                "rate_limit_middleware_diag_policy_log_interval_seconds": .string(String(Int(policy.logIntervalSeconds))),
+                "rate_limit_middleware_diag_policy_stale_domain_seconds": .string(String(Int(policy.staleDomainSeconds))),
+                "rate_limit_middleware_diag_policy_summary_log_every_records": .string(String(policy.summaryLogEveryRecords))
             ]
+        )
+    }
+
+    private func staleDomainLabels(now: Date) -> [String] {
+        Domain.allCases.compactMap { domain in
+            guard let record = recordsByDomain[domain] else {
+                return domain.rawValue
+            }
+            let age = now.timeIntervalSince(record.timestamp)
+            return age >= policy.staleDomainSeconds ? domain.rawValue : nil
+        }
+    }
+
+    private func logCoordinatorSummaryIfNeeded(
+        snapshot: CrossDomainSnapshot,
+        logger: Logger
+    ) {
+        guard recordCount % policy.summaryLogEveryRecords == 0 else {
+            return
+        }
+
+        var metadata = snapshot.metadata
+        let summary = crossDomainSummary()
+        for (key, value) in summary {
+            metadata[key] = .string(value)
+        }
+        metadata["rate_limit_middleware_diag_summary_record_count"] = .string(String(recordCount))
+        metadata["rate_limit_middleware_diag_summary_stale_domains"] = .string(staleDomainLabels(now: snapshot.timestamp).joined(separator: ","))
+
+        logger.notice(
+            "Rate-limit middleware diagnostics coordinator summary",
+            metadata: metadata
         )
     }
 }
