@@ -35,7 +35,7 @@ enum Entrypoint {
                         "Database role is missing. Set DATABASE_USERNAME to an existing PostgreSQL role or create the role before running migrations.",
                         metadata: [
                             "hint": "create role and db: createuser --pwprompt <role> && createdb -O <role> <database>",
-                            "database_username": .string(Environment.get("DATABASE_USERNAME") ?? "muses")
+                            "database_username": .string(Environment.get("DATABASE_USERNAME") ?? "admin")
                         ]
                     )
                 }
