@@ -77,8 +77,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | unstarted |
-| D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | unstarted |
+| D14 | `server/Sources/MusesServer/Modules/Auth/Models/Session.swift` | Capture trusted device/session metadata fields. | finished |
+| D14 | `server/Sources/MusesServer/Modules/Auth/DTOs/SessionManagementDTOs.swift` | Expose sanitized session metadata in API. | finished |
 | D15 | `server/Sources/MusesServer/Modules/Auth/Domain/AuthPolicy.swift` | Add idle + absolute session lifetime policy values. | finished |
 | D15 | `server/Sources/MusesServer/Modules/Auth/Services/SessionSecurityService.swift` | Enforce layered lifetime rules in refresh path. | finished |
 | D15 | `server/Tests/MusesServerTests/SOC2/AuthPolicyTests.swift` | Validate expiration, clock-skew, and absolute-family-lifetime policy boundaries. | finished |
@@ -86,10 +86,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D14**.
-- Next coding target: **D14 session metadata model + DTO sanitization completion**.
+- Active deliverable: **D4 test-closure follow-up (requires explicit test-work approval)**.
+- Next coding target: **D4 `JWTManagerTests.swift` rotation-boundary closure when explicitly approved**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D4/D15 closed and avoid test-file additions unless explicitly requested.
+- Execution note: closure-first: keep D3/D14/D15 closed; do not modify test files unless explicitly requested.
+
+## Round signal updates (2026-04-14, D14 session metadata + sanitized DTO closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D4 explicit test-file closure work remains unstarted pending user approval. | This round intentionally avoided test-file modifications and focused on D14 production code files/migration only. |
+| in_progress | D4 test row remains in progress as the remaining unfinished auth-hardening item. | Current objective now points to D4 test closure follow-up gated on explicit approval. |
+| finished | D14 session metadata persistence and safe DTO projection are now closed in production code. | Added session metadata schema columns for trusted device/client context + hashed network fingerprints, persisted metadata capture in session issue/refresh upsert paths, and exposed only sanitized device/client metadata in session-management DTO responses (no raw IP/user-agent leakage). This round changed session model/storage and response projection to satisfy deliverable D14 acceptance criteria for metadata capture and sanitized exposure. |
+
+### Non-breakage proof checklist (2026-04-14, D14 session metadata + sanitized DTO closure pass)
+
+- [x] Existing session revoke/list/refresh route names and request DTO contracts were not changed.
+- [x] Raw IP and raw user-agent values are not exposed in DTO responses; only hashed values are persisted server-side for internal correlation.
+- [x] Auth/public route-group registration and JWT verification logic were not modified in this pass.
 
 ## Round signal updates (2026-04-14, D15 lifetime-enforcement closure pass)
 

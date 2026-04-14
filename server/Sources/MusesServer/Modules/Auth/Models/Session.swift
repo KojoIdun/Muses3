@@ -38,6 +38,26 @@ final class Session: Model {
     @OptionalField(key: "last_seen_at")
     var lastSeenAt: Date?
 
+    /// User-provided device name label (sanitized/truncated server-side).
+    @OptionalField(key: "device_name")
+    var deviceName: String?
+
+    /// Client platform identifier (for example: ios, android, web).
+    @OptionalField(key: "client_platform")
+    var clientPlatform: String?
+
+    /// Client app version string.
+    @OptionalField(key: "client_version")
+    var clientVersion: String?
+
+    /// Hashed remote IP for anomaly correlation without raw IP storage.
+    @OptionalField(key: "last_ip_hash")
+    var lastIPHash: String?
+
+    /// Hashed user-agent fingerprint for anomaly correlation.
+    @OptionalField(key: "last_user_agent_hash")
+    var lastUserAgentHash: String?
+
     /// Creation timestamp.
     @Timestamp(key: "created_at", on: .create)
     var createdAt: Date?
@@ -53,7 +73,12 @@ final class Session: Model {
         expiresAt: Date, // Required: server-defined expiry time
         revokedAt: Date? = nil,
         revokedReason: String? = nil,
-        lastSeenAt: Date? = nil
+        lastSeenAt: Date? = nil,
+        deviceName: String? = nil,
+        clientPlatform: String? = nil,
+        clientVersion: String? = nil,
+        lastIPHash: String? = nil,
+        lastUserAgentHash: String? = nil
     ) {
         self.id = id // Assign provided ID (or nil) for Fluent lifecycle
         self.$user.id = userID // Set parent relation foreign key without needing the full User loaded
@@ -62,6 +87,11 @@ final class Session: Model {
         self.revokedAt = revokedAt
         self.revokedReason = revokedReason
         self.lastSeenAt = lastSeenAt
+        self.deviceName = deviceName
+        self.clientPlatform = clientPlatform
+        self.clientVersion = clientVersion
+        self.lastIPHash = lastIPHash
+        self.lastUserAgentHash = lastUserAgentHash
     }
 }
 
