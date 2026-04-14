@@ -57,8 +57,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 | ID | File | Action | Status |
 |---|---|---|---|
-| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | unstarted |
-| D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | unstarted |
+| D8 | `ios-app/Muses3/Application/Session/Services/SessionBootstrapService.swift` | Add launch restore/revalidate flow. | finished |
+| D8 | `ios-app/Muses3/Muses3App.swift` | Call bootstrap before final root routing. | finished |
 | D9 | `ios-app/Muses3/Infrastructure/Networking/Auth/VaporAPIClient+PrivatePipeline.swift` | Centralized 401 handling + single-flight refresh. | unstarted |
 | D9 | `ios-app/Muses3/Application/Session/Services/SessionManager.swift` | Add forced signout path on refresh failure. | unstarted |
 | D10 | `ios-app/Muses3/Application/Lifecycle/AppLifecycleManager.swift` | Implement foreground/background auth orchestration. | unstarted |
@@ -86,10 +86,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D8**.
-- Next coding target: **D8 launch restore/revalidate flow (`SessionBootstrapService.swift`)**.
+- Active deliverable: **D9**.
+- Next coding target: **D9 centralized 401 handling + single-flight refresh pipeline**.
 - Constraint: keep this round at **≤200 LOC**.
-- Execution note: closure-first: keep D3/D4/D14/D15 closed while beginning Phase 2 iOS auth cutover.
+- Execution note: closure-first: keep D3/D4/D8/D14/D15 closed while moving to D9.
+
+## Round signal updates (2026-04-14, D8 launch bootstrap restore/revalidate closure pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D9 private networking pipeline work remains unstarted for this pass. | This round only implemented D8 bootstrap service + app launch integration and did not modify private 401/refresh pipeline files. |
+| in_progress | D9 is now the active in-progress deliverable after D8 closure. | Current objective now points to centralized 401 handling and single-flight refresh behavior. |
+| finished | D8 restore/revalidate flow is now implemented and wired at app launch. | Added `SessionBootstrapService` to restore/clear runtime auth state from persisted token + session snapshot with telemetry outcomes, and invoked bootstrap once during app launch task in `Muses3App` before normal root routing settles. This round changed launch-time session restoration wiring to satisfy deliverable D8 acceptance criteria for bootstrap restore/revalidate flow. |
+
+### Non-breakage proof checklist (2026-04-14, D8 launch bootstrap restore/revalidate closure pass)
+
+- [x] Existing login/verification session-start paths in `SessionManager` were not modified.
+- [x] Bootstrap flow only restores when both token and non-expired persisted snapshot exist; otherwise it clears stale auth state.
+- [x] Server-side auth middleware/routes/JWT behavior were not modified in this iOS-only pass.
 
 ## Round signal updates (2026-04-14, D4 JWTManagerTests closure pass)
 
