@@ -236,8 +236,8 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             return response
         }
 
-        let subjectDescriptor = rateLimitSubject(for: req)
-        let subject = subjectDescriptor.normalized
+        let normalizedSubject = rateLimitSubject(for: req)
+        let subject = normalizedSubject
         let method = req.method.string.uppercased()
         let bucket = AuthRateLimitDebug.BucketDescriptor(
             subject: subject,
@@ -269,7 +269,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 policyIsPrefix: selection.isPrefixRule,
                 maxRequests: policy.maxRequests,
                 windowSeconds: policy.windowSeconds,
-                subjectMetadata: subjectDescriptor.metadata,
+                subjectMetadata: nil,
                 modeLabel: bucket.modeLabel.rawValue,
                 bucketFingerprint: bucket.fingerprint,
                 telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
@@ -305,7 +305,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             policyIsPrefix: selection.isPrefixRule,
             maxRequests: policy.maxRequests,
             windowSeconds: policy.windowSeconds,
-            subjectMetadata: subjectDescriptor.metadata,
+            subjectMetadata: nil,
             modeLabel: bucket.modeLabel.rawValue,
             bucketFingerprint: bucket.fingerprint,
             telemetryMode: AppConfig.Auth.RateLimit.telemetryMode
@@ -332,7 +332,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         return response
     }
 
-    private func rateLimitSubject(for req: Request) -> (normalized: String, metadata: [String: String]) {
+    private func rateLimitSubject(for req: Request) -> String {
         let rawSubject: String
         switch AppConfig.Auth.RateLimit.subjectMode {
         case .remoteOnly:
@@ -346,11 +346,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
             }
             rawSubject = req.remoteAddress?.ipAddress ?? "unknown"
         }
-        let observed = RateLimitSubjectDiagnostics.observeAuthSubject(rawSubject)
-        return (
-            normalized: observed.normalized,
-            metadata: observed.observation.metadata(namespace: "auth")
-        )
+        return RateLimitSubjectNormalizer.normalizeAuthSubject(rawSubject).normalized
     }
 
 
@@ -548,33 +544,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
     private func emitPolicyDiagnostics() {
         RateLimitConfigurationGuardrails.logAuth(logger: diagnosticsLogger)
-        RateLimitRuntimeSafeguardsReporter.logAuthStartup(logger: diagnosticsLogger)
-        RateLimitMiddlewareDiagnosticsBootstrap.configureCoordinatorIfNeeded(logger: diagnosticsLogger)
-        let snapshot = runtimeDiagnosticsSnapshot()
-        AuthRateLimitMiddlewareDiagnosticsReporter.logRuntimeSnapshot(
-            snapshot: snapshot,
-            logger: diagnosticsLogger
-        )
-        Task {
-            await RateLimitMiddlewareDiagnosticsBootstrap.logStartupContract(
-                auth: snapshot,
-                global: nil,
-                logger: diagnosticsLogger
-            )
-        }
-
-        if let resolver = policyResolverDiagnosticsSource {
-            RateLimitPolicyDiagnosticsReporter.logAuthStartupWithOverrides(
-                logger: diagnosticsLogger,
-                resolver: resolver,
-                configuredCount: policyDiagnostics.configuredCount,
-                parsedCount: policyDiagnostics.parsedCount,
-                duplicateCount: policyDiagnostics.duplicateCount,
-                exactCount: policyDiagnostics.exactCount,
-                prefixCount: policyDiagnostics.prefixCount,
-                methodQualifiedCount: policyDiagnostics.methodQualifiedCount,
-                anyMethodCount: policyDiagnostics.anyMethodCount
-            )
+        if policyResolverDiagnosticsSource != nil {
             return
         }
 

@@ -135,8 +135,8 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             return response
         }
 
-        let subjectDescriptor = rateLimitSubject(for: request)
-        let subject = subjectDescriptor.normalized
+        let normalizedSubject = rateLimitSubject(for: request)
+        let subject = normalizedSubject
         let bucket = GlobalRateLimitDebug.BucketDescriptor(
             subject: subject,
             path: normalizedPath,
@@ -164,7 +164,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
                 subjectMode: AppConfig.RateLimit.subjectMode,
                 limit: selection.policy.limit,
                 windowSeconds: selection.policy.windowSeconds,
-                subjectMetadata: subjectDescriptor.metadata,
+                subjectMetadata: nil,
                 modeLabel: "subject_only",
                 bucketFingerprint: bucket.fingerprint,
                 telemetryMode: AppConfig.RateLimit.telemetryMode
@@ -206,7 +206,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             subjectMode: AppConfig.RateLimit.subjectMode,
             limit: selection.policy.limit,
             windowSeconds: selection.policy.windowSeconds,
-            subjectMetadata: subjectDescriptor.metadata,
+            subjectMetadata: nil,
             modeLabel: "subject_only",
             bucketFingerprint: bucket.fingerprint,
             telemetryMode: AppConfig.RateLimit.telemetryMode
@@ -234,7 +234,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
         RateLimitPathMatcher.isExempt(path: path, patterns: exemptPatterns)
     }
 
-    private func rateLimitSubject(for request: Request) -> (normalized: String, metadata: [String: String]) {
+    private func rateLimitSubject(for request: Request) -> String {
         let rawSubject: String
         switch AppConfig.RateLimit.subjectMode {
         case .actorThenForwarded:
@@ -272,11 +272,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
             }
             rawSubject = "anon:unknown"
         }
-        let observed = RateLimitSubjectDiagnostics.observeGlobalSubject(rawSubject)
-        return (
-            normalized: observed.normalized,
-            metadata: observed.observation.metadata(namespace: "global")
-        )
+        return RateLimitSubjectNormalizer.normalizeGlobalSubject(rawSubject).normalized
     }
 
     private func trustedForwardedIP(from request: Request) -> String? {
@@ -292,25 +288,6 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
 
     private func emitPolicyDiagnostics() {
         RateLimitConfigurationGuardrails.logGlobal(logger: diagnosticsLogger)
-        RateLimitMiddlewareDiagnosticsBootstrap.configureCoordinatorIfNeeded(logger: diagnosticsLogger)
-        let snapshot = runtimeDiagnosticsSnapshot()
-        GlobalRateLimitMiddlewareDiagnosticsReporter.logRuntimeSnapshot(
-            snapshot: snapshot,
-            logger: diagnosticsLogger
-        )
-        Task {
-            await RateLimitMiddlewareDiagnosticsBootstrap.logStartupContract(
-                auth: nil,
-                global: snapshot,
-                logger: diagnosticsLogger
-            )
-        }
-        RateLimitPolicyDiagnosticsReporter.logGlobalStartup(
-            logger: diagnosticsLogger,
-            resolver: policyResolver,
-            extra: RateLimitPathMatcher.metadata(namespace: "global", summary: exemptSummary)
-        )
-        RateLimitRuntimeSafeguardsReporter.logGlobalStartup(logger: diagnosticsLogger)
     }
 
     private func intValue(_ metadata: [String: String], key: String) -> Int {
