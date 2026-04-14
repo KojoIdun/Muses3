@@ -48,7 +48,50 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         }
     }
 
+    struct RuntimeDiagnosticsSnapshot: Equatable, Sendable {
+        let backendType: String
+        let defaultMaxRequests: Int
+        let defaultWindowSeconds: TimeInterval
+        let configuredPolicyCount: Int
+        let parsedPolicyCount: Int
+        let ignoredPolicyCount: Int
+        let duplicatePolicyCount: Int
+        let exactPolicyCount: Int
+        let prefixPolicyCount: Int
+        let methodQualifiedPolicyCount: Int
+        let anyMethodPolicyCount: Int
+        let exemptPatternTotal: Int
+        let exemptPatternAccepted: Int
+        let exemptPatternIgnored: Int
+        let emitPolicyHeaders: Bool
+        let emitBypassHeaders: Bool
+        let emitBypassReasonHeaders: Bool
+
+        var metadata: [String: String] {
+            [
+                "auth_rate_limit_backend_type": backendType,
+                "auth_rate_limit_default_max_requests": String(defaultMaxRequests),
+                "auth_rate_limit_default_window_seconds": String(Int(defaultWindowSeconds)),
+                "auth_rate_limit_policy_configured_count": String(configuredPolicyCount),
+                "auth_rate_limit_policy_parsed_count": String(parsedPolicyCount),
+                "auth_rate_limit_policy_ignored_count": String(ignoredPolicyCount),
+                "auth_rate_limit_policy_duplicate_count": String(duplicatePolicyCount),
+                "auth_rate_limit_policy_exact_count": String(exactPolicyCount),
+                "auth_rate_limit_policy_prefix_count": String(prefixPolicyCount),
+                "auth_rate_limit_policy_method_qualified_count": String(methodQualifiedPolicyCount),
+                "auth_rate_limit_policy_any_method_count": String(anyMethodPolicyCount),
+                "auth_rate_limit_exempt_paths_total": String(exemptPatternTotal),
+                "auth_rate_limit_exempt_paths_accepted": String(exemptPatternAccepted),
+                "auth_rate_limit_exempt_paths_ignored": String(exemptPatternIgnored),
+                "auth_rate_limit_emit_policy_headers": emitPolicyHeaders ? "true" : "false",
+                "auth_rate_limit_emit_bypass_headers": emitBypassHeaders ? "true" : "false",
+                "auth_rate_limit_emit_bypass_reason_headers": emitBypassReasonHeaders ? "true" : "false"
+            ]
+        }
+    }
+
     private let store: any AuthRateLimitEvaluating // Backend abstraction keeps in-memory behavior while enabling Redis migration.
+    private let storeTypeName: String
     private let maxRequests: Int // How many requests are allowed per window.
     private let windowSeconds: TimeInterval // Rolling window duration in seconds.
     private let pathPolicies: [String: Policy] // Optional per-path auth limiter overrides loaded from env.
@@ -63,6 +106,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
     init(store: any AuthRateLimitEvaluating, maxRequests: Int, windowSeconds: TimeInterval) { // Init makes policy configurable per route group.
         self.store = store // Store reference so all middleware instances can share the same limiter.
+        self.storeTypeName = String(reflecting: type(of: store))
         self.maxRequests = maxRequests // Save max request count.
         self.windowSeconds = windowSeconds // Save window duration.
         self.pathPolicies = [:]
@@ -100,6 +144,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     ) {
         let resolver = AuthRateLimitPolicyResolver(rawPolicies: Environment.get("AUTH_RATE_LIMIT_POLICIES"))
         self.store = store
+        self.storeTypeName = String(reflecting: type(of: store))
         self.maxRequests = maxRequests
         self.windowSeconds = windowSeconds
         self.pathPolicies = pathPolicies
@@ -118,6 +163,36 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         self.exemptSummary = RateLimitPathMatcher.parseSummary(configuredExemptPaths)
         self.policyPatternSummary = RateLimitMethodPatternMatcher.parseSummary(Array(pathPolicies.keys))
         self.emitPolicyDiagnostics()
+    }
+
+    func runtimeDiagnosticsSnapshot() -> RuntimeDiagnosticsSnapshot {
+        RuntimeDiagnosticsSnapshot(
+            backendType: storeTypeName,
+            defaultMaxRequests: maxRequests,
+            defaultWindowSeconds: windowSeconds,
+            configuredPolicyCount: policyDiagnostics.configuredCount,
+            parsedPolicyCount: policyDiagnostics.parsedCount,
+            ignoredPolicyCount: policyDiagnostics.ignoredCount,
+            duplicatePolicyCount: policyDiagnostics.duplicateCount,
+            exactPolicyCount: policyDiagnostics.exactCount,
+            prefixPolicyCount: policyDiagnostics.prefixCount,
+            methodQualifiedPolicyCount: policyDiagnostics.methodQualifiedCount,
+            anyMethodPolicyCount: policyDiagnostics.anyMethodCount,
+            exemptPatternTotal: exemptSummary.total,
+            exemptPatternAccepted: exemptSummary.accepted,
+            exemptPatternIgnored: exemptSummary.ignored,
+            emitPolicyHeaders: AppConfig.Auth.RateLimit.emitPolicyHeaders,
+            emitBypassHeaders: AppConfig.Auth.RateLimit.emitBypassHeaders,
+            emitBypassReasonHeaders: AppConfig.Auth.RateLimit.emitBypassReasonHeaders
+        )
+    }
+
+    func runtimeDiagnosticsMetadata() -> Logger.Metadata {
+        runtimeDiagnosticsSnapshot()
+            .metadata
+            .reduce(into: Logger.Metadata()) { metadata, entry in
+                metadata[entry.key] = .string(entry.value)
+            }
     }
 
     func respond(to req: Request, chainingTo next: any AsyncResponder) async throws -> Response { // Async signature returns Response, not EventLoopFuture.
@@ -474,6 +549,19 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
     private func emitPolicyDiagnostics() {
         RateLimitConfigurationGuardrails.logAuth(logger: diagnosticsLogger)
         RateLimitRuntimeSafeguardsReporter.logAuthStartup(logger: diagnosticsLogger)
+        RateLimitMiddlewareDiagnosticsBootstrap.configureCoordinatorIfNeeded(logger: diagnosticsLogger)
+        let snapshot = runtimeDiagnosticsSnapshot()
+        AuthRateLimitMiddlewareDiagnosticsReporter.logRuntimeSnapshot(
+            snapshot: snapshot,
+            logger: diagnosticsLogger
+        )
+        Task {
+            await RateLimitMiddlewareDiagnosticsBootstrap.logStartupContract(
+                auth: snapshot,
+                global: nil,
+                logger: diagnosticsLogger
+            )
+        }
 
         if let resolver = policyResolverDiagnosticsSource {
             RateLimitPolicyDiagnosticsReporter.logAuthStartupWithOverrides(
