@@ -292,6 +292,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
 
     private func emitPolicyDiagnostics() {
         RateLimitConfigurationGuardrails.logGlobal(logger: diagnosticsLogger)
+        RateLimitMiddlewareDiagnosticsBootstrap.configureCoordinatorIfNeeded(logger: diagnosticsLogger)
         GlobalRateLimitMiddlewareDiagnosticsReporter.logRuntimeSnapshot(
             snapshot: runtimeDiagnosticsSnapshot(),
             logger: diagnosticsLogger

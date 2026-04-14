@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 cross-domain middleware diagnostics coordination + drift visibility pass**.
+- Next coding target: **D7 cross-domain diagnostics coordinator policy controls + bounded log cadence pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 cross-domain diagnostics coordinator policy-controls pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 diagnostics-coordinator policy-control scaffolding remains unstarted. | Coordinator now supports explicit policy modeling (`history_limit`, score-delta/advisory thresholds, log interval) with environment-based normalization and startup configuration logging. |
+| in_progress | D7 remains in progress pending full rollout validation under production traffic patterns. | Core D7 deliverables are still `in_progress`; this pass hardens diagnostics control surfaces and log cadence behavior without touching request-time contracts. |
+| finished | D7 cross-domain diagnostics now have bounded retention and configurable drift-alert thresholds. | Coordinator now trims history by policy, gates cross-domain logging by configurable interval, and computes warning thresholds from normalized policy values. |
+
+### Non-breakage proof checklist (2026-04-14, D7 cross-domain diagnostics coordinator policy-controls pass)
+
+- [x] Request-time limiter decisions and response headers were not modified in this pass.
+- [x] Redis runtime command execution, script evaluation, and fallback semantics remain unchanged.
+- [x] New functionality is diagnostics-only coordinator policy/configuration logic and startup logging metadata.
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 middleware cross-domain diagnostics coordination pass)
 
