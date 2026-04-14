@@ -794,7 +794,7 @@ actor RedisRuntimeClient {
         }
     }
 
-    private func shouldRetryAcrossEndpoints(error: Error) -> Bool {
+    private func shouldRetryAcrossEndpoints(error: any Error) -> Bool {
         guard let runtimeError = error as? RedisRuntimeClientError else {
             return true
         }

@@ -567,7 +567,7 @@ enum RedisRateLimitScriptEngine {
     }
 
     private static func shouldContinueEndpointFallback(
-        _ error: Error
+        _ error: any Error
     ) -> Bool {
         guard let runtimeError = error as? RedisRuntimeClientError else {
             return true
@@ -592,7 +592,7 @@ enum RedisRateLimitScriptEngine {
     }
 
     private static func isNoScriptError(
-        _ error: Error
+        _ error: any Error
     ) -> Bool {
         guard let runtimeError = error as? RedisRuntimeClientError else {
             return false
