@@ -47,19 +47,19 @@ struct ThemeColors {
         iconButtonFill: Color,
         iconButtonStroke: Color,
         primaryActionFill: Color,
-        background: Color = .black,
-        surface: Color = Color(white: 0.1),
+        background: Color = .white,
+        surface: Color = Color(white: 0.97),
         textSecondary: Color = .black.opacity(0.58),
         textMuted: Color = .black.opacity(0.74),
-        accent: Color = .white,
-        dividerSubtle: Color = .white.opacity(0.08),
+        accent: Color = .black,
+        dividerSubtle: Color = .black.opacity(0.08),
         destructive: Color? = nil,
         success: Color = .green,
         warning: Color = .orange,
         overlay: Color = .black.opacity(0.6),
-        inputFill: Color = .white.opacity(0.04),
-        activeLine: Color = .white,
-        track: Color = .white.opacity(0.08)
+        inputFill: Color = .black.opacity(0.04),
+        activeLine: Color = .black,
+        track: Color = .black.opacity(0.16)
     ) {
         self.appBackgroundGradient = appBackgroundGradient
         self.textPrimary = textPrimary

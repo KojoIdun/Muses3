@@ -93,7 +93,7 @@ struct IndicatorStyledScrollView<Content: View>: UIViewRepresentable {
         ])
 
         let customIndicator = UIView(frame: .zero)
-        customIndicator.backgroundColor = .black
+        customIndicator.backgroundColor = .label
         customIndicator.layer.cornerRadius = 1.5
         customIndicator.isUserInteractionEnabled = false
         customIndicator.tag = 9_041

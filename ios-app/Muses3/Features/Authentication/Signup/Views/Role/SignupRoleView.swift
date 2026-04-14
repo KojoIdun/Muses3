@@ -83,11 +83,11 @@ struct LearnMoreAboutRolesView: View {
             VerticalSection(alignment: .leading, spacing: 14) {
                 Text("Learn more about roles")
                     .font(theme.typography.title)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Text("Swipe horizontally to explore each role")
                     .font(theme.typography.micro)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(theme.colors.textSecondary)
 
                 TabView(selection: $selection) {
                     ForEach(Array(wrappedCards.enumerated()), id: \.offset) { index, card in
@@ -98,7 +98,7 @@ struct LearnMoreAboutRolesView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
-                .tint(.black)
+                .tint(theme.colors.accent)
                 .onAppear {
                     selection = 1
                 }
@@ -124,7 +124,7 @@ struct LearnMoreAboutRolesView: View {
                 } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(theme.colors.textPrimary)
                         .frame(width: 42, height: 42)
                         .background(.ultraThinMaterial, in: Circle())
                 }
@@ -146,13 +146,13 @@ private struct RoleInfoCardView: View {
                 Text(role.rawValue)
                     .font(theme.typography.button)
                     .bold()
-                    .foregroundStyle(.black)
+                    .foregroundStyle(theme.colors.textPrimary)
 
                 Divider()
 
                 Text(role.description)
                     .font(theme.typography.body)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(theme.colors.textPrimary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity)
@@ -160,7 +160,7 @@ private struct RoleInfoCardView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.black.opacity(0.16))
+                .fill(theme.colors.glassSurface)
         )
     }
 }

@@ -15,6 +15,8 @@ struct SignupDisplayNameView: View {
     @Environment(\.theme) private var theme
     @State private var isDisplayNameFocused = false
 
+    private var uiTextColor: UIColor { UIColor(theme.colors.textPrimary) }
+
     var body: some View {
         ScreenContainer {
             CenteredStack(spacing: 24) {
@@ -39,6 +41,7 @@ struct SignupDisplayNameView: View {
                                     set: { presenter.updateDisplayNameInput($0) }
                                 ),
                                 placeholder: "",
+                                textColor: uiTextColor,
                                 maximumLength: SignupInputPolicy.maximumDisplayNameLength,
                                 onFocusChanged: { isFocused in
                                     isDisplayNameFocused = isFocused
@@ -93,6 +96,7 @@ struct SignupDisplayNameView: View {
 private struct SignupDisplayNameInputField: UIViewRepresentable {
     @Binding var text: String
     let placeholder: String
+    let textColor: UIColor
     let maximumLength: Int
     let onFocusChanged: ((Bool) -> Void)?
     let onLimitExceeded: () -> Void
@@ -112,11 +116,11 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
         textField.placeholder = placeholder
         textField.attributedPlaceholder = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: UIColor.black]
+            attributes: [.foregroundColor: textColor.withAlphaComponent(0.4)]
         )
         textField.text = text
-        textField.textColor = .black
-        textField.tintColor = .black
+        textField.textColor = textColor
+        textField.tintColor = textColor
         textField.autocorrectionType = .no
         textField.autocapitalizationType = .words
         textField.spellCheckingType = .no
@@ -132,9 +136,11 @@ private struct SignupDisplayNameInputField: UIViewRepresentable {
             uiView.text = text
             context.coordinator.endProgrammaticSync()
         }
+        uiView.textColor = textColor
+        uiView.tintColor = textColor
         uiView.attributedPlaceholder = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: UIColor.black]
+            attributes: [.foregroundColor: textColor.withAlphaComponent(0.4)]
         )
     }
 

@@ -43,6 +43,7 @@ struct EmailVerificationView: View {
     // MARK: View Body
 
     var body: some View {
+        ScreenContainer {
         VStack(spacing: 24) {
 
             // MARK: Title
@@ -136,5 +137,6 @@ struct EmailVerificationView: View {
         .onAppear {
             presenter.onScreenEntered()
         }
+        } // ScreenContainer
     }
 }

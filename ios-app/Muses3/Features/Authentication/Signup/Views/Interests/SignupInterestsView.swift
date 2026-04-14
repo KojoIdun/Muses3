@@ -31,7 +31,7 @@ struct SignupInterestsView: View {
     private var title: some View {
         Text("Select your Fashion Interests\n(Up to 10)")
             .font(theme.typography.title)
-            .foregroundColor(.black)
+            .foregroundColor(theme.colors.textPrimary)
             .padding(.top, 50)
             .frame(maxWidth: .infinity)
     }
@@ -46,8 +46,7 @@ struct SignupInterestsView: View {
     private var leftCategoryPane: some View {
         GlassListContainer(
             width: theme.spacing.sidePanelWidth,
-            showsIndicators: true,
-            indicatorStyle: .black
+            showsIndicators: true
         ) {
             LazyVStack(spacing: theme.spacing.sidePanelRowSpacing) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
