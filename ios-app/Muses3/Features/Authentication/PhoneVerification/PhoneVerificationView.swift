@@ -43,6 +43,8 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
     // MARK: - Body
 
     var body: some View { // Declarative SwiftUI body describing the phone verification screen.
+        ScreenContainer {
+        CenteredStack { // Centers content vertically, consistent with other auth screens.
         VStack(spacing: 24) { // Vertical layout keeps the flow simple and aligned with the matching email verification screen.
 
             Text("Verify Your Phone") // Title communicates the purpose of this step clearly.
@@ -114,9 +116,10 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                 .disabled(presenter.isLoading) // Prevent resend while a verification request is currently active.
             }
         }
-        .padding() // Outer padding keeps content comfortably spaced from the screen edges.
         .onAppear {
             presenter.onScreenEntered()
         }
+        } // CenteredStack
+        } // ScreenContainer
     }
 }

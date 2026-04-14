@@ -17,6 +17,8 @@ struct VerificationMethodSelectionView: View {
     }
 
     var body: some View {
+        ScreenContainer {
+        CenteredStack {
         VStack(spacing: 32) {
 
             Text("Verify Your Account")
@@ -49,9 +51,10 @@ struct VerificationMethodSelectionView: View {
                     .foregroundColor(theme.colors.destructive)
             }
         }
-        .padding()
         .onAppear {
             presenter.onScreenEntered()
         }
+        } // CenteredStack
+        } // ScreenContainer
     }
 }

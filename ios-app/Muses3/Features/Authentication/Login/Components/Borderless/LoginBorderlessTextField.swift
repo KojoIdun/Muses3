@@ -91,6 +91,8 @@ struct LoginBorderlessPasswordField: View {
 /// match the borderless design language used elsewhere in the app.
 private struct LoginBorderlessFieldChrome<Content: View>: View {
 
+    @Environment(\.theme) private var theme
+
     let placeholder: String
     let textIsEmpty: Bool
     let isFocused: Bool
@@ -101,7 +103,7 @@ private struct LoginBorderlessFieldChrome<Content: View>: View {
             ZStack(alignment: .leading) {
                 if textIsEmpty {
                     Text(placeholder)
-                        .foregroundColor(isFocused ? Color(white: 0.6) : Color(white: 0.75))
+                        .foregroundColor(isFocused ? theme.colors.textSecondary : theme.colors.textSecondary.opacity(0.55))
                         .font(.system(size: isFocused ? 17 : 16))
                         .animation(.easeInOut(duration: 0.2), value: isFocused)
                 }
@@ -111,7 +113,7 @@ private struct LoginBorderlessFieldChrome<Content: View>: View {
             .padding(.bottom, 10)
 
             Rectangle()
-                .fill(isFocused ? Color.black : Color(white: 0.82))
+                .fill(isFocused ? theme.colors.activeLine : theme.colors.track)
                 .frame(height: isFocused ? 2 : 1)
                 .animation(.easeInOut(duration: 0.25), value: isFocused)
         }

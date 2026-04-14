@@ -43,6 +43,8 @@ struct EmailVerificationView: View {
     // MARK: View Body
 
     var body: some View {
+        ScreenContainer {
+        CenteredStack {
         VStack(spacing: 24) {
 
             // MARK: Title
@@ -132,9 +134,10 @@ struct EmailVerificationView: View {
                 .disabled(presenter.isLoading) // Prevent resend taps during active verification work.
             }
         }
-        .padding()
         .onAppear {
             presenter.onScreenEntered()
         }
+        } // CenteredStack
+        } // ScreenContainer
     }
 }
