@@ -50,8 +50,8 @@ Signal states: `unstarted` | `in_progress` | `finished`
 | D6 | `server/Tests/MusesServerTests/SOC2/AuthControllerRouteProtectionTests.swift` | Validate `/auth/logout` remains protected and refresh decode failures stay `400`. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/LogoutRefreshFamilyCoverageTests.swift` | Validate logout revokes refresh-family rows without cross-user side effects. | finished |
 | D6 | `server/Tests/MusesServerTests/SOC2/SessionSecurityServiceTests.swift` | Cover refresh/log-out boundary behavior (empty token, no token, whitespace). | finished |
-| D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | in_progress |
-| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies + backend wiring. | in_progress |
+| D7 | `server/Sources/MusesServer/Core/Security/RateLimiter.swift` | Replace in-memory path with Redis-backed limiter. | finished |
+| D7 | `server/Sources/MusesServer/Middleware/AuthRateLimitMiddleware.swift` | Apply per-endpoint auth policies + backend wiring. | finished |
 
 ## Phase 2 — iOS auth core cutover
 
@@ -86,10 +86,25 @@ Signal states: `unstarted` | `in_progress` | `finished`
 
 ## Current round objective
 
-- Active deliverable: **D7**.
-- Next coding target: **D7 core Redis script-engine endpoint-fallback execution trace pass**.
+- Active deliverable: **D4**.
+- Next coding target: **D4 JWTManager key-rotation closure pass**.
 - Constraint: keep this round at **200+ LOC**.
 - Execution note: system-code only (no test-file additions) and preserve request-time limiter behavior.
+
+## Round signal updates (2026-04-14, D7 closure + D4 forward-plan reset pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | D4 key-rotation closure tasks remain unstarted for this pass. | This round focused on plan/rules realignment and deliverable-status correction rather than JWT key-rotation code changes. |
+| in_progress | D4 is now the active in-progress deliverable for next execution rounds. | Current objective now points at D4 JWTManager key-rotation closure and D7 is no longer kept active. |
+| finished | D7 core checklist rows are now closed as finished based on implemented Redis wiring and middleware backend integration. | Updated D7 phase table statuses from `in_progress` to `finished` and published explicit anti-drift rules to prevent reopening completed deliverables. |
+
+### Non-breakage proof checklist (2026-04-14, D7 closure + D4 forward-plan reset pass)
+
+- [x] No request-time auth/global limiter behavior or response headers were modified in this planning/rules pass.
+- [x] No Redis runtime command execution or fallback semantics were changed in this pass.
+- [x] Changes are checklist/rules governance only (deliverable status correction and execution-guardrails document).
+- [x] This round follows direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 core Redis script-engine endpoint-fallback execution trace pass)
 
