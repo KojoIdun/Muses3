@@ -581,10 +581,10 @@ enum GlobalRateLimiter {
         return await store.evaluate(key: key, limit: limit, windowSeconds: window, now: now)
     }
 
-    static func rateLimitHeaders(for decision: RateLimitDecision) -> HTTPHeaders {
-        var headers = HTTPHeaders()
-        headers.replaceOrAdd(name: "X-RateLimit-Remaining", value: String(decision.remaining))
-        headers.replaceOrAdd(name: "X-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
-        return headers
+    static func rateLimitHeaders(for decision: RateLimitDecision) -> [(name: String, value: String)] {
+        [
+            (name: "X-RateLimit-Remaining", value: String(decision.remaining)),
+            (name: "X-RateLimit-Reset", value: String(Int(decision.resetAt.timeIntervalSince1970)))
+        ]
     }
 }

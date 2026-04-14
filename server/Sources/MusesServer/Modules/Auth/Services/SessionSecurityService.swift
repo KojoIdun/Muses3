@@ -410,7 +410,7 @@ enum SessionSecurityService {
 
         try await upsertActiveSessionActivity(
             userID: activeMatch.$user.id,
-            sessionID: rotated.id,
+            sessionID: try unwrapSessionID(rotated.recordID),
             req: req,
             now: now,
             reason: sessionRefreshReason

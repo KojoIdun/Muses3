@@ -88,7 +88,7 @@ struct GlobalRateLimitMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         let limiterEnabled = AppConfig.RateLimit.enabled
         let normalizedPath = RateLimitPathMatcher.normalizePath(request.url.path)
-        let method = request.method.string.uppercased()
+        let method = request.method.rawValue.uppercased()
         let exemptPath = isExempt(path: normalizedPath)
         let selection = policyResolver.selection(
             path: normalizedPath,

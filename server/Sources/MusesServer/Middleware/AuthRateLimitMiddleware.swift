@@ -13,7 +13,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
         let windowSeconds: TimeInterval
     }
 
-    private enum PolicySelection: Equatable, Sendable {
+    fileprivate enum PolicySelection: Equatable, Sendable {
         case exact(path: String, policy: Policy)
         case prefix(path: String, policy: Policy)
         case `default`(policy: Policy)
@@ -207,7 +207,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
                 on: req,
                 decision: .exempt,
                 normalizedPath: normalizedPath,
-                method: req.method.string.uppercased(),
+                method: req.method.rawValue.uppercased(),
                 policySource: "exempt",
                 policyMatchPath: normalizedPath,
                 policyMatchMethod: "any",
@@ -238,7 +238,7 @@ struct AuthRateLimitMiddleware: AsyncMiddleware { // AsyncMiddleware is the corr
 
         let normalizedSubject = rateLimitSubject(for: req)
         let subject = normalizedSubject
-        let method = req.method.string.uppercased()
+        let method = req.method.rawValue.uppercased()
         let bucket = AuthRateLimitDebug.BucketDescriptor(
             subject: subject,
             method: method,
