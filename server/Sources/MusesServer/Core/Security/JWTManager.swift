@@ -48,6 +48,7 @@ enum JWTManager {
 
     enum ValidationError: Error {
         case malformedToken
+        case missingKeyID
         case unsupportedAlgorithm
         case unsupportedType
         case invalidKeyID
@@ -173,7 +174,7 @@ enum JWTManager {
         }
 
         switch validationError {
-        case .malformedToken, .unsupportedAlgorithm, .unsupportedType, .invalidKeyID, .unknownKeyID, .signatureMismatch:
+        case .malformedToken, .missingKeyID, .unsupportedAlgorithm, .unsupportedType, .invalidKeyID, .unknownKeyID, .signatureMismatch:
             return .tokenIntegrity
         case .invalidSubject, .invalidSession, .invalidVersion, .invalidScope, .issuerMismatch, .audienceMismatch:
             return .tokenClaims
@@ -192,6 +193,8 @@ enum JWTManager {
         switch validationError {
         case .malformedToken:
             return "malformed_token"
+        case .missingKeyID:
+            return "missing_key_id"
         case .unsupportedAlgorithm:
             return "unsupported_algorithm"
         case .unsupportedType:
@@ -327,7 +330,7 @@ enum JWTManager {
         config: Configuration
     ) throws -> String {
         guard let kid = normalizedKeyID(header.kid) else {
-            return config.signingSecret
+            throw ValidationError.missingKeyID
         }
         guard isKeyIDValid(kid) else {
             throw ValidationError.invalidKeyID
@@ -385,7 +388,10 @@ enum JWTManager {
             throw ValidationError.unsupportedType
         }
 
-        if let kid = normalizedKeyID(header.kid), isKeyIDValid(kid) == false {
+        guard let kid = normalizedKeyID(header.kid) else {
+            throw ValidationError.missingKeyID
+        }
+        if isKeyIDValid(kid) == false {
             throw ValidationError.invalidKeyID
         }
     }
@@ -430,6 +436,10 @@ enum JWTManager {
         guard activeSecret.isEmpty == false else {
             throw ValidationError.invalidSigningSecret
         }
+        let activeKeyID = config.signingKeyID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard activeKeyID.isEmpty == false, isKeyIDValid(activeKeyID) else {
+            throw ValidationError.invalidKeyID
+        }
 
         var normalizedPrevious: [String: String] = [:]
         for (rawKeyID, rawSecret) in config.previousSecretsByKeyID {
@@ -441,7 +451,7 @@ enum JWTManager {
             guard secret.isEmpty == false else {
                 throw ValidationError.invalidPreviousSigningSecret
             }
-            if keyID == config.signingKeyID {
+            if keyID == activeKeyID {
                 continue
             }
             normalizedPrevious[keyID] = secret
@@ -452,7 +462,7 @@ enum JWTManager {
             audience: config.audience,
             accessTokenTTLSeconds: config.accessTokenTTLSeconds,
             signingSecret: activeSecret,
-            signingKeyID: config.signingKeyID,
+            signingKeyID: activeKeyID,
             previousSecretsByKeyID: normalizedPrevious
         )
     }
