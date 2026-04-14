@@ -430,7 +430,7 @@ enum RedisRateLimitScriptEngine {
                     endpoints: [pair.endpoint],
                     maxAttemptsPerEndpoint: maxAttemptsPerEndpoint
                 )
-                let summary = runtimeClient.commandAttemptSummary(commandResult)
+                let summary = await runtimeClient.commandAttemptSummary(commandResult)
                 traceBuilder.appendAttempt(
                     endpoint: pair.endpoint,
                     command: "EVALSHA",
@@ -535,7 +535,7 @@ enum RedisRateLimitScriptEngine {
         throw RedisRuntimeClientError.connectionFailed("script_eval_fallback_failed")
     }
 
-    static func scriptCacheStats() async -> ScriptSHARegistry.Stats {
+    private static func scriptCacheStats() async -> ScriptSHARegistry.Stats {
         await scriptRegistry.snapshot()
     }
 

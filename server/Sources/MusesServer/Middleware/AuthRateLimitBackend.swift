@@ -24,25 +24,6 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     let healthMonitorStartupDelaySeconds: TimeInterval
     let healthMonitorIntervalJitterRatio: Double
     let healthMonitorTransitionHistoryLimit: Int
-    let governanceTrackerEnabled: Bool
-    let governanceDecisionHistoryLimit: Int
-    let governanceDegradedEscalationThreshold: Int
-    let governanceUnhealthyEscalationThreshold: Int
-    let governanceEscalationCooldownSeconds: TimeInterval
-    let governanceSummaryLogIntervalSeconds: TimeInterval
-    let governanceTransitionHistoryLimit: Int
-    let governanceDomainSummaryLogIntervalSeconds: TimeInterval
-    let governanceStaleStateTTLSeconds: TimeInterval
-    let governanceDigestTrackerEnabled: Bool
-    let governanceDigestTrackerHistoryLimit: Int
-    let governanceDigestTrackerScoreDeltaThreshold: Int
-    let governanceDigestTrackerDomainSummaryIntervalEvents: Int
-    let governanceDigestTrackerDomainSummaryHistoryLimit: Int
-    let governanceDigestAuditEnabled: Bool
-    let governanceDigestAuditHistoryLimit: Int
-    let governanceDigestAuditCriticalOnly: Bool
-    let governanceDigestAuditSnapshotIntervalEvents: Int
-    let governanceDigestAuditTrendWindowSize: Int
 
     static let defaultKeyPrefix = "muses:auth:ratelimit"
     static let defaultConnectTimeoutSeconds: TimeInterval = 2
@@ -60,25 +41,6 @@ struct AuthRateLimitRedisConfiguration: Equatable {
     static let defaultHealthMonitorStartupDelaySeconds: TimeInterval = 1
     static let defaultHealthMonitorIntervalJitterRatio = 0.15
     static let defaultHealthMonitorTransitionHistoryLimit = 128
-    static let defaultGovernanceTrackerEnabled = true
-    static let defaultGovernanceDecisionHistoryLimit = 128
-    static let defaultGovernanceDegradedEscalationThreshold = 4
-    static let defaultGovernanceUnhealthyEscalationThreshold = 1
-    static let defaultGovernanceEscalationCooldownSeconds: TimeInterval = 30
-    static let defaultGovernanceSummaryLogIntervalSeconds: TimeInterval = 120
-    static let defaultGovernanceTransitionHistoryLimit = 128
-    static let defaultGovernanceDomainSummaryLogIntervalSeconds: TimeInterval = 180
-    static let defaultGovernanceStaleStateTTLSeconds: TimeInterval = 1_800
-    static let defaultGovernanceDigestTrackerEnabled = true
-    static let defaultGovernanceDigestTrackerHistoryLimit = 128
-    static let defaultGovernanceDigestTrackerScoreDeltaThreshold = 15
-    static let defaultGovernanceDigestTrackerDomainSummaryIntervalEvents = 20
-    static let defaultGovernanceDigestTrackerDomainSummaryHistoryLimit = 64
-    static let defaultGovernanceDigestAuditEnabled = true
-    static let defaultGovernanceDigestAuditHistoryLimit = 256
-    static let defaultGovernanceDigestAuditCriticalOnly = false
-    static let defaultGovernanceDigestAuditSnapshotIntervalEvents = 25
-    static let defaultGovernanceDigestAuditTrendWindowSize = 20
 
     static func fromEnvironment(
         redisURL: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_URL"),
@@ -97,26 +59,7 @@ struct AuthRateLimitRedisConfiguration: Equatable {
         healthMonitorUnhealthyWarnThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_UNHEALTHY_WARN_THRESHOLD"),
         healthMonitorStartupDelaySeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_STARTUP_DELAY_SECONDS"),
         healthMonitorIntervalJitterRatio: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_INTERVAL_JITTER_RATIO"),
-        healthMonitorTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_TRANSITION_HISTORY_LIMIT"),
-        governanceTrackerEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRACKER_ENABLED"),
-        governanceDecisionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DECISION_HISTORY_LIMIT"),
-        governanceDegradedEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DEGRADED_ESCALATION_THRESHOLD"),
-        governanceUnhealthyEscalationThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_UNHEALTHY_ESCALATION_THRESHOLD"),
-        governanceEscalationCooldownSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_ESCALATION_COOLDOWN_SECONDS"),
-        governanceSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_SUMMARY_LOG_INTERVAL_SECONDS"),
-        governanceTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_TRANSITION_HISTORY_LIMIT"),
-        governanceDomainSummaryLogIntervalSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DOMAIN_SUMMARY_LOG_INTERVAL_SECONDS"),
-        governanceStaleStateTTLSeconds: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_STALE_STATE_TTL_SECONDS"),
-        governanceDigestTrackerEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_ENABLED"),
-        governanceDigestTrackerHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_HISTORY_LIMIT"),
-        governanceDigestTrackerScoreDeltaThreshold: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_SCORE_DELTA_THRESHOLD"),
-        governanceDigestTrackerDomainSummaryIntervalEvents: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_INTERVAL_EVENTS"),
-        governanceDigestTrackerDomainSummaryHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_TRACKER_DOMAIN_SUMMARY_HISTORY_LIMIT"),
-        governanceDigestAuditEnabled: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_ENABLED"),
-        governanceDigestAuditHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_HISTORY_LIMIT"),
-        governanceDigestAuditCriticalOnly: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_CRITICAL_ONLY"),
-        governanceDigestAuditSnapshotIntervalEvents: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_SNAPSHOT_INTERVAL_EVENTS"),
-        governanceDigestAuditTrendWindowSize: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_GOVERNANCE_DIGEST_AUDIT_TREND_WINDOW_SIZE")
+        healthMonitorTransitionHistoryLimit: String? = Environment.get("AUTH_RATE_LIMIT_REDIS_HEALTH_MONITOR_TRANSITION_HISTORY_LIMIT")
     ) -> AuthRateLimitRedisConfiguration? {
         guard let rawURL = redisURL?.trimmingCharacters(in: .whitespacesAndNewlines), rawURL.isEmpty == false else {
             return nil
@@ -190,83 +133,6 @@ struct AuthRateLimitRedisConfiguration: Equatable {
             healthMonitorTransitionHistoryLimit: normalizedInteger(
                 healthMonitorTransitionHistoryLimit,
                 fallback: defaultHealthMonitorTransitionHistoryLimit
-            ),
-            governanceTrackerEnabled: normalizedBool(
-                governanceTrackerEnabled,
-                fallback: defaultGovernanceTrackerEnabled
-            ),
-            governanceDecisionHistoryLimit: normalizedInteger(
-                governanceDecisionHistoryLimit,
-                fallback: defaultGovernanceDecisionHistoryLimit
-            ),
-            governanceDegradedEscalationThreshold: normalizedInteger(
-                governanceDegradedEscalationThreshold,
-                fallback: defaultGovernanceDegradedEscalationThreshold
-            ),
-            governanceUnhealthyEscalationThreshold: normalizedInteger(
-                governanceUnhealthyEscalationThreshold,
-                fallback: defaultGovernanceUnhealthyEscalationThreshold
-            ),
-            governanceEscalationCooldownSeconds: normalizedTimeout(
-                governanceEscalationCooldownSeconds,
-                fallback: defaultGovernanceEscalationCooldownSeconds
-            ),
-            governanceSummaryLogIntervalSeconds: normalizedTimeout(
-                governanceSummaryLogIntervalSeconds,
-                fallback: defaultGovernanceSummaryLogIntervalSeconds
-            ),
-            governanceTransitionHistoryLimit: normalizedInteger(
-                governanceTransitionHistoryLimit,
-                fallback: defaultGovernanceTransitionHistoryLimit
-            ),
-            governanceDomainSummaryLogIntervalSeconds: normalizedTimeout(
-                governanceDomainSummaryLogIntervalSeconds,
-                fallback: defaultGovernanceDomainSummaryLogIntervalSeconds
-            ),
-            governanceStaleStateTTLSeconds: normalizedTimeout(
-                governanceStaleStateTTLSeconds,
-                fallback: defaultGovernanceStaleStateTTLSeconds
-            ),
-            governanceDigestTrackerEnabled: normalizedBool(
-                governanceDigestTrackerEnabled,
-                fallback: defaultGovernanceDigestTrackerEnabled
-            ),
-            governanceDigestTrackerHistoryLimit: normalizedInteger(
-                governanceDigestTrackerHistoryLimit,
-                fallback: defaultGovernanceDigestTrackerHistoryLimit
-            ),
-            governanceDigestTrackerScoreDeltaThreshold: normalizedInteger(
-                governanceDigestTrackerScoreDeltaThreshold,
-                fallback: defaultGovernanceDigestTrackerScoreDeltaThreshold
-            ),
-            governanceDigestTrackerDomainSummaryIntervalEvents: normalizedInteger(
-                governanceDigestTrackerDomainSummaryIntervalEvents,
-                fallback: defaultGovernanceDigestTrackerDomainSummaryIntervalEvents
-            ),
-            governanceDigestTrackerDomainSummaryHistoryLimit: normalizedInteger(
-                governanceDigestTrackerDomainSummaryHistoryLimit,
-                fallback: defaultGovernanceDigestTrackerDomainSummaryHistoryLimit
-            ),
-            governanceDigestAuditEnabled: normalizedBool(
-                governanceDigestAuditEnabled,
-                fallback: defaultGovernanceDigestAuditEnabled
-            ),
-            governanceDigestAuditHistoryLimit: normalizedInteger(
-                governanceDigestAuditHistoryLimit,
-                fallback: defaultGovernanceDigestAuditHistoryLimit
-            ),
-            governanceDigestAuditCriticalOnly: normalizedBool(
-                governanceDigestAuditCriticalOnly,
-                fallback: defaultGovernanceDigestAuditCriticalOnly
-            ),
-            governanceDigestAuditSnapshotIntervalEvents: normalizedInteger(
-                governanceDigestAuditSnapshotIntervalEvents,
-                fallback: defaultGovernanceDigestAuditSnapshotIntervalEvents,
-                allowZero: true
-            ),
-            governanceDigestAuditTrendWindowSize: normalizedInteger(
-                governanceDigestAuditTrendWindowSize,
-                fallback: defaultGovernanceDigestAuditTrendWindowSize
             )
         )
     }
@@ -405,13 +271,12 @@ enum AuthRateLimitBackendSelector {
             return fallback
         }
 
-        let diagnosticSnapshot = RedisRuntimeDiagnosticsMetadata.authSnapshot(config: config)
-        let metadata = RedisRuntimeDiagnosticsMetadata.metadataWithAdvisories(diagnosticSnapshot)
-        let shouldWarn = RedisRuntimeDiagnosticsMetadata.shouldWarnForConfiguration(diagnosticSnapshot)
-        logger.log(
-            level: shouldWarn ? .warning : .notice,
+        logger.notice(
             "AUTH rate-limit Redis backend requested; using native socket RESP adapter",
-            metadata: metadata
+            metadata: [
+                "auth_rate_limit_backend": .string("redis"),
+                "auth_rate_limit_redis_url_set": .string("true")
+            ]
         )
 
         let endpoint = try? RedisRuntimeEndpoint.parse(
@@ -433,71 +298,6 @@ enum AuthRateLimitBackendSelector {
             )
         )
 
-        Task {
-            await RedisRuntimeGovernanceTracker.shared.configure(
-                domain: .auth,
-                endpoint: endpoint,
-                policy: RedisRuntimeGovernanceTracker.Policy(
-                    enabled: config.governanceTrackerEnabled,
-                    decisionHistoryLimit: config.governanceDecisionHistoryLimit,
-                    degradedEscalationThreshold: config.governanceDegradedEscalationThreshold,
-                    unhealthyEscalationThreshold: config.governanceUnhealthyEscalationThreshold,
-                    escalationCooldownSeconds: config.governanceEscalationCooldownSeconds,
-                    summaryLogIntervalSeconds: config.governanceSummaryLogIntervalSeconds,
-                    severityTransitionHistoryLimit: config.governanceTransitionHistoryLimit,
-                    domainSummaryLogIntervalSeconds: config.governanceDomainSummaryLogIntervalSeconds,
-                    staleStateTTLSeconds: config.governanceStaleStateTTLSeconds
-                ),
-                logger: logger
-            )
-
-            await RedisRuntimeGovernanceDigestTracker.shared.configure(
-                domain: .auth,
-                endpoint: endpoint,
-                policy: RedisRuntimeGovernanceDigestTracker.Policy(
-                    enabled: config.governanceDigestTrackerEnabled,
-                    historyLimit: config.governanceDigestTrackerHistoryLimit,
-                    changeScoreDeltaThreshold: config.governanceDigestTrackerScoreDeltaThreshold,
-                    domainSummaryIntervalEvents: config.governanceDigestTrackerDomainSummaryIntervalEvents,
-                    domainSummaryHistoryLimit: config.governanceDigestTrackerDomainSummaryHistoryLimit
-                ),
-                logger: logger
-            )
-
-            await RedisRuntimeGovernanceDigestAuditTrail.shared.configure(
-                domain: .auth,
-                policy: RedisRuntimeGovernanceDigestAuditTrail.Policy(
-                    enabled: config.governanceDigestAuditEnabled,
-                    historyLimit: config.governanceDigestAuditHistoryLimit,
-                    criticalOnly: config.governanceDigestAuditCriticalOnly,
-                    snapshotIntervalEvents: config.governanceDigestAuditSnapshotIntervalEvents,
-                    trendWindowSize: config.governanceDigestAuditTrendWindowSize
-                ),
-                logger: logger
-            )
-
-            _ = await RedisRuntimeSelfTestRunner.run(
-                domain: .auth,
-                runtimeClient: runtimeClient,
-                endpoint: endpoint,
-                logger: logger
-            )
-
-            await RedisRuntimeHealthMonitor.shared.start(
-                domain: .auth,
-                endpoint: endpoint,
-                runtimeClient: runtimeClient,
-                logger: logger,
-                policy: RedisRuntimeHealthMonitor.Policy(
-                    enabled: config.healthMonitorEnabled,
-                    intervalSeconds: config.healthMonitorIntervalSeconds,
-                    unhealthyWarnThreshold: config.healthMonitorUnhealthyWarnThreshold,
-                    startupDelaySeconds: config.healthMonitorStartupDelaySeconds,
-                    intervalJitterRatio: config.healthMonitorIntervalJitterRatio,
-                    transitionHistoryLimit: config.healthMonitorTransitionHistoryLimit
-                )
-            )
-        }
 
         return RedisAuthRateLimitStore(
             endpoint: endpoint,

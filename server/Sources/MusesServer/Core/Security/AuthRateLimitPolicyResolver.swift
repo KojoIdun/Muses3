@@ -1,4 +1,5 @@
 import Foundation
+import Vapor
 
 /// Deterministic parser + matcher for auth rate-limit policy overrides.
 ///

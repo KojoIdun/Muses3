@@ -412,6 +412,10 @@ actor RedisAuthRateLimitStore: AuthRateLimitEvaluating {
         key: String,
         fallbackWindow: Int
     ) async throws -> Int {
+        guard let endpoint else {
+            return fallbackWindow
+        }
+
         let ttl = try await runtimeClient.ttl(key: key, endpoint: endpoint)
         if ttl > 0 {
             return ttl
