@@ -216,7 +216,7 @@ final class JWTManagerTests: XCTestCase {
         }
     }
 
-    func testValidateAccessTokenWithoutKidFallsBackToActiveSecret() throws {
+    func testValidateAccessTokenRejectsMissingKid() throws {
         let config = JWTManager.Configuration(
             issuer: "muses-server",
             audience: "muses-ios",
@@ -232,14 +232,17 @@ final class JWTManagerTests: XCTestCase {
             now: Date(timeIntervalSince1970: 1_700_000_000)
         )
 
-        let claims = try JWTManager.validateAccessToken(
-            token,
-            now: Date(timeIntervalSince1970: 1_700_000_001),
-            config: config
-        )
-
-        XCTAssertEqual(claims.sub, "77777777-7777-7777-7777-777777777777")
-        XCTAssertEqual(claims.scope, ["auth:legacy"])
+        XCTAssertThrowsError(
+            try JWTManager.validateAccessToken(
+                token,
+                now: Date(timeIntervalSince1970: 1_700_000_001),
+                config: config
+            )
+        ) { error in
+            guard case JWTManager.ValidationError.missingKeyID = error else {
+                return XCTFail("Expected missingKeyID, got \(error)")
+            }
+        }
     }
 
     func testIssueAccessTokenRejectsInvalidSigningKeyID() {
@@ -327,6 +330,10 @@ final class JWTManagerTests: XCTestCase {
     func testClassifyValidationFailureMapsTokenIntegrityErrors() {
         XCTAssertEqual(
             JWTManager.classifyValidationFailure(JWTManager.ValidationError.malformedToken),
+            .tokenIntegrity
+        )
+        XCTAssertEqual(
+            JWTManager.classifyValidationFailure(JWTManager.ValidationError.missingKeyID),
             .tokenIntegrity
         )
         XCTAssertEqual(
@@ -423,6 +430,7 @@ final class JWTManagerTests: XCTestCase {
 
     func testValidationFailureCodeMapsAllKnownValidationErrors() {
         XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.malformedToken), "malformed_token")
+        XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.missingKeyID), "missing_key_id")
         XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.unsupportedAlgorithm), "unsupported_algorithm")
         XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.unsupportedType), "unsupported_type")
         XCTAssertEqual(JWTManager.validationFailureCode(JWTManager.ValidationError.invalidKeyID), "invalid_key_id")
