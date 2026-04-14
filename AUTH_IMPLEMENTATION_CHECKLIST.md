@@ -87,9 +87,24 @@ Signal states: `unstarted` | `in_progress` | `finished`
 ## Current round objective
 
 - Active deliverable: **D7**.
-- Next coding target: **D7 auth middleware diagnostics reporter + startup severity/advisory scoring**.
+- Next coding target: **D7 global middleware runtime diagnostics snapshot + severity/advisory reporter parity pass**.
 - Constraint: keep this round at **200+ LOC**.
-- Execution note: system-code only in this pass (no test-file additions) and preserve request-path behavior.
+- Execution note: system-code only (no test-file additions) and keep request-path limiter contracts unchanged.
+
+## Round signal updates (2026-04-14, D7 global middleware diagnostics reporter parity pass)
+
+| Signal | Items updated this round | Evidence |
+|---|---|---|
+| unstarted | No D7 global middleware diagnostics scaffolding remains unstarted for startup visibility parity. | Added runtime diagnostics snapshot + metadata surfaces to `GlobalRateLimitMiddleware` for policy/exempt/header configuration telemetry. |
+| in_progress | D7 remains in progress while full production rollout signoff is pending. | Core D7 checklist items remain `in_progress`; this pass adds global observability parity and startup scoring without touching limiter decision contracts. |
+| finished | D7 global middleware diagnostics scoring/reporting is now implemented. | Added `GlobalRateLimitMiddlewareDiagnosticsReporter` with advisory vectors, severity mapping, risk scoring, and compact startup metadata/log emission. |
+
+### Non-breakage proof checklist (2026-04-14, D7 global middleware diagnostics reporter parity pass)
+
+- [x] Request-time global rate-limit decisioning and response headers were not changed in this round.
+- [x] Redis runtime/store command-path behavior and fallback semantics were not modified.
+- [x] Changes are diagnostics/startup metadata/reporting only plus checklist updates.
+- [x] This round follows current direction by avoiding new test-file additions.
 
 ## Round signal updates (2026-04-14, D7 auth middleware diagnostics reporter scoring pass)
 
