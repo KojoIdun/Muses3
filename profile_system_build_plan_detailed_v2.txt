@@ -1,0 +1,2450 @@
+Here is the **lossless expanded version** of the plan, with each item now carrying:
+
+* what the file or folder is for
+* what will be coded inside it
+* key dependencies
+* important rules so the slice does not break later
+
+---
+
+## Muses Profile System — Expanded Folder-by-Folder / File-by-File Build Plan
+
+### Based on Updated Client + Server Trees
+
+### Lossless Version with Descriptions Under Every Item
+
+This plan preserves the earlier phase structure, but now expands every phase with **file purpose, expected code contents, and crucial implementation notes**.
+
+It is still anchored to the current profile rules:
+
+* profile is a projection system
+* owner / public / restricted / admin modes must exist
+* header image is removed
+* tab order is now:
+
+  * Showcase
+  * Collections
+  * Creator Shop
+  * Moodboard
+  * Posts
+  * Reposts
+  * Likes
+* Edit Profile is owner-only, top-right, and now routes into:
+
+  * identity editing
+  * moodboard editing
+  * creator shop management 
+
+It also stays aligned with your actual app structure:
+
+* centralized app routing / session / DI on client
+* feature-layer separation with presenters / interactors / routers
+* bootstrap + service registration + route mounting on server
+
+---
+
+# Phase 0 — Structural prep and folder normalization
+
+## Goal
+
+Create the permanent profile system skeleton in the real architecture so later work lands in stable locations and does not become scattered, duplicated, or ad hoc.
+
+---
+
+## Client — update existing folders
+
+### `ios-app/Muses3/Application/Navigation/Models/`
+
+**What will be coded here**
+
+* New or updated route model cases for profile surfaces.
+* Typed route state for owner/public/admin/restricted/unavailable profile paths.
+* Any supporting enums needed by global navigation to understand profile routing.
+
+**Crucial details**
+
+* This layer should remain app-wide and route-oriented, not feature-logic heavy.
+* Do not let profile-only policy logic live here; keep it to route definitions and navigation shape.
+
+---
+
+### `ios-app/Muses3/Application/Navigation/Services/`
+
+**What will be coded here**
+
+* App-level route pushes/pops into profile routes.
+* Resolution between profile root, edit profile, moodboard entry, and creator shop entry.
+* Any deep-link handoff into profile.
+
+**Crucial details**
+
+* This should orchestrate navigation, not decide visibility policy.
+* It must remain compatible with other features that open a profile, such as feed, messaging, notifications, and search.
+
+---
+
+### `ios-app/Muses3/Application/DependencyInjection/Assembly/Profiles/`
+
+**What will be coded here**
+
+* Profile feature assembly logic.
+* Construction of presenter, interactor, router, services, caches, mappers, and policy objects.
+* Dependency registration for edit profile, admin profile actions, and tab loaders.
+
+**Crucial details**
+
+* One assembly per VIPER-style module remains the correct direction for Muses.
+* Do not instantiate feature dependencies ad hoc inside SwiftUI views.
+
+---
+
+### `ios-app/Muses3/Application/MainTabs/`
+
+**What will be coded here**
+
+* Profile tab entry in main navigation if not already fully wired.
+* Restoration behavior when returning to profile.
+* Selected tab memory if global app shell needs to preserve profile re-entry behavior.
+
+**Crucial details**
+
+* This layer should know how to enter profile, not how profile internally works.
+
+---
+
+### `ios-app/Muses3/Domain/Relationships/`
+
+**What will be coded here**
+
+* Shared relationship concepts used by profile:
+
+  * follow state
+  * friend state
+  * block state
+  * mute state
+  * relationship resolution types
+
+**Crucial details**
+
+* These must be reusable across messaging, notifications, moderation, and recommendation.
+* Do not bury these concepts inside the Profile feature folder if they are shared domain concepts.
+
+---
+
+### `ios-app/Muses3/Domain/Visibility/`
+
+**What will be coded here**
+
+* Shared visibility abstractions:
+
+  * profile visibility decisions
+  * restricted/unavailable state meaning
+  * owner-only/public/admin field visibility rules if shared at domain level
+
+**Crucial details**
+
+* This is where shared semantics can live, but feature-specific assembly of projections still belongs in profile services.
+
+---
+
+### `ios-app/Muses3/Domain/Permissions/`
+
+**What will be coded here**
+
+* Shared action permission concepts.
+* Viewer role and permission-derived action flags if reused across multiple features.
+
+**Crucial details**
+
+* Keep it permission-shaped, not UI-shaped.
+
+---
+
+### Shared UI folders already used by your app
+
+**What will be coded here**
+
+* Reusable primitives that profile depends on:
+
+  * swipe tab view
+  * banners
+  * loading states
+  * shared buttons
+  * safe image shells
+  * placeholder / empty / retry views
+
+**Crucial details**
+
+* If profile introduces a reusable primitive, create it here only when it is truly reusable.
+* Per your broader build rules, reusable components should be introduced when the slice genuinely requires them, not prematurely.
+
+---
+
+## Client — create
+
+### `ios-app/Muses3/Features/Profile/`
+
+**What will be coded here**
+
+* The full profile feature module.
+* UI, presentation logic, policies, routing, editing flows, tab loaders, and feature-local models.
+
+**Crucial details**
+
+* This is the main feature boundary.
+* Do not mix shared domain abstractions and feature-local presentation logic unless necessary.
+
+---
+
+### `Features/Profile/Core/`
+
+**What will be coded here**
+
+* Core feature enums and route-supporting types:
+
+  * profile mode
+  * profile tab enum
+  * edit-profile section enum
+  * profile-local route abstractions
+
+**Crucial details**
+
+* This folder should contain foundational feature concepts, not UI view models.
+
+---
+
+### `Features/Profile/Models/`
+
+**What will be coded here**
+
+* Feature-facing models:
+
+  * `ProfileViewState`
+  * header/action/stat view data
+  * edit state
+  * tab load state
+  * projection wrappers used by the feature
+
+**Crucial details**
+
+* These are UI-safe models, not raw DTOs.
+* DTOs must stop at networking/service boundaries.
+
+---
+
+### `Features/Profile/Views/`
+
+**What will be coded here**
+
+* Top-level screens:
+
+  * `ProfileView`
+  * `EditProfileView`
+  * loading/restricted/unavailable views
+
+**Crucial details**
+
+* Views should remain declarative and render from state.
+* Business logic should not drift into these files.
+
+---
+
+### `Features/Profile/Components/`
+
+**What will be coded here**
+
+* Reusable profile-local view pieces:
+
+  * header
+  * action bar
+  * stats strip
+  * tabs strip
+  * error/empty views
+  * admin menu
+  * top-right edit icon
+
+**Crucial details**
+
+* Use this folder for profile-specific composition pieces.
+* Promote to shared UI only if reused outside profile.
+
+---
+
+### `Features/Profile/Tabs/`
+
+**What will be coded here**
+
+* Tab-specific content views for all seven tabs.
+
+**Crucial details**
+
+* Each tab must be independently loadable and independently fail-safe.
+
+---
+
+### `Features/Profile/Editing/`
+
+**What will be coded here**
+
+* Edit profile surface, draft models, validation, image upload coordination, diffing, and entry routing into moodboard and creator shop.
+
+**Crucial details**
+
+* This is now a major subsystem because Edit Profile is not just a form anymore. 
+
+---
+
+### `Features/Profile/Services/`
+
+**What will be coded here**
+
+* Interactor, presenter, mapper, profile service, tab loaders, retry coordination, snapshot caching, telemetry bridge.
+
+**Crucial details**
+
+* Even if you use VIPER naming elsewhere, keep the real service boundaries clean here.
+
+---
+
+### `Features/Profile/Routing/`
+
+**What will be coded here**
+
+* Feature-local router and route resolver.
+
+**Crucial details**
+
+* This layer maps feature actions to app routes.
+
+---
+
+### `Features/Profile/Policies/`
+
+**What will be coded here**
+
+* Field visibility policy
+* action availability policy
+* any feature-local permission logic
+
+**Crucial details**
+
+* This is the heart of not leaking owner-only info.
+
+---
+
+### Seed files to create
+
+#### `Features/Profile/Core/ProfileMode.swift`
+
+**What will be coded**
+
+* Enum for owner/public/restricted/unavailable/admin.
+* Helper flags if needed.
+
+**Crucial details**
+
+* Keep this central so all feature files agree on mode semantics.
+
+---
+
+#### `Features/Profile/Core/ProfileTab.swift`
+
+**What will be coded**
+
+* Canonical enum for:
+
+  * showcase
+  * collections
+  * creatorShop
+  * moodboard
+  * posts
+  * reposts
+  * likes
+
+**Crucial details**
+
+* This enum must define the canonical order, not arbitrary UI arrays.
+
+---
+
+#### `Features/Profile/Core/ProfileRoute.swift`
+
+**What will be coded**
+
+* Feature-local route targets within profile.
+* Profile internal transitions like root, tab switch, edit entry, restricted state.
+
+**Crucial details**
+
+* Keep internal navigation explicit.
+
+---
+
+#### `Features/Profile/Core/EditProfileSection.swift`
+
+**What will be coded**
+
+* Enum for:
+
+  * identity
+  * moodboard
+  * creatorShop
+
+**Crucial details**
+
+* This is required by the updated plan. 
+
+---
+
+#### `Features/Profile/Core/ProfileEditRoute.swift`
+
+**What will be coded**
+
+* Routing target abstraction for edit profile subsections.
+
+**Crucial details**
+
+* Needed so edit profile remains a gateway, not a giant hardcoded switch inside one view.
+
+---
+
+#### `Features/Profile/Models/ProfileViewState.swift`
+
+**What will be coded**
+
+* Full render state for the profile screen.
+* Includes:
+
+  * IDs
+  * mode
+  * relationship state
+  * canEdit / canFollow / canFriend / canMessage / canBlock / canReport
+  * `canEditMoodboard`
+  * `canManageShop`
+  * visible stats
+  * hidden reason
+  * selected tab
+  * tab ordering
+  * per-tab load state
+  * offline state
+  * banner state
+  * header media state
+  * last updated
+
+**Crucial details**
+
+* This must match the expanded plan exactly, or later wiring will drift. 
+
+---
+
+#### `Features/Profile/Models/ProfileHeaderViewData.swift`
+
+**What will be coded**
+
+* Header-safe data only:
+
+  * profile image
+  * display name
+  * username
+  * bio
+  * role badges
+  * verification
+  * joined date
+
+**Crucial details**
+
+* No header image field anymore.
+
+---
+
+#### `Features/Profile/Models/ProfileStatsViewData.swift`
+
+**What will be coded**
+
+* Stats display model with visibility already resolved.
+
+**Crucial details**
+
+* Never use raw stats directly in UI.
+
+---
+
+#### `Features/Profile/Models/ProfileActionBarViewData.swift`
+
+**What will be coded**
+
+* Action bar state:
+
+  * follow/friend/message/report/block/mute/subscription/edit/admin-actions
+
+**Crucial details**
+
+* The view should not infer permissions by itself.
+
+---
+
+## Server — update existing
+
+### `Sources/MusesServer/Bootstrap/registerServices.swift`
+
+**What will be coded**
+
+* Registration of profile services, tab services, projection service, editing service, moderation hooks, relationship dependencies.
+
+**Crucial details**
+
+* Keep service construction centralized, consistent with existing bootstrap design. 
+
+---
+
+### `Sources/MusesServer/Bootstrap/routes.swift`
+
+**What will be coded**
+
+* Profile route mounting.
+* Route grouping with auth/admin middleware where needed.
+
+**Crucial details**
+
+* Route registration should stay declarative and module-based.
+
+---
+
+## Server — create
+
+### `Sources/MusesServer/Modules/Profile/`
+
+**What will be coded here**
+
+* Entire server-side profile module.
+
+**Crucial details**
+
+* This module is responsible for projection assembly, editing, tab fetches, and profile response shaping.
+
+---
+
+### `Modules/Profile/Controllers/`
+
+**What will be coded**
+
+* HTTP route handlers for profile reads and writes.
+
+---
+
+### `Modules/Profile/DTOs/`
+
+**What will be coded**
+
+* Request/response DTOs for profile endpoints.
+
+---
+
+### `Modules/Profile/Services/`
+
+**What will be coded**
+
+* Business logic for profile queries, projections, editing, and tab resolution.
+
+---
+
+### `Modules/Profile/Persistence/`
+
+**What will be coded**
+
+* Database models/records related to profile-specific persistence if not already part of broader user tables.
+
+---
+
+### `Modules/Profile/Migrations/`
+
+**What will be coded**
+
+* DB schema changes for profile preferences, tab preferences, visibility flags, maybe owner customizations.
+
+---
+
+### `Modules/Profile/Domain/`
+
+**What will be coded**
+
+* Server-side domain logic specific to profile projection and policy.
+
+---
+
+### Related modules to update if already present
+
+* `Modules/Relationships/`
+* `Modules/Moderation/`
+* `Modules/Moodboards/`
+* `Modules/Commerce/CreatorShop/`
+
+**Crucial details**
+
+* Profile must integrate with these systems, not clone them.
+
+---
+
+# Phase 1 — Navigation, routing, and app-surface wiring
+
+## Goal
+
+Make profile a first-class route before feature internals are wired.
+
+---
+
+## Client — update
+
+### `Application/Navigation/Models/AppRoute.swift`
+
+**What will be coded**
+
+* Route cases for:
+
+  * owner profile
+  * public profile
+  * restricted profile
+  * unavailable profile
+  * edit profile
+  * edit identity
+  * edit moodboard entry
+  * edit creator shop entry
+  * admin profile action surfaces if modeled as routes
+
+**Crucial details**
+
+* App route should describe navigation destinations clearly.
+* Do not embed projection logic here.
+
+---
+
+### `Application/Navigation/Services/AppRouter.swift`
+
+**What will be coded**
+
+* Route execution for all profile-related routes.
+* Navigation stack changes for profile entry and edit flows.
+
+**Crucial details**
+
+* This file should remain the low-level navigation executor.
+
+---
+
+### `Application/Navigation/Services/AppCoordinator.swift`
+
+**What will be coded**
+
+* Coordination between profile routing and app state.
+* Safe fallback routing into restricted/unavailable surfaces.
+* Login-gated deferred profile actions if needed.
+
+**Crucial details**
+
+* Keep orchestration here, not in views.
+
+---
+
+### `Application/Navigation/RouteGuard.swift`
+
+**What will be coded**
+
+* Access protection for:
+
+  * edit profile
+  * admin actions
+  * creator shop management
+  * moodboard editing
+
+**Crucial details**
+
+* Owner/admin protections must be enforceable here in addition to deeper feature checks.
+
+---
+
+### `Application/MainTabs/MainTab.swift`
+
+**What will be coded**
+
+* Profile tab case updates if needed.
+* Profile root view integration.
+
+---
+
+### `Application/MainTabs/MainTabCoordinator.swift`
+
+**What will be coded**
+
+* State preservation when returning to profile from other tabs.
+
+---
+
+### `Application/AppRoot/AppRootView.swift`
+
+**What will be coded**
+
+* Root rendering integration so profile routes can display correctly from the shell.
+
+---
+
+### `Application/AppRoot/AppRootState.swift`
+
+**What will be coded**
+
+* Any profile-relevant global route/session state needed at root.
+
+---
+
+## Client — create
+
+### `Features/Profile/Routing/ProfileRouter.swift`
+
+**What will be coded**
+
+* Feature-local navigation:
+
+  * open edit profile
+  * open moodboard editor
+  * open creator shop manager
+  * route from action taps to messaging/report/etc.
+
+**Crucial details**
+
+* Keep feature action handling here rather than in view bodies.
+
+---
+
+### `Features/Profile/Routing/ProfileRouteResolver.swift`
+
+**What will be coded**
+
+* Resolve whether a viewed profile becomes owner/public/admin/restricted/unavailable.
+
+**Crucial details**
+
+* This should depend on:
+
+  * session user
+  * viewer role
+  * target user status
+  * visibility/moderation state
+
+---
+
+## Server — update
+
+### `Bootstrap/routes.swift`
+
+**What will be coded**
+
+* Profile route group registration with proper middleware.
+
+---
+
+### Middleware/auth hooks
+
+**What will be coded**
+
+* Ban or access enforcement if needed before controller execution.
+
+**Crucial details**
+
+* Restricted/unavailable must not be left as a purely client-side illusion.
+
+---
+
+## Server — create
+
+### `Modules/Profile/Controllers/ProfileController.swift`
+
+**What will be coded**
+
+* Read endpoints:
+
+  * profile fetch
+  * maybe summary fetch
+  * mode-aware response shaping
+
+**Crucial details**
+
+* Keep controller thin; delegate to services.
+
+---
+
+### `Modules/Profile/Controllers/ProfileEditingController.swift`
+
+**What will be coded**
+
+* Write endpoints:
+
+  * update identity
+  * update tab preferences
+  * maybe avatar/profile image coordination
+
+**Crucial details**
+
+* Do not let this controller absorb moodboard/shop logic; it should only route to their own services or entry surfaces.
+
+---
+
+# Phase 2 — Domain contracts and projection core
+
+## Goal
+
+Build the projection core that actually decides what data a viewer sees.
+
+---
+
+## Client — create
+
+### `Features/Profile/Policies/ProfileFieldVisibilityPolicy.swift`
+
+**What will be coded**
+
+* Logic that decides whether fields like friend count and user score exist for a given viewer/mode.
+
+**Crucial details**
+
+* This is the anti-leak file.
+* Owner-only/private/internal fields should be removed here before UI mapping.
+
+---
+
+### `Features/Profile/Policies/ProfileActionPolicy.swift`
+
+**What will be coded**
+
+* Logic that decides which actions are available:
+
+  * follow
+  * friend
+  * message
+  * block
+  * report
+  * edit
+  * admin actions
+  * moodboard edit
+  * shop manage
+
+---
+
+### `Features/Profile/Models/ProfileProjection.swift`
+
+**What will be coded**
+
+* Base projection shape used before mapping into view state.
+
+---
+
+### `OwnerProfileProjection.swift`
+
+**What will be coded**
+
+* Owner-specific data shape, including owner-only stats and controls.
+
+---
+
+### `PublicProfileProjection.swift`
+
+**What will be coded**
+
+* Public-safe visible surface.
+
+---
+
+### `RestrictedProfileProjection.swift`
+
+**What will be coded**
+
+* Minimal viewable state when access is limited.
+
+---
+
+### `AdminProfileProjection.swift`
+
+**What will be coded**
+
+* Public base plus moderation/admin metadata.
+
+---
+
+### `ProfileViewContext.swift`
+
+**What will be coded**
+
+* Feature-local context object:
+
+  * viewerID
+  * targetUserID
+  * viewer role
+  * relationship state
+  * moderation/visibility state
+
+---
+
+## Client — update
+
+### `Domain/Models/User.swift`
+
+**What will be coded**
+
+* Any missing fields needed for profile identity/projection.
+* Safe profile-facing metadata.
+
+**Crucial details**
+
+* Do not inflate this into the whole profile response model.
+
+---
+
+### `Domain/Common/VisibilityRule.swift`
+
+**What will be coded**
+
+* Shared visibility semantics if needed for profile projection integration.
+
+---
+
+## Server — create
+
+### `Modules/Profile/Domain/ProfileViewContext.swift`
+
+**What will be coded**
+
+* Server-side viewer/target context object.
+
+---
+
+### `ProfileProjectionResult.swift`
+
+**What will be coded**
+
+* Strongly typed result for owner/public/restricted/admin projection outputs.
+
+---
+
+### `ProfileVisibilityPolicy.swift`
+
+**What will be coded**
+
+* Server truth for visibility decisions.
+
+---
+
+### `ProfileActionPolicy.swift`
+
+**What will be coded**
+
+* Server truth for action permissions.
+
+---
+
+### `ProfileProjectionAssembler.swift`
+
+**What will be coded**
+
+* Central assembly of profile response from:
+
+  * user identity
+  * stats
+  * relationships
+  * permissions
+  * tab configuration
+  * moderation state
+
+**Crucial details**
+
+* This is one of the most important server files in the entire slice.
+
+---
+
+### `Modules/Profile/DTOs/ProfileResponseDTO.swift`
+
+**What will be coded**
+
+* Top-level response DTO contract for profile fetch.
+
+---
+
+### `OwnerProfileResponseDTO.swift`
+
+**What will be coded**
+
+* Owner mode response shape.
+
+---
+
+### `PublicProfileResponseDTO.swift`
+
+**What will be coded**
+
+* Public mode response shape.
+
+---
+
+### `AdminProfileResponseDTO.swift`
+
+**What will be coded**
+
+* Admin mode response shape.
+
+---
+
+### `RestrictedProfileResponseDTO.swift`
+
+**What will be coded**
+
+* Restricted response shape.
+
+---
+
+### `UnavailableProfileResponseDTO.swift`
+
+**What will be coded**
+
+* Unavailable response shape.
+
+---
+
+### `ProfileHeaderDTO.swift`
+
+**What will be coded**
+
+* Header payload only.
+
+---
+
+### `ProfileStatsDTO.swift`
+
+**What will be coded**
+
+* Stats payload only.
+
+---
+
+### `ProfileActionAvailabilityDTO.swift`
+
+**What will be coded**
+
+* Action flags for client render.
+
+---
+
+### `ProfileTabConfigurationDTO.swift`
+
+**What will be coded**
+
+* Tab ordering, visibility, and maybe selected/default configuration.
+
+---
+
+## Server — update
+
+### Existing user/auth persistence and claims
+
+**What will be coded**
+
+* Ensure profile projection can access:
+
+  * viewer role
+  * moderation status
+  * verification state
+  * score
+  * visibility flags
+  * friend count source
+  * shop eligibility
+  * moodboard presence
+
+---
+
+# Phase 3 — UI shell and component layer
+
+## Goal
+
+Build the actual profile surface from state.
+
+---
+
+## Client — create
+
+### `Features/Profile/Views/ProfileView.swift`
+
+**What will be coded**
+
+* Main profile screen composition.
+* State-based rendering of:
+
+  * header
+  * stats
+  * action bar
+  * tabs
+  * tab content
+  * loading/restricted/unavailable states
+
+**Crucial details**
+
+* This should be the composition root of the feature view layer.
+
+---
+
+### `ProfileLoadingSkeletonView.swift`
+
+**What will be coded**
+
+* Placeholder UI for initial profile loading.
+
+---
+
+### `ProfileRestrictedStateView.swift`
+
+**What will be coded**
+
+* Restricted access screen.
+
+---
+
+### `ProfileUnavailableStateView.swift`
+
+**What will be coded**
+
+* Deleted/hidden/unavailable state.
+
+---
+
+### `EditProfileView.swift`
+
+**What will be coded**
+
+* Owner-only edit hub with sections for:
+
+  * identity
+  * moodboard entry
+  * creator shop entry
+
+**Crucial details**
+
+* This is no longer just text fields.
+
+---
+
+### `Features/Profile/Components/ProfileHeaderView.swift`
+
+**What will be coded**
+
+* Profile image, display name, username, bio, role badges, verification, joined date.
+
+**Crucial details**
+
+* No header/banner support anymore.
+
+---
+
+### `ProfileActionBarView.swift`
+
+**What will be coded**
+
+* Buttons for follow/friend/message/report/block/mute/edit/admin actions.
+
+---
+
+### `ProfileStatsStripView.swift`
+
+**What will be coded**
+
+* Render visible stats only.
+
+---
+
+### `ProfileTabsView.swift`
+
+**What will be coded**
+
+* Tab strip UI in canonical order.
+
+---
+
+### `ProfileTabContainerView.swift`
+
+**What will be coded**
+
+* Host selected tab content with state preservation hooks.
+
+---
+
+### `ProfileTopBarView.swift`
+
+**What will be coded**
+
+* Upper-right edit icon or admin 3-dot menu depending on mode.
+
+---
+
+### `ProfileEmptyTabStateView.swift`
+
+**What will be coded**
+
+* Empty state for tab content.
+
+---
+
+### `ProfileErrorStateView.swift`
+
+**What will be coded**
+
+* Tab/profile-level retryable error state.
+
+---
+
+### `ProfileOwnerEditButton.swift`
+
+**What will be coded**
+
+* Top-right owner edit icon component.
+
+---
+
+### `AdminProfileActionMenu.swift`
+
+**What will be coded**
+
+* 3-dot admin menu surface.
+
+---
+
+### `BanUserSheet.swift`
+
+**What will be coded**
+
+* Duration selection and optional reason capture UI.
+
+---
+
+### `Features/Profile/Tabs/ShowcaseTabView.swift`
+
+**What will be coded**
+
+* Showcase tab rendering.
+
+---
+
+### `CollectionsTabView.swift`
+
+**What will be coded**
+
+* Collections tab rendering.
+
+---
+
+### `CreatorShopTabView.swift`
+
+**What will be coded**
+
+* Creator shop tab rendering.
+
+---
+
+### `MoodboardTabView.swift`
+
+**What will be coded**
+
+* Moodboard preview/render surface.
+
+---
+
+### `PostsTabView.swift`
+
+**What will be coded**
+
+* User posts render surface.
+
+---
+
+### `RepostsTabView.swift`
+
+**What will be coded**
+
+* Reposts render surface.
+
+---
+
+### `LikesTabView.swift`
+
+**What will be coded**
+
+* Likes render surface.
+
+---
+
+## Client — update shared UI
+
+**What will be coded**
+
+* Any shared primitive profile exposes as reusable:
+
+  * swipe tabs
+  * screen containers
+  * loading/error/empty states
+  * shared media wrappers
+
+**Crucial details**
+
+* Only promote a component if it is genuinely reusable.
+
+---
+
+## Server
+
+Mostly DTO/service refinements based on real UI data needs discovered in this phase.
+
+---
+
+# Phase 4 — Presenter, interactor, service, and assembly wiring
+
+## Goal
+
+Turn the UI shell into a real feature module.
+
+---
+
+## Client — create
+
+### `Features/Profile/Services/ProfileInteractor.swift`
+
+**What will be coded**
+
+* Feature business logic boundary.
+* Fetch profile.
+* execute actions.
+* trigger edit/moodboard/shop routing entry.
+* coordinate tab loading.
+
+**Crucial details**
+
+* This is where user intents should be translated into service operations.
+
+---
+
+### `ProfilePresenter.swift`
+
+**What will be coded**
+
+* Map interactor outputs into feature view state.
+* Orchestrate loading, refresh, tab switching, owner/public/admin state differences.
+
+---
+
+### `ProfileViewStateMapper.swift`
+
+**What will be coded**
+
+* Converts projections/domain responses into safe UI models.
+
+---
+
+### `ProfileService.swift`
+
+**What will be coded**
+
+* Networking-facing profile fetch/update service on client.
+
+---
+
+### `ProfileSnapshotCache.swift`
+
+**What will be coded**
+
+* Memory snapshot caching to avoid flicker when returning to profile.
+
+---
+
+## Client — create in DI
+
+### `Application/DependencyInjection/Assembly/Profiles/ProfileAssembly.swift`
+
+**What will be coded**
+
+* Build standard profile module.
+
+---
+
+### `EditProfileAssembly.swift`
+
+**What will be coded**
+
+* Build edit-profile module or edit surface wiring.
+
+---
+
+### `ProfileAdminAssembly.swift`
+
+**What will be coded**
+
+* Optional separate construction path for admin-enhanced profile surface.
+
+---
+
+## Client — update
+
+### `DependencyContainer.swift`
+
+**What will be coded**
+
+* Register profile dependencies, services, caches, and assemblies.
+
+---
+
+## Server — create
+
+### `Modules/Profile/Services/ProfileService.swift`
+
+**What will be coded**
+
+* Primary server entry for profile feature operations.
+
+---
+
+### `ProfileQueryService.swift`
+
+**What will be coded**
+
+* Fetch/aggregate underlying profile data.
+
+---
+
+### `ProfileProjectionService.swift`
+
+**What will be coded**
+
+* Build final projection result for viewer context.
+
+---
+
+### `ProfileEditingService.swift`
+
+**What will be coded**
+
+* Apply profile edits safely.
+
+---
+
+### `ProfileTabService.swift`
+
+**What will be coded**
+
+* Shared logic for tab-specific content routing or delegation.
+
+---
+
+## Server — update
+
+### `Bootstrap/registerServices.swift`
+
+**What will be coded**
+
+* Register the above services.
+
+---
+
+### `Bootstrap/routes.swift`
+
+**What will be coded**
+
+* Mount profile controllers.
+
+---
+
+# Phase 5 — Relationship graph and action system
+
+## Goal
+
+Finish all viewer-target state profile depends on.
+
+---
+
+## Client — create
+
+### `Domain/Relationships/RelationshipState.swift`
+
+**What will be coded**
+
+* High-level viewer-target relationship state container.
+
+---
+
+### `FollowState.swift`
+
+**What will be coded**
+
+* Follow-specific state.
+
+---
+
+### `FriendshipState.swift`
+
+**What will be coded**
+
+* Friend request / friend relation state.
+
+---
+
+### `BlockState.swift`
+
+**What will be coded**
+
+* Block relationship state.
+
+---
+
+### `MuteState.swift`
+
+**What will be coded**
+
+* Mute relationship state.
+
+---
+
+### `RelationshipStatusResolver.swift`
+
+**What will be coded**
+
+* Client-side resolution or normalization layer for relationship display state.
+
+---
+
+### `Features/Profile/Services/ProfileRelationshipActionService.swift`
+
+**What will be coded**
+
+* Executes follow/friend/block/mute/report/subscribe actions.
+
+---
+
+### `Features/Profile/Models/RelationshipActionRequest.swift`
+
+**What will be coded**
+
+* Typed action request shape.
+
+---
+
+### `RelationshipActionResult.swift`
+
+**What will be coded**
+
+* Result state after relationship mutation.
+
+---
+
+## Client — update
+
+**What will be coded**
+
+* Messaging handoff
+* notifications subscription UI
+* action bar state updates after mutation
+
+---
+
+## Server — create
+
+### `Modules/Relationships/Controllers/RelationshipController.swift`
+
+**What will be coded**
+
+* Endpoints for follow/friend/block/mute/etc.
+
+---
+
+### `DTOs/RelationshipActionDTOs.swift`
+
+**What will be coded**
+
+* Request/response DTOs for relationship mutations.
+
+---
+
+### `Services/FollowGraphService.swift`
+
+**What will be coded**
+
+* Follow graph reads/writes.
+
+---
+
+### `FriendGraphService.swift`
+
+**What will be coded**
+
+* Friend request / acceptance / removal graph logic.
+
+---
+
+### `BlockMuteService.swift`
+
+**What will be coded**
+
+* Block/mute reads/writes.
+
+---
+
+### Persistence records
+
+* `FollowRecord.swift`
+* `FriendshipRecord.swift`
+* `FriendRequestRecord.swift`
+* `BlockRecord.swift`
+* `MuteRecord.swift`
+
+**What will be coded**
+
+* DB models for the relationship graph.
+
+---
+
+### `Migrations/CreateRelationshipSchema.swift`
+
+**What will be coded**
+
+* Schema creation for relationship tables if not already present.
+
+---
+
+## Server — update
+
+**What will be coded**
+
+* Profile projection must consume relationship truth from these services.
+
+---
+
+# Phase 6 — Tab loaders and content subsystems
+
+## Goal
+
+Make each tab independently fetchable and isolated.
+
+---
+
+## Client — create
+
+### `Features/Profile/Services/ProfileTabLoaderProtocol.swift`
+
+**What will be coded**
+
+* Common contract for tab loaders:
+
+  * load
+  * refresh
+  * cache integration
+  * error handling
+
+---
+
+### One loader file per tab
+
+* `ShowcaseTabLoader.swift`
+* `CollectionsTabLoader.swift`
+* `CreatorShopTabLoader.swift`
+* `MoodboardTabLoader.swift`
+* `PostsTabLoader.swift`
+* `RepostsTabLoader.swift`
+* `LikesTabLoader.swift`
+
+**What will be coded**
+
+* Networking/service fetch logic for each tab.
+* Tab-specific mapping and retry behavior.
+
+---
+
+### `ProfileTabCache.swift`
+
+**What will be coded**
+
+* Per-tab cached content store.
+
+---
+
+### `ProfileTabPrefetchPolicy.swift`
+
+**What will be coded**
+
+* Rules for next-tab prefetching.
+
+---
+
+### Tab content models
+
+* `ProfileTabLoadState.swift`
+* `ProfileTabContent.swift`
+* one content file per tab
+
+**What will be coded**
+
+* Strongly typed per-tab content and load state.
+
+---
+
+## Client — update
+
+**What will be coded**
+
+* Shared card/cell types from other features:
+
+  * collections
+  * posts
+  * moodboard preview
+  * shop items
+  * likes/reposts views
+
+---
+
+## Server — create
+
+### `Modules/Profile/Controllers/ProfileTabController.swift`
+
+**What will be coded**
+
+* Endpoints for tab-specific content fetches.
+
+---
+
+### Tab DTO files
+
+* `ProfileTabRequestDTO.swift`
+* `ProfileTabResponseDTO.swift`
+* one response DTO per tab
+
+**What will be coded**
+
+* Contract for tab content transport.
+
+---
+
+### Tab service files
+
+* `ShowcaseProfileTabService.swift`
+* `CollectionsProfileTabService.swift`
+* `CreatorShopProfileTabService.swift`
+* `MoodboardProfileTabService.swift`
+* `PostsProfileTabService.swift`
+* `RepostsProfileTabService.swift`
+* `LikesProfileTabService.swift`
+
+**What will be coded**
+
+* Tab-specific data fetch/business logic.
+* Calls into posts, moodboards, commerce, and reactions subsystems.
+
+---
+
+## Server — update
+
+**What will be coded**
+
+* Integrate with existing post/feed/shop/moodboard/like modules instead of duplicating logic.
+
+---
+
+# Phase 7 — Edit profile gateway, moodboard entry, and creator shop entry
+
+## Goal
+
+Complete the owner control hub.
+
+---
+
+## Client — create
+
+### `Features/Profile/Editing/ProfileEditDraft.swift`
+
+**What will be coded**
+
+* Draft model for unsaved profile edits.
+
+---
+
+### `ProfileEditValidation.swift`
+
+**What will be coded**
+
+* Validation rules for:
+
+  * display name
+  * bio
+  * profile image constraints
+  * tab preferences if editable
+
+---
+
+### `ProfileEditService.swift`
+
+**What will be coded**
+
+* Client-side editing operations.
+
+---
+
+### `ProfileEditRouter.swift`
+
+**What will be coded**
+
+* Routing from edit hub into:
+
+  * identity editing
+  * moodboard editor
+  * creator shop manager
+
+---
+
+### `IdentityEditSectionView.swift`
+
+**What will be coded**
+
+* UI for editing display name, bio, profile image.
+
+---
+
+### `EditMoodboardEntryView.swift`
+
+**What will be coded**
+
+* CTA/entry into moodboard editing flow.
+
+---
+
+### `ManageCreatorShopEntryView.swift`
+
+**What will be coded**
+
+* CTA/entry into creator shop management flow.
+
+---
+
+### `ProfileImagePickerService.swift`
+
+**What will be coded**
+
+* Image picking coordination.
+
+---
+
+### `ProfileImageUploadCoordinator.swift`
+
+**What will be coded**
+
+* Upload flow, progress, rollback behavior.
+
+---
+
+### `ProfileEditDiffBuilder.swift`
+
+**What will be coded**
+
+* Build changed-only payloads for profile updates.
+
+---
+
+### Edit models
+
+* `ProfileEditState.swift`
+* `ProfileEditIdentityDraft.swift`
+* `ProfileEditSurfaceViewData.swift`
+
+**What will be coded**
+
+* State and view data for edit surface rendering.
+
+---
+
+## Client — update
+
+### `EditProfileView.swift`
+
+**What will be coded**
+
+* Final owner control hub rendering.
+
+---
+
+### owner top-right icon handling
+
+**What will be coded**
+
+* Open edit surface only in owner mode.
+
+---
+
+### Moodboard and Creator Shop features
+
+**What will be coded**
+
+* Accept profile-origin entry points and return paths.
+
+**Crucial details**
+
+* Profile routes into them; it does not own their internal editing logic.
+
+---
+
+## Server — create
+
+### Editing DTO files
+
+* `UpdateProfileIdentityRequestDTO.swift`
+* `UpdateProfileIdentityResponseDTO.swift`
+* `UpdateProfileTabPreferencesRequestDTO.swift`
+* `UpdateProfileTabPreferencesResponseDTO.swift`
+* `UpdateProfileAvatarRequestDTO.swift`
+* `UpdateProfileAvatarResponseDTO.swift`
+
+**What will be coded**
+
+* Profile-edit request/response contracts.
+
+---
+
+### Editing services
+
+* `ProfileIdentityEditingService.swift`
+* `ProfileTabPreferenceService.swift`
+* `ProfileMediaService.swift`
+
+**What will be coded**
+
+* Apply edits, store tab preferences, coordinate profile image updates.
+
+---
+
+## Server — update
+
+**What will be coded**
+
+* Moodboard and commerce modules must allow entry from profile-controlled flows without profile duplicating their logic.
+
+---
+
+# Phase 8 — Moderation and admin overlay
+
+## Goal
+
+Finish admin projection and moderation actions.
+
+---
+
+## Client — create
+
+### `Features/Profile/Models/AdminProfileViewData.swift`
+
+**What will be coded**
+
+* Admin-only render data:
+
+  * moderation flags
+  * ban status
+  * admin action availability
+
+---
+
+### `BanDurationOption.swift`
+
+**What will be coded**
+
+* 24 hours / 3 days / 1 week / indefinitely
+
+---
+
+### `ModerationActionState.swift`
+
+**What will be coded**
+
+* Loading/success/error state for admin actions.
+
+---
+
+### `Features/Profile/Components/AdminProfileActionMenu.swift`
+
+**What will be coded**
+
+* Admin 3-dot menu.
+
+---
+
+### `BanUserDurationPicker.swift`
+
+**What will be coded**
+
+* Duration selection UI.
+
+---
+
+### `BanReasonInputView.swift`
+
+**What will be coded**
+
+* Optional reason entry.
+
+---
+
+### `ModerationFlagSummaryView.swift`
+
+**What will be coded**
+
+* Summary of moderation/admin metadata.
+
+---
+
+### `Features/Profile/Services/ProfileModerationActionService.swift`
+
+**What will be coded**
+
+* Executes admin ban/unban/moderation actions.
+
+---
+
+## Client — update
+
+* `ProfilePresenter.swift`
+* `ProfileInteractor.swift`
+* `ProfileViewStateMapper.swift`
+* `ProfileActionBarView.swift`
+* public/admin header action area
+
+**What will be coded**
+
+* Admin-specific UI state and action support.
+
+---
+
+## Server — create
+
+### `Modules/Moderation/Controllers/AdminProfileModerationController.swift`
+
+**What will be coded**
+
+* Admin moderation endpoints from the profile surface.
+
+---
+
+### DTO files
+
+* `BanUserRequestDTO.swift`
+* `BanUserResponseDTO.swift`
+* `UnbanUserRequestDTO.swift`
+* `UnbanUserResponseDTO.swift`
+
+**What will be coded**
+
+* Ban/unban request and response contracts.
+
+---
+
+### Service files
+
+* `ModerationService.swift`
+* `UserBanPolicy.swift`
+
+**What will be coded**
+
+* Ban enforcement and moderation logic.
+
+---
+
+### Persistence and migration
+
+* `UserBanRecord.swift`
+* `CreateUserBanSchema.swift`
+
+**What will be coded**
+
+* Persistent ban storage.
+
+---
+
+## Server — update
+
+**What will be coded**
+
+* auth/session enforcement
+* posting/messaging/feed/profile restrictions
+* audit and event emission
+* optional realtime session invalidation
+
+---
+
+# Phase 9 — Notifications, analytics, caching, offline, and failure handling
+
+## Goal
+
+Close the production-grade infrastructure gaps.
+
+---
+
+## Client — create
+
+### `Features/Profile/Services/ProfileTelemetryService.swift`
+
+**What will be coded**
+
+* Emit profile feature events.
+
+---
+
+### `ProfileNotificationTriggerBridge.swift`
+
+**What will be coded**
+
+* Hook profile actions into notification system.
+
+---
+
+### `ProfileRetryCoordinator.swift`
+
+**What will be coded**
+
+* Retry coordination for failed profile actions.
+
+---
+
+### `ProfileOfflineStateResolver.swift`
+
+**What will be coded**
+
+* Determine offline/stale/retrying states for the feature.
+
+---
+
+### `Features/Profile/Models/ProfileTelemetryMetadata.swift`
+
+**What will be coded**
+
+* Typed event metadata payloads.
+
+---
+
+### `ProfileBannerState.swift`
+
+**What will be coded**
+
+* Banner/error/success state model.
+
+---
+
+## Client — update
+
+**What will be coded**
+
+* API client profile extension
+* offline queue integration
+* snapshot caching
+* banner/error presenter
+* shared image upload/media policy reuse
+
+---
+
+## Server — create
+
+### `Modules/Profile/Services/ProfileTelemetryEmitter.swift`
+
+**What will be coded**
+
+* Server-side emission of profile-related telemetry.
+
+---
+
+### `ProfileNotificationEventEmitter.swift`
+
+**What will be coded**
+
+* Trigger profile-related notification events.
+
+---
+
+## Server — update
+
+### `Core/LoggingTracking/...`
+
+**What will be coded**
+
+* Register profile event names and telemetry handling.
+
+---
+
+### `Middleware/TrackingMiddleware.swift`
+
+**What will be coded**
+
+* Ensure profile endpoints are traced/recorded.
+
+---
+
+### Request trace / audit / event writers
+
+**What will be coded**
+
+* Profile-specific audit events such as:
+
+  * profile viewed
+  * profile edited
+  * follow clicked
+  * friend requested
+  * admin action triggered
+  * user banned / unbanned
+
+---
+
+# Phase 10 — Tests and completion gate
+
+## Goal
+
+Close the slice properly.
+
+---
+
+## Client — create
+
+### Unit tests
+
+* `ProfilePresenterTests.swift`
+* `ProfileInteractorTests.swift`
+* `ProfileViewStateMapperTests.swift`
+* `ProfileFieldVisibilityPolicyTests.swift`
+* `ProfileActionPolicyTests.swift`
+* `ProfileTabLoaderTests.swift`
+* `ProfileEditValidationTests.swift`
+* `ProfileRouteResolverTests.swift`
+
+**What will be coded**
+
+* Feature logic, policy, and mapping verification.
+
+---
+
+### UI tests
+
+* `ProfileOwnerViewUITests.swift`
+* `ProfilePublicViewUITests.swift`
+* `ProfileAdminViewUITests.swift`
+* `EditProfileUITests.swift`
+
+**What will be coded**
+
+* Major profile flows and owner/admin restrictions.
+
+---
+
+## Server — create
+
+### Profile tests
+
+* `ProfileControllerTests.swift`
+* `ProfileProjectionServiceTests.swift`
+* `ProfileEditingServiceTests.swift`
+* `ProfileTabServiceTests.swift`
+* `ModerationServiceTests.swift`
+* `RelationshipIntegrationTests.swift`
+
+**What will be coded**
+
+* Server contract and enforcement tests.
+
+---
+
+## Required completion checks
+
+This profile slice is not complete until:
+
+* owner/public/restricted/admin all render correctly
+* friend count and user score cannot leak
+* no header image assumptions remain
+* edit profile top-right icon is owner-only
+* edit profile routes to identity, moodboard, and creator shop entry
+* all 7 tabs are isolated and independently loadable
+* relationship actions are graph-backed
+* admin moderation works end-to-end
+* notifications, analytics, offline behavior, and tests are wired
+
+---
+
+# Final implementation rule
+
+The correct execution order remains:
+
+1. route + app-surface wiring
+2. profile feature skeleton
+3. projection core
+4. UI shell
+5. presenter/interactor/service wiring
+6. relationship graph integration
+7. tab loaders
+8. edit profile gateway
+9. moderation/admin
+10. telemetry/offline/tests
+
+That preserves the original plan, but now with explicit file responsibilities under each item, without dropping any part of the earlier structure.
+
+I can also convert this into a **strict `CREATE` / `UPDATE` markdown checklist** next, one file per line, with a status box beside each.
+
+---
+
+# Phase X — Schema Reconciliation Addendum (NEW)
+
+This addendum captures the **current schema reality**, all **stub/missing migrations**, and the **complete target data model** required to satisfy the profile system build plan.
+
+## Current Schema Reality
+
+### Fully implemented (real migration code exists)
+
+- `users`
+  - `id`, `username` (unique), `email`, `phone`, `password_hash`
+  - `phone_verified`, `email_verified`, `created_at`
+  - `birthday`, `display_name`, `account_type`
+  - `location_permission_granted`, `location_country_code`, `location_region`, `location_city`
+  - `guidelines_version_accepted`, `guidelines_accepted_at`
+  - `profile_photo_key`, `fashion_interests_json`, `has_accepted_tc_pp`
+  - `email_encrypted`, `phone_encrypted`, `location_*_encrypted`
+- `sessions` — `id`, `user_id`, `token` (unique), `expires_at`, `created_at`, `revoked_at`, `revoked_reason`, `last_seen_at`, `device_name`, `client_platform`, `client_version`, `last_ip_hash`, `last_user_agent_hash`
+- `signup_drafts` (full multi-step draft pipeline)
+- `signup_verification_challenges` (draft-bound OTP)
+- `username_reservations` (draft-bound username lock)
+- `verification_codes` (post-auth verification)
+- `session_audit_records` (`event_type`, `metadata_json`, `occurred_at`)
+- `refresh_token_families` (rotation/reuse detection)
+- `roles`, `permissions`, `user_roles`, `role_permissions` (RBAC)
+- `incidents`, `deployment_records` (operations)
+- Observability/telemetry/audit-log tables
+
+### Stub migration files (exist but empty)
+
+- `profiles`, `profile_tab_preferences`
+- `moodboards`, `moodboard_items`
+- `stores`, `store_items`
+- `notifications`, `user_settings`
+- `groups`, `group_members`, `group_tasks`
+- `conversations`, `conversation_members`, `messages`
+- `orders`, `order_items`
+
+`profile_links` exists historically as a stub but should be retired and not implemented in the new plan.
+
+### Completely missing (no file, no stub)
+
+- `user_follows`
+- `friend_requests`, `friendships`
+- `user_blocks`
+- `user_mutes`
+- `profile_reports`
+- `profile_metrics`
+- `media_assets`
+- `moodboard_drafts`
+- `store_item_media`
+- `profile_notification_subscriptions`
+- `store_drafts`
+
+## Complete New Data Model (target)
+
+### Extend `users`
+
+Add:
+- `bio TEXT NULL`
+- `deleted_at TIMESTAMPTZ NULL`
+- `is_banned BOOLEAN NOT NULL DEFAULT false`
+- `is_hidden BOOLEAN NOT NULL DEFAULT false`
+- `moderation_status TEXT NOT NULL DEFAULT 'clear'` (`clear|under_review|restricted|suspended`)
+- `restriction_reason_code TEXT NULL`
+- `restriction_expires_at TIMESTAMPTZ NULL`
+- `verified_at TIMESTAMPTZ NULL`
+- `account_status TEXT NOT NULL DEFAULT 'active'` (`active|deactivated|banned|deleted`)
+- `updated_at TIMESTAMPTZ NULL`
+
+Constrain `account_type` to the six supported major types:
+- `brand`, `designer`, `stylist`, `model`, `illustrator`, `writer`
+- `blogger` is removed.
+
+`users.created_at` remains canonical and is projected as `joined_at`.
+
+### New/implemented profile core
+
+- `profiles`
+  - canonical profile surface
+  - `user_id UNIQUE`
+  - visibility: `visibility_mode`, `is_searchable`
+  - `visibility_mode` values: `public | private`
+  - `private` means profile visibility is limited to approved followers/friends only
+  - ordering: `tab_order_json`
+  - projection invalidation: `projection_version`, `projection_cache_invalidated_at`
+- `profile_metrics` (owner/admin guarded; never public projection)
+  - follower/following/friend counts
+  - user/profile/trust metrics
+  - completion metadata and computation timestamp
+- `profile_tab_preferences`
+  - per-tab enabled flag, position, visibility
+  - `UNIQUE(user_id, tab_key)`
+
+Verified display should use `users.verified_at`; a separate `profile_badges` table is not required for current product scope.
+
+### Social graph + safety/moderation
+
+- `user_follows` (`UNIQUE(follower_id, followee_id)`, self-check)
+- `friend_requests` (status lifecycle, sender/receiver, self-check)
+- `friendships` (canonical ordered pair, deduplicated, self-check via ordered key)
+- `user_blocks` (`UNIQUE(blocker_id, blocked_id)`, self-check)
+- `user_mutes` (`UNIQUE(muter_id, muted_id)`, self-check)
+- `profile_reports` (reason, detail, review/action lifecycle)
+
+### Moodboard domain
+
+- `moodboards` (per-user board, background/layout metadata)
+- `moodboard_items` (typed items, positioning, style payload)
+- `moodboard_drafts` (autosave/offline payload)
+
+### Creator shop + commerce
+
+- `stores` (per-user shop identity/state)
+- `store_items` (pricing/inventory/publication metadata)
+- `store_item_media` (ordered media, cover flag)
+- `store_drafts` (settings/item draft payloads)
+- `orders` (buyer/store/status/totals/shipping)
+- `order_items` (snapshot-at-purchase line items)
+
+### Notifications + preferences + media lifecycle
+
+- `notifications` (typed event notifications, entity pointers, read/push state)
+- `profile_notification_subscriptions` (per-target subscription, post notifications only)
+- `user_settings` (privacy, notifications, sensitive content)
+- `media_assets` (shared media registry + processing lifecycle)
+
+### Out-of-profile but required stub completion
+
+- `groups`, `group_members`, `group_tasks`
+- `conversations`, `conversation_members`, `messages` (DM-only; no group chats)
+
+These are not profile-scope features but must be schema-defined to avoid migration blockers.
+
+## Gap Summary (actionable)
+
+- Add missing `users` profile/moderation/status columns.
+- Implement all empty stubs listed above with full definitions.
+- Create all currently missing migration files.
+- Retire/remove `profile_links` stub migration from the active target schema.
+- Do not create `profile_badges`; use `users.verified_at` + `users.account_type` for badge/type surfaces.
+- Implement `profile_notification_subscriptions` without `notify_on_live` and without `notify_on_shop`.
+- Constrain messaging schema to direct-message only behavior (no group-chat conversation type).
+- Add directional indexes for relationship-heavy tables:
+  - `user_follows(follower_id)`, `user_follows(followee_id)`
+  - `friendships(user_a_id)`, `friendships(user_b_id)`
+  - `user_blocks(blocker_id)`, `user_blocks(blocked_id)`
+  - `user_mutes(muter_id)`, `user_mutes(muted_id)`
+- Add notification retrieval indexes:
+  - `notifications(recipient_id, is_read)`
+  - `notifications(recipient_id, created_at DESC)`
+- Add messaging index:
+  - `messages(conversation_id, sent_at DESC)`
+
+## Architectural Notes (must enforce)
+
+- Projection/privacy enforcement is server-layer policy, not DB-layer policy.
+- `profile_metrics` is a strict boundary: owner/admin only, never public response surface.
+- Keep `users.bio` (identity/header) on `users`, not `profiles`.
+- `users.created_at` is projected as joined date; no extra column needed.
+- `profile_metrics` should be updated asynchronously (job/trigger), not inline on profile fetch.
+- Relationship queries are bidirectional; maintain composite/directional indexes accordingly.
