@@ -70,6 +70,7 @@ public struct AppRootView: View {
                 MainTabCoordinator.makeShell(
                     userID: userID,
                     sessionManager: rootState.sessionManager,
+                    apiClient: rootState.authAPIClient,
                     telemetry: rootState.infrastructureTelemetry
                 )
             }

@@ -137,6 +137,24 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                     req: req
                 )
             }
+
+            // Option B: explicit logout always invalidates the grace period.
+            // Even if the user verified within the last 24 hours, if they
+            // explicitly logged out after that verification we require them
+            // to reverify before issuing a new session.
+            let wasExplicitlyLoggedOut = try await hasExplicitLogoutAfterLastVerification(
+                userID: userId,
+                on: db
+            )
+            if wasExplicitlyLoggedOut {
+                return try await startVerificationFlow(
+                    user: user,
+                    userID: userId,
+                    verificationTypes: periodicVerificationTypes,
+                    reason: "explicit_logout_reverification_required",
+                    req: req
+                )
+            }
         }
 
         // MARK: - No verification needed → create session
@@ -290,6 +308,56 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         }
 
         return latestVerifiedAt >= now.addingTimeInterval(-recencyWindow)
+    }
+
+    /// Returns true when the user's most recent explicit logout happened after their most recent
+    /// successful verification — meaning the grace period has been "cancelled" by the logout.
+    ///
+    /// Logic:
+    /// - Find the most recent session revoked with reason "user_requested_logout".
+    /// - Find the most recent verified code (email or phone).
+    /// - If the logout timestamp is newer than the verification timestamp (or no verification exists),
+    ///   the user must reverify before receiving a new session.
+    ///
+    /// Once the user completes verification after logging out, a fresh verification code is recorded
+    /// and the next call will return false, restoring normal 24-hour grace behaviour.
+    private static func hasExplicitLogoutAfterLastVerification(
+        userID: UUID,
+        on db: any Database
+    ) async throws -> Bool {
+        let mostRecentLogoutSession = try await Session.query(on: db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$revokedReason == "user_requested_logout")
+            .sort(\.$revokedAt, .descending)
+            .first()
+
+        guard let mostRecentLogoutSession, let logoutAt = mostRecentLogoutSession.revokedAt else {
+            return false // No explicit logout on record — grace period stands.
+        }
+
+        let latestEmailVerification = try await VerificationCode.query(on: db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$type == "email")
+            .filter(\.$verified == true)
+            .sort(\.$createdAt, .descending)
+            .first()
+
+        let latestPhoneVerification = try await VerificationCode.query(on: db)
+            .filter(\.$user.$id == userID)
+            .filter(\.$type == "phone")
+            .filter(\.$verified == true)
+            .sort(\.$createdAt, .descending)
+            .first()
+
+        let latestVerifiedAt = [latestEmailVerification?.createdAt, latestPhoneVerification?.createdAt]
+            .compactMap { $0 }
+            .max()
+
+        guard let latestVerifiedAt else {
+            return true // Logout exists but no verification record at all — require reverification.
+        }
+
+        return logoutAt > latestVerifiedAt // Logout happened after last verification → require reverification.
     }
 
     /// Runs an identifier lookup against an optional/legacy column and swallows schema-mismatch failures.

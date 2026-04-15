@@ -169,6 +169,21 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
     func moveSignupDraftBack(
         _ request: SignupBackRequestDTO
     ) async throws -> SignupBackResponseDTO
+
+    // MARK: - Logout
+
+    /// Revokes the server-side session identified by the given bearer token.
+    ///
+    /// Endpoint:
+    /// POST /auth/logout
+    ///
+    /// This method accepts an explicit bearer token rather than reading from the
+    /// Keychain, so it can be called after the local session has already been
+    /// cleared — for example when replaying a pending offline revocation on
+    /// the next app launch.
+    ///
+    /// - Parameter bearerToken: The raw access token to revoke.
+    func logout(bearerToken: String) async throws
 }
 
 
