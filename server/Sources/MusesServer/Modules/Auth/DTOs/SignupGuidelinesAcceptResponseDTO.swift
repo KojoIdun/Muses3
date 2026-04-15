@@ -27,4 +27,10 @@ struct SignupGuidelinesAcceptResponseDTO: Content, Sendable {
 
     /// Expiry timestamp for the issued access token.
     let accessTokenExpiresAt: Date
+
+    /// Issued refresh token so the client can rotate the access token without re-authentication.
+    let refreshToken: String
+
+    /// Expiry timestamp for the issued refresh token.
+    let refreshTokenExpiresAt: Date
 }

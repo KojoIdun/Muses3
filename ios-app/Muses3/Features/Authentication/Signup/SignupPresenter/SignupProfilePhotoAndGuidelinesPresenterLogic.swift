@@ -101,7 +101,13 @@ extension SignupPresenter {
                let accessToken = response.accessToken,
                let expiresAt = response.accessTokenExpiresAt {
                 resetForFreshSignupStart()
-                onSignupCompleted?(UserID(response.userId), accessToken, expiresAt)
+                onSignupCompleted?(
+                    UserID(response.userId),
+                    accessToken,
+                    expiresAt,
+                    response.refreshToken,
+                    response.refreshTokenExpiresAt
+                )
             } else {
                 moveToStep(named: response.nextStep)
             }

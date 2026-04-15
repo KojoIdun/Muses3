@@ -180,6 +180,58 @@ public final class AuthTokenStore {
         // Attempt deletion of the token entry.
         // If the entry does not exist this operation safely does nothing.
         SecItemDelete(query as CFDictionary)
+
+        // Also clear the refresh token so a full session teardown leaves no
+        // recoverable credentials in the Keychain.
+        clearRefreshToken()
+    }
+
+
+    // MARK: - Refresh Token
+
+    // A separate Keychain slot that holds the opaque refresh token used to
+    // rotate the access token without requiring the user to re-authenticate.
+    // The refresh token is long-lived (days) and must be replaced on every
+    // successful rotation.
+
+    private let refreshTokenAccount = "refreshToken"
+
+    /// Persists the refresh token in a dedicated Keychain slot.
+    public func saveRefreshToken(_ token: String) {
+        let data = Data(token.utf8)
+        clearRefreshToken()
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: refreshTokenAccount,
+            kSecValueData as String: data
+        ]
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    /// Returns the stored refresh token, or nil if none is present.
+    public func readRefreshToken() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: refreshTokenAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Removes the refresh token from the Keychain.
+    public func clearRefreshToken() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: refreshTokenAccount
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 
 

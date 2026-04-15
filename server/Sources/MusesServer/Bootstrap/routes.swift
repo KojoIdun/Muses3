@@ -14,6 +14,7 @@ private func registerPublicRoutes(on app: Application) throws {
 
     try app.register(collection: AuthController())
     try app.register(collection: TelemetryController())
+    try app.register(collection: SystemController())
     try healthRoutes(app)
 }
 

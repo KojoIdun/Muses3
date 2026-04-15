@@ -92,10 +92,11 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
 
     // MARK: - Completion Callback
 
-    /// Called when signup finishes successfully and the server returns an auth token.
+    /// Called when signup finishes and the server returns auth tokens.
+    /// Parameters: (userID, accessToken, accessTokenExpiresAt, refreshToken?, refreshTokenExpiresAt?)
     /// The assembly wires this to SessionManager so the app transitions directly to the home feed
-    /// without requiring a separate login step.
-    var onSignupCompleted: ((UserID, String, Date) -> Void)?
+    /// and stores the refresh token without requiring a separate login step.
+    var onSignupCompleted: ((UserID, String, Date, String?, Date?) -> Void)?
 
     // MARK: - Request Coordination
 

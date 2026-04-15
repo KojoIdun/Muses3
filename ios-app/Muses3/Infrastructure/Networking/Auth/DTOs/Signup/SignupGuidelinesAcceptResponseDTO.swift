@@ -12,4 +12,8 @@ struct SignupGuidelinesAcceptResponseDTO: Codable, Sendable {
     let accessToken: String?
     /// Expiry timestamp for the issued access token.
     let accessTokenExpiresAt: Date?
+    /// Issued refresh token for silent access-token rotation after signup.
+    let refreshToken: String?
+    /// Expiry timestamp for the issued refresh token.
+    let refreshTokenExpiresAt: Date?
 }

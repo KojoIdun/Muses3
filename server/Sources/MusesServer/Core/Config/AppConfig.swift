@@ -775,3 +775,25 @@ enum AppConfig {
         return parsed
     }
 }
+
+extension AppConfig {
+    /// Client-facing system configuration exposed to iOS apps at launch.
+    enum System {
+        /// Minimum iOS app version required to use the API.
+        /// Set MIN_CLIENT_VERSION env var to enforce a floor across deployments.
+        static var minimumClientVersion: String {
+            normalizedString(Environment.get("MIN_CLIENT_VERSION")) ?? "1.0.0"
+        }
+
+        /// The current recommended iOS app version returned to clients for display.
+        static var latestClientVersion: String {
+            normalizedString(Environment.get("LATEST_CLIENT_VERSION")) ?? "1.0.0"
+        }
+
+        /// When true and the client version is below minimumClientVersion, the app
+        /// must update before it can proceed. Controlled by FORCE_UPDATE_ENABLED env var.
+        static var isForceUpdateEnabled: Bool {
+            normalizedString(Environment.get("FORCE_UPDATE_ENABLED"))?.lowercased() == "true"
+        }
+    }
+}

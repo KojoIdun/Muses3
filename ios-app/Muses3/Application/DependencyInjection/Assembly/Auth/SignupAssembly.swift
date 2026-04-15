@@ -44,8 +44,11 @@ enum SignupAssembly { // Enum namespace avoids accidental instantiation and keep
 
         // Wire signup completion to automatic session start so AppCoordinator routes
         // directly to the home feed without requiring a separate login step.
-        presenter.onSignupCompleted = { [weak sessionManager] userID, accessToken, expiresAt in
+        presenter.onSignupCompleted = { [weak sessionManager] userID, accessToken, expiresAt, refreshToken, _ in
             sessionManager?.startSession(for: userID, token: accessToken, issuedAt: Date(), expiresAt: expiresAt)
+            if let refreshToken, refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                sessionManager?.tokenStore.saveRefreshToken(refreshToken)
+            }
         }
 
         return Module(flowState: flowState, presenter: presenter)
