@@ -28,9 +28,14 @@ struct MainTabShellView: View {
     private let navBarHeight: CGFloat = 56
     private let gradientHeight: CGFloat = 40
 
-    init(userID: UserID, sessionManager: any SessionManaging, telemetry: InfrastructureTelemetry) {
+    init(
+        userID: UserID,
+        sessionManager: any SessionManaging,
+        apiClient: any APIClient,
+        telemetry: InfrastructureTelemetry
+    ) {
         let shell = MainTabShellPresenter(userID: userID, telemetry: telemetry)
-        let sidebar = SidebarPresenter(sessionManager: sessionManager)
+        let sidebar = SidebarPresenter(sessionManager: sessionManager, apiClient: apiClient)
         sidebar.shellPresenter = shell
         _presenter = StateObject(wrappedValue: shell)
         _sidebarPresenter = StateObject(wrappedValue: sidebar)

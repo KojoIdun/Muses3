@@ -13,8 +13,9 @@ enum MainTabCoordinator {
     static func makeShell(
         userID: UserID,
         sessionManager: any SessionManaging,
+        apiClient: any APIClient,
         telemetry: InfrastructureTelemetry
     ) -> MainTabShellView {
-        MainTabShellView(userID: userID, sessionManager: sessionManager, telemetry: telemetry)
+        MainTabShellView(userID: userID, sessionManager: sessionManager, apiClient: apiClient, telemetry: telemetry)
     }
 }

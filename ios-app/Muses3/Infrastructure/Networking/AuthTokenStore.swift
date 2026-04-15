@@ -181,4 +181,53 @@ public final class AuthTokenStore {
         // If the entry does not exist this operation safely does nothing.
         SecItemDelete(query as CFDictionary)
     }
+
+
+    // MARK: - Pending Revocation Token
+
+    // A separate Keychain slot that holds a bearer token whose server-side
+    // revocation could not be delivered because the device was offline at
+    // logout time. On next app launch the token is read, the revocation is
+    // retried, and — on success — this slot is cleared.
+
+    private let pendingRevocationAccount = "pendingRevocationToken"
+
+    /// Persists a bearer token that needs to be revoked on the server the
+    /// next time a network connection is available.
+    public func savePendingRevocationToken(_ token: String) {
+        let data = Data(token.utf8)
+        clearPendingRevocationToken()
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: pendingRevocationAccount,
+            kSecValueData as String: data
+        ]
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    /// Returns the pending revocation token, or nil if none is queued.
+    public func readPendingRevocationToken() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: pendingRevocationAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Removes the pending revocation token from the Keychain.
+    public func clearPendingRevocationToken() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: pendingRevocationAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
 }

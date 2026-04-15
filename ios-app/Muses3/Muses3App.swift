@@ -59,9 +59,17 @@ struct Muses3App: App {
             tokenStore: sharedAuthTokenStore,
             telemetry: infrastructureTelemetry
         )
+        // Reuse the API client already wired inside AppRootState so there is
+        // exactly one VaporAPIClient instance with the correct auth-failure
+        // callback for the whole app lifetime.
+        let pendingLogoutService = PendingLogoutService(
+            tokenStore: sharedAuthTokenStore,
+            apiClient: rootState.authAPIClient
+        )
         self.lifecycleManager = AppLifecycleManager(
             sessionManager: sessionManager,
             bootstrapService: sessionBootstrapService,
+            pendingLogoutService: pendingLogoutService,
             telemetry: infrastructureTelemetry
         )
     }
