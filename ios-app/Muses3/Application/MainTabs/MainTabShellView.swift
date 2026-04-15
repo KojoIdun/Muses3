@@ -28,9 +28,9 @@ struct MainTabShellView: View {
     private let navBarHeight: CGFloat = 56
     private let gradientHeight: CGFloat = 40
 
-    init(userID: UserID, telemetry: InfrastructureTelemetry) {
+    init(userID: UserID, sessionManager: any SessionManaging, telemetry: InfrastructureTelemetry) {
         let shell = MainTabShellPresenter(userID: userID, telemetry: telemetry)
-        let sidebar = SidebarPresenter()
+        let sidebar = SidebarPresenter(sessionManager: sessionManager)
         sidebar.shellPresenter = shell
         _presenter = StateObject(wrappedValue: shell)
         _sidebarPresenter = StateObject(wrappedValue: sidebar)
@@ -54,14 +54,13 @@ struct MainTabShellView: View {
                 contentView
                     .padding(.bottom, presenter.navBarVisible ? navBarHeight + gradientHeight : 0)
 
-                // Dimming scrim — fades in proportionally as sidebar opens.
-                // Tapping it closes the sidebar. Disabled during active drag
-                // so the gesture isn't interrupted.
-                if presenter.sidebarDimmingEnabled && presenter.sidebarProgress(config: sidebarConfig) > 0 {
-                    Color.black
-                        .opacity(0.3 * presenter.sidebarProgress(config: sidebarConfig))
+                // Invisible interaction barrier — blocks all touches to content
+                // behind the sidebar when it is open, preventing accidental taps.
+                // Tapping this layer closes the sidebar with no other side-effect.
+                if presenter.sidebarOpen {
+                    Color.clear
                         .ignoresSafeArea()
-                        .allowsHitTesting(presenter.sidebarOpen)
+                        .contentShape(Rectangle())
                         .onTapGesture { presenter.closeSidebar() }
                 }
 
@@ -87,10 +86,19 @@ struct MainTabShellView: View {
                 }
             }
             .offset(x: presenter.clampedOffset(config: sidebarConfig))
+
+            // ── Logout confirmation overlay ──────────────────────────────
+            // Covers the entire screen (sidebar, content, and nav bar) so
+            // nothing behind it is reachable while the prompt is visible.
+            if sidebarPresenter.showLogoutConfirmation {
+                LogoutConfirmationOverlay(presenter: sidebarPresenter)
+                    .transition(.opacity)
+            }
         }
         // ── Swipe gesture ────────────────────────────────────────────────
         // Attached to the outer ZStack so it works whether the sidebar is
-        // open or closed. The presenter guards against disabled state internally.
+        // open or closed. Disabled while the logout prompt is showing so
+        // drag events cannot bleed through the overlay.
         .gesture(
             DragGesture(minimumDistance: sidebarConfig.minimumSwipeDistance)
                 .onChanged { value in
@@ -106,10 +114,12 @@ struct MainTabShellView: View {
                         predictedEndWidth: value.predictedEndTranslation.width,
                         config: sidebarConfig
                     )
-                }
+                },
+            including: sidebarPresenter.showLogoutConfirmation ? .none : .all
         )
         .animation(.easeOut(duration: sidebarConfig.openDuration), value: presenter.sidebarOpen)
         .animation(.easeOut(duration: sidebarConfig.dragDuration), value: presenter.dragOffset)
+        .animation(.easeInOut(duration: 0.2), value: sidebarPresenter.showLogoutConfirmation)
         .navigationBarHidden(true)
         // Inject presenter so child views can opt out of chrome elements.
         .environment(\.shellPresenter, presenter)
@@ -119,6 +129,7 @@ struct MainTabShellView: View {
 
     @ViewBuilder
     private var contentView: some View {
+
         switch presenter.currentRoute {
         case .tab(.homeFeed):      HomeFeedPlaceholderView()
         case .tab(.explore):       ExplorePlaceholderView()
@@ -134,6 +145,62 @@ struct MainTabShellView: View {
         case .settings:            SidebarDestinationPlaceholderView(title: "Settings")
         case .accountCenter:       SidebarDestinationPlaceholderView(title: "Account Center")
         case .helpAndLearn:        SidebarDestinationPlaceholderView(title: "Help and Learn")
+        }
+    }
+}
+
+// MARK: - Logout confirmation overlay
+
+private struct LogoutConfirmationOverlay: View {
+
+    let presenter: SidebarPresenter
+
+    var body: some View {
+        ZStack {
+            // Full-screen dim — sits over everything including the nav bar.
+            Color.black
+                .opacity(0.5)
+                .ignoresSafeArea()
+                // Consume all gestures so nothing behind the overlay is reachable.
+                .contentShape(Rectangle())
+                .gesture(DragGesture())
+
+            // Centered white bubble
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Log Out?")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.black)
+
+                    Text("Are you sure you want to log out of your account?")
+                        .font(.system(size: 14))
+                        .foregroundColor(.black)
+                }
+
+                Divider()
+                    .background(Color.black.opacity(0.15))
+
+                HStack {
+                    Button("Cancel") {
+                        presenter.cancelLogout()
+                    }
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.black)
+
+                    Spacer()
+
+                    Button("Log Out") {
+                        presenter.confirmLogout()
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.red)
+                }
+            }
+            .padding(24)
+            .background(Color.white)
+            .cornerRadius(16)
+            .shadow(color: .black.opacity(0.15), radius: 24, x: 0, y: 8)
+            .padding(.horizontal, 36)
         }
     }
 }
