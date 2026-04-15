@@ -8,11 +8,11 @@ enum AuthenticationTelemetryResponseMetadata {
 
     static func login(from response: LoginResponseDTO) -> [String: String] {
         var metadata: [String: String] = [
-            "session_issued": String(response.token?.isEmpty == false),
+            "session_issued": String(response.accessToken?.isEmpty == false),
             "verification_required": String(response.verificationRequired)
         ]
 
-        if let expiresAt = response.expiresAt {
+        if let expiresAt = response.accessTokenExpiresAt {
             metadata["session_expires_at"] = expiresAt.ISO8601Format()
         }
 

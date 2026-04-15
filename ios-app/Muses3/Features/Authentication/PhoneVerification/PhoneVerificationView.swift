@@ -32,7 +32,7 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
     /// This stays local because it is transient user input,
     /// not shared application state.
     @State private var code: String = ""
-    @FocusState private var isCodeFieldFocused: Bool
+    @State private var isCodeFieldFocused: Bool = false
 
     // MARK: - Init
 
@@ -60,11 +60,13 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                 textIsEmpty: code.isEmpty,
                 isFocused: isCodeFieldFocused
             ) {
-                TextField("", text: $code) // Field captures the OTP value from the user.
-                    .keyboardType(.numberPad) // Numeric keyboard reduces friction because OTP codes are digit-based.
-                    .multilineTextAlignment(.center) // Centered text is easier to scan for short OTP values.
-                    .font(.title2) // Larger text improves readability while entering codes.
-                    .focused($isCodeFieldFocused)
+                VerificationCodeTextField( // UIKit-backed field gives left-aligned cursor, explicit black text, and digit-only enforcement.
+                    text: $code,
+                    placeholder: "",
+                    onFocusChanged: { isFocused in
+                        isCodeFieldFocused = isFocused
+                    }
+                )
             }
             .padding(.horizontal, 40) // Horizontal padding prevents the field from stretching too wide.
 
@@ -79,6 +81,7 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                 }
             }
             .buttonStyle(.borderedProminent) // Prominent style matches the rest of the auth UI.
+            .tint(theme.colors.accent) // Use theme accent so the button matches the app's color language instead of defaulting to system blue.
             .disabled(presenter.isLoading || code.isEmpty) // Prevent duplicate submits and empty submits.
 
             if let message = presenter.message { // Show presenter-owned status/error text when present.
@@ -112,6 +115,7 @@ struct PhoneVerificationView: View { // SwiftUI screen for the phone verificatio
                     presenter.resendCode() // Delegate resend behavior to the presenter so the view remains passive.
                 }
                 .font(theme.typography.micro) // Borderless micro token.
+                .foregroundStyle(theme.colors.accent) // Use theme accent so the link matches the app's color language instead of defaulting to system blue.
                 .disabled(presenter.isLoading) // Prevent resend while a verification request is currently active.
             }
         }
