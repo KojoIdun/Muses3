@@ -29,6 +29,7 @@ enum SignupAssembly { // Enum namespace avoids accidental instantiation and keep
     static func makeModule(
         router: any Routing,
         apiClient: any APIClient,
+        sessionManager: any SessionManaging,
         telemetry: InfrastructureTelemetry
     ) -> Module { // Builds and returns the retained signup graph without constructing a view yet.
 
@@ -40,6 +41,12 @@ enum SignupAssembly { // Enum namespace avoids accidental instantiation and keep
             router: router,
             telemetry: .signup(telemetry)
         )
+
+        // Wire signup completion to automatic session start so AppCoordinator routes
+        // directly to the home feed without requiring a separate login step.
+        presenter.onSignupCompleted = { [weak sessionManager] userID, accessToken, expiresAt in
+            sessionManager?.startSession(for: userID, token: accessToken, issuedAt: Date(), expiresAt: expiresAt)
+        }
 
         return Module(flowState: flowState, presenter: presenter)
     }
