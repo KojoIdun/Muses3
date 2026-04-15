@@ -2,6 +2,18 @@
 //  MainTabCoordinator.swift
 //  Muses3
 //
-//  Created by Kojo  on 3/8/26.
+//  Assembly point for the authenticated shell.
+//  Wire additional tab-level service dependencies here as features mature.
 //
 
+import SwiftUI
+
+enum MainTabCoordinator {
+
+    static func makeShell(
+        userID: UserID,
+        telemetry: InfrastructureTelemetry
+    ) -> MainTabShellView {
+        MainTabShellView(userID: userID, telemetry: telemetry)
+    }
+}

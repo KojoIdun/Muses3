@@ -67,7 +67,7 @@ public struct AppRootView: View {
             }
         case .home(let userID):
             trackedScreen("home") {
-                HomeHubView(userID: userID)
+                MainTabCoordinator.makeShell(userID: userID, telemetry: rootState.infrastructureTelemetry)
             }
         case .profile(let userID):
             trackedScreen("profile") {

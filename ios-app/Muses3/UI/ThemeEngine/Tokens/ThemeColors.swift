@@ -1,6 +1,27 @@
 import SwiftUI
 import Combine
 
+// MARK: - Sidebar + Nav Bar tokens
+//
+// These are computed extensions derived from existing stored tokens,
+// so no existing theme init call sites require any change.
+// Override by subclassing or by adding stored properties to ThemeColors
+// when a theme needs divergent sidebar/nav bar colours.
+
+extension ThemeColors {
+    var sidebarBackground: Color      { background }
+    var sidebarText: Color            { textPrimary }
+    var sidebarLogoutText: Color      { textSecondary }
+    var navBarBackground: Color       { background }
+    var navBarIcon: Color             { textPrimary }
+    var navBarCreateFill: Color       { primaryActionFill }
+    var navBarCreateIcon: Color       { textOnAccent }
+    /// Three-stop gradient rendered above the nav bar to fade content into the bar.
+    var navBarGradientColors: [Color] {
+        [background.opacity(0), background.opacity(0.85), background]
+    }
+}
+
 struct ThemeColors {
     let appBackgroundGradient: [Color]
     let textPrimary: Color
