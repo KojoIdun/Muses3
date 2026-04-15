@@ -4,6 +4,8 @@
 //
 
 import Foundation
+import Combine
+
 
 @MainActor
 final class SidebarPresenter: ObservableObject {
