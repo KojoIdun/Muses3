@@ -12,6 +12,9 @@ final class AppLifecycleManager {
     private let sessionManager: any SessionManaging
     private let bootstrapService: SessionBootstrapService
     private let pendingLogoutService: PendingLogoutService
+    private let tokenRefreshService: TokenRefreshService
+    private let pushNotificationService: PushNotificationService
+    private let versionGateService: AppVersionGateService
     private let telemetry: InfrastructureTelemetry
 
     /// Timestamp captured when the app moves to the background.
@@ -26,20 +29,42 @@ final class AppLifecycleManager {
         sessionManager: any SessionManaging,
         bootstrapService: SessionBootstrapService,
         pendingLogoutService: PendingLogoutService,
+        tokenRefreshService: TokenRefreshService,
+        pushNotificationService: PushNotificationService,
+        versionGateService: AppVersionGateService,
         telemetry: InfrastructureTelemetry
     ) {
         self.sessionManager = sessionManager
         self.bootstrapService = bootstrapService
         self.pendingLogoutService = pendingLogoutService
+        self.tokenRefreshService = tokenRefreshService
+        self.pushNotificationService = pushNotificationService
+        self.versionGateService = versionGateService
         self.telemetry = telemetry
     }
 
     func handleAppLaunch() async {
-        // Deliver any server-side revocation that was queued while offline.
-        // This runs before session bootstrap so a pending logout token is
-        // never mistakenly restored as an active session.
+        // 1. Check whether the server requires a newer app version before anything
+        //    else so we can block users on a forced-update screen immediately.
+        let gateResult = await versionGateService.check()
+        if case .forceUpdate(let minVersion) = gateResult {
+            versionGateService.presentForceUpdateAlert(minimumVersion: minVersion)
+            // Do not proceed with session bootstrap when a force-update is active.
+            return
+        }
+
+        // 2. Deliver any server-side revocation queued while offline so a pending
+        //    logout token is never mistakenly restored as an active session.
         await pendingLogoutService.drainIfNeeded()
+
+        // 3. Restore session from Keychain / UserDefaults snapshot.
         await bootstrapService.bootstrapSessionState()
+
+        // 4. If a valid session exists, register for push notifications so future
+        //    app events can be delivered while the app is in the background.
+        if sessionManager.isAuthenticated {
+            await pushNotificationService.requestAuthorizationAndRegister()
+        }
     }
 
     func handleDidBecomeActive() async {
@@ -53,9 +78,13 @@ final class AppLifecycleManager {
         }
 
         if wasBackgroundedLong {
-            // App was in the background for 15+ minutes — re-run the full bootstrap
-            // so we re-validate the session, drain any queued pending logouts, and
-            // pick up any state changes that happened while suspended.
+            // App was suspended for 15+ minutes: re-run the full bootstrap to
+            // revalidate the session, drain pending logouts, and check version gate.
+            let gateResult = await versionGateService.check()
+            if case .forceUpdate(let minVersion) = gateResult {
+                versionGateService.presentForceUpdateAlert(minimumVersion: minVersion)
+                return
+            }
             await pendingLogoutService.drainIfNeeded()
             await bootstrapService.bootstrapSessionState()
             await telemetry.trackSession(
@@ -65,8 +94,12 @@ final class AppLifecycleManager {
                 outcome: sessionManager.isAuthenticated ? "session_valid" : "session_missing"
             )
         } else {
-            // Short background — just clear any session that expired while suspended.
+            // Short background: clear any expired session and proactively refresh
+            // the access token if it is close to expiry.
             sessionManager.clearExpiredSessionIfNeeded()
+            if sessionManager.isAuthenticated, tokenRefreshService.isNearExpiry {
+                await tokenRefreshService.attemptRefresh()
+            }
             await telemetry.trackSession(
                 .restored,
                 severity: .notice,

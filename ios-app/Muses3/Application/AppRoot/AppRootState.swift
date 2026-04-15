@@ -50,6 +50,15 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// This keeps transport dependencies stable and avoids per-route client reconstruction.
     let authAPIClient: any APIClient
 
+    /// Silently rotates the access token before it expires and on reactive 401 recovery.
+    let tokenRefreshService: TokenRefreshService
+
+    /// Requests push notification permission and uploads the device token to the server.
+    let pushNotificationService: PushNotificationService
+
+    /// Publishes network connectivity state so features can adapt to going offline.
+    let networkReachabilityService: NetworkReachabilityService
+
     /// Retained signup module graph so signup flow objects are not rebuilt on every root view redraw.
     let signupModule: SignupAssembly.Module
     
@@ -84,17 +93,36 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
         self.observability = observability
         let infrastructureTelemetry = InfrastructureTelemetry(analytics: observability.analytics, diagnostics: observability.diagnostics)
         self.infrastructureTelemetry = infrastructureTelemetry
+        self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
+
+        // Build TokenRefreshService before VaporAPIClient so it can be captured
+        // in the 401 recovery closure without a circular dependency.
+        let tokenRefreshService = TokenRefreshService(
+            tokenStore: authTokenStore,
+            sessionManager: sessionManager
+        )
+        self.tokenRefreshService = tokenRefreshService
+
         let sharedAuthAPIClient = VaporAPIClient(
             tokenStore: authTokenStore,
             telemetry: infrastructureTelemetry,
-            onAuthorizationFailure: { [weak sessionManager] reason in
-                await MainActor.run {
-                    sessionManager?.forceSignOutAfterAuthFailure(reason: reason)
+            onAuthorizationFailure: { [weak tokenRefreshService, weak sessionManager] reason in
+                // Attempt a silent token refresh before forcing a logout.
+                // If the refresh succeeds the next request will use the new token;
+                // if it fails the session is cleared and navigation resets to landing.
+                let refreshed = await tokenRefreshService?.attemptRefresh() ?? false
+                if !refreshed {
+                    await MainActor.run {
+                        sessionManager?.forceSignOutAfterAuthFailure(reason: reason)
+                    }
                 }
             }
         ) // Build one shared auth API client so root routing can reuse transport dependencies safely.
-        self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
-        self.authAPIClient = sharedAuthAPIClient // Retain shared auth API client for app lifetime reuse.
+        self.authAPIClient = sharedAuthAPIClient
+
+        self.pushNotificationService = PushNotificationService(apiClient: sharedAuthAPIClient)
+        self.networkReachabilityService = NetworkReachabilityService()
+
         self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
             router: router,
             apiClient: sharedAuthAPIClient,
