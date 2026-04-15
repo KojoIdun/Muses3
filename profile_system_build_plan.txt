@@ -1,0 +1,521 @@
+# Muses Profile System — UI-First Build Plan (V3.1, Complete & Non-Lossy)
+
+---
+
+## Purpose
+
+This document is a **production-grade, AI-followable build plan** for the Muses profile system.
+
+It is designed to be:
+
+* Fully **extensible across the entire app**
+* **UI-first**, but architecturally correct
+* Built with **reusable infrastructure (NOT ad hoc profile logic)**
+* Explicit about **visibility, permissions, and projection rules**
+* Compatible with:
+
+  * notifications
+  * analytics
+  * moderation
+  * ranking systems
+  * future platform-wide extensions
+
+---
+
+## 🔁 Core Philosophy (DO NOT VIOLATE)
+
+A profile is **NOT**:
+
+* a single model
+* a single API response
+* a simple “User object”
+
+A profile **IS**:
+
+1. A **projection system**
+2. A **relationship-aware view**
+3. A **policy-filtered data surface**
+4. A **stateful UI shell**
+5. A **signal hub for analytics + ranking + moderation**
+
+---
+
+## 1. Updated Product Rules (STRICT)
+
+### 1.1 Profile Modes
+
+The system must support:
+
+#### 1. Owner View
+
+* Full access
+* Editable
+* Includes private metrics
+
+#### 2. Public View
+
+* Another user viewing
+* Read-only
+* Only allowed fields/actions
+
+#### 3. Restricted View
+
+* Blocked / limited / privacy constrained
+
+#### 4. Unavailable View
+
+* Deleted / banned / hidden account
+
+#### 5. Admin View
+
+* Internal/moderation-only view
+* Overrides normal visibility restrictions
+* Includes moderation tools
+
+---
+
+## 1.2 Non-Negotiable Visibility Rules
+
+### Always Visible (unless restricted)
+
+* profile photo
+* username
+* display name
+* bio
+* role badges
+* verification status
+* joined date
+
+🚫 **Header image has been removed from the profile system entirely**
+
+---
+
+### 🚫 Owner-Only Fields (CRITICAL)
+
+These must NEVER leak into public projections:
+
+* **friend count**
+* **user score**
+* profile completion
+* trust/moderation indicators
+* internal metadata
+
+👉 Enforced at **projection layer**, NOT UI
+
+---
+
+### Relationship-Based Actions
+
+Dynamic based on graph:
+
+* follow / unfollow
+* add friend / accept / remove
+* message
+* block / mute
+* report
+* notification subscribe
+
+---
+
+## 1.3 Profile Tabs (UPDATED ORDER)
+
+The canonical tab order is now:
+
+1. **Showcase**
+2. **Collections**
+3. **Creator Shop**
+4. **Moodboard**
+5. **Posts**
+6. **Reposts**
+7. **Likes**
+
+Rules:
+
+* Order is **fixed by default**, but may be user-customizable later
+* Tabs must support **visibility policies**
+* Tabs must support **independent loading + caching**
+
+🚫 Groups are NOT part of profile
+
+---
+
+## 2. UI Contract (BUILD THIS FIRST)
+
+---
+
+### 2.1 Required Views
+
+* `ProfileView`
+* `ProfileHeaderView`
+* `ProfileActionBarView`
+* `ProfileStatsStripView`
+* `ProfileTabsView`
+* `ProfileTabContainerView`
+* `EditProfileView`
+* `ProfileLoadingSkeletonView`
+* `ProfileRestrictedStateView`
+* `ProfileUnavailableStateView`
+
+---
+
+### 2.2 Header Changes (IMPORTANT)
+
+Profile header now includes:
+
+* profile image
+* display name
+* username
+* bio
+* role badges
+* verification status
+
+🚫 No header image
+🚫 No banner
+
+---
+
+### 2.3 Edit Profile Entry (UPDATED UX)
+
+* **Edit Profile is now an icon in the upper-right corner**
+* Only visible in **Owner View**
+* Must NOT appear in Public/Admin views
+
+---
+
+## 2.5 Edit Profile Surface (UPDATED — CRITICAL ADDITION)
+
+The `EditProfileView` is no longer limited to identity edits.
+
+It is now a **central control hub for owner-controlled profile systems**.
+
+### Core Sections Inside Edit Profile
+
+#### 1. Identity Editing
+
+* display name
+* bio
+* profile image
+
+---
+
+#### 2. 🎨 Moodboard Management (NEW)
+
+Accessible inside Edit Profile:
+
+* **Edit Moodboard CTA**
+* Opens full moodboard editor
+
+Capabilities:
+
+* modify layout elements
+* add/remove images, gifs, text
+* change background
+* reorder / delete elements
+
+System Integration:
+
+* connects to `MoodboardEditor`
+* uses same draft + save pipeline as profile edits
+* must support:
+
+  * offline editing
+  * retry queue
+  * autosave drafts
+
+---
+
+#### 3. 🛍 Creator Shop Management (NEW)
+
+Accessible inside Edit Profile:
+
+* **Manage Creator Shop CTA**
+
+Capabilities:
+
+* create/edit products
+* edit pricing
+* upload product media
+* manage inventory state
+* toggle shop visibility
+
+System Integration:
+
+* connects to **Commerce / Creator Shop subsystem**
+* uses reusable:
+
+  * `Draft system`
+  * `Validation layer`
+  * `Media upload pipeline`
+
+---
+
+### Design Rule (IMPORTANT)
+
+Edit Profile is now:
+
+> A **gateway into owner-controlled subsystems**, not just a form.
+
+That means:
+
+* DO NOT hardcode moodboard or shop logic here
+* Only route into their respective systems
+
+---
+
+### Required Architecture Additions
+
+Add:
+
+* `ProfileEditRoute`
+* `EditProfileSection enum`
+
+```swift
+enum EditProfileSection {
+    case identity
+    case moodboard
+    case creatorShop
+}
+```
+
+---
+
+### Required View State Additions
+
+Add to ProfileViewState:
+
+```swift
+canEditMoodboard
+canManageShop
+```
+
+---
+
+## 2.4 Required View State (CRITICAL)
+
+```id="n8f4p2"
+profileID
+viewerID
+mode (owner/public/restricted/unavailable/admin)
+
+relationshipState
+followState
+friendshipState
+
+canEdit
+canFollow
+canFriend
+canMessage
+canBlock
+canReport
+
+canEditMoodboard
+canManageShop
+
+visibleStats
+hiddenStatsReason
+
+selectedTab
+tabOrdering
+tabVisibility
+perTabLoadState
+
+offlineState
+isRefreshing
+bannerState
+
+headerMediaState (now only profile image)
+lastUpdatedAt
+```
+
+---
+
+## 3. Build Order (STRICT EXECUTION)
+
+---
+
+## Phase 0 — UI Shell
+
+Build:
+
+* All views (mocked)
+* ProfileViewState
+* Mode switching
+* Tabs in new order
+* Edit icon (top-right)
+* Loading / restricted / unavailable states
+
+---
+
+## Phase 1 — Presentation Layer
+
+Build:
+
+* `ProfilePresenter`
+* `ProfileInteractor`
+* `ProfileRouter`
+* `ProfileViewStateMapper`
+* `ProfileRouteResolver`
+
+Rules:
+
+* Presenter = UI decisions
+* Interactor = logic + actions
+* NO DTOs in UI
+
+---
+
+## Phase 2 — Projection System (CRITICAL CORE)
+
+Build:
+
+* `ProfileProjectionService`
+* `ProfileViewContext`
+* `ProfileFieldVisibilityPolicy`
+* `ProfileActionPolicy`
+
+Projection Types:
+
+* `OwnerProfileProjection`
+* `PublicProfileProjection`
+* `RestrictedProfileProjection`
+* `AdminProfileProjection`
+
+---
+
+## Phase 3 — Relationship Graph
+
+Build:
+
+* `RelationshipService`
+* `FollowGraphService`
+* `FriendGraphService`
+* `RelationshipStatusResolver`
+* `BlockMuteService`
+
+---
+
+## Phase 4 — Owner Editing System (UPDATED)
+
+Build:
+
+* `EditProfileView`
+* `ProfileEditDraft`
+* `ProfileEditValidation`
+* `ProfileEditService`
+* `ProfileEditRouter` (NEW)
+
+### Must Support:
+
+* identity edits
+* moodboard entry
+* creator shop entry
+*
+
+### Rules:
+
+* sanitize ALL input 
+* handle ALL failure states 
+* support offline + retry queue 
+* use draft + diff pipeline
+
+---
+
+## Phase 5 — Tab Loader System
+
+Build:
+
+* `ProfileTabLoaderProtocol`
+* loaders for all 7 tabs
+
+---
+
+## Phase 6 — Notification Integration
+
+---
+
+## Phase 7 — Analytics Hooks
+
+Follow correct lifecycle:
+
+Features → Events → Analytics 
+
+---
+
+## Phase 8 — Moderation + Admin System
+
+---
+
+## 9. Cross-System Requirements
+
+---
+
+### 9.1 Offline / Network Resilience
+
+Must implement:
+
+* retry queue
+* deterministic state transitions
+* optimistic UI
+* request cancellation
+
+Core principle:
+
+> You are building a distributed system, not just UI 
+
+---
+
+## 10. Assembly Rule
+
+Each module wired through:
+
+* DependencyContainer
+* Feature Assembly
+
+---
+
+## 11. Final System Insight
+
+Profile is now:
+
+* projection engine
+* relationship-aware surface
+* moderation entry point
+* **owner control hub (NEW)**
+* data aggregation hub
+
+---
+
+## 12. Final Rule (DO NOT BREAK)
+
+Every system must be:
+
+* reusable
+* extensible
+* policy-driven
+* projection-based
+
+---
+
+## DONE STATE
+
+You are done when:
+
+* Owner / Public / Admin views all function
+* Projection layer enforces ALL visibility rules
+* Tabs follow correct order
+* Edit icon works correctly
+* Edit Profile routes to:
+
+  * identity edit
+  * moodboard editor
+  * creator shop manager
+* Tabs load independently
+* Relationship graph is functional
+* Admin moderation works
+* System is reusable across the app
+
+---
+
+This is now the **fully updated, non-lossy, production-grade V3.1 profile system plan**.
+
+---
