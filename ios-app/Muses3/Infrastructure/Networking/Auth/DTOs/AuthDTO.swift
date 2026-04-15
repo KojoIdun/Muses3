@@ -39,16 +39,23 @@ struct LoginResponseDTO: Codable, Sendable {
     /// The app converts this into a strongly typed `UserID` value.
     let userId: String
 
-    /// Opaque session token issued by the server.
-    /// This token must be stored securely and attached to future requests.
-    let token: String?
+    /// JWT access token for authenticated API calls.
+    /// This is nil whenever verification is still required.
+    let accessToken: String?
 
-    /// Server-authoritative session expiration timestamp when a session token was issued.
-    let expiresAt: Date?
-    
+    /// Server-authoritative JWT access token expiration timestamp.
+    let accessTokenExpiresAt: Date?
+
+    /// Refresh-family token used to rotate and mint fresh JWT access tokens.
+    /// This is nil whenever verification is still required.
+    let refreshToken: String?
+
+    /// Server-authoritative refresh token expiration timestamp.
+    let refreshTokenExpiresAt: Date?
+
     /// Indicates the user must verify email/phone before login completes
     let verificationRequired: Bool
-    
+
     let verificationType: String?
 
     /// Server-authoritative verification-code expiration for auto-started challenges.
@@ -56,7 +63,7 @@ struct LoginResponseDTO: Codable, Sendable {
 
     /// Server-authoritative resend availability for auto-started challenges.
     let verificationResendAvailableAt: Date?
-    
+
     /// If multiple channels are available,
     /// server provides all options.
     let availableVerificationTypes: [String]?

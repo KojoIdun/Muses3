@@ -66,7 +66,7 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 type: VerificationInputPolicy.emailType // Explicitly bind this module to the email verification channel.
             )
 
-            guard let token = response.token else { // Defensive unwrap ensures we never start a session without a real backend-issued token.
+            guard let token = response.accessToken else { // Defensive unwrap ensures we never start a session without a real backend-issued access token.
                 telemetry.verificationRequestFailed(
                     flow: "email_verification",
                     operation: "confirm_verification",
@@ -90,17 +90,17 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 return // Stop here because session creation depends on a valid typed user ID.
             }
 
-            if let expiresAt = response.expiresAt {
+            if let expiresAt = response.accessTokenExpiresAt {
                 sessionManager.startSession( // Start the authenticated session using the server-authored lifetime whenever the backend returned one.
                     for: verifiedUserID, // Use the strongly typed user identifier to protect session state integrity.
-                    token: token, // Persist the backend-issued session token so future authenticated API calls can succeed.
+                    token: token, // Persist the backend-issued access token so future authenticated API calls can succeed.
                     issuedAt: Date(), // Capture the local receipt time while preserving backend expiry for runtime auth checks.
                     expiresAt: expiresAt // Prefer backend expiry so the client does not guess session lifetime.
                 )
             } else {
                 sessionManager.startSession( // Fall back to the legacy client-side expiry path only if an older backend omitted expiry.
                     for: verifiedUserID, // Use the strongly typed user identifier to protect session state integrity.
-                    token: token // Persist the backend-issued session token so future authenticated API calls can succeed.
+                    token: token // Persist the backend-issued access token so future authenticated API calls can succeed.
                 )
             }
 

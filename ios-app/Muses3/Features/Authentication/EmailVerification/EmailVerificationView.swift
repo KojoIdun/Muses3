@@ -32,7 +32,7 @@ struct EmailVerificationView: View {
     /// Stored locally because this is transient UI input state, not shared
     /// business state.
     @State private var code: String = ""
-    @FocusState private var isCodeFieldFocused: Bool
+    @State private var isCodeFieldFocused: Bool = false
 
     // MARK: Init
 
@@ -66,19 +66,19 @@ struct EmailVerificationView: View {
                 textIsEmpty: code.isEmpty,
                 isFocused: isCodeFieldFocused
             ) {
-                TextField("", text: $code)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
-                    .font(.title2)
-                    .focused($isCodeFieldFocused)
+                VerificationCodeTextField(
+                    text: $code,
+                    placeholder: "",
+                    onFocusChanged: { isFocused in
+                        isCodeFieldFocused = isFocused
+                    }
+                )
             }
             .padding(.horizontal, 40)
 
             // MARK: Verify Button
 
             Button {
-                // Later on track when user submits code
-
                 presenter.submitCode(code) // Forward the user intent to the presenter because verification logic must not live in the view.
             } label: {
                 if presenter.isLoading {
@@ -89,6 +89,7 @@ struct EmailVerificationView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .tint(theme.colors.accent) // Use theme accent so the button matches the app's color language instead of defaulting to system blue.
             .disabled(presenter.isLoading || code.isEmpty) // Disable invalid or duplicate submits while work is running.
 
             // MARK: Message
@@ -130,6 +131,7 @@ struct EmailVerificationView: View {
                     presenter.resendCode() // Forward resend intent to the presenter because resend rules belong outside the view.
                 }
                 .font(theme.typography.micro)
+                .foregroundStyle(theme.colors.accent) // Use theme accent so the link matches the app's color language instead of defaulting to system blue.
                 .disabled(presenter.isLoading) // Prevent resend taps during active verification work.
             }
         }

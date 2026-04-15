@@ -77,16 +77,16 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
         
         if !responseDTO.verificationRequired {
             
-            /// Ensure the backend actually returned a token.
+            /// Ensure the backend actually returned an access token.
             /// If not, something is inconsistent in the server contract.
-            guard let token = responseDTO.token else {
+            guard let token = responseDTO.accessToken else {
                 telemetry.interactorOperationFailed(flow: "login", operation: "authenticate", reason: "missing_token", metadata: ["verification_required": String(responseDTO.verificationRequired)])
                 throw LoginError.invalidServerResponse
             }
 
             /// Start authenticated session.
             /// SessionManager will persist the token and publish auth state change.
-            if let expiresAt = responseDTO.expiresAt {
+            if let expiresAt = responseDTO.accessTokenExpiresAt {
                 sessionManager.startSession(
                     for: userID,
                     token: token,
