@@ -21,4 +21,10 @@ struct SignupGuidelinesAcceptResponseDTO: Content, Sendable {
 
     /// Completion marker for client routing.
     let nextStep: String
+
+    /// Issued access token so the client can start an authenticated session immediately after signup.
+    let accessToken: String
+
+    /// Expiry timestamp for the issued access token.
+    let accessTokenExpiresAt: Date
 }

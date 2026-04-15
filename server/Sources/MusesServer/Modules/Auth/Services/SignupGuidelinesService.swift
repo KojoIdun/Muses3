@@ -10,7 +10,9 @@ struct SignupGuidelinesService {
         req: Request
     ) async throws -> SignupGuidelinesAcceptResponseDTO {
 
-        try await req.db.transaction { database in
+        // Capture finalization result from the transaction, then issue the auth
+        // session outside it so token persistence stays in its own non-nested write.
+        let finalized = try await req.db.transaction { database -> (draftId: UUID, userId: UUID, hasAcceptedTCPP: Bool, guidelinesVersionAccepted: String, acceptedAt: Date) in
             let now = Date()
 
             guard let draft = try await SignupDraft.find(request.draftId, on: database) else {
@@ -162,15 +164,28 @@ struct SignupGuidelinesService {
                 )
             }
 
-            return SignupGuidelinesAcceptResponseDTO(
+            return (
                 draftId: request.draftId,
                 userId: userID,
                 hasAcceptedTCPP: true,
                 guidelinesVersionAccepted: guidelinesVersion,
-                acceptedAt: now,
-                nextStep: "completed"
+                acceptedAt: now
             )
         }
+
+        // Issue an auth session so the client can enter the app without a separate login.
+        let issued = try await SessionSecurityService.issueAuthSessionBundle(userID: finalized.userId, req: req)
+
+        return SignupGuidelinesAcceptResponseDTO(
+            draftId: finalized.draftId,
+            userId: finalized.userId,
+            hasAcceptedTCPP: finalized.hasAcceptedTCPP,
+            guidelinesVersionAccepted: finalized.guidelinesVersionAccepted,
+            acceptedAt: finalized.acceptedAt,
+            nextStep: "completed",
+            accessToken: issued.accessToken,
+            accessTokenExpiresAt: issued.accessTokenExpiresAt
+        )
     }
 
     private static func sanitizeGuidelinesVersion(_ raw: String) -> String {

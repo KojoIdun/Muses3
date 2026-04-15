@@ -98,6 +98,7 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
         self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
             router: router,
             apiClient: sharedAuthAPIClient,
+            sessionManager: sessionManager,
             telemetry: infrastructureTelemetry
         )
         

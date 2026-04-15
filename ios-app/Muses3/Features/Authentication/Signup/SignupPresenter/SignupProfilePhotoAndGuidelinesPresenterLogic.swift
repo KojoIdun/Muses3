@@ -93,8 +93,18 @@ extension SignupPresenter {
             )
 
             telemetry.signupCompleted(response: response)
-            moveToStep(named: response.nextStep)
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "guidelines", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept", "next_step": response.nextStep]))
+
+            // When the server returns a token, start an authenticated session immediately so
+            // AppCoordinator routes straight to the home feed without a separate login step.
+            if response.nextStep == "completed",
+               let accessToken = response.accessToken,
+               let expiresAt = response.accessTokenExpiresAt {
+                resetForFreshSignupStart()
+                onSignupCompleted?(UserID(response.userId), accessToken, expiresAt)
+            } else {
+                moveToStep(named: response.nextStep)
+            }
         } catch {
             errorMessage = map(error: error)
             trackSignupUserVisibleError("signup_guidelines_accept_failed", screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept"])

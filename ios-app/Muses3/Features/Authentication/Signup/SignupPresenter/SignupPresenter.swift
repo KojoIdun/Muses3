@@ -90,6 +90,13 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     @Published var isRequestingLocationPermission: Bool // Tracks whether the iOS location-permission prompt/lookup workflow is currently running.
     
 
+    // MARK: - Completion Callback
+
+    /// Called when signup finishes successfully and the server returns an auth token.
+    /// The assembly wires this to SessionManager so the app transitions directly to the home feed
+    /// without requiring a separate login step.
+    var onSignupCompleted: ((UserID, String, Date) -> Void)?
+
     // MARK: - Request Coordination
 
      var latestUsernameCheckValue: String? // Tracks the exact sanitized username currently being checked so stale async responses can be ignored safely.
