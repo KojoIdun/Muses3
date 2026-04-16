@@ -138,6 +138,11 @@ final class PhoneVerificationInteractor: PhoneVerificationInteracting { // Final
                 )
             }
 
+            if let refreshToken = response.refreshToken,
+               refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                sessionManager.tokenStore.saveRefreshToken(refreshToken)
+            }
+
             analytics.trackPhoneVerificationSucceeded() // Record success only after session state has been established correctly.
             telemetry.loginSucceeded(
                 userID: verifiedUserID,
