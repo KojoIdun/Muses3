@@ -48,9 +48,7 @@ enum FieldEncryptionService {
               data.count == 32
         else {
             app.logger.critical(
-                "FIELD_ENCRYPTION_KEY_BASE64 is missing or invalid. " +
-                "Generate a key with: openssl rand -base64 32 " +
-                "PII field encryption is using an insecure development fallback — DO NOT run in production."
+                "FIELD_ENCRYPTION_KEY_BASE64 is missing or invalid. Generate a key with: openssl rand -base64 32 PII field encryption is using an insecure development fallback — DO NOT run in production."
             )
             return
         }
