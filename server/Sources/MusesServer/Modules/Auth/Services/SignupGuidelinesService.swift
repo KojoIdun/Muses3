@@ -204,10 +204,17 @@ struct SignupGuidelinesService {
     private static func extractRole(from selectedRoleJSON: String?) -> String? {
         guard let selectedRoleJSON, selectedRoleJSON.isEmpty == false else { return nil }
 
-        if let decodedArray = try? JSONDecoder().decode([String].self, from: Data(selectedRoleJSON.utf8)),
+        let data = Data(selectedRoleJSON.utf8)
+
+        if let decodedArray = try? JSONDecoder().decode([String].self, from: data),
            let first = decodedArray.first,
            first.isEmpty == false {
             return first
+        }
+
+        if let decodedString = try? JSONDecoder().decode(String.self, from: data),
+           decodedString.isEmpty == false {
+            return decodedString
         }
 
         return selectedRoleJSON

@@ -31,25 +31,18 @@ struct ProfileOwnerView: View {
     @EnvironmentObject private var router: ProfileOwnerRouter
     @Environment(\.theme) private var theme
 
-    /// Shared namespace for the avatar expand/collapse matched-geometry animation.
-    @Namespace private var avatarNamespace
-    /// Controls whether `ExpandedProfileAvatarView` is in the hierarchy.
     @State private var showingExpandedAvatar = false
+    @State private var expandedAvatarURL: URL? = nil
 
     var body: some View {
-        ZStack {
-            mainContent
-
-            // Expanded avatar overlay — only present when showingExpandedAvatar is true
-            // AND a snapshot is available (avatar tap is only possible in loaded/refreshing).
-            if showingExpandedAvatar, let photoURL = currentProfilePhotoURL {
+        mainContent
+            .sheet(isPresented: $showingExpandedAvatar) {
                 ExpandedProfileAvatarView(
-                    url: photoURL,
-                    namespace: avatarNamespace,
+                    url: expandedAvatarURL,
                     onDismiss: { showingExpandedAvatar = false }
                 )
+                .presentationBackground(.black)
             }
-        }
     }
 
     // MARK: - Main content
@@ -97,12 +90,9 @@ struct ProfileOwnerView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ProfileHeaderView(
                     snapshot: snapshot,
-                    namespace: avatarNamespace,
-                    isAvatarExpanded: showingExpandedAvatar,
                     onAvatarTapped: {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
-                            showingExpandedAvatar = true
-                        }
+                        expandedAvatarURL = currentProfilePhotoURL
+                        showingExpandedAvatar = true
                     },
                     onEditTapped: { presenter.didTapEdit() },
                     onFollowersTapped: { presenter.didTapFollowers() },
