@@ -47,7 +47,7 @@ struct ProfileOwnerService {
             displayName: user.displayName ?? "Unnamed User",
             username: user.username,
             accountType: user.accountType ?? "no_role",
-            bio: nil,
+            bio: user.bio,
             profilePhotoURL: profilePhotoURL,
             userScore: userScoreInt,
             scoreProgress: scoreProgress,
