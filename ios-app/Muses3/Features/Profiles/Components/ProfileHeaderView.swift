@@ -15,12 +15,6 @@ import SwiftUI
 struct ProfileHeaderView: View {
 
     let snapshot: ProfileOwnerSnapshot
-    /// Namespace shared with `ProfileOwnerView` for the avatar expand/collapse
-    /// matched-geometry animation.
-    let namespace: Namespace.ID
-    /// True while `ExpandedProfileAvatarView` is in the hierarchy.
-    /// Flips the avatar's `isSource` so the expanded view drives the frame.
-    let isAvatarExpanded: Bool
     let onAvatarTapped: () -> Void
     let onEditTapped: () -> Void
     let onFollowersTapped: () -> Void
@@ -85,13 +79,7 @@ struct ProfileHeaderView: View {
 
     private var avatarIdentityAndScoreRow: some View {
         HStack(alignment: .top, spacing: 14) {
-            // Left: avatar — tappable; matched-geometry expands to full-screen overlay.
             ProfileAvatarView(url: snapshot.profilePhotoURL, size: 72)
-                .matchedGeometryEffect(
-                    id: "profileAvatar",
-                    in: namespace,
-                    isSource: !isAvatarExpanded
-                )
                 .onTapGesture(perform: onAvatarTapped)
 
             // Middle: @username, account type (if set), joined date.
