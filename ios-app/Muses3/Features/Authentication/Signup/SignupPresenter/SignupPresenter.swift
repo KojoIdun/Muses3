@@ -469,14 +469,21 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         let filtered = String(String.UnicodeScalarView(filteredScalars)) // Rebuild the string after removing disallowed control characters so the field contains only safe visible content.
         let collapsedWhitespace = filtered.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression) // Collapse repeated internal whitespace so storage remains readable and deterministic.
 
-        return String(collapsedWhitespace.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 30 characters so the UI cannot exceed the chosen display-name maximum length.
+        return String(collapsedWhitespace.prefix(SignupInputPolicy.maximumDisplayNameLength)) // Cap at 64 characters so the UI cannot exceed the chosen display-name maximum length.
     }
 
     func validateDisplayNameLocally(_ value: String) -> String? { // Local display-name validation prevents obviously invalid values from hitting the network.
         guard value.isEmpty == false else { return "Display name is required." } // Empty values should produce a direct actionable message.
         guard value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else { return "Display name is required." } // All-whitespace values should fail even if raw characters were entered.
         guard value.count <= SignupInputPolicy.maximumDisplayNameLength else { return "Display name must be \(SignupInputPolicy.maximumDisplayNameLength) characters or fewer." } // Maximum length must be enforced locally so the UI stays aligned with server truth.
+        guard displayNameContainsOnlyAllowedCharacters(value) else { return "Display name can only contain letters, numbers, spaces, and basic punctuation." } // Special characters must be rejected to keep display names safe and readable.
         return nil // Nil means local validation passed and the value may proceed to server submission.
+    }
+
+    private func displayNameContainsOnlyAllowedCharacters(_ value: String) -> Bool {
+        let allowedCharacterSet = CharacterSet.letters.union(CharacterSet.decimalDigits).union(CharacterSet(charactersIn: AuthInputPolicy.DisplayName.allowedCharacters))
+        let valueCharacterSet = CharacterSet(charactersIn: value)
+        return valueCharacterSet.isSubset(of: allowedCharacterSet)
     }
 
      func validateUsernameLocally(_ value: String) -> String? { // Local username validation prevents obvious invalid values from hitting the network.
