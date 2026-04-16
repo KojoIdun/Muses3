@@ -1,6 +1,5 @@
 import Foundation
 
-/// Response payload for signup guidelines acceptance/finalization.
 struct SignupGuidelinesAcceptResponseDTO: Codable, Sendable {
     let draftId: UUID
     let userId: UUID
@@ -8,8 +7,8 @@ struct SignupGuidelinesAcceptResponseDTO: Codable, Sendable {
     let guidelinesVersionAccepted: String
     let acceptedAt: Date
     let nextStep: String
-    /// Issued access token for immediately starting an authenticated session after signup.
     let accessToken: String?
-    /// Expiry timestamp for the issued access token.
     let accessTokenExpiresAt: Date?
+    let refreshToken: String?
+    let refreshTokenExpiresAt: Date?
 }

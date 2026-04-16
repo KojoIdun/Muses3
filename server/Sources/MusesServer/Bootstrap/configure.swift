@@ -104,6 +104,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddFashionInterestsToSignupDraftAndUser()) // Adds fashion-interest draft/user columns for the signup interests step.
     app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser()) // Adds explicit legal acceptance boolean required by profile-photo/guidelines finalization.
     app.migrations.add(AddEncryptedPIIColumnsToUsers())
+    app.migrations.add(CreateDevicePushToken())
     app.migrations.add(CreateRBACModels())
     app.migrations.add(BackfillDefaultUserRoles())
     app.migrations.add(CreateIncidentAndDeploymentTables())

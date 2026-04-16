@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import UIKit
 import Combine
 @main
 struct Muses3App: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     
     // MARK: - Root Graph
@@ -70,6 +72,9 @@ struct Muses3App: App {
             sessionManager: sessionManager,
             bootstrapService: sessionBootstrapService,
             pendingLogoutService: pendingLogoutService,
+            tokenRefreshService: rootState.tokenRefreshService,
+            pushNotificationService: rootState.pushNotificationService,
+            versionGateService: AppVersionGateService(),
             telemetry: infrastructureTelemetry
         )
     }
@@ -103,6 +108,9 @@ struct Muses3App: App {
                     default:
                         break
                     }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                    URLCache.shared.removeAllCachedResponses()
                 }
         }
     }
