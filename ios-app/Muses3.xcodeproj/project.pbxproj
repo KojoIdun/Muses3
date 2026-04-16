@@ -84,7 +84,6 @@
 				Features/Profiles/CreatorShopTab/.gitkeep,
 				Features/Profiles/EditProfile/.gitkeep,
 				Features/Profiles/LikesTab/.gitkeep,
-				Features/Profiles/LinksTab/.gitkeep,
 				Features/Profiles/MoodboardTab/.gitkeep,
 				Features/Profiles/OwnerProfile/.gitkeep,
 				Features/Profiles/PostsTab/.gitkeep,
