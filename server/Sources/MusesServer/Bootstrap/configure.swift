@@ -104,6 +104,10 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddFashionInterestsToSignupDraftAndUser()) // Adds fashion-interest draft/user columns for the signup interests step.
     app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser()) // Adds explicit legal acceptance boolean required by profile-photo/guidelines finalization.
     app.migrations.add(AddEncryptedPIIColumnsToUsers())
+    app.migrations.add(AddBioToUsers()) // Adds bio text column for profile headers.
+    app.migrations.add(CreateProfile()) // Creates the profiles table (one per user, user_id FK).
+    app.migrations.add(CreateProfileMetrics()) // Creates the profile_metrics table (follower/following/friend counts, scores).
+    app.migrations.add(CreateProfileTabPreference()) // Creates the profile_tab_preferences table (user-customizable tab ordering).
     app.migrations.add(CreateDevicePushToken())
     app.migrations.add(CreateRBACModels())
     app.migrations.add(BackfillDefaultUserRoles())
