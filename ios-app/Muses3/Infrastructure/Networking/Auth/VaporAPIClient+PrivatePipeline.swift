@@ -83,8 +83,16 @@ extension VaporAPIClient {
         }
     }
 
-    private func perform(_ request: URLRequest, telemetryContext: RequestTelemetryContext) async throws -> Data {
-        await telemetry.track(ObservabilityCatalog.Network.requestStarted, type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "started", durationMs: 0), outcome: "started")
+    // isRetry=true suppresses the requestStarted event and auth-recovery to prevent
+    // infinite loops. The retry path is only entered once per original request.
+    private func perform(
+        _ request: URLRequest,
+        telemetryContext: RequestTelemetryContext,
+        isRetry: Bool = false
+    ) async throws -> Data {
+        if !isRetry {
+            await telemetry.track(ObservabilityCatalog.Network.requestStarted, type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "started", durationMs: 0), outcome: "started")
+        }
         do {
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
@@ -100,7 +108,14 @@ extension VaporAPIClient {
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Request could not be completed.").asAppError(correlation: telemetryContext.correlation)
             case 401:
                 let reason = decodeServerReason(from: data) ?? "Unauthorized."
-                await handleAuthorizationFailure(reason: reason)
+                if !isRetry {
+                    let recovered = await handleAuthorizationFailure(reason: reason)
+                    if recovered, let freshToken = tokenStore.read(), freshToken.isEmpty == false {
+                        var retryRequest = request
+                        retryRequest.setValue("Bearer \(freshToken)", forHTTPHeaderField: "Authorization")
+                        return try await perform(retryRequest, telemetryContext: telemetryContext, isRetry: true)
+                    }
+                }
                 throw APIClientError.unauthorized(reason: reason).asAppError(correlation: telemetryContext.correlation)
             case 403:
                 let reason = decodeServerReason(from: data) ?? "Access denied."

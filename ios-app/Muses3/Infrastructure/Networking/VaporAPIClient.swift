@@ -21,11 +21,13 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
     actor AuthorizationRecoveryGate {
         private var inFlight = false
 
-        func run(_ operation: @escaping @Sendable () async -> Void) async {
-            guard inFlight == false else { return }
+        // Returns true if the recovery operation successfully refreshed the token,
+        // false if recovery was skipped (already in-flight) or failed.
+        func run(_ operation: @escaping @Sendable () async -> Bool) async -> Bool {
+            guard inFlight == false else { return false }
             inFlight = true
             defer { inFlight = false }
-            await operation()
+            return await operation()
         }
     }
 
@@ -35,7 +37,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
      let baseURL: URL // Stored base URL ensures endpoints are built from one trusted root.
      let tokenStore: AuthTokenStore // Stored token persistence boundary allows authenticated endpoints to attach Authorization safely.
      let telemetry: InfrastructureTelemetry // Shared infrastructure telemetry lets every request emit normalized observability events.
-     let onAuthorizationFailure: @Sendable (String) async -> Void
+     let onAuthorizationFailure: @Sendable (String) async -> Bool
      let authorizationRecoveryGate = AuthorizationRecoveryGate()
 
     // MARK: - Constants
@@ -54,7 +56,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
         baseURL: URL = NetworkEnvironment.currentBaseURL, // Shared network environment keeps API and observability delivery pointed at the same backend root by default.
         tokenStore: AuthTokenStore, // Token store is injected so the client never reaches into global state.
         telemetry: InfrastructureTelemetry,
-        onAuthorizationFailure: @escaping @Sendable (String) async -> Void = { _ in }
+        onAuthorizationFailure: @escaping @Sendable (String) async -> Bool = { _ in false }
     ) {
         self.session = session // Persist transport dependency because every request execution depends on it.
         self.baseURL = baseURL // Persist base URL because all auth endpoints are derived from this root.
@@ -72,7 +74,8 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
         self.decoder = decoder // Store configured decoder so response and error decoding always uses the same date strategy.
     }
 
-    func handleAuthorizationFailure(reason: String) async {
+    @discardableResult
+    func handleAuthorizationFailure(reason: String) async -> Bool {
         await authorizationRecoveryGate.run {
             await self.onAuthorizationFailure(reason)
         }
