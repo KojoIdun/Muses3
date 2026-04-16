@@ -1,0 +1,541 @@
+import Foundation
+import Vapor
+
+extension AppConfig {
+    enum Auth {
+        enum JWT {
+            enum BearerValidationFailureMode: String, Equatable {
+                case passthrough
+                case unauthorized
+                case unauthorizedTokenOnly
+            }
+
+            enum FailureTelemetryLevel: String, Equatable {
+                case none
+                case kind
+                case kindAndCode
+            }
+
+            enum StartupValidationMode: String, Equatable {
+                case off
+                case warn
+                case fail
+            }
+
+            static var issuer: String {
+                normalizedString(Environment.get("JWT_ISSUER")) ?? "muses-server"
+            }
+
+            static var audience: String {
+                normalizedString(Environment.get("JWT_AUDIENCE")) ?? "muses-ios"
+            }
+
+            static var accessTokenTTLSeconds: Int {
+                let fallback = 900
+                guard let parsed = Environment.get("JWT_ACCESS_TTL_SECONDS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(60, parsed)
+            }
+
+            static var activeSigningSecret: String {
+                normalizedString(Environment.get("JWT_SIGNING_SECRET")) ?? "dev-signing-secret-change-me"
+            }
+
+            static var activeKeyID: String {
+                normalizedString(Environment.get("JWT_ACTIVE_KID")) ?? "default"
+            }
+
+            /// Optional comma-separated `kid:secret` mappings used during
+            /// verification-only windows when rotating active keys.
+            static var previousSecretsByKeyID: [String: String] {
+                parseKeySecretMap(Environment.get("JWT_PREVIOUS_SIGNING_SECRETS"))
+            }
+
+            /// Determines middleware behavior when a bearer token is present but JWT validation fails.
+            /// - passthrough: leave request anonymous and continue chain (default for compatibility).
+            /// - unauthorized: fail request with 401 to avoid ambiguous anonymous fallback for malformed/stale tokens.
+            static var bearerValidationFailureMode: BearerValidationFailureMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_BEARER_FAILURE_MODE"))?.lowercased()
+                else {
+                    return .passthrough
+                }
+
+                switch raw {
+                case BearerValidationFailureMode.unauthorized.rawValue, "reject":
+                    return .unauthorized
+                case "invalid_token_only", "token_only":
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.unauthorizedTokenOnly.rawValue:
+                    return .unauthorizedTokenOnly
+                case BearerValidationFailureMode.passthrough.rawValue:
+                    return .passthrough
+                default:
+                    return .passthrough
+                }
+            }
+
+            /// Controls JWT bearer validation failure telemetry metadata granularity:
+            /// - none: suppress failure kind/code metadata
+            /// - kind: emit only normalized failure kind
+            /// - kindAndCode: emit kind + specific error code (default)
+            static var failureTelemetryLevel: FailureTelemetryLevel {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_FAILURE_TELEMETRY_LEVEL"))?.lowercased()
+                else {
+                    return .kindAndCode
+                }
+
+                switch raw {
+                case FailureTelemetryLevel.none.rawValue, "off":
+                    return .none
+                case FailureTelemetryLevel.kind.rawValue:
+                    return .kind
+                case FailureTelemetryLevel.kindAndCode.rawValue, "detailed", "full":
+                    return .kindAndCode
+                default:
+                    return .kindAndCode
+                }
+            }
+
+            /// Controls startup-time JWT configuration validation behavior.
+            /// - off: skip proactive validation
+            /// - warn: log configuration failures but allow startup
+            /// - fail: abort startup on configuration failure
+            static var startupValidationMode: StartupValidationMode {
+                guard
+                    let raw = normalizedString(Environment.get("JWT_STARTUP_VALIDATION_MODE"))?.lowercased()
+                else {
+                    return .fail
+                }
+
+                switch raw {
+                case StartupValidationMode.off.rawValue, "disabled":
+                    return .off
+                case StartupValidationMode.warn.rawValue, "log":
+                    return .warn
+                case StartupValidationMode.fail.rawValue, "strict", "enforce":
+                    return .fail
+                default:
+                    return .fail
+                }
+            }
+        }
+
+        enum RateLimit {
+            enum Profile: String, Equatable {
+                case conservative
+                case strict
+                case custom
+            }
+
+            enum SubjectMode: String, Equatable {
+                case remoteOnly
+                case forwardedOrRemote
+            }
+
+            enum KeyMode: String, Equatable {
+                case subjectOnly
+                case pathOnly
+                case methodAndPath
+            }
+
+            enum TelemetryMode: String, Equatable {
+                case off
+                case basic
+                case basicWithFingerprint
+            }
+
+            /// Enables auth-route limiter middleware for public auth endpoints.
+            ///
+            /// Default is `false` to preserve behavior in environments that have not
+            /// opted into auth-rate limiting at route registration yet.
+            static var enabled: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_ENABLED"), defaultValue: false)
+            }
+
+            /// Optional profile for shipping starter auth-rate-limit policies.
+            /// - conservative: lower-friction defaults for gradual rollout
+            /// - strict: tighter login/signup controls for elevated abuse windows
+            /// - custom: requires explicit `AUTH_RATE_LIMIT_POLICIES`
+            static var profile: Profile {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_PROFILE"))?.lowercased() else {
+                    return .conservative
+                }
+
+                switch raw {
+                case Profile.conservative.rawValue:
+                    return .conservative
+                case Profile.strict.rawValue:
+                    return .strict
+                case Profile.custom.rawValue:
+                    return .custom
+                default:
+                    return .conservative
+                }
+            }
+
+            /// Effective policy map source used by auth route-limiter middleware.
+            ///
+            /// Precedence:
+            /// 1) explicit `AUTH_RATE_LIMIT_POLICIES`
+            /// 2) profile-derived defaults (unless profile is `custom`)
+            static var effectivePoliciesRaw: String? {
+                if let configured = policiesRaw {
+                    return configured
+                }
+
+                switch profile {
+                case .custom:
+                    return nil
+                case .conservative:
+                    return conservativePoliciesRaw
+                case .strict:
+                    return strictPoliciesRaw
+                }
+            }
+
+            private static var conservativePoliciesRaw: String {
+                [
+                    "/auth/login=8/60",
+                    "/auth/verify=8/60",
+                    "/auth/resend=4/300",
+                    "/auth/signup/start=4/300",
+                    "/auth/signup/resend=4/300"
+                ].joined(separator: ",")
+            }
+
+            private static var strictPoliciesRaw: String {
+                [
+                    "/auth/login=4/60",
+                    "/auth/verify=4/60",
+                    "/auth/resend=2/300",
+                    "/auth/signup/start=2/300",
+                    "/auth/signup/verify=3/300",
+                    "/auth/signup/resend=2/300",
+                    "/auth/signup/username/check=8/300"
+                ].joined(separator: ",")
+            }
+
+            /// Default limiter budget for auth routes when no per-path override exists.
+            static var maxRequests: Int {
+                let fallback = 10
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_REQUESTS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(1, parsed)
+            }
+
+            /// Default limiter rolling window in seconds.
+            static var windowSeconds: TimeInterval {
+                let fallback: TimeInterval = 60
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_WINDOW_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(1, parsed)
+            }
+
+            /// Comma-separated per-path overrides in the format:
+            /// `/auth/login=5/60,/auth/signup/*=20/300`
+            static var policiesRaw: String? {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_POLICIES"))
+            }
+
+            /// Optional auth-limiter exemption paths (exact or prefix `*`).
+            /// Example: `/auth/health,/auth/public/*`
+            static var exemptPaths: [String] {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_EXEMPT_PATHS")) else {
+                    return []
+                }
+
+                return parseExemptPaths(raw)
+            }
+
+            private static func parseExemptPaths(_ raw: String) -> [String] {
+                var output: [String] = []
+                var seen: Set<String> = []
+
+                for entry in raw.split(separator: ",", omittingEmptySubsequences: true) {
+                    var candidate = String(entry).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard candidate.isEmpty == false else { continue }
+
+                    let isPrefix = candidate.hasSuffix("*")
+                    if isPrefix {
+                        candidate = String(candidate.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard candidate.isEmpty == false else { continue }
+                    }
+
+                    if candidate.hasPrefix("/") == false {
+                        candidate = "/\(candidate)"
+                    }
+
+                    if candidate.count > 1 {
+                        while candidate.hasSuffix("/") {
+                            candidate.removeLast()
+                        }
+                    }
+
+                    let normalized = isPrefix ? "\(candidate)*" : candidate
+                    guard seen.contains(normalized) == false else { continue }
+                    seen.insert(normalized)
+                    output.append(normalized)
+                }
+
+                return output
+            }
+
+            /// The middleware selector backend (`in_memory` default, `redis` optional).
+            static var backend: String {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_BACKEND")) ?? "in_memory"
+            }
+
+            /// Optional Redis URL for future distributed limiter backing store.
+            static var redisURL: String? {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_URL"))
+            }
+
+            /// Optional Redis key prefix (or default if omitted).
+            static var redisKeyPrefix: String {
+                normalizedString(Environment.get("AUTH_RATE_LIMIT_REDIS_KEY_PREFIX"))
+                    ?? AuthRateLimitRedisConfiguration.defaultKeyPrefix
+            }
+
+            /// Defines how auth limiter keys derive client network identity.
+            /// Default remains remote-only to preserve existing behavior.
+            static var subjectMode: SubjectMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_SUBJECT_MODE"))?.lowercased() else {
+                    return .remoteOnly
+                }
+
+                switch raw {
+                case SubjectMode.remoteOnly.rawValue.lowercased(), "remote_only":
+                    return .remoteOnly
+                case SubjectMode.forwardedOrRemote.rawValue.lowercased(), "forwarded", "xff":
+                    return .forwardedOrRemote
+                default:
+                    return .remoteOnly
+                }
+            }
+
+            /// Defines whether auth limiter buckets are shared per-path or split by method+path.
+            /// Default remains path-only to preserve compatibility with existing deployments.
+            static var keyMode: KeyMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_KEY_MODE"))?.lowercased() else {
+                    return .pathOnly
+                }
+
+                switch raw {
+                case KeyMode.subjectOnly.rawValue.lowercased(), "subject", "subject_only":
+                    return .subjectOnly
+                case KeyMode.pathOnly.rawValue.lowercased(), "path", "path_only":
+                    return .pathOnly
+                case KeyMode.methodAndPath.rawValue.lowercased(), "method_path", "methodandpath":
+                    return .methodAndPath
+                default:
+                    return .pathOnly
+                }
+            }
+
+            /// Trusts `X-Forwarded-For` when subject mode is forwarded-enabled.
+            /// Defaults false to avoid spoofable-header dependence in public deployments.
+            static var trustForwardedForHeader: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_TRUST_X_FORWARDED_FOR"), defaultValue: false)
+            }
+
+            /// Emits explicit bypass marker headers for exempt auth paths.
+            /// Defaults false to preserve prior response-header shape by default.
+            static var emitBypassHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_HEADERS"), defaultValue: false)
+            }
+
+            /// Emits explicit bypass reason headers for exempt auth paths.
+            /// Defaults false so existing header contracts remain unchanged unless opted in.
+            static var emitBypassReasonHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BYPASS_REASON_HEADERS"), defaultValue: false)
+            }
+
+            /// Emits policy-source headers (`default`/`exact`/`prefix`/`exempt`) for auth-limiter responses.
+            /// Defaults false to preserve existing response header shapes unless explicitly enabled.
+            static var emitPolicyHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_POLICY_HEADERS"), defaultValue: false)
+            }
+
+            /// Emits additional auth limiter diagnostics headers that expose key mode and
+            /// an obfuscated bucket fingerprint (never the raw subject key).
+            /// Defaults false to avoid header-shape drift unless explicitly enabled.
+            static var emitBucketDebugHeaders: Bool {
+                parseBool(Environment.get("AUTH_RATE_LIMIT_EMIT_BUCKET_DEBUG_HEADERS"), defaultValue: false)
+            }
+
+            /// Approximate cleanup sampling rate per 1000 requests.
+            ///
+            /// A value of 1 means ~0.1% of requests trigger opportunistic in-memory
+            /// limiter cleanup. Set to 0 to disable request-path cleanup sampling.
+            static var cleanupSampleRatePermille: Int {
+                let fallback = 1
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_CLEANUP_SAMPLE_RATE_PERMILLE").flatMap(Int.init) else {
+                    return fallback
+                }
+                return min(1_000, max(0, parsed))
+            }
+
+            /// Cleanup horizon in seconds used by opportunistic auth limiter sweeps.
+            static var cleanupIntervalSeconds: TimeInterval {
+                let fallback: TimeInterval = 300
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(30, parsed)
+            }
+
+            /// Upper bound for how many auth-limiter keys can be retained in memory.
+            static var maxTrackedKeys: Int {
+                let fallback = 50_000
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_TRACKED_KEYS").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(100, parsed)
+            }
+
+            /// Upper bound for per-key timestamp history retained in rolling windows.
+            static var maxTimestampsPerKey: Int {
+                let fallback = 256
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_MAX_TIMESTAMPS_PER_KEY").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(8, parsed)
+            }
+
+            /// Number of consecutive throttled decisions required before a cooldown
+            /// window is activated for a key.
+            ///
+            /// Default `0` keeps cooldown logic disabled to preserve current behavior.
+            static var throttleCooldownThreshold: Int {
+                let fallback = 0
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_THROTTLE_COOLDOWN_THRESHOLD").flatMap(Int.init) else {
+                    return fallback
+                }
+                return max(0, parsed)
+            }
+
+            /// Cooldown duration (seconds) applied when throttle streak threshold
+            /// is reached for a limiter key.
+            ///
+            /// Default `0` disables cooldown to preserve existing contracts.
+            static var throttleCooldownSeconds: TimeInterval {
+                let fallback: TimeInterval = 0
+                guard let parsed = Environment.get("AUTH_RATE_LIMIT_THROTTLE_COOLDOWN_SECONDS").flatMap(Double.init) else {
+                    return fallback
+                }
+                return max(0, parsed)
+            }
+
+            /// Controls request-log metadata written by auth limiter middleware.
+            /// - off: no limiter telemetry metadata
+            /// - basic: policy and key-mode metadata without bucket fingerprint
+            /// - basicWithFingerprint: includes obfuscated bucket fingerprint
+            static var telemetryMode: TelemetryMode {
+                guard let raw = normalizedString(Environment.get("AUTH_RATE_LIMIT_TELEMETRY_MODE"))?.lowercased() else {
+                    return .basic
+                }
+
+                switch raw {
+                case TelemetryMode.off.rawValue:
+                    return .off
+                case TelemetryMode.basic.rawValue:
+                    return .basic
+                case TelemetryMode.basicWithFingerprint.rawValue.lowercased(), "basic_with_fingerprint", "fingerprint":
+                    return .basicWithFingerprint
+                default:
+                    return .basic
+                }
+            }
+        }
+
+        /// Maximum number of concurrently active sessions per user.
+        static var maxConcurrentSessions: Int {
+            let fallback = 5
+            guard let parsed = Environment.get("MAX_CONCURRENT_SESSIONS").flatMap(Int.init) else {
+                return fallback
+            }
+            return max(1, parsed)
+        }
+
+        /// Absolute age cap for a refresh-family lineage in seconds.
+        static var refreshFamilyMaxAgeSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 24 * 30
+            guard let parsed = Environment.get("AUTH_REFRESH_FAMILY_MAX_AGE_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Idle timeout for refresh-family activity.
+        ///
+        /// This bounds how long a refresh lineage may remain unused between
+        /// successful rotations. The timer is evaluated from the most recent
+        /// active token issuance timestamp in the family lineage.
+        ///
+        /// Default: 7 days.
+        static var refreshFamilyIdleTimeoutSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 24 * 7
+            guard let parsed = Environment.get("AUTH_REFRESH_FAMILY_IDLE_TIMEOUT_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Idle timeout for DB session records.
+        ///
+        /// `SessionSecurityService` updates session `lastSeenAt` during auth
+        /// bundle issuance and refresh rotation, then evaluates this timeout
+        /// against that moving activity watermark.
+        ///
+        /// Default: 12 hours.
+        static var sessionIdleTimeoutSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 12
+            guard let parsed = Environment.get("AUTH_SESSION_IDLE_TIMEOUT_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Absolute lifetime cap for session rows.
+        ///
+        /// Even if activity continues, session rows should eventually expire so
+        /// long-lived device sessions are periodically re-established.
+        ///
+        /// Default: 30 days.
+        static var sessionAbsoluteLifetimeSeconds: TimeInterval {
+            let fallback: TimeInterval = 60 * 60 * 24 * 30
+            guard let parsed = Environment.get("AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(60, parsed)
+        }
+
+        /// Clock skew allowance for auth token comparisons.
+        static var clockSkewSeconds: TimeInterval {
+            let fallback: TimeInterval = 120
+            guard let parsed = Environment.get("AUTH_CLOCK_SKEW_SECONDS").flatMap(Double.init) else {
+                return fallback
+            }
+            return max(0, parsed)
+        }
+
+        /// Allow internal actor headers only when explicitly enabled and secreted.
+        static var internalActorHeadersEnabled: Bool {
+            parseBool(Environment.get("ENABLE_INTERNAL_ACTOR_HEADERS"), defaultValue: false)
+        }
+
+        static var internalActorSharedSecret: String? {
+            guard let value = Environment.get("INTERNAL_ACTOR_SHARED_SECRET")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                value.isEmpty == false
+            else {
+                return nil
+            }
+            return value
+        }
+    }
+}
