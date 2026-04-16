@@ -24,9 +24,9 @@ struct ProfileOwnerSnapshot: Equatable {
     let userID: UserID
     let displayName: String
     let username: String
-    /// Parsed account type. Falls back to `.creator` when the server
-    /// sends an unrecognised raw string — prevents blank UI.
-    let accountType: CreatorRole
+    /// Parsed account type. Nil when the server returns "no_role" or an
+    /// unrecognised value — views omit the label rather than show stale data.
+    let accountType: CreatorRole?
 
     // MARK: - Media
 
@@ -60,7 +60,7 @@ struct ProfileOwnerSnapshot: Equatable {
         self.userID = UserID(dto.userID) ?? UserID()
         self.displayName = dto.displayName
         self.username = dto.username
-        self.accountType = CreatorRole.from(rawAccountType: dto.accountType) ?? .creator
+        self.accountType = CreatorRole.from(rawAccountType: dto.accountType)
         self.profilePhotoURL = dto.profilePhotoURL.flatMap { URL(string: $0) }
         self.bio = dto.bio.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         self.userScore = max(0, dto.userScore)

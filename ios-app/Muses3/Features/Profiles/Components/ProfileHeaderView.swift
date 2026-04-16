@@ -81,15 +81,17 @@ struct ProfileHeaderView: View {
             // Left: avatar
             ProfileAvatarView(url: snapshot.profilePhotoURL, size: 72)
 
-            // Middle: @username, account type, joined date
+            // Middle: @username, account type (if set), joined date
             VStack(alignment: .leading, spacing: 5) {
                 Text("@\(snapshot.username)")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(theme.colors.textPrimary.opacity(0.9))
 
-                Text(snapshot.accountType.displayName)
-                    .font(theme.typography.body)
-                    .foregroundStyle(theme.colors.textSecondary)
+                if let role = snapshot.accountType {
+                    Text(role.displayName)
+                        .font(theme.typography.body)
+                        .foregroundStyle(theme.colors.textSecondary)
+                }
 
                 Text(snapshot.joinedDateDisplay)
                     .font(.system(size: 13, weight: .regular))

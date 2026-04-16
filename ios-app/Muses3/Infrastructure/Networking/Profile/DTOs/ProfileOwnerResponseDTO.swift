@@ -29,8 +29,10 @@ struct ProfileOwnerResponseDTO: Codable, Sendable {
     /// Username without the @-prefix — the client renders the @ symbol.
     let username: String
 
-    /// Raw account type string matching one of the six canonical `CreatorRole` values.
-    /// Parsed client-side via `CreatorRole.from(rawAccountType:)`.
+    /// Raw account type string matching one of the six canonical `CreatorRole` values:
+    /// "brand", "designer", "stylist", "model", "illustrator", "writer".
+    /// "no_role" is also valid for users who skipped role selection.
+    /// Parsed client-side via `CreatorRole.from(rawAccountType:)` — returns nil for no_role.
     let accountType: String
 
     /// Optional bio. Nil when the user has not set one.
