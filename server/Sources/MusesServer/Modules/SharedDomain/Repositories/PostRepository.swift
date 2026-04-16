@@ -1,4 +1,5 @@
 import Foundation
+import Fluent
 import Vapor
 
 protocol PostRepository: Sendable {
