@@ -30,6 +30,7 @@ enum AuthInputPolicy {
 
     enum DisplayName {
         static let maximumLength = 64
+        static let allowedCharacters = " .'\"!&,-"
     }
 
     enum Email {

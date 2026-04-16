@@ -44,6 +44,7 @@ enum AuthPolicy {
 
         static let minimumDisplayNameLength = 1
         static let maximumDisplayNameLength = 64
+        static let displayNameAllowedCharacters = " .'\"!&,-"
 
         static let maximumCountryCodeLength = 3
         static let maximumLocationFieldLength = 80

@@ -481,7 +481,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     }
 
     private func displayNameContainsOnlyAllowedCharacters(_ value: String) -> Bool {
-        let allowedCharacterSet = CharacterSet.letters.union(CharacterSet.decimalDigits).union(CharacterSet(charactersIn: " .'\"!&,-"))
+        let allowedCharacterSet = CharacterSet.letters.union(CharacterSet.decimalDigits).union(CharacterSet(charactersIn: AuthInputPolicy.DisplayName.allowedCharacters))
         let valueCharacterSet = CharacterSet(charactersIn: value)
         return valueCharacterSet.isSubset(of: allowedCharacterSet)
     }

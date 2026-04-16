@@ -117,7 +117,7 @@ struct SignupDisplayNameService { // Stateless namespace-style service is approp
 
     /// Checks if the display name contains only allowed characters.
     private static func displayNameContainsOnlyAllowedCharacters(_ displayName: String) -> Bool {
-        let allowedCharacterSet = CharacterSet.letters.union(CharacterSet.decimalDigits).union(CharacterSet(charactersIn: " .'\"!&,-"))
+        let allowedCharacterSet = CharacterSet.letters.union(CharacterSet.decimalDigits).union(CharacterSet(charactersIn: AuthPolicy.Signup.displayNameAllowedCharacters))
         let displayNameCharacterSet = CharacterSet(charactersIn: displayName)
         return displayNameCharacterSet.isSubset(of: allowedCharacterSet)
     }
