@@ -4,7 +4,6 @@
 //
 //  Created by Kojo  on 3/8/26.
 //
-
 import Foundation
 
 /// Canonical client-side snapshot of the backend contract version and required auth endpoints.
