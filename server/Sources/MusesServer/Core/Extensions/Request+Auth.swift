@@ -26,4 +26,30 @@ extension Request {
             storage[AuthenticatedActorStorageKey.self] = newValue
         }
     }
+
+    /// Extracts and validates JWT from the Authorization header.
+    /// Throws Abort(.unauthorized) if token is missing, invalid, or expired.
+    func jwtClaims() throws -> JWTManager.AccessTokenClaims {
+        // Extract Authorization header
+        guard let authHeader = headers.first(name: "Authorization") else {
+            throw Abort(.unauthorized, reason: "Missing Authorization header")
+        }
+
+        // Parse "Bearer <token>" format
+        let parts = authHeader.split(separator: " ", maxSplits: 1)
+        guard parts.count == 2, parts[0].lowercased() == "bearer" else {
+            throw Abort(.unauthorized, reason: "Invalid Authorization header format")
+        }
+
+        let token = String(parts[1])
+
+        // Validate and return claims
+        do {
+            return try JWTManager.validateAccessToken(token)
+        } catch {
+            let failureKind = JWTManager.classifyValidationFailure(error)
+            let errorCode = JWTManager.validationFailureCode(error)
+            throw Abort(.unauthorized, reason: "Invalid JWT: \(errorCode) (\(failureKind))")
+        }
+    }
 }

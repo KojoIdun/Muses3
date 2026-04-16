@@ -83,6 +83,9 @@ final class User: Model { // final avoids subclassing and Model is required for 
     @OptionalField(key: "profile_photo_key") // Optional because profile photo is skippable.
     var profilePhotoKey: String? // Stores the media/storage key for the user's chosen profile image.
 
+    @OptionalField(key: "bio") // Optional because user may not have provided a bio.
+    var bio: String? // Stores the user's profile bio/description shown in the profile header.
+
     @Field(key: "has_accepted_tc_pp") // Required boolean because legal terms/privacy acknowledgement must be persisted on the committed user record.
     var hasAcceptedTermsConditionsPrivacyPolicy: Bool // True only after signup guidelines acceptance finalizes the draft.
 
@@ -118,6 +121,7 @@ final class User: Model { // final avoids subclassing and Model is required for 
         guidelinesVersionAccepted: String? = nil, // Optional because terms acceptance happens later in signup.
         guidelinesAcceptedAt: Date? = nil, // Optional because terms acceptance happens later in signup.
         profilePhotoKey: String? = nil, // Optional because profile photo is skippable.
+        bio: String? = nil, // Optional because user may not have provided a bio.
         hasAcceptedTermsConditionsPrivacyPolicy: Bool = false // Defaults false unless signup has explicitly captured legal acceptance.
     ) {
         self.id = id // Store provided ID or nil depending on whether this is an existing vs new user model.
@@ -143,6 +147,7 @@ final class User: Model { // final avoids subclassing and Model is required for 
         self.guidelinesVersionAccepted = guidelinesVersionAccepted // Store accepted guidelines version.
         self.guidelinesAcceptedAt = guidelinesAcceptedAt // Store guidelines acceptance timestamp.
         self.profilePhotoKey = profilePhotoKey // Store optional profile photo media key.
+        self.bio = bio // Store optional profile bio.
         self.hasAcceptedTermsConditionsPrivacyPolicy = hasAcceptedTermsConditionsPrivacyPolicy // Store committed legal acknowledgement state copied from finalized signup draft.
     }
 }

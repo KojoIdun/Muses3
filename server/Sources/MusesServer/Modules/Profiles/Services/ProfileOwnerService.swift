@@ -13,7 +13,7 @@ struct ProfileOwnerService {
     /// Returns `ProfileOwnerResponseDTO` with all owner-visible fields including counts and scores.
     static func fetchOwnerProfile(
         userID: UUID,
-        db: Database,
+        db: any Database,
         logger: Logger
     ) async throws -> ProfileOwnerResponseDTO {
 
@@ -62,10 +62,10 @@ struct ProfileOwnerService {
     /// For now, returns nil (placeholder). Integration with Storage service happens later.
     private static func resolveProfilePhotoURL(
         key: String?,
-        db: Database,
+        db: any Database,
         logger: Logger
     ) async throws -> String? {
-        guard let key = key else {
+        guard key != nil else {
             return nil
         }
         // TODO: Integrate with Storage.resolveSignedURL(key)

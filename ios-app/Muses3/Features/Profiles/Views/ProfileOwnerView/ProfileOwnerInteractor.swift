@@ -65,7 +65,7 @@ final class ProfileOwnerInteractor {
                 featureArea: .profilesSocialGraph,
                 metadata: [
                     "user_id": userID.stringValue,
-                    "account_type": snapshot.accountType.rawValue
+                    "account_type": snapshot.accountType?.rawValue ?? "none"
                 ],
                 outcome: "succeeded"
             )
