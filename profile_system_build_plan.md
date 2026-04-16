@@ -29,13 +29,14 @@ The profile is **not** a single database table with fixed visibility rules. Inst
 - **Multiple viewer modes** determine what subset of that data is visible and editable
 - **Server-side projection** assembles the correct response shape for each viewer
 
-### The Four Viewer Modes
+### The Six Viewer Modes
 
 | Mode | Viewer | Visibility | Edit Access |
 |------|--------|------------|-------------|
 | **Owner** | User viewing their own profile | All fields including private metrics | Full edit capability |
 | **Public** | Another user viewing a public profile | Public fields only (no metrics, no DMs button for everyone) | None |
-| **Restricted** | Viewer blocked by target OR target has private profile without follow approval | Minimal data (name, photo, joined date) | None |
+| **Private** | Viewer not approved to follow a private account | Minimal data (name, photo, joined date) | None |
+| **Blocked** | Viewer blocked by target | Minimal data (name, photo, joined date) | None |
 | **Admin** | System admin viewing for moderation | Public + moderation metadata + ban status | Admin actions only |
 | **Unavailable** | Target user deleted/suspended/banned | Empty state message | None |
 
@@ -339,21 +340,34 @@ This is the exact architecture to replicate for profile. Key patterns:
 
 **File organization (follow this exactly):**
 ```
-Profile/
-  Core/           ← ProfileMode, ProfileTab, ProfileRoute
-  Services/
+Profiles/
+  Core/                   ← ProfileMode, ProfileTab, ProfileRoute, ProfileRouteResolver
+  Services/               ← ProfileInteractor, ProfilePresenter, ProfileService
     ProfileInteractor.swift
     ProfileInteractor+Actions.swift   ← relationship mutations
     ProfileInteractor+Tabs.swift      ← tab loading
     ProfilePresenter.swift
     ProfilePresenter+Header.swift
     ProfilePresenter+Tabs.swift
-  Views/          ← ProfileView, EditProfileView, state views
-  Tabs/           ← one view per tab
-  Components/     ← header, action bar, stats strip, etc.
-  Editing/        ← edit profile subsystem
-  Policies/       ← field visibility, action policy
-  Routing/        ← router, route resolver
+  Views/                  ← Profile view variants for each viewer mode
+    ProfileOwnerView/     ← Owner-specific profile view
+    ProfilePublicView/    ← Public profile view
+    ProfileBlockedView/   ← Viewer is blocked by target
+    ProfilePrivateView/   ← Target has private account without follow approval
+    ProfileAdminView/     ← Admin moderation view
+    ProfileUnavailableView/ ← Target deleted/suspended/banned
+  ProfileTabs/            ← One folder per tab
+    ShowcaseTab/
+    CollectionsTab/
+    CreatorShopTab/
+    MoodboardTab/
+    PostsTab/
+    RepostsTab/
+    LikesTab/
+  Components/             ← Reusable components (header, action bar, stats strip, etc.)
+  EditCreatorShop/        ← Entry point to creator shop editing subsystem (managed by Commerce)
+  EditMoodBoard/          ← Entry point to moodboard editing subsystem (managed by Moodboard)
+  Policies/               ← field visibility, action policy
 ```
 
 Split large files by concern using extensions (`+Actions`, `+Tabs`, etc.) — the Auth module's `SignupInteractor+Password.swift` / `SignupInteractor+Username.swift` pattern demonstrates this.
@@ -634,9 +648,38 @@ CREATE TABLE user_bans (
 
 **Goal:** Create permanent profile system skeleton in the real architecture.
 
-#### Client Tasks
+**Status:** ✅ COMPLETED — New folder structure created with Views, ProfileTabs, and VIPER hierarchy (April 16, 2026)
+
+#### Client Tasks (COMPLETED)
 
 **File/Folder Updates:**
+- ✅ `Features/Profiles/` — Reorganized into Views, ProfileTabs, Services, Core, Components, Policies
+- ✅ `Features/Profiles/Views/` — Created 6 separate view folders:
+  - ProfileOwnerView/ (user viewing own profile)
+  - ProfilePublicView/ (another user viewing public profile)
+  - ProfileBlockedView/ (viewer is blocked by target)
+  - ProfilePrivateView/ (target has private account without follow approval)
+  - ProfileAdminView/ (admin viewing for moderation)
+  - ProfileUnavailableView/ (target deleted/suspended/banned)
+- ✅ `Features/Profiles/ProfileTabs/` — Consolidated all tab views:
+  - ShowcaseTab/
+  - CollectionsTab/
+  - CreatorShopTab/
+  - MoodboardTab/
+  - PostsTab/
+  - RepostsTab/
+  - LikesTab/
+- ✅ `Features/Profiles/EditCreatorShop/` — Created empty folder with .gitkeep for Commerce subsystem entry
+- ✅ `Features/Profiles/EditMoodBoard/` — Created empty folder with .gitkeep for Moodboard subsystem entry
+- ✅ `Features/Profiles/Core/` — Created for ProfileMode, ProfileTab, ProfileRoute enums
+- ✅ `Features/Profiles/Services/` — Created for VIPER interactor, presenter, services
+- ✅ `Features/Profiles/Components/` — Created for reusable UI components
+- ✅ `Features/Profiles/Policies/` — Created for visibility and action policy enforcement
+- ✅ Deleted `PublicProfile/` folder — Replaced with Views/ProfilePublicView
+- ✅ Deleted `OwnerProfile/` folder — Replaced with Views/ProfileOwnerView
+- ✅ Split `Restricted` view concept into two distinct modes:
+  - **ProfileBlockedView** — when viewer is blocked by target
+  - **ProfilePrivateView** — when target has private account without follow approval
 - `Application/Navigation/Models/` — Add profile route cases to `AppRoute.swift`
 - `Application/Navigation/Services/` — Profile routing resolution in `AppRouter.swift`, `AppCoordinator.swift`
 - `Application/DependencyInjection/Assembly/Profiles/` — Create profile DI assembly
@@ -645,10 +688,20 @@ CREATE TABLE user_bans (
 - `Domain/Visibility/` — Finalize visibility policy contracts
 
 **New Files to Create:**
-- `Features/Profile/Core/ProfileMode.swift` — Enum: owner, public, restricted, admin, unavailable
-- `Features/Profile/Core/ProfileTab.swift` — Enum with canonical tab order
-- `Features/Profile/Core/ProfileRoute.swift` — Internal profile routing targets
-- `Features/Profile/Core/EditProfileSection.swift` — Enum: identity, moodboard, creatorShop
+- `Features/Profiles/Core/ProfileMode.swift` — Enum with 6 cases:
+  ```swift
+  enum ProfileMode {
+    case owner           // User viewing their own profile
+    case public_         // Another user viewing a public profile  
+    case blocked         // Viewer is blocked by target
+    case private         // Target has private account without follow approval
+    case admin           // System admin viewing for moderation
+    case unavailable     // Target deleted/suspended/banned
+  }
+  ```
+- `Features/Profiles/Core/ProfileTab.swift` — Enum with canonical tab order (Showcase, Collections, CreatorShop, Moodboard, Posts, Reposts, Likes)
+- `Features/Profiles/Core/ProfileRoute.swift` — Internal profile routing targets
+- `Features/Profiles/Core/EditProfileSection.swift` — Enum: identity, moodboard, creatorShop
 
 #### Server Tasks
 
@@ -691,14 +744,16 @@ CREATE TABLE user_bans (
 
 #### Client Files to Create
 
-- `Features/Profile/Policies/ProfileFieldVisibilityPolicy.swift` — Visibility decision logic
-- `Features/Profile/Policies/ProfileActionPolicy.swift` — Action availability logic
-- `Features/Profile/Models/ProfileProjection.swift` — Base projection shape
-- `Features/Profile/Models/OwnerProfileProjection.swift` — Owner-specific projection
-- `Features/Profile/Models/PublicProfileProjection.swift` — Public-safe projection
-- `Features/Profile/Models/RestrictedProfileProjection.swift` — Minimal projection
-- `Features/Profile/Models/AdminProfileProjection.swift` — Admin + moderation data
-- `Features/Profile/Models/ProfileViewState.swift` — Full render state for UI
+- `Features/Profiles/Policies/ProfileFieldVisibilityPolicy.swift` — Visibility decision logic
+- `Features/Profiles/Policies/ProfileActionPolicy.swift` — Action availability logic
+- `Features/Profiles/Models/ProfileProjection.swift` — Base projection shape
+- `Features/Profiles/Models/OwnerProfileProjection.swift` — Owner-specific projection
+- `Features/Profiles/Models/PublicProfileProjection.swift` — Public-safe projection
+- `Features/Profiles/Models/BlockedProfileProjection.swift` — Viewer is blocked
+- `Features/Profiles/Models/PrivateProfileProjection.swift` — Target is private, no approval
+- `Features/Profiles/Models/AdminProfileProjection.swift` — Admin + moderation data
+- `Features/Profiles/Models/UnavailableProfileProjection.swift` — Target deleted/suspended/banned
+- `Features/Profiles/Models/ProfileViewState.swift` — Full render state for UI
 
 **Critical:** `ProfileFieldVisibilityPolicy` is the anti-leak file. Owner-only/private fields are removed here before UI mapping.
 
@@ -723,36 +778,39 @@ CREATE TABLE user_bans (
 
 ### Phase 3 — UI Shell & Component Layer
 
-**Goal:** Build the actual profile surface from state.
+**Goal:** Build the actual profile surface from state adhering to VIPER architecture.
 
 #### Client Files to Create
 
-**Views:**
-- `Features/Profile/Views/ProfileView.swift` — Main composition
-- `Features/Profile/Views/ProfileLoadingSkeletonView.swift` — Loading state
-- `Features/Profile/Views/ProfileRestrictedStateView.swift` — Access denied
-- `Features/Profile/Views/ProfileUnavailableStateView.swift` — Deleted/unavailable
-- `Features/Profile/Views/EditProfileView.swift` — Edit hub with 3 sections
+**Profile Views (one per viewer mode) — Located in `Features/Profiles/Views/`:**
+- `Features/Profiles/Views/ProfileOwnerView/ProfileOwnerView.swift` — Owner viewing own profile with edit capability
+- `Features/Profiles/Views/ProfilePublicView/ProfilePublicView.swift` — Public viewing public profile
+- `Features/Profiles/Views/ProfileBlockedView/ProfileBlockedView.swift` — Viewer is blocked by target
+- `Features/Profiles/Views/ProfilePrivateView/ProfilePrivateView.swift` — Target private account without follow approval
+- `Features/Profiles/Views/ProfileAdminView/ProfileAdminView.swift` — Admin moderation view
+- `Features/Profiles/Views/ProfileUnavailableView/ProfileUnavailableView.swift` — Target deleted/suspended/banned
+- `Features/Profiles/Views/ProfileLoadingSkeletonView.swift` — Loading skeleton state
+- `Features/Profiles/Views/EditProfileView.swift` — Edit hub with 3 sections (identity, moodboard, shop)
 
-**Components:**
-- `Features/Profile/Components/ProfileHeaderView.swift` — Photo, name, username, bio, badges, joined date
-- `Features/Profile/Components/ProfileActionBarView.swift` — Follow/friend/message/report/block/mute buttons
-- `Features/Profile/Components/ProfileStatsStripView.swift` — Visible stats only
-- `Features/Profile/Components/ProfileTabsView.swift` — Tab strip
-- `Features/Profile/Components/ProfileTopBarView.swift` — Top-right edit icon (owner only) or admin menu
-- `Features/Profile/Components/ProfileEmptyTabStateView.swift` — Empty state
-- `Features/Profile/Components/ProfileErrorStateView.swift` — Retryable error
+**Components — Located in `Features/Profiles/Components/`:**
+- `Features/Profiles/Components/ProfileHeaderView.swift` — Photo, name, username, bio, badges, joined date
+- `Features/Profiles/Components/ProfileActionBarView.swift` — Follow/friend/message/report/block/mute buttons
+- `Features/Profiles/Components/ProfileStatsStripView.swift` — Visible stats only
+- `Features/Profiles/Components/ProfileTabsView.swift` — Tab strip
+- `Features/Profiles/Components/ProfileTopBarView.swift` — Top-right edit icon (owner only) or admin menu
+- `Features/Profiles/Components/ProfileEmptyTabStateView.swift` — Empty state
+- `Features/Profiles/Components/ProfileErrorStateView.swift` — Retryable error
 
-**Tab Views (one per tab):**
-- `Features/Profile/Tabs/ShowcaseTabView.swift`
-- `Features/Profile/Tabs/CollectionsTabView.swift`
-- `Features/Profile/Tabs/CreatorShopTabView.swift`
-- `Features/Profile/Tabs/MoodboardTabView.swift`
-- `Features/Profile/Tabs/PostsTabView.swift`
-- `Features/Profile/Tabs/RepostsTabView.swift`
-- `Features/Profile/Tabs/LikesTabView.swift`
+**Tab Views — Located in `Features/Profiles/ProfileTabs/` (one per tab):**
+- `Features/Profiles/ProfileTabs/ShowcaseTab/ShowcaseTabView.swift`
+- `Features/Profiles/ProfileTabs/CollectionsTab/CollectionsTabView.swift`
+- `Features/Profiles/ProfileTabs/CreatorShopTab/CreatorShopTabView.swift`
+- `Features/Profiles/ProfileTabs/MoodboardTab/MoodboardTabView.swift`
+- `Features/Profiles/ProfileTabs/PostsTab/PostsTabView.swift`
+- `Features/Profiles/ProfileTabs/RepostsTab/RepostsTabView.swift`
+- `Features/Profiles/ProfileTabs/LikesTab/LikesTabView.swift`
 
-**Crucial Detail:** Views are declarative and render from state. Business logic does not drift into these files.
+**Crucial Detail:** Views are declarative and render from state. Business logic does not drift into these files. Each view mode has its own folder for organization and future expansion.
 
 ---
 
@@ -762,11 +820,15 @@ CREATE TABLE user_bans (
 
 #### Client Files to Create
 
-- `Features/Profile/Services/ProfileInteractor.swift` — Feature business logic (fetch profile, execute actions)
-- `Features/Profile/Services/ProfilePresenter.swift` — Map server responses → UI state
-- `Features/Profile/Services/ProfileViewStateMapper.swift` — DTO → safe UI models
-- `Features/Profile/Services/ProfileService.swift` — Networking layer (client-side)
-- `Features/Profile/Services/ProfileSnapshotCache.swift` — Memory cache to prevent flicker
+- `Features/Profiles/Services/ProfileInteractor.swift` — Feature business logic (fetch profile, execute actions)
+- `Features/Profiles/Services/ProfileInteractor+Actions.swift` — Relationship mutations
+- `Features/Profiles/Services/ProfileInteractor+Tabs.swift` — Tab loading
+- `Features/Profiles/Services/ProfilePresenter.swift` — Map server responses → UI state
+- `Features/Profiles/Services/ProfilePresenter+Header.swift` — Header presentation logic
+- `Features/Profiles/Services/ProfilePresenter+Tabs.swift` — Tab presentation logic
+- `Features/Profiles/Services/ProfileViewStateMapper.swift` — DTO → safe UI models (critical for visibility enforcement)
+- `Features/Profiles/Services/ProfileService.swift` — Networking layer (client-side)
+- `Features/Profiles/Services/ProfileSnapshotCache.swift` — Memory cache to prevent flicker
 - `Application/DependencyInjection/Assembly/Profiles/ProfileAssembly.swift` — Construct profile VIPER
 - `Application/DependencyInjection/Assembly/Profiles/EditProfileAssembly.swift` — Edit surface wiring
 - `Application/DependencyInjection/Assembly/Profiles/ProfileAdminAssembly.swift` — Admin variant
@@ -975,18 +1037,21 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 
 #### Client Tests to Create
 
-- `Features/Profile/Tests/ProfilePresenterTests.swift`
-- `Features/Profile/Tests/ProfileInteractorTests.swift`
-- `Features/Profile/Tests/ProfileViewStateMapperTests.swift`
-- `Features/Profile/Tests/ProfileFieldVisibilityPolicyTests.swift` — **Critical:** Verify no data leaks
-- `Features/Profile/Tests/ProfileActionPolicyTests.swift`
-- `Features/Profile/Tests/ProfileTabLoaderTests.swift`
-- `Features/Profile/Tests/ProfileEditValidationTests.swift`
-- `Features/Profile/Tests/ProfileRouteResolverTests.swift`
-- `Features/Profile/Tests/ProfileOwnerViewUITests.swift`
-- `Features/Profile/Tests/ProfilePublicViewUITests.swift`
-- `Features/Profile/Tests/ProfileAdminViewUITests.swift`
-- `Features/Profile/Tests/EditProfileUITests.swift`
+- `Features/Profiles/Tests/ProfilePresenterTests.swift`
+- `Features/Profiles/Tests/ProfileInteractorTests.swift`
+- `Features/Profiles/Tests/ProfileViewStateMapperTests.swift`
+- `Features/Profiles/Tests/ProfileFieldVisibilityPolicyTests.swift` — **Critical:** Verify no data leaks
+- `Features/Profiles/Tests/ProfileActionPolicyTests.swift`
+- `Features/Profiles/Tests/ProfileTabLoaderTests.swift`
+- `Features/Profiles/Tests/ProfileEditValidationTests.swift`
+- `Features/Profiles/Tests/ProfileRouteResolverTests.swift`
+- `Features/Profiles/Tests/ProfileOwnerViewUITests.swift`
+- `Features/Profiles/Tests/ProfilePublicViewUITests.swift`
+- `Features/Profiles/Tests/ProfileBlockedViewUITests.swift`
+- `Features/Profiles/Tests/ProfilePrivateViewUITests.swift`
+- `Features/Profiles/Tests/ProfileAdminViewUITests.swift`
+- `Features/Profiles/Tests/ProfileUnavailableViewUITests.swift`
+- `Features/Profiles/Tests/EditProfileUITests.swift`
 
 #### Server Tests to Create
 
@@ -1107,13 +1172,31 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 
 This profile slice is not complete until:
 
-- ✅ Owner/public/restricted/admin all render correctly
-- ✅ Friend count and user score **cannot leak** to public/restricted viewers
+**Folder Structure & Architecture:**
+- ✅ Profiles folder organized into Views, ProfileTabs, Services, Core, Components
+- ✅ Views folder contains 6 separate view implementations (Owner, Public, Blocked, Private, Admin, Unavailable)
+- ✅ ProfileTabs folder consolidated all 7 tab views
+- ✅ EditCreatorShop and EditMoodBoard folders created as entry points
+- ✅ VIPER architecture fully adhered to across all components
+
+**Viewer Mode Separation:**
+- ✅ Owner/Public/Blocked/Private/Admin/Unavailable all render correctly
+- ✅ Blocked view explicitly handles "viewer blocked by target" scenario
+- ✅ Private view explicitly handles "target has private account without follow approval" scenario
+- ✅ Friend count and user score **cannot leak** to public/blocked/private viewers
 - ✅ No header image assumptions remain anywhere
+
+**Edit Profile & Subsystems:**
 - ✅ Edit profile top-right icon is owner-only
 - ✅ Edit profile routes to identity, moodboard, and creator shop entry
+- ✅ EditCreatorShop and EditMoodBoard are managed by respective subsystems
+
+**Tab System:**
 - ✅ All 7 tabs are isolated and independently loadable
 - ✅ Tab loading errors don't block other tabs
+- ✅ Tabs are organized in ProfileTabs/ with clear separation
+
+**Business Logic & Security:**
 - ✅ Relationship actions are graph-backed (no client-side mutation)
 - ✅ Admin moderation works end-to-end
 - ✅ Notifications, analytics, offline behavior are wired
