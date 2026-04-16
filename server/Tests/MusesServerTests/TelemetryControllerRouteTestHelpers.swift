@@ -5,6 +5,14 @@ import XCTVapor
 
 // MARK: - Shared Stubs
 
+actor RecordingEventWriter: EventWriter {
+    private(set) var events: [AnalyticsEvent] = []
+
+    func write(_ event: AnalyticsEvent) async throws {
+        events.append(event)
+    }
+}
+
 actor RecordingAttemptWriter: TelemetryIngestionAttemptWriter {
     private(set) var attempts: [TelemetryIngestionAttempt] = []
 
