@@ -20,10 +20,9 @@ protocol SettingsPresenting: ObservableObject {
 }
 
 @MainActor
-final class SettingsPresenter: ObservableObject, SettingsPresenting {
+final class SettingsPresenter: BasePresenter, SettingsPresenting {
 
     @Published private(set) var settings: SettingsEntity.SettingsState = .defaultState
-    @Published private(set) var isLoading: Bool = false
     @Published private(set) var errorMessage: String? = nil
 
     private let interactor: any SettingsInteracting
@@ -32,6 +31,9 @@ final class SettingsPresenter: ObservableObject, SettingsPresenting {
     init(interactor: any SettingsInteracting, router: any SettingsRouting) {
         self.interactor = interactor
         self.router = router
+        self.settings = .defaultState
+        self.errorMessage = nil
+        super.init()
     }
 
     func onViewAppeared() {
@@ -50,9 +52,9 @@ final class SettingsPresenter: ObservableObject, SettingsPresenting {
     }
 
     func onSignOutTapped() {
-        isLoading = true
+        setLoading(true)
         Task { [weak self] in
-            defer { Task { @MainActor [weak self] in self?.isLoading = false } }
+            defer { Task { @MainActor [weak self] in self?.setLoading(false) } }
             do {
                 try await self?.interactor.signOut()
                 // SessionManager publishes end-of-session; AppCoordinator handles root navigation reset

@@ -80,8 +80,8 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             return // Stop because mismatched passwords must not hit the network.
         }
 
-        isLoading = true // Enter loading state so duplicate submissions are blocked while the request is in flight.
-        defer { isLoading = false } // Always leave loading state when the request completes, whether it succeeds or fails.
+        setLoading(true) // Enter loading state so duplicate submissions are blocked while the request is in flight.
+        defer { setLoading(false) } // Always leave loading state when the request completes, whether it succeeds or fails.
 
         do { // Wrap network call in do/catch so typed and generic failures can become user-safe presenter state.
 

@@ -86,8 +86,8 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         latestUsernameCheckValue = sanitized // Store the exact value being checked so stale async responses can be ignored if the user edits mid-flight.
         usernameStatus = .checking // Publish loading state so the view can show the spinner indicator.
         trackSignupCTA("check_username", screen: "username", draftID: draftId, extra: ["operation": "signup_username_check"])
-        isLoading = true // Use shared loading state so the UI can prevent duplicate taps and submits while the request is running.
-        defer { isLoading = false } // Always clear loading when the request finishes, regardless of success or failure.
+        setLoading(true) // Use shared loading state so the UI can prevent duplicate taps and submits while the request is running.
+        defer { setLoading(false) } // Always clear loading when the request finishes, regardless of success or failure.
 
         do { // Wrap async username availability work so typed failures can be mapped safely.
             let response = try await interactor.checkSignupUsername(

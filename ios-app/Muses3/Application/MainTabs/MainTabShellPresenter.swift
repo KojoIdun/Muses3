@@ -7,7 +7,7 @@ import Foundation
 import Combine
 
 @MainActor
-final class MainTabShellPresenter: ObservableObject {
+final class MainTabShellPresenter: BasePresenter {
 
     // MARK: - Identity
 
@@ -43,6 +43,7 @@ final class MainTabShellPresenter: ObservableObject {
     init(userID: UserID, telemetry: InfrastructureTelemetry) {
         self.userID = userID
         self.telemetry = telemetry
+        super.init()
     }
 
     // MARK: - Tab navigation

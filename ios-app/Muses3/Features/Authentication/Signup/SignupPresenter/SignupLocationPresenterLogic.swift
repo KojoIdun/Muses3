@@ -64,8 +64,8 @@ extension SignupPresenter { // Extend existing presenter so location step follow
             return
         }
 
-        isLoading = true // Prevent duplicate submissions while request is in flight.
-        defer { isLoading = false } // Always clear loading when request finishes.
+        setLoading(true) // Prevent duplicate submissions while request is in flight.
+        defer { setLoading(false) } // Always clear loading when request finishes.
 
         do {
             let response = try await interactor.submitSignupLocation(

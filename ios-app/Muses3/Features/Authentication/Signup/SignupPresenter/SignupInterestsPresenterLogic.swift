@@ -37,8 +37,8 @@ extension SignupPresenter {
             return
         }
 
-        isLoading = true
-        defer { isLoading = false }
+        setLoading(true)
+        defer { setLoading(false) }
 
         do {
             let response = try await interactor.submitSignupInterests(

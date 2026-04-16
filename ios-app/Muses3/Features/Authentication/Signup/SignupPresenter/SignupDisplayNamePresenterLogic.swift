@@ -77,8 +77,8 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
 
         displayNameStatus = .valid // Reaffirm valid state before the async request begins so the indicator remains deterministic.
-        isLoading = true // Loading state prevents duplicate taps while the request is in flight.
-        defer { isLoading = false } // Always clear loading when the request finishes, regardless of success or failure.
+        setLoading(true) // Loading state prevents duplicate taps while the request is in flight.
+        defer { setLoading(false) } // Always clear loading when the request finishes, regardless of success or failure.
 
         do { // Wrap async display-name submission so typed failures can be mapped safely.
             let response = try await interactor.submitSignupDisplayName(

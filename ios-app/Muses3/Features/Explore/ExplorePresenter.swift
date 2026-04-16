@@ -20,11 +20,10 @@ protocol ExplorePresenting: ObservableObject {
 }
 
 @MainActor
-final class ExplorePresenter: ObservableObject, ExplorePresenting {
+final class ExplorePresenter: BasePresenter, ExplorePresenting {
 
     @Published var searchQuery: String = ""
     @Published private(set) var creators: [ExploreEntity.ExploreCreator] = []
-    @Published private(set) var isLoading: Bool = false
     @Published private(set) var errorMessage: String? = nil
 
     private let interactor: any ExploreInteracting
@@ -40,6 +39,10 @@ final class ExplorePresenter: ObservableObject, ExplorePresenting {
         self.interactor = interactor
         self.router = router
         self.telemetry = telemetry
+        self.searchQuery = ""
+        self.creators = []
+        self.errorMessage = nil
+        super.init()
     }
 
     func onViewAppeared() {
@@ -71,9 +74,9 @@ final class ExplorePresenter: ObservableObject, ExplorePresenting {
     }
 
     private func loadFeaturedCreators() {
-        isLoading = true
+        setLoading(true)
         Task { [weak self] in
-            defer { Task { @MainActor [weak self] in self?.isLoading = false } }
+            defer { Task { @MainActor [weak self] in self?.setLoading(false) } }
             do {
                 let results = try await self?.interactor.loadFeaturedCreators() ?? []
                 await MainActor.run { [weak self] in
@@ -88,8 +91,8 @@ final class ExplorePresenter: ObservableObject, ExplorePresenting {
     }
 
     private func performSearch(query: String) async {
-        await MainActor.run { isLoading = true }
-        defer { Task { @MainActor [weak self] in self?.isLoading = false } }
+        await MainActor.run { self.setLoading(true) }
+        defer { Task { @MainActor [weak self] in self?.setLoading(false) } }
         do {
             let results = try await interactor.search(query: query)
             await MainActor.run { [weak self] in

@@ -11,7 +11,7 @@ import Foundation
 import Combine
 
 @MainActor
-final class ProfileOwnerPresenter: ObservableObject {
+final class ProfileOwnerPresenter: BasePresenter {
 
     // MARK: - Dependencies
 
@@ -32,6 +32,7 @@ final class ProfileOwnerPresenter: ObservableObject {
         self.viewState = viewState
         self.router = router
         self.telemetry = telemetry
+        super.init()
     }
 
     // MARK: - Lifecycle

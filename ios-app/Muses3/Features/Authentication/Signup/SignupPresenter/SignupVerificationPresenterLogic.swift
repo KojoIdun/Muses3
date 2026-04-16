@@ -89,8 +89,8 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
         }
 
         telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "idle", to: "submitting", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
-        isLoading = true // Enter loading state so the view can disable controls and prevent duplicate taps.
-        defer { isLoading = false } // Ensure loading always ends even if validation, transport, or decoding fails later.
+        setLoading(true) // Enter loading state so the view can disable controls and prevent duplicate taps.
+        defer { setLoading(false) } // Ensure loading always ends even if validation, transport, or decoding fails later.
 
         do { // Wrap async verification work so typed failures can be mapped cleanly.
             let response = try await interactor.verifySignupCode(

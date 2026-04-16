@@ -8,7 +8,7 @@ import Combine
 
 
 @MainActor
-final class SidebarPresenter: ObservableObject {
+final class SidebarPresenter: BasePresenter {
 
     // Weak to avoid a retain cycle: shell owns sidebar presenter, sidebar references shell.
     weak var shellPresenter: MainTabShellPresenter?
@@ -22,6 +22,7 @@ final class SidebarPresenter: ObservableObject {
     init(sessionManager: any SessionManaging, apiClient: any APIClient) {
         self.sessionManager = sessionManager
         self.apiClient = apiClient
+        super.init()
     }
 
     func didTapItem(_ item: SidebarMenuItem) {

@@ -36,8 +36,8 @@ extension SignupPresenter { // Extend existing presenter so role step follows es
             return
         }
 
-        isLoading = true
-        defer { isLoading = false }
+        setLoading(true)
+        defer { setLoading(false) }
 
         do {
             let response = try await interactor.submitSignupRole(
