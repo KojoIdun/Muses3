@@ -15,6 +15,13 @@ import SwiftUI
 struct ProfileHeaderView: View {
 
     let snapshot: ProfileOwnerSnapshot
+    /// Namespace shared with `ProfileOwnerView` for the avatar expand/collapse
+    /// matched-geometry animation.
+    let namespace: Namespace.ID
+    /// True while `ExpandedProfileAvatarView` is in the hierarchy.
+    /// Flips the avatar's `isSource` so the expanded view drives the frame.
+    let isAvatarExpanded: Bool
+    let onAvatarTapped: () -> Void
     let onEditTapped: () -> Void
     let onFollowersTapped: () -> Void
     let onFollowingTapped: () -> Void
@@ -78,19 +85,30 @@ struct ProfileHeaderView: View {
 
     private var avatarIdentityAndScoreRow: some View {
         HStack(alignment: .top, spacing: 14) {
-            // Left: avatar
+            // Left: avatar — tappable; matched-geometry expands to full-screen overlay.
             ProfileAvatarView(url: snapshot.profilePhotoURL, size: 72)
+                .matchedGeometryEffect(
+                    id: "profileAvatar",
+                    in: namespace,
+                    isSource: !isAvatarExpanded
+                )
+                .onTapGesture(perform: onAvatarTapped)
 
-            // Middle: @username, account type (if set), joined date
-            VStack(alignment: .leading, spacing: 5) {
+            // Middle: @username, account type (if set), joined date.
+            // spacing: 0 on the VStack — padding is added conditionally so
+            // that when accountType is nil the username and date sit flush
+            // with no blank gap where the role label would have been.
+            VStack(alignment: .leading, spacing: 0) {
                 Text("@\(snapshot.username)")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(theme.colors.textPrimary.opacity(0.9))
+                    .padding(.bottom, snapshot.accountType != nil ? 5 : 0)
 
                 if let role = snapshot.accountType {
                     Text(role.displayName)
                         .font(theme.typography.body)
                         .foregroundStyle(theme.colors.textSecondary)
+                        .padding(.bottom, 5)
                 }
 
                 Text(snapshot.joinedDateDisplay)
