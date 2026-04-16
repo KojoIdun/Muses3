@@ -59,6 +59,7 @@ struct Muses3App: App {
         self.sessionBootstrapService = SessionBootstrapService(
             sessionManager: sessionManager,
             tokenStore: sharedAuthTokenStore,
+            tokenRefreshService: rootState.tokenRefreshService,
             telemetry: infrastructureTelemetry
         )
         // Reuse the API client already wired inside AppRootState so there is

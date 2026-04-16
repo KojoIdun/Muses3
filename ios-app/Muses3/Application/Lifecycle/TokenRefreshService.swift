@@ -29,7 +29,7 @@ final class TokenRefreshService {
     }
 
     @discardableResult
-    func attemptRefresh() async -> Bool {
+    func attemptRefresh(fallbackUserID: UserID? = nil) async -> Bool {
         guard let refreshToken = tokenStore.readRefreshToken(),
               refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         else { return false }
@@ -49,11 +49,12 @@ final class TokenRefreshService {
             let dto = try? decoder.decode(RefreshSessionResponseDTO.self, from: data)
         else { return false }
 
+        let targetUserID = sessionManager.currentSession?.userID ?? fallbackUserID
+        guard let targetUserID else { return false }
+
         tokenStore.save(dto.accessToken)
         tokenStore.saveRefreshToken(dto.refreshToken)
-        if let current = sessionManager.currentSession {
-            sessionManager.startSession(for: current.userID, token: dto.accessToken, issuedAt: Date(), expiresAt: dto.accessTokenExpiresAt)
-        }
+        sessionManager.startSession(for: targetUserID, token: dto.accessToken, issuedAt: Date(), expiresAt: dto.accessTokenExpiresAt)
         return true
     }
 }

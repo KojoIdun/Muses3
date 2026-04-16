@@ -63,9 +63,18 @@ final class AppLifecycleManager {
                 metadata: ["source": "lifecycle", "phase": "active", "trigger": "background_refresh"],
                 outcome: sessionManager.isAuthenticated ? "session_valid" : "session_missing")
         } else {
-            sessionManager.clearExpiredSessionIfNeeded()
-            if sessionManager.isAuthenticated, tokenRefreshService.isNearExpiry {
-                await tokenRefreshService.attemptRefresh()
+            if let current = sessionManager.currentSession, current.isExpired {
+                // Session expired while app was idle — attempt silent token refresh before
+                // forcing the user back to the login screen. Only clear if refresh fails.
+                let refreshed = await tokenRefreshService.attemptRefresh(fallbackUserID: current.userID)
+                if !refreshed {
+                    sessionManager.clearExpiredSessionIfNeeded()
+                }
+            } else {
+                sessionManager.clearExpiredSessionIfNeeded()
+                if sessionManager.isAuthenticated, tokenRefreshService.isNearExpiry {
+                    await tokenRefreshService.attemptRefresh()
+                }
             }
             await telemetry.trackSession(.restored, severity: .notice,
                 metadata: ["source": "lifecycle", "phase": "active", "trigger": "foreground"],

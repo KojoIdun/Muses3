@@ -113,6 +113,7 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
                         sessionManager?.forceSignOutAfterAuthFailure(reason: reason)
                     }
                 }
+                return refreshed
             }
         ) // Build one shared auth API client so root routing can reuse transport dependencies safely.
         self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.

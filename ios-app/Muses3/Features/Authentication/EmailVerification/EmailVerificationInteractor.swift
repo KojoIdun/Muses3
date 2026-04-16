@@ -104,6 +104,11 @@ final class EmailVerificationInteractor: EmailVerificationInteracting { // Final
                 )
             }
 
+            if let refreshToken = response.refreshToken,
+               refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                sessionManager.tokenStore.saveRefreshToken(refreshToken)
+            }
+
             telemetry.loginSucceeded(
                 userID: verifiedUserID,
                 response: response

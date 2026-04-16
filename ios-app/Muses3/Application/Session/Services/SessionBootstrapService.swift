@@ -12,6 +12,7 @@ final class SessionBootstrapService {
 
     private let sessionManager: any SessionManaging
     private let tokenStore: AuthTokenStore
+    private let tokenRefreshService: TokenRefreshService
     private let telemetry: InfrastructureTelemetry
     private let userDefaults: UserDefaults
     private let snapshotKey = "com.muses.auth.session_snapshot"
@@ -20,11 +21,13 @@ final class SessionBootstrapService {
     init(
         sessionManager: any SessionManaging,
         tokenStore: AuthTokenStore,
+        tokenRefreshService: TokenRefreshService,
         telemetry: InfrastructureTelemetry,
         userDefaults: UserDefaults = .standard
     ) {
         self.sessionManager = sessionManager
         self.tokenStore = tokenStore
+        self.tokenRefreshService = tokenRefreshService
         self.telemetry = telemetry
         self.userDefaults = userDefaults
         observeSessionSnapshots()
@@ -62,9 +65,14 @@ final class SessionBootstrapService {
             expiresAt: snapshot.expiresAt
         )
         guard restoredSession.isExpired == false else {
-            clearPersistedSnapshot()
-            tokenStore.clear()
-            await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["source": "bootstrap", "reason": "expired_snapshot"], outcome: "cleared")
+            // Session snapshot is expired — try silent token refresh before forcing re-login.
+            // Refresh must happen before tokenStore.clear() because clearing removes the refresh token.
+            let refreshed = await tokenRefreshService.attemptRefresh(fallbackUserID: restoredSession.userID)
+            if !refreshed {
+                clearPersistedSnapshot()
+                tokenStore.clear()
+                await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["source": "bootstrap", "reason": "expired_snapshot"], outcome: "cleared")
+            }
             return
         }
 
