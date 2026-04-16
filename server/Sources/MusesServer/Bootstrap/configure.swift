@@ -128,27 +128,51 @@ public func configure(_ app: Application) async throws {
 
     registerServices(app)
 
-    // MARK: Storage (S3)
+    // MARK: Storage
     //
-    // Initialize S3StorageService only when credentials are present.
-    // In dev/test environments without AWS credentials the service is nil and media
-    // features degrade gracefully (profile photo URLs return nil instead of crashing).
+    // Selects the active StorageService implementation based on available credentials:
     //
-    // Required env vars: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_BUCKET_NAME, S3_REGION
-    // Optional env var:  S3_ENDPOINT (for non-AWS S3-compatible providers like R2 or MinIO)
+    //   ┌─ AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY present?
+    //   │
+    //   ├─ YES → S3StorageService (production)
+    //   │        Signs upload/download URLs against S3 / R2 / MinIO.
+    //   │        Required env vars: S3_BUCKET_NAME, S3_REGION
+    //   │        Optional:          S3_ENDPOINT (for non-AWS providers)
+    //   │
+    //   └─ NO  → LocalStorageService (development fallback)
+    //            Writes files to <workingDir>/dev-uploads/ and serves them via
+    //            two Vapor routes (PUT /media/dev-upload/:key, GET /media/dev-file/:key).
+    //            Required env var: STORAGE_LOCAL_BASE_URL (defaults to http://localhost:8080)
+    //            Set to http://<your-LAN-IP>:8080 when testing on a physical device.
+    //
+    // The rest of the codebase only knows about `storageService: (any StorageService)?`
+    // and does not need to know which implementation is active.
     let awsKeyID = AppConfig.Storage.awsAccessKeyID
     let awsSecret = AppConfig.Storage.awsSecretAccessKey
+
     if awsKeyID.isEmpty || awsSecret.isEmpty {
-        app.logger.warning("S3 credentials not configured — media upload/download will be unavailable. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY to enable.")
+        // Dev fallback — no AWS credentials needed.
+        let uploadsDir = app.directory.workingDirectory + "dev-uploads"
+        let localBaseURL = AppConfig.Storage.localBaseURL
+        app.storageService = LocalStorageService(
+            uploadsDirectory: uploadsDir,
+            baseURL: localBaseURL
+        )
+        app.lifecycle.use(StorageServiceLifecycle())
+        app.logger.warning(
+            "AWS credentials not configured — using LocalStorageService (dev only). " +
+            "Files will be written to \(uploadsDir). " +
+            "Set STORAGE_LOCAL_BASE_URL if testing on a physical device (current: \(localBaseURL))."
+        )
     } else {
-        app.s3Storage = S3StorageService(
+        app.storageService = S3StorageService(
             accessKeyID: awsKeyID,
             secretAccessKey: awsSecret,
             region: AppConfig.Storage.s3Region,
             bucket: AppConfig.Storage.s3Bucket,
             endpoint: AppConfig.Storage.s3Endpoint
         )
-        app.lifecycle.use(S3StorageLifecycle()) // Ensures AWSClient shuts down cleanly with the app.
+        app.lifecycle.use(StorageServiceLifecycle()) // Closes AWSClient NIO group on shutdown.
         app.logger.info("S3StorageService initialized.", metadata: [
             "bucket": .string(AppConfig.Storage.s3Bucket),
             "region": .string(AppConfig.Storage.s3Region),

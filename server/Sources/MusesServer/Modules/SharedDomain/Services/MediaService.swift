@@ -92,9 +92,9 @@ struct MediaService {
             storageKey = MediaKeyBuilder.profilePhotoKey(draftId: draftId, contentType: mediaContentType)
         }
 
-        // 4. Ensure S3 storage is configured in this environment.
-        guard let storage = req.application.s3Storage else {
-            req.logger.error("MediaService: S3StorageService is not configured — missing AWS credentials.")
+        // 4. Ensure a storage provider is configured.
+        guard let storage = req.application.storageService else {
+            req.logger.error("MediaService: storageService is nil — storage was not initialized at startup.")
             throw Abort(.internalServerError, reason: "Media storage is not configured.")
         }
 

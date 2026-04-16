@@ -783,6 +783,15 @@ enum AppConfig {
 
         /// Maximum allowed byte size for a profile photo upload enforced via S3 policy header.
         static var maxProfilePhotoBytes: Int { 10 * 1_024 * 1_024 } // 10 MB
+
+        /// Base URL the iOS device uses to reach this server.
+        /// Used ONLY by LocalStorageService (dev fallback) to construct upload/download URLs.
+        /// Must match the IP/host visible to the iOS device (e.g. LAN IP for physical devices).
+        /// Defaults to http://localhost:8080 which works for the iOS Simulator.
+        /// Override with STORAGE_LOCAL_BASE_URL env var for physical device testing.
+        static var localBaseURL: String {
+            normalizedString(Environment.get("STORAGE_LOCAL_BASE_URL")) ?? "http://localhost:8080"
+        }
     }
 
     enum System {

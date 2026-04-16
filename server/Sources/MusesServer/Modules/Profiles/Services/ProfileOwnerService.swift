@@ -43,7 +43,7 @@ struct ProfileOwnerService {
     static func fetchOwnerProfile(
         userID: UUID,
         db: any Database,
-        storage: S3StorageService?,
+        storage: (any StorageService)?,
         logger: Logger
     ) async throws -> ProfileOwnerResponseDTO {
 
@@ -96,7 +96,7 @@ struct ProfileOwnerService {
     /// break the entire profile fetch. The client will fall back to the default avatar.
     private static func resolveProfilePhotoURL(
         key: String?,
-        storage: S3StorageService?,
+        storage: (any StorageService)?,
         logger: Logger
     ) async throws -> String? {
         guard let key, let storage else { return nil }

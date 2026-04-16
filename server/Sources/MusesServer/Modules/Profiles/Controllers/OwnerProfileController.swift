@@ -39,12 +39,12 @@ struct OwnerProfileController: RouteCollection {
         }
 
         // Fetch and return the owner-mode profile.
-        // req.application.s3Storage is nil when AWS credentials are not configured;
-        // ProfileOwnerService handles that gracefully by returning nil for profilePhotoURL.
+        // Passes the active StorageService (S3 or local dev) so ProfileOwnerService can
+        // resolve the profile photo key to a URL. Nil storage → nil profilePhotoURL.
         return try await ProfileOwnerService.fetchOwnerProfile(
             userID: userID,
             db: req.db,
-            storage: req.application.s3Storage,
+            storage: req.application.storageService,
             logger: req.logger
         )
     }

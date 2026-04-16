@@ -1,64 +1,67 @@
 import Vapor
 
-// MARK: - Application+S3Storage
+// MARK: - Application+StorageService
 //
 // Role in the system
 // ------------------
-// Attaches a single S3StorageService instance to the Vapor Application so that any
-// controller, service, or middleware can access it as `req.application.s3Storage`.
+// Attaches the active StorageService instance to the Vapor Application so that any
+// controller, service, or middleware can access it as `req.application.storageService`.
+//
+// The stored type is `(any StorageService)?` — the concrete implementation is either
+// S3StorageService (production, when AWS credentials are present) or LocalStorageService
+// (development, when they are absent). Callers never need to know which one is active.
 //
 // Why store it on Application?
-//   • S3StorageService holds a long-lived AWSClient with its own NIO event loop group and
-//     HTTP connection pool. Creating one per request would be extremely expensive.
-//   • Storing on Application ensures exactly one instance lives for the server's lifetime,
-//     is initialized once at startup, and is shut down cleanly when the server stops.
+//   • S3StorageService holds a long-lived AWSClient with its own NIO event loop group
+//     and HTTP connection pool. Creating one per request would be extremely expensive.
+//   • LocalStorageService is cheap but should still be shared for consistent file paths.
+//   • Storing on Application ensures exactly one instance lives for the server's lifetime.
 //
 // How to use from a controller or service:
-//   let storage = req.application.s3Storage   // returns S3StorageService? (nil if unconfigured)
+//   let storage = req.application.storageService   // (any StorageService)?
 //   let url = try await storage?.generatePresignedUploadURL(key:contentType:logger:)
 //
-// How to extend this in the future:
-//   If you add a second storage provider (e.g. Google Cloud Storage), add a separate
-//   Application extension and a separate lifecycle handler. Do not add it here.
+// How to tell which provider is active (dev routes only):
+//   if let local = req.application.storageService as? LocalStorageService { ... }
 
 // MARK: - StorageKey
 
-private struct S3StorageKey: StorageKey {
-    // Typed key ensures only S3StorageService is stored/retrieved under this key.
-    typealias Value = S3StorageService
+private struct StorageServiceKey: StorageKey {
+    // The value is a protocol existential so either implementation can be stored.
+    typealias Value = any StorageService
 }
 
 // MARK: - Application extension
 
 extension Application {
 
-    /// The app-wide S3 storage service instance.
+    /// The active object-storage service for this server instance.
     ///
-    /// `nil` when the server is running without S3 credentials configured (dev/test environments
-    /// that don't need real media storage). Any feature that depends on media should handle nil
-    /// gracefully rather than crashing — profile photo URLs will simply be absent.
-    var s3Storage: S3StorageService? {
-        get { storage[S3StorageKey.self] }
-        set { storage[S3StorageKey.self] = newValue }
+    /// `nil` only in rare cases where startup configuration is incomplete. In normal
+    /// dev operation this is a `LocalStorageService`; in production it is `S3StorageService`.
+    var storageService: (any StorageService)? {
+        get { storage[StorageServiceKey.self] }
+        set { storage[StorageServiceKey.self] = newValue }
     }
 }
 
 // MARK: - Lifecycle handler
 
-/// Registers with Vapor's lifecycle system to shut down the AWSClient cleanly.
+/// Shuts down the active StorageService when the Vapor app stops.
 ///
-/// Without this, the NIO event loop group inside AWSClient leaks threads when the
-/// server process exits. The Vapor lifecycle system calls `shutdown(_:)` after all
-/// requests have drained but before the process terminates.
-struct S3StorageLifecycle: LifecycleHandler {
+/// For S3StorageService this closes the AWSClient's NIO event loop group.
+/// For LocalStorageService this is a no-op.
+/// Called after all in-flight requests drain, before the process exits.
+struct StorageServiceLifecycle: LifecycleHandler {
 
     func shutdown(_ app: Application) {
-        guard let storage = app.s3Storage else { return }
+        guard let storage = app.storageService else { return }
+        let typeName = type(of: storage)
         do {
             try storage.shutdown()
-            app.logger.info("S3StorageService shut down cleanly.")
+            app.logger.info("\(typeName) shut down cleanly.")
         } catch {
-            app.logger.error("S3StorageService shutdown error: \(error.localizedDescription)")
+            app.logger.error("\(typeName) shutdown error: \(error.localizedDescription)")
         }
     }
 }

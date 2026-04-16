@@ -47,7 +47,10 @@ import Vapor
 /// Central S3 integration service. Generates presigned URLs for client-direct uploads
 /// and download URL resolution. Never called by clients directly — always via MediaService
 /// (for uploads) or ProfileOwnerService (for profile photo reads).
-final class S3StorageService: @unchecked Sendable {
+///
+/// Conforms to `StorageService` so it can be swapped for `LocalStorageService` in dev
+/// without touching any other file.
+final class S3StorageService: StorageService {
 
     // MARK: - Private properties
 
