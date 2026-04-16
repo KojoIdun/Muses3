@@ -1,7 +1,7 @@
 # Muses3 Profile System — Implementation Plan & Backend Systems Reference
 
 **Status:** Production implementation plan with comprehensive backend systems mapping  
-**Version:** Merged from detailed_v2.txt + Critical Systems Analysis  
+**Version:** Merged from detailed_v2.txt + Critical Systems Analysis + Critical File Review (April 2026)  
 **Last Updated:** April 2026
 
 ---
@@ -10,10 +10,12 @@
 
 1. [Core Architecture Principles](#core-architecture-principles)
 2. [Critical Backend Systems to Remember](#critical-backend-systems-to-remember)
-3. [Data Model & Schema](#data-model--schema)
-4. [Implementation Phases 0-10](#implementation-phases-0-10)
-5. [Phase Execution Checklist](#phase-execution-checklist)
-6. [Completion Gate](#completion-gate)
+3. [Critical File Review Insights](#critical-file-review-insights)
+4. [IDOR Security Defense & ProfileProjectionAssembler](#idor-security-defense--profileprojectionassembler)
+5. [Data Model & Schema](#data-model--schema)
+6. [Implementation Phases 0-10](#implementation-phases-0-10)
+7. [Phase Execution Checklist](#phase-execution-checklist)
+8. [Completion Gate](#completion-gate)
 
 ---
 
@@ -88,12 +90,32 @@ These systems are **already built** and must be wired into profile as you implem
 
 ### 1. User Model & Encrypted PII (`Modules/Auth/Models/User.swift`)
 
-**What's already there:**
-- `display_name`, `profile_photo_key`, `account_type`, `birthday`
-- `location_permission_granted`, `location_country_code`, `location_region_code`, `location_city`
-- `fashion_interests_json`, `email`, `phone`, `email_encrypted`, `phone_encrypted`, `location_*_encrypted`
+**Fields currently on the model (all fields profile header needs):**
 
-**Critical rule:** When you expose any contact or location data on the profile, route through encrypted variants (`email_encrypted`, `phone_encrypted`, etc.). Never expose raw PII in DTOs.
+| Field | Type | Notes |
+|-------|------|-------|
+| `username` | `String` | Required, unique |
+| `displayName` | `String?` | Profile header display name |
+| `profilePhotoKey` | `String?` | S3 key — must be resolved to a signed URL before leaving the server |
+| `accountType` | `String?` | Raw string — constrain to valid types at the API layer |
+| `fashionInterestsJSON` | `String?` | **Raw serialized JSON string** — deserialize in the profile service, not a structured array |
+| `locationCountryCode` | `String?` | Use `locationCountryCodeEncrypted` in DTOs |
+| `email` / `phone` | `String?` | Use `emailEncrypted` / `phoneEncrypted` variants in DTOs |
+| `createdAt` | `Date?` | Projected as `joined_at` on the profile — no extra column needed |
+| `guidelinesVersionAccepted` | `String?` | Profile audit use |
+
+**Missing columns that need migrations (do not exist yet):**
+- `bio` — user bio for the profile header
+- `deleted_at` — soft delete
+- `is_banned`, `is_hidden` — moderation state
+- `moderation_status`, `restriction_reason_code`, `restriction_expires_at`
+- `verified_at` — powers the verification badge
+- `account_status` — active/deactivated/banned/deleted
+- `updated_at`
+
+**Critical compile-time rule:** `User` deliberately does **not** conform to `Content`. This means you can never accidentally return a raw `User` from a controller — it's a compile-time safety net. All profile DTOs must be separate `Codable` structs.
+
+**Critical rule:** When you expose any contact or location data on the profile, route through encrypted variants (`email_encrypted`, `phone_encrypted`, `location_country_code_encrypted`, etc.). Never expose raw PII in DTOs.
 
 **Action:** Your `ProfileService` must resolve all user fields (encrypted or not) from this single source of truth. Don't duplicate them into a separate `profiles` table.
 
@@ -113,14 +135,32 @@ These systems are **already built** and must be wired into profile as you implem
 ### 3. JWT + AuthGuardMiddleware (`Core/Security/JWTManager.swift`)
 
 **What's already there:**
-- JWT token validation on protected routes
+- JWT token validation on protected routes using **HS256 (symmetric HMAC-SHA256)** — not RS256
 - `AuthGuardMiddleware` enforces authentication on guarded endpoints
 - Session management with refresh token rotation
+- Key rotation via `previousSecretsByKeyID` — zero-downtime rotation works without any profile-specific code
+- Clock skew tolerance of **30 seconds** — if you see timing-related 401s in dev, this is why
+
+**Every access token contains these claims:**
+```swift
+struct AccessTokenClaims {
+    let sub: String     // userID — use this to determine owner mode
+    let sid: String     // sessionID
+    let iss: String     // issuer
+    let aud: String     // audience
+    let iat: Int        // issued at (unix)
+    let exp: Int        // expires at (unix)
+    let scope: [String] // role scopes — admin check lives here
+    let ver: Int        // token version
+}
+```
 
 **What you need:**
-- Public profile routes (`GET /profiles/:username`) are unauthenticated-accessible
-- Owner/edit routes require `AuthGuardMiddleware` 
-- Admin routes require admin role check on top of auth
+- Public profile routes (`GET /profiles/:userID`) are unauthenticated-accessible — server must handle absent JWT gracefully
+- Owner/edit routes require `AuthGuardMiddleware`
+- Admin routes require admin role check on `claims.scope` on top of auth
+- Owner mode: compare `claims.sub` (the verified viewer identity) against the requested profile's `userID`
+- Admin check: inspect `claims.scope` for the admin scope value before serving admin projection
 
 ---
 
@@ -234,6 +274,206 @@ phone_encrypted: String?  // Use this in responses
 ```
 
 **Rule:** DTO response includes the `_encrypted` variant. Client can decrypt if it has the decryption key. Raw fields never leave the server.
+
+---
+
+## Critical File Review Insights
+
+Confirmed facts from direct file inspection. These correct or add precision to earlier analysis.
+
+---
+
+### configure.swift — Server Bootstrap
+
+- Middleware is global and registered in order. Profile routes pick up the right middleware via **route groups** — you do not touch `configure.swift` for individual profile routes.
+- Migration registration is **append-only**. New profile migrations go at the end of the list, never inserted between existing ones.
+- `registerServices(app)` is the single hook for adding profile service registrations. Inspect how that function is implemented before touching it.
+- `try routes(app)` is where profile routes mount. Profile gets its own sub-function called from there.
+- **JWT correction from earlier analysis:** JWT uses **HS256 (symmetric HMAC-SHA256)**, not RS256 (asymmetric). Confirmed from `JWTManager.swift`. Keep this in mind for token verification in profile-adjacent middleware.
+
+---
+
+### AppRoute.swift — iOS Navigation Model
+
+- `profile(userID: UserID)` **already exists** as a single case. This is intentional and correct.
+- You do **not** need separate cases for `ownerProfile`, `publicProfile`, or `restrictedProfile`. The route carries only a `userID`. `ProfileRouteResolver` resolves the mode after navigation, based on session state and relationship state.
+- **Phase 1 additions:** Add edit profile entry cases — `editProfile(userID: UserID)` and `editProfileSection(section: EditProfileSection)` — following the naming convention established by existing signup routes.
+- `AppRoute` is `Hashable + Sendable` and lives in Foundation only (no SwiftUI). Keep it that way.
+
+---
+
+### APIClient.swift — The Networking Protocol
+
+**Pattern to follow for profile:**
+- One method per endpoint
+- DTO-typed: `func fetchProfile(userID: UUID) async throws -> ProfileResponseDTO`
+- The concrete implementation (`VaporAPIClient`) is separate from this protocol — add the method to the protocol here, implement it in `VaporAPIClient`
+- For any call that might happen during session teardown, accept an explicit token parameter rather than reading from the keychain (see `logout(bearerToken: String)` as reference)
+
+**Methods to add to this protocol:**
+```swift
+func fetchProfile(userID: UUID) async throws -> ProfileResponseDTO
+func updateProfileIdentity(_ request: UpdateProfileIdentityRequestDTO) async throws -> UpdateProfileIdentityResponseDTO
+func fetchProfileTab(_ request: ProfileTabRequestDTO) async throws -> ProfileTabResponseDTO
+func followUser(_ request: FollowRequestDTO) async throws -> RelationshipActionResponseDTO
+func unfollowUser(_ request: UnfollowRequestDTO) async throws -> RelationshipActionResponseDTO
+// additional relationship mutations as needed
+```
+
+---
+
+### SessionManager.swift — Viewer Identity on iOS
+
+**What profile needs from this:**
+- `sessionManager.session?.userID` — compare against the target profile's `userID` to determine owner mode
+- `sessionManager.isAuthenticated` — gates edit/action endpoints
+- `sessionManager.forceSignOutAfterAuthFailure` — called **automatically** by the networking pipeline on repeated 401s. Profile interactors do **not** need to handle this; don't add redundant session teardown logic.
+
+**Concurrency note:** `SessionManager` is `@MainActor`. Profile interactor initialization that reads `session?.userID` must either run on the main actor or capture the `userID` value at startup before going async.
+
+---
+
+### Features/Authentication/ — The VIPER Blueprint
+
+This is the exact architecture to replicate for profile. Key patterns:
+
+**File organization (follow this exactly):**
+```
+Profile/
+  Core/           ← ProfileMode, ProfileTab, ProfileRoute
+  Services/
+    ProfileInteractor.swift
+    ProfileInteractor+Actions.swift   ← relationship mutations
+    ProfileInteractor+Tabs.swift      ← tab loading
+    ProfilePresenter.swift
+    ProfilePresenter+Header.swift
+    ProfilePresenter+Tabs.swift
+  Views/          ← ProfileView, EditProfileView, state views
+  Tabs/           ← one view per tab
+  Components/     ← header, action bar, stats strip, etc.
+  Editing/        ← edit profile subsystem
+  Policies/       ← field visibility, action policy
+  Routing/        ← router, route resolver
+```
+
+Split large files by concern using extensions (`+Actions`, `+Tabs`, etc.) — the Auth module's `SignupInteractor+Password.swift` / `SignupInteractor+Username.swift` pattern demonstrates this.
+
+---
+
+## IDOR Security Defense & ProfileProjectionAssembler
+
+### The Attack
+
+IDOR (Insecure Direct Object Reference) is the primary security threat on profile endpoints:
+
+```
+Attacker is authenticated as UserA.
+Normal request:  GET /profiles/userA-UUID  →  JWT sub = userA-UUID → owner mode
+Attack request:  GET /profiles/userB-UUID  →  JWT sub = userA-UUID → should be public mode
+                                               but attacker hopes server returns owner mode
+```
+
+The attacker cannot forge the JWT (signature would fail), but they can freely change the URL parameter. The vulnerability exists if the server uses the URL parameter to determine the projection mode instead of deriving it server-side.
+
+---
+
+### The Defense: Server Derives Mode, Never Trusts It
+
+**The rule:** The server never accepts a viewer mode from the client. It derives it entirely from `(jwt.sub, requested profile ID, relationship state)` — all sourced server-side.
+
+`ProfileProjectionAssembler` does this in one place:
+
+```
+1. Extract viewer identity  → from validated JWT `sub` claim (tamper-proof)
+2. Extract target identity  → from URL path parameter (resolve to DB record)
+3. Query relationship state → from DB (block, follow, private account status)
+4. Derive the mode          → server logic only, no client input accepted
+5. Assemble the DTO         → only safe fields for that mode
+```
+
+The client **never** passes a mode. No `?mode=owner`, no body field, nothing. Any such parameter is ignored or rejected.
+
+---
+
+### Why the JWT Makes This Work
+
+JWT middleware validates the HS256 signature against the server secret before the request reaches any controller. If a single bit of the token is modified — including the `sub` claim — the signature check fails and the request gets a 401.
+
+The server therefore has a cryptographically verified `viewerID`. The attacker cannot change their `sub` to impersonate another user without knowing the server secret.
+
+The mode derivation then becomes:
+
+```swift
+// Inside ProfileProjectionAssembler
+let viewerID = UUID(string: jwtClaims.sub)    // Who the server knows you are
+let targetID = resolvedProfile.userID          // Whose profile was requested
+
+let mode: ProfileMode
+if viewerID == targetID {
+    mode = .owner
+} else if isAdmin(jwtClaims) {
+    mode = .admin
+} else if isBlocked(viewerID, by: targetID) || isPrivateAndNotApproved(targetID, viewer: viewerID) {
+    mode = .restricted
+} else {
+    mode = .public_
+}
+```
+
+The attacker sends `GET /profiles/victimUUID` with their own valid JWT. The server extracts `sub = attackerUUID`, sees `attackerUUID ≠ victimUUID`, and returns the public projection. The owner projection is never assembled.
+
+---
+
+### Defense in Depth: DTO Shapes as the Second Gate
+
+Even if mode derivation had a bug, the public projection DTO simply does not contain private fields. There is no `friendCount`, no `locationCity`, no `email` in `PublicProfileResponseDTO`. There is nothing to leak even if the wrong mode were applied, because the data is not in the response shape.
+
+| Layer | Enforcement |
+|-------|-------------|
+| JWT middleware | Validates HS256 signature — viewer identity is tamper-proof |
+| Route group | Owner/edit routes require `AuthGuardMiddleware` — unauthenticated callers can't reach the assembler on protected routes |
+| `ProfileProjectionAssembler` | Derives mode from `(jwtSub, targetID, relationship state)` — mode is never accepted from client |
+| DTO shapes | Public DTO has no private fields — even if mode logic fails, private data has no transport path |
+| Edit/action endpoints | Explicitly verify `jwtSub == pathUserID` before processing — 403 if mismatch |
+
+---
+
+### Edit Endpoint Ownership Check (Non-Negotiable)
+
+Any write endpoint (`PATCH /profiles/:userID/identity`) must perform an ownership check **before any other logic**:
+
+```swift
+// ProfileEditingController
+func updateIdentity(req: Request) async throws -> Response {
+    let jwtSub   = try req.jwtClaims().sub                              // Verified viewer
+    let targetID = try req.parameters.require("userID", as: UUID.self)
+
+    guard jwtSub == targetID else {
+        throw Abort(.forbidden)  // Hard stop — not negotiable
+    }
+
+    // Only now proceed to editing logic
+    return try await editingService.applyIdentityEdit(userID: targetID, req: req)
+}
+```
+
+`ProfileProjectionAssembler` handles read projection. The edit controller handles write authorization. Both check the same invariant: `jwtSub == targetID` for any owner operation.
+
+---
+
+### ProfileProjectionAssembler — Required Method Signature
+
+This signature makes IDOR impossible at the call site:
+
+```swift
+func assemble(
+    viewerID: UUID?,       // nil for unauthenticated — no mode parameter accepted
+    targetUserID: UUID,
+    db: Database
+) async throws -> ProfileProjectionResult
+```
+
+There is no `mode` parameter. Mode is derived internally. Callers cannot inject a mode.
 
 ---
 
@@ -427,7 +667,7 @@ CREATE TABLE user_bans (
 
 #### Client Files to Create/Update
 
-- `Application/Navigation/Models/AppRoute.swift` — Owner, public, restricted, unavailable, edit profile cases
+- `Application/Navigation/Models/AppRoute.swift` — Add **edit profile cases only**: `editProfile(userID: UserID)` and `editProfileSection(section: EditProfileSection)`. **Do not add** separate `ownerProfile`, `publicProfile`, or `restrictedProfile` cases — the single existing `profile(userID:)` case is correct. Mode is resolved by `ProfileRouteResolver` at runtime.
 - `Application/Navigation/Services/RouteGuard.swift` — Edit/admin access protection
 - `Features/Profile/Routing/ProfileRouter.swift` — Feature-local navigation (edit, moodboard, shop entry)
 - `Features/Profile/Routing/ProfileRouteResolver.swift` — Resolve (viewer, target) → mode
@@ -758,6 +998,16 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 - `Modules/Profile/Tests/ModerationServiceTests.swift`
 - `Modules/Profile/Tests/RelationshipIntegrationTests.swift`
 - `Modules/Profile/Tests/ProfileVisibilityPolicyTests.swift` — **Critical:** Verify no data leaks
+- `Modules/Profile/Tests/ProfileIDORTests.swift` — **Critical:** IDOR attack scenarios
+
+**Required IDOR test scenarios (must all pass):**
+1. Authenticated UserA requests `GET /profiles/userA` → owner projection returned
+2. Authenticated UserA requests `GET /profiles/userB` → public projection returned (never owner)
+3. Authenticated UserA requests `PATCH /profiles/userB/identity` → 403 Forbidden
+4. Request with no JWT on `GET /profiles/userB` → public projection (no crash, no 500)
+5. Request with tampered JWT `sub` → 401 before reaching controller
+6. Request with `?mode=owner` query param → param is ignored, public projection returned
+7. Authenticated admin requests `GET /profiles/userB` → admin projection (scope check verified)
 
 ---
 
@@ -848,6 +1098,8 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 - [ ] All server tests (projection, editing, tabs, moderation)
 - [ ] **Critical:** Visibility policy tests with no data leak scenarios
 - [ ] **Critical:** Projection assembler integration tests
+- [ ] **Critical:** All 7 IDOR test scenarios in `ProfileIDORTests.swift`
+- [ ] Edit endpoint rejects `jwtSub != pathUserID` with 403
 
 ---
 
@@ -867,6 +1119,11 @@ This profile slice is not complete until:
 - ✅ Notifications, analytics, offline behavior are wired
 - ✅ Tests verify visibility policy enforcement
 - ✅ ProjectionAssembler is the single source of truth for projection logic
+- ✅ All 7 IDOR test scenarios pass (see Phase 10)
+- ✅ No write endpoint proceeds without `jwtSub == pathUserID` ownership check
+- ✅ `ProfileProjectionAssembler` accepts no `mode` parameter from any caller
+- ✅ `fashionInterestsJSON` is deserialized server-side before DTO assembly
+- ✅ JWT algorithm confirmed as HS256 in all auth middleware configuration
 
 ---
 
@@ -930,6 +1187,18 @@ This order ensures:
 9. **Stay under 200 LOC per deliverable.** Small commits, small PRs, fast feedback.
 
 10. **Test the policies.** Visibility policy tests are critical. Use scenarios like: owner viewing own profile, public user viewing another's public profile, blocked user attempting to view, admin overriding restrictions.
+
+11. **IDOR defense is non-negotiable.** The server derives projection mode from `(jwt.sub, targetUserID, relationship state)`. The client never sends a mode and the server never reads one. Any parameter purporting to set the mode is ignored or rejected.
+
+12. **Every write endpoint performs an ownership check first.** `guard jwtSub == pathUserID else { throw Abort(.forbidden) }` is the first line of every profile edit/action controller method, before any other logic.
+
+13. **`fashionInterestsJSON` is a raw JSON string.** Deserialize it in the profile service layer; never pass the raw string to the client.
+
+14. **JWT is HS256, not RS256.** Symmetric HMAC-SHA256. The server secret is the signing and verification key. No public/private key pair exists for JWT.
+
+15. **`User` does not conform to `Content`.** All profile DTOs are separate `Codable` structs. You can never return a raw `User` from a controller — this is enforced at compile time.
+
+16. **`ProfileProjectionAssembler` accepts no `mode` parameter.** Its signature is `assemble(viewerID: UUID?, targetUserID: UUID, db: Database)`. Mode is derived internally.
 
 ---
 
