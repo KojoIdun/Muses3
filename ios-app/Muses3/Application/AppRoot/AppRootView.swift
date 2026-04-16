@@ -71,12 +71,19 @@ public struct AppRootView: View {
                     userID: userID,
                     sessionManager: rootState.sessionManager,
                     apiClient: rootState.authAPIClient,
+                    profileAPIClient: rootState.profileAPIClient,
                     telemetry: rootState.infrastructureTelemetry
                 )
             }
         case .profile(let userID):
+            // Full-screen profile route (deep links, push notifications).
+            // The owner check (viewer == target) is enforced server-side.
             trackedScreen("profile") {
-                Text("Profile Placeholder for \(userID.stringValue)")
+                ProfileAssembly.build(
+                    userID: userID,
+                    profileAPIClient: rootState.profileAPIClient,
+                    telemetry: rootState.infrastructureTelemetry
+                )
             }
         case .emailVerification(let userID, let challenge):
             trackedScreen("email_verification") {

@@ -80,6 +80,15 @@ public nonisolated enum GeneratedObservabilityCatalog {
     }
     public enum Profile {
         public static let followChanged = "profile.follow.changed"
+        // Owner view lifecycle
+        public static let ownerViewLoadStarted   = "profile.owner.load.started"
+        public static let ownerViewLoadSucceeded = "profile.owner.load.succeeded"
+        public static let ownerViewLoadFailed    = "profile.owner.load.failed"
+        // Presenter standard events
+        public static let presenterScreenEntered          = "profile.presenter.screen_entered"
+        public static let presenterCTATapped              = "profile.presenter.cta_tapped"
+        public static let presenterUserVisibleErrorShown  = "profile.presenter.user_visible_error_shown"
+        public static let presenterStateTransitionChanged = "profile.presenter.state_transition_changed"
     }
     public enum Navigation {
         public static let screenShown = "navigation.screen_shown"
@@ -210,6 +219,13 @@ public nonisolated enum GeneratedObservabilityCatalog {
         "commerce.interactor.offline_fallback_entered",
         "notification.opened",
         "profile.follow.changed",
+        "profile.owner.load.started",
+        "profile.owner.load.succeeded",
+        "profile.owner.load.failed",
+        "profile.presenter.screen_entered",
+        "profile.presenter.cta_tapped",
+        "profile.presenter.user_visible_error_shown",
+        "profile.presenter.state_transition_changed",
         "navigation.screen_shown",
         "navigation.route_transition",
         "navigation.deep_link.resolution",
@@ -301,6 +317,7 @@ public nonisolated enum GeneratedObservabilityCatalog {
         "REALTIME_CONNECTION_FAILED",
         "OFFLINE_QUEUE_REPLAY_FAILED",
         "ROUTE_RESOLUTION_FAILED",
+        "PROFILE_LOAD_FAILED",
         "ANALYTICS_PIPELINE_FAILED",
         "ACCOUNT_CENTER_VIEW_FAILED",
         "ACCOUNT_CENTER_UPDATE_FAILED",
@@ -361,6 +378,13 @@ public nonisolated enum GeneratedObservabilityCatalog {
         Commerce.interactorOfflineFallbackEntered,
         Notification.opened,
         Profile.followChanged,
+        Profile.ownerViewLoadStarted,
+        Profile.ownerViewLoadSucceeded,
+        Profile.ownerViewLoadFailed,
+        Profile.presenterScreenEntered,
+        Profile.presenterCTATapped,
+        Profile.presenterUserVisibleErrorShown,
+        Profile.presenterStateTransitionChanged,
         Navigation.screenShown,
         Navigation.routeTransition,
         Navigation.deepLinkResolution,

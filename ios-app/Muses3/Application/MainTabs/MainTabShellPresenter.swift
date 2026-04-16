@@ -69,7 +69,7 @@ final class MainTabShellPresenter: ObservableObject {
     func navigate(to item: SidebarMenuItem) {
         let route: ShellContentRoute = {
             switch item {
-            case .profile:       return .profilePlaceholder
+            case .profile:       return .profile(userID: userID)
             case .bookmarks:     return .bookmarks
             case .globalShop:    return .globalShop
             case .leaderboards:  return .leaderboards

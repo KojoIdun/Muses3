@@ -28,10 +28,15 @@ struct MainTabShellView: View {
     private let navBarHeight: CGFloat = 56
     private let gradientHeight: CGFloat = 40
 
+    // Retained for profile assembly — passed through to ProfileAssembly.build
+    private let profileAPIClient: any ProfileAPIClient
+    private let telemetry: InfrastructureTelemetry
+
     init(
         userID: UserID,
         sessionManager: any SessionManaging,
         apiClient: any APIClient,
+        profileAPIClient: any ProfileAPIClient,
         telemetry: InfrastructureTelemetry
     ) {
         let shell = MainTabShellPresenter(userID: userID, telemetry: telemetry)
@@ -39,6 +44,8 @@ struct MainTabShellView: View {
         sidebar.shellPresenter = shell
         _presenter = StateObject(wrappedValue: shell)
         _sidebarPresenter = StateObject(wrappedValue: sidebar)
+        self.profileAPIClient = profileAPIClient
+        self.telemetry = telemetry
     }
 
     var body: some View {
@@ -140,7 +147,12 @@ struct MainTabShellView: View {
         case .tab(.explore):       ExplorePlaceholderView()
         case .tab(.notifications): NotificationsPlaceholderView()
         case .tab(.messages):      MessagesPlaceholderView()
-        case .profilePlaceholder:  SidebarDestinationPlaceholderView(title: "Profile")
+        case .profile(let userID):
+            ProfileAssembly.build(
+                userID: userID,
+                profileAPIClient: profileAPIClient,
+                telemetry: telemetry
+            )
         case .bookmarks:           SidebarDestinationPlaceholderView(title: "Bookmarks")
         case .globalShop:          SidebarDestinationPlaceholderView(title: "Global Shop")
         case .leaderboards:        SidebarDestinationPlaceholderView(title: "Leaderboards")
