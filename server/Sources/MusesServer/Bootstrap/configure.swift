@@ -160,9 +160,7 @@ public func configure(_ app: Application) async throws {
         )
         app.lifecycle.use(StorageServiceLifecycle())
         app.logger.warning(
-            "AWS credentials not configured — using LocalStorageService (dev only). " +
-            "Files will be written to \(uploadsDir). " +
-            "Set STORAGE_LOCAL_BASE_URL if testing on a physical device (current: \(localBaseURL))."
+            "AWS credentials not configured — using LocalStorageService (dev only). Files will be written to \(uploadsDir). Set STORAGE_LOCAL_BASE_URL if testing on a physical device (current: \(localBaseURL))."
         )
     } else {
         app.storageService = S3StorageService(
