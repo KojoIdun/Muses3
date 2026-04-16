@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import Combine
 
 /// Controls modal navigation from the profile owner screen.
 @MainActor

@@ -8,7 +8,7 @@
 //
 
 import Foundation
-
+import Combine
 /// Tracks the lifecycle phase of the owner profile screen.
 enum ProfileOwnerPhase: Equatable {
     /// No fetch has been attempted yet.
