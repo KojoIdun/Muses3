@@ -32,12 +32,9 @@ protocol EmailVerificationPresenting {
 /// - delegates business/network work to the interactor
 /// - publishes UI state for the view to render
 @MainActor
-final class EmailVerificationPresenter: ObservableObject, EmailVerificationPresenting {
+final class EmailVerificationPresenter: BasePresenter, EmailVerificationPresenting {
 
     // MARK: - Published UI State
-
-    /// Whether the screen should show a loading state.
-    @Published var isLoading: Bool = false
 
     /// Current user-facing error or status message.
     @Published var message: String?
@@ -79,6 +76,9 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
     ) {
         self.interactor = interactor
         self.telemetry = telemetry
+        self.cooldownDeadline = initialChallenge?.resendAvailableAt
+        self.expirationDeadline = initialChallenge?.expiresAt
+        super.init()
         applyChallengeState(initialChallenge)
     }
 
@@ -161,14 +161,14 @@ final class EmailVerificationPresenter: ObservableObject, EmailVerificationPrese
         telemetry.presenterCTATapped(flow: "email_verification", screen: "email_verification", cta: "verify", metadata: countdownTelemetryMetadata())
         telemetry.presenterStateTransitionChanged(flow: "email_verification", screen: "email_verification", from: "idle", to: "submitting", metadata: countdownTelemetryMetadata())
 
-        isLoading = true
+        setLoading(true)
         message = nil
         didVerifySuccessfully = false
 
         guard let verified = EmailVerificationEntity.VerifiedCode(
             EmailVerificationEntity.RawCodeInput(code)
         ) else {
-            isLoading = false
+            setLoading(false)
             message = "Invalid verification code."
             telemetry.presenterValidationFailed(flow: "email_verification", screen: "email_verification", field: "code", reason: "invalid_code", metadata: countdownTelemetryMetadata())
             telemetry.presenterUserVisibleErrorShown(flow: "email_verification", screen: "email_verification", reason: "invalid_code", metadata: countdownTelemetryMetadata())
@@ -200,14 +200,14 @@ extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
 
     func verificationDidStart() async {
         await MainActor.run {
-            isLoading = true
+            setLoading(true)
             message = nil
         }
     }
 
     func verificationSucceeded() async {
         await MainActor.run {
-            isLoading = false
+            setLoading(false)
             message = nil
             didVerifySuccessfully = true
             countdownTask?.cancel()
@@ -218,7 +218,7 @@ extension EmailVerificationPresenter: EmailVerificationInteractorOutput {
 
     func verificationFailed(message: String) async {
         await MainActor.run {
-            isLoading = false
+            setLoading(false)
             self.message = message
             didVerifySuccessfully = false
             telemetry.presenterUserVisibleErrorShown(flow: "email_verification", screen: "email_verification", reason: "verification_failed", metadata: countdownTelemetryMetadata())

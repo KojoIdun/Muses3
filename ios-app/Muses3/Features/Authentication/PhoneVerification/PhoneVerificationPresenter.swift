@@ -22,12 +22,9 @@ protocol PhoneVerificationPresenting {
 // MARK: - PhoneVerificationPresenter
 
 @MainActor
-final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPresenting {
+final class PhoneVerificationPresenter: BasePresenter, PhoneVerificationPresenting {
 
     // MARK: - Published UI State
-
-    /// Whether the screen is currently performing verification work.
-    @Published var isLoading: Bool = false
 
     /// Current user-facing message.
     ///
@@ -67,6 +64,9 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
     ) {
         self.interactor = interactor
         self.telemetry = telemetry
+        self.cooldownDeadline = initialChallenge?.resendAvailableAt
+        self.expirationDeadline = initialChallenge?.expiresAt
+        super.init()
         applyChallengeState(initialChallenge)
     }
 
@@ -150,14 +150,14 @@ final class PhoneVerificationPresenter: ObservableObject, PhoneVerificationPrese
         telemetry.presenterCTATapped(flow: "phone_verification", screen: "phone_verification", cta: "verify", metadata: countdownTelemetryMetadata())
         telemetry.presenterStateTransitionChanged(flow: "phone_verification", screen: "phone_verification", from: "idle", to: "submitting", metadata: countdownTelemetryMetadata())
 
-        isLoading = true
+        setLoading(true)
         message = nil
         didVerifySuccessfully = false
 
         guard let verified = PhoneVerificationEntity.VerifiedCode(
             PhoneVerificationEntity.RawCodeInput(code)
         ) else {
-            isLoading = false
+            setLoading(false)
             message = "Invalid verification code."
             telemetry.presenterValidationFailed(flow: "phone_verification", screen: "phone_verification", field: "code", reason: "invalid_code", metadata: countdownTelemetryMetadata())
             telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "invalid_code", metadata: countdownTelemetryMetadata())
@@ -189,14 +189,14 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
 
     func verificationDidStart() async {
         await MainActor.run {
-            isLoading = true
+            setLoading(true)
             message = nil
         }
     }
 
     func verificationSucceeded() async {
         await MainActor.run {
-            isLoading = false
+            setLoading(false)
             message = nil
             didVerifySuccessfully = true
             countdownTask?.cancel()
