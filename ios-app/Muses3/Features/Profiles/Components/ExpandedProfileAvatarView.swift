@@ -7,7 +7,7 @@ struct ExpandedProfileAvatarView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.white.ignoresSafeArea()
 
             avatarImage
                 .frame(width: 280, height: 280)
