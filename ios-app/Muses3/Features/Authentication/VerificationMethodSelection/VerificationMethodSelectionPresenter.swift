@@ -14,10 +14,9 @@ protocol VerificationMethodSelectionPresenting {
 }
 
 @MainActor
-final class VerificationMethodSelectionPresenter: ObservableObject, VerificationMethodSelectionPresenting {
+final class VerificationMethodSelectionPresenter: BasePresenter, VerificationMethodSelectionPresenting {
 
     @Published var errorMessage: String?
-    @Published var isLoading: Bool = false
 
     private let interactor: VerificationMethodSelectionInteracting
     private let router: any Routing
@@ -34,6 +33,8 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
         self.router = router
         self.userID = userID
         self.telemetry = telemetry
+        self.errorMessage = nil
+        super.init()
     }
 
     func onScreenEntered() {
@@ -43,7 +44,7 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
     func selectEmail() {
         telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_email", metadata: ["user_id": userID.stringValue, "verification_type": "email"])
         errorMessage = nil
-        isLoading = true
+        setLoading(true)
 
         Task {
             await interactor.startVerification(method: "email")
@@ -53,7 +54,7 @@ final class VerificationMethodSelectionPresenter: ObservableObject, Verification
     func selectPhone() {
         telemetry.presenterCTATapped(flow: "verification_method_selection", screen: "verification_method_selection", cta: "verify_with_phone", metadata: ["user_id": userID.stringValue, "verification_type": "phone"])
         errorMessage = nil
-        isLoading = true
+        setLoading(true)
 
         Task {
             await interactor.startVerification(method: "phone")
@@ -65,7 +66,7 @@ extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInter
 
     func verificationStarted(method: String, challenge: VerificationChallengeState) async {
         await MainActor.run {
-            isLoading = false
+            setLoading(false)
 
             telemetry.presenterStateTransitionChanged(flow: "verification_method_selection", screen: "verification_method_selection", from: "selecting", to: method, metadata: ["user_id": userID.stringValue, "verification_type": method])
 
@@ -79,7 +80,7 @@ extension VerificationMethodSelectionPresenter: VerificationMethodSelectionInter
 
     func verificationFailed(message: String) async {
         await MainActor.run {
-            isLoading = false
+            setLoading(false)
             errorMessage = message
             telemetry.presenterUserVisibleErrorShown(flow: "verification_method_selection", screen: "verification_method_selection", reason: "verification_start_failed", metadata: ["user_id": userID.stringValue])
         }

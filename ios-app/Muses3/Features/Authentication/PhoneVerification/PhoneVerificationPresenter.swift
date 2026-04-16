@@ -207,7 +207,7 @@ extension PhoneVerificationPresenter: PhoneVerificationInteractorOutput {
 
     func verificationFailed(message: String) async {
         await MainActor.run {
-            isLoading = false
+            setLoading(false)
             self.message = message
             didVerifySuccessfully = false
             telemetry.presenterUserVisibleErrorShown(flow: "phone_verification", screen: "phone_verification", reason: "verification_failed", metadata: countdownTelemetryMetadata())
