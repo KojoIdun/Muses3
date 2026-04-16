@@ -19,6 +19,10 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
         .package(url: "https://github.com/Kitura/Swift-SMTP", .upToNextMinor(from: "5.1.0")),
         .package(url: "https://github.com/vapor/fluent-sqlite-driver.git", from: "4.8.0"),
+        // ☁️ AWS SDK for Swift — used exclusively for S3 presigned URL generation (media uploads/downloads).
+        // SotoS3 is the S3-specific product; SotoCore is its shared signing/transport layer.
+        // Only SotoS3 is imported — do not add other Soto products without a specific feature need.
+        .package(url: "https://github.com/soto-project/soto.git", from: "6.8.0"),
 
     ],
     targets: [
@@ -32,6 +36,7 @@ let package = Package(
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "SwiftSMTP", package: "Swift-SMTP"),
+                .product(name: "SotoS3", package: "soto"),
             ],
             swiftSettings: swiftSettings
         ),

@@ -13,6 +13,7 @@ private func registerPublicRoutes(on app: Application) throws {
     app.get("hello") { _ async -> String in "Hello, world!" }
 
     try app.register(collection: AuthController())
+    try app.register(collection: MediaController()) // Presigned upload URL generation for direct-to-S3 client uploads.
     try app.register(collection: TelemetryController())
     try app.register(collection: SystemController())
     try healthRoutes(app)

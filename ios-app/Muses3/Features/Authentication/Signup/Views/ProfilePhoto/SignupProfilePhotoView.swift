@@ -254,10 +254,56 @@ struct SignupProfilePhotoView: View {
             height: clampedEditorOffset.height * scaleFactor
         )
 
-        flow.profilePhotoUploadKey = "local-photo-selected"
+        // Render the cropped, scaled image at upload resolution and store it in flow state.
+        // The presenter reads flow.selectedProfilePhoto when the user taps Continue and
+        // uploads it to S3, then sets flow.profilePhotoUploadKey with the returned S3 key.
+        // We do NOT set profilePhotoUploadKey here — that only gets set after a real upload.
+        flow.selectedProfilePhoto = renderCroppedImage(
+            image: editingImage,
+            scale: editScale,
+            offset: clampedEditorOffset,
+            fromDiameter: editorDiameter,
+            toDiameter: 512 // Upload at 512×512 px — good quality for a profile photo circle.
+        )
 
         isEditingPhoto = false
         self.editingImage = nil
+    }
+
+    /// Renders the image as the user sees it in the editor (scale + offset applied) into
+    /// a square bitmap of size `toDiameter × toDiameter` points.
+    ///
+    /// This produces the actual pixels that will be uploaded to S3, which is important:
+    /// without this step we'd upload the original full-resolution photo with no crop applied.
+    private func renderCroppedImage(
+        image: UIImage,
+        scale: CGFloat,
+        offset: CGSize,
+        fromDiameter: CGFloat,
+        toDiameter: CGFloat
+    ) -> UIImage? {
+        let targetSize = CGSize(width: toDiameter, height: toDiameter)
+        // Scale factor from the editor circle to the upload resolution.
+        let upscale = toDiameter / fromDiameter
+
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        return renderer.image { _ in
+            // Replicate how the editor displays the image:
+            //   1. Scale to fill the circle (baseScale).
+            //   2. Apply user's pinch-zoom (scale).
+            //   3. Upscale to upload resolution (upscale).
+            let baseScale = max(fromDiameter / image.size.width, fromDiameter / image.size.height)
+            let totalScale = baseScale * scale * upscale
+
+            let drawWidth  = image.size.width  * totalScale
+            let drawHeight = image.size.height * totalScale
+
+            // Center the image, then apply the user's offset scaled to upload resolution.
+            let drawX = (toDiameter - drawWidth)  / 2 + offset.width  * upscale
+            let drawY = (toDiameter - drawHeight) / 2 + offset.height * upscale
+
+            image.draw(in: CGRect(x: drawX, y: drawY, width: drawWidth, height: drawHeight))
+        }
     }
 
     private func clampOffset(_ proposedOffset: CGSize, image: UIImage, scale: CGFloat, diameter: CGFloat) -> CGSize {

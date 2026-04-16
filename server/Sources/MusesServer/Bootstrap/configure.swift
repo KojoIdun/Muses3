@@ -128,6 +128,58 @@ public func configure(_ app: Application) async throws {
 
     registerServices(app)
 
+    // MARK: Storage
+    //
+    // Selects the active StorageService implementation based on available credentials:
+    //
+    //   ┌─ AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY present?
+    //   │
+    //   ├─ YES → S3StorageService (production)
+    //   │        Signs upload/download URLs against S3 / R2 / MinIO.
+    //   │        Required env vars: S3_BUCKET_NAME, S3_REGION
+    //   │        Optional:          S3_ENDPOINT (for non-AWS providers)
+    //   │
+    //   └─ NO  → LocalStorageService (development fallback)
+    //            Writes files to <workingDir>/dev-uploads/ and serves them via
+    //            two Vapor routes (PUT /media/dev-upload/:key, GET /media/dev-file/:key).
+    //            Required env var: STORAGE_LOCAL_BASE_URL (defaults to http://localhost:8080)
+    //            Set to http://<your-LAN-IP>:8080 when testing on a physical device.
+    //
+    // The rest of the codebase only knows about `storageService: (any StorageService)?`
+    // and does not need to know which implementation is active.
+    let awsKeyID = AppConfig.Storage.awsAccessKeyID
+    let awsSecret = AppConfig.Storage.awsSecretAccessKey
+
+    if awsKeyID.isEmpty || awsSecret.isEmpty {
+        // Dev fallback — no AWS credentials needed.
+        let uploadsDir = app.directory.workingDirectory + "dev-uploads"
+        let localBaseURL = AppConfig.Storage.localBaseURL
+        app.storageService = LocalStorageService(
+            uploadsDirectory: uploadsDir,
+            baseURL: localBaseURL
+        )
+        app.lifecycle.use(StorageServiceLifecycle())
+        app.logger.warning(
+            "AWS credentials not configured — using LocalStorageService (dev only). " +
+            "Files will be written to \(uploadsDir). " +
+            "Set STORAGE_LOCAL_BASE_URL if testing on a physical device (current: \(localBaseURL))."
+        )
+    } else {
+        app.storageService = S3StorageService(
+            accessKeyID: awsKeyID,
+            secretAccessKey: awsSecret,
+            region: AppConfig.Storage.s3Region,
+            bucket: AppConfig.Storage.s3Bucket,
+            endpoint: AppConfig.Storage.s3Endpoint
+        )
+        app.lifecycle.use(StorageServiceLifecycle()) // Closes AWSClient NIO group on shutdown.
+        app.logger.info("S3StorageService initialized.", metadata: [
+            "bucket": .string(AppConfig.Storage.s3Bucket),
+            "region": .string(AppConfig.Storage.s3Region),
+            "custom_endpoint": .string(AppConfig.Storage.s3Endpoint ?? "none (AWS)")
+        ])
+    }
+
     // MARK: Views (Leaf)
 
     /// Leaf is installed but unused for the API backend.

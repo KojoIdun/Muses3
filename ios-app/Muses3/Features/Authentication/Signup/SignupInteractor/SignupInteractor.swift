@@ -17,6 +17,7 @@
 //
 
 import Foundation // Needed for Date and UUID types referenced by the protocol surface.
+import UIKit // Needed for UIImage used in the profile photo upload method.
 
 /// Business-logic boundary for the signup flow.
 ///
@@ -87,6 +88,17 @@ protocol SignupInteracting { // Protocol boundary allows tests to inject a fake 
         draftId: UUID,
         hasProfilePhoto: Bool,
         profilePhotoUploadKey: String?
+    ) async throws -> SignupProfilePhotoResponseDTO
+
+    /// Full profile-photo upload pipeline in one call:
+    ///   1. Requests a presigned S3 upload URL from POST /media/presigned-upload.
+    ///   2. Uploads the image bytes directly to S3 using MediaUploadService.
+    ///   3. Submits the resulting S3 key via POST /auth/signup/profile-photo.
+    ///
+    /// Called by the presenter when the user taps Continue with a photo selected.
+    func uploadAndRegisterProfilePhoto(
+        draftId: UUID,
+        image: UIImage
     ) async throws -> SignupProfilePhotoResponseDTO
 
     /// Accepts guidelines/legal gate and finalizes signup draft.

@@ -38,10 +38,13 @@ struct OwnerProfileController: RouteCollection {
             throw Abort(.forbidden, reason: "Cannot access another user's owner profile")
         }
 
-        // Fetch and return the owner-mode profile
+        // Fetch and return the owner-mode profile.
+        // Passes the active StorageService (S3 or local dev) so ProfileOwnerService can
+        // resolve the profile photo key to a URL. Nil storage → nil profilePhotoURL.
         return try await ProfileOwnerService.fetchOwnerProfile(
             userID: userID,
             db: req.db,
+            storage: req.application.storageService,
             logger: req.logger
         )
     }

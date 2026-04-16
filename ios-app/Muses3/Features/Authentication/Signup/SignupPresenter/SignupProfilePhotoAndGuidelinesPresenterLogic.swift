@@ -2,12 +2,17 @@ import Foundation
 
 extension SignupPresenter {
 
-    /// Continue button on profile-photo screen should only enable when a photo key exists and no request is in flight.
+    /// Continue button on profile-photo screen should only enable when a photo has been selected
+    /// (selectedProfilePhoto is set) or previously uploaded (profilePhotoUploadKey is set).
+    ///
+    /// selectedProfilePhoto is set the moment the user saves their crop — before any upload.
+    /// profilePhotoUploadKey is set only after a successful S3 upload. Checking both covers
+    /// the retry case: if the first Continue attempt fails mid-upload, the image is still in
+    /// selectedProfilePhoto and the button stays enabled for a retry.
     var canContinueFromProfilePhoto: Bool {
         guard flow.draftId != nil else { return false }
         guard isLoading == false else { return false }
-        guard flow.profilePhotoUploadKey?.isEmpty == false else { return false }
-        return true
+        return flow.selectedProfilePhoto != nil || flow.profilePhotoUploadKey != nil
     }
 
     /// Accept button on guidelines screen should only enable once legal checkbox is checked and no request is in flight.
@@ -38,27 +43,59 @@ extension SignupPresenter {
             return
         }
 
-        if hasProfilePhoto {
-            guard flow.profilePhotoUploadKey?.isEmpty == false else {
-                errorMessage = "Please upload a profile photo or tap Not now."
-                trackSignupValidationFailure("profile_photo", reason: "missing_upload", screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo"])
-                return
-            }
-        }
-
         isLoading = true
         defer { isLoading = false }
 
         do {
-            let response = try await interactor.submitSignupProfilePhoto(
-                draftId: draftId,
-                hasProfilePhoto: hasProfilePhoto,
-                profilePhotoUploadKey: flow.profilePhotoUploadKey
-            )
+            if hasProfilePhoto {
+                // If the photo hasn't been uploaded yet (first attempt or after a failure),
+                // upload it now. If it was already uploaded on a previous attempt, skip the
+                // upload and reuse the existing key.
+                if flow.profilePhotoUploadKey == nil {
+                    guard let image = flow.selectedProfilePhoto else {
+                        errorMessage = "Please select a profile photo or tap Not now."
+                        trackSignupValidationFailure("profile_photo", reason: "missing_image", screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo"])
+                        return
+                    }
 
-            flow.profilePhotoUploadKey = response.profilePhotoUploadKey
-            moveToStep(named: response.nextStep)
-            telemetry.presenterStateTransitionChanged(flow: "signup", screen: "profilePhoto", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo", "next_step": response.nextStep, "has_profile_photo": String(hasProfilePhoto)]))
+                    // uploadAndRegisterProfilePhoto:
+                    //   1. Calls POST /media/presigned-upload to get a signed S3 PUT URL + key.
+                    //   2. PUTs the image bytes directly to S3 via MediaUploadService.
+                    //   3. Calls POST /auth/signup/profile-photo with the S3 key.
+                    let response = try await interactor.uploadAndRegisterProfilePhoto(
+                        draftId: draftId,
+                        image: image
+                    )
+
+                    // Store the S3 key so retries skip the upload step.
+                    flow.profilePhotoUploadKey = response.profilePhotoUploadKey
+                    // Clear the in-memory image now that the upload succeeded.
+                    flow.selectedProfilePhoto = nil
+
+                    moveToStep(named: response.nextStep)
+                    telemetry.presenterStateTransitionChanged(flow: "signup", screen: "profilePhoto", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo", "next_step": response.nextStep, "has_profile_photo": "true"]))
+                } else {
+                    // Photo was already uploaded on a previous attempt — just submit the key.
+                    let response = try await interactor.submitSignupProfilePhoto(
+                        draftId: draftId,
+                        hasProfilePhoto: true,
+                        profilePhotoUploadKey: flow.profilePhotoUploadKey
+                    )
+                    flow.profilePhotoUploadKey = response.profilePhotoUploadKey
+                    moveToStep(named: response.nextStep)
+                    telemetry.presenterStateTransitionChanged(flow: "signup", screen: "profilePhoto", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo", "next_step": response.nextStep, "has_profile_photo": "true"]))
+                }
+            } else {
+                // Skip path — no photo selected.
+                let response = try await interactor.submitSignupProfilePhoto(
+                    draftId: draftId,
+                    hasProfilePhoto: false,
+                    profilePhotoUploadKey: nil
+                )
+                flow.profilePhotoUploadKey = response.profilePhotoUploadKey
+                moveToStep(named: response.nextStep)
+                telemetry.presenterStateTransitionChanged(flow: "signup", screen: "profilePhoto", from: "submitting", to: response.nextStep, metadata: signupPresenterMetadata(screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo", "next_step": response.nextStep, "has_profile_photo": "false"]))
+            }
         } catch {
             errorMessage = map(error: error)
             trackSignupUserVisibleError("signup_profile_photo_failed", screen: "profilePhoto", draftID: draftId, extra: ["operation": "signup_profile_photo"])

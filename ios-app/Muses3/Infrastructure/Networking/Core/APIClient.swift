@@ -170,6 +170,28 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
         _ request: SignupBackRequestDTO
     ) async throws -> SignupBackResponseDTO
 
+    // MARK: - Media
+
+    /// Requests a presigned S3 PUT URL for direct-to-S3 media upload.
+    ///
+    /// Endpoint:
+    /// POST /media/presigned-upload
+    ///
+    /// The caller should:
+    ///   1. PUT the file to the returned `uploadURL` using MediaUploadService.
+    ///   2. Submit the returned `storageKey` to the relevant backend endpoint.
+    ///
+    /// - Parameters:
+    ///   - purpose:     Semantic intent of the upload (see MediaPurpose constants).
+    ///   - contentType: MIME type of the file being uploaded (e.g. "image/jpeg").
+    ///   - draftId:     Required for signup-scope uploads; nil for authenticated uploads (future).
+    /// - Returns: PresignedUploadResponseDTO containing the S3 PUT URL and storage key.
+    func requestPresignedUpload(
+        purpose: String,
+        contentType: String,
+        draftId: UUID?
+    ) async throws -> PresignedUploadResponseDTO
+
     // MARK: - Device Push Token
 
     /// Registers a device push token for push notification delivery.
