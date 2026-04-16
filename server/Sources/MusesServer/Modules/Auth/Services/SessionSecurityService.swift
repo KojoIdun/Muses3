@@ -115,6 +115,7 @@ enum SessionSecurityService {
         let sessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
             .sort(\.$createdAt, .descending)
+            .limit(200)
             .all()
 
         let mapped = sessions.compactMap { session -> SessionListItemDTO? in
@@ -211,6 +212,7 @@ enum SessionSecurityService {
         }
         let normalizedReason = normalizeRevocationReason(reason)
 
+        // Bounded by concurrent session limit (AppConfig.Auth.maxConcurrentSessions)
         let sessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
             .filter(\.$revokedAt == nil)
@@ -248,6 +250,7 @@ enum SessionSecurityService {
     }
 
     static func revokeAll(for userID: UUID, reason: String, req: Request) async throws -> Int {
+        // Bounded by concurrent session limit (AppConfig.Auth.maxConcurrentSessions)
         let sessions = try await Session.query(on: req.db)
             .filter(\.$user.$id == userID)
             .filter(\.$revokedAt == nil)

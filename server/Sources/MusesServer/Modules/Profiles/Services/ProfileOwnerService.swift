@@ -34,18 +34,30 @@ struct ProfileOwnerService {
     /// The caller is responsible for verifying ownership via JWT claims before calling this.
     ///
     /// - Parameters:
-    ///   - userID:   The user whose profile is being fetched.
-    ///   - db:       Database connection for user and metrics lookups.
-    ///   - storage:  S3StorageService instance from `req.application.s3Storage`. Nil in
-    ///               environments without S3 configured — profile photo URL will be nil.
-    ///   - logger:   Request-scoped logger for storage telemetry.
+    ///   - userID:    The user whose profile is being fetched.
+    ///   - db:        Database connection for user and metrics lookups.
+    ///   - storage:   S3StorageService instance from `req.application.s3Storage`. Nil in
+    ///                environments without S3 configured — profile photo URL will be nil.
+    ///   - logger:    Request-scoped logger for storage telemetry.
+    ///   - cachePort: Optional cache backend. When provided, profile is served from cache on
+    ///                hit and written to cache after a DB fetch. Cache errors are non-fatal.
     /// - Returns: `ProfileOwnerResponseDTO` with all owner-visible fields.
     static func fetchOwnerProfile(
         userID: UUID,
         db: any Database,
         storage: (any StorageService)?,
-        logger: Logger
+        logger: Logger,
+        cachePort: (any CachePort)? = nil
     ) async throws -> ProfileOwnerResponseDTO {
+
+        // Check cache first
+        let cacheKey = CacheKey.userProfile(userID)
+        if let cache = cachePort,
+           let cached = try? await cache.get(cacheKey),
+           let data = cached.data(using: .utf8),
+           let dto = try? JSONDecoder().decode(ProfileOwnerResponseDTO.self, from: data) {
+            return dto
+        }
 
         guard let user = try await User.find(userID, on: db) else {
             throw Abort(.notFound, reason: "User not found")
@@ -68,7 +80,7 @@ struct ProfileOwnerService {
         let userScoreInt = Int(metrics.trustScore)
         let scoreProgress = computeScoreProgress(trustScore: metrics.trustScore)
 
-        return ProfileOwnerResponseDTO(
+        let result = ProfileOwnerResponseDTO(
             userID: user.id?.uuidString ?? UUID().uuidString,
             displayName: user.displayName ?? "Unnamed User",
             username: user.username,
@@ -82,6 +94,14 @@ struct ProfileOwnerService {
             friendsCount: metrics.friendCount,
             joinedAt: user.createdAt ?? Date()
         )
+
+        // Cache for next time — errors are non-fatal so a cache outage never breaks profile fetch
+        if let cache = cachePort,
+           let encoded = try? String(data: JSONEncoder().encode(result), encoding: .utf8) {
+            try? await cache.set(cacheKey, value: encoded, ttl: CacheKey.TTL.userProfile)
+        }
+
+        return result
     }
 
     // MARK: - Private helpers
