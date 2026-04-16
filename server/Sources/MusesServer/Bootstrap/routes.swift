@@ -22,4 +22,5 @@ private func registerAuthenticatedRoutes(on app: Application) throws {
     let authenticated = app.grouped(AuthGuardMiddleware())
     try operationsRoutes(authenticated)
     try complianceRoutes(authenticated)
+    try profileRoutes(authenticated)
 }
