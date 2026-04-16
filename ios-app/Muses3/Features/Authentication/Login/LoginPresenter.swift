@@ -23,7 +23,7 @@ protocol LoginPresenting: ObservableObject { // ObservableObject is required so 
 }
 
 @MainActor // All published UI updates must occur on main actor.
-final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
+final class LoginPresenter: BasePresenter, LoginPresenting { // Concrete presenter for VIPER.
 
     // MARK: - Dependencies
 
@@ -35,10 +35,8 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     @Published var username: String // Two-way binding.
     @Published var password: String // Two-way binding.
-    @Published private(set) var isLoading: Bool // Controlled by presenter only.
     @Published private(set) var usernameErrorText: String? // Controlled by presenter only.
     @Published private(set) var passwordErrorText: String? // Controlled by presenter only.
-    @Published private(set) var bannerErrorText: String? // Controlled by presenter only.
 
     // MARK: - Init
 
@@ -48,10 +46,9 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         self.telemetry = telemetry
         self.username = "" // Empty initial username.
         self.password = "" // Empty initial password.
-        self.isLoading = false // Not loading initially.
         self.usernameErrorText = nil // No username error initially.
         self.passwordErrorText = nil // No password error initially.
-        self.bannerErrorText = nil // No banner error initially.
+        super.init()
     }
 
     // MARK: - Actions
@@ -60,7 +57,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     // MARK: - Live Input Boundary
 
     func updateUsernameInput(_ rawValue: String) { // Called on each username edit so invalid edits can be rejected without mutating field state.
-        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
+        if bannerErrorText != nil { clearError() } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
         let normalizedCandidate = normalizeLoginIdentifier(rawValue) // Keep login identifier normalization deterministic with submit-time rules while accepting uppercase typing.
 
@@ -74,7 +71,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func updatePasswordInput(_ rawValue: String) { // Called on each password edit so oversized typed/pasted values are rejected without truncation.
-        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
+        if bannerErrorText != nil { clearError() } // Clear stale banner-level errors while user is actively editing a field without triggering redundant publishes.
 
         guard rawValue.count <= AuthInputPolicy.Password.maximumLength else { // Reject oversized typed/pasted passwords rather than truncating silently.
             passwordErrorText = "Password must be at most \(AuthInputPolicy.Password.maximumLength) characters."
@@ -86,7 +83,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     }
 
     func handleRejectedUsernameInput(maximumLength: Int, reason: LoginUsernameInputField.RejectionReason) { // Called by UIKit-backed field when an oversize keystroke/paste is blocked before mutation.
-        if bannerErrorText != nil { bannerErrorText = nil } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
+        if bannerErrorText != nil { clearError() } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
 
         switch reason {
         case .maximumLengthExceeded:
@@ -96,11 +93,11 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     func handleAcceptedUsernameInput() { // Called by UIKit-backed field after a valid edit is accepted.
         if usernameErrorText != nil { usernameErrorText = nil } // Clear stale username boundary errors once the user makes a valid edit.
-        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
+        if bannerErrorText != nil { clearError() } // Clear stale banner errors while the user is actively correcting input.
     }
 
     func handleRejectedPasswordInput(maximumLength: Int, reason: LoginPasswordInputField.RejectionReason) { // Called by UIKit-backed secure field when a keystroke/paste is blocked before mutation.
-        if bannerErrorText != nil { bannerErrorText = nil } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
+        if bannerErrorText != nil { clearError() } // Keep banner clean because this is a field-level boundary event while avoiding redundant publishes.
 
         switch reason {
         case .maximumLengthExceeded:
@@ -110,7 +107,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
 
     func handleAcceptedPasswordInput() { // Called by UIKit-backed secure field after a valid edit is accepted.
         if passwordErrorText != nil { passwordErrorText = nil } // Clear stale password boundary errors once the user makes a valid edit.
-        if bannerErrorText != nil { bannerErrorText = nil } // Clear stale banner errors while the user is actively correcting input.
+        if bannerErrorText != nil { clearError() } // Clear stale banner errors while the user is actively correcting input.
     }
 
 
@@ -144,7 +141,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "idle", to: "submitting", metadata: ["identifier_kind": identifierKind.rawValue])
 
         clearErrors() // Clear previous errors for clean attempt UX.
-        isLoading = true // Disable UI and show progress.
+        setLoading(true) // Disable UI and show progress.
 
         let currentUsername = username // Snapshot to avoid reading a changing value mid-request.
         let currentPassword = password // Snapshot to avoid reading a changing value mid-request.
@@ -152,7 +149,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         Task { // Run async interactor work without blocking main thread.
             defer { // Ensure loading stops even if errors occur.
                 Task { @MainActor in // Explicitly ensure UI mutation on main.
-                    self.isLoading = false // Stop loading after completion.
+                    self.setLoading(false) // Stop loading after completion.
                 }
             }
 
@@ -202,7 +199,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
                                  .emailVerification(userID: userID, challenge: verificationChallenge(from: response, channel: "email"))
                             )
                         } else {
-                            bannerErrorText = "App/server mismatch. Please update and try again." // Fail safely if the backend returns an unsupported single verification type.
+                            showError("App/server mismatch. Please update and try again.") // Fail safely if the backend returns an unsupported single verification type.
                             telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "unsupported_verification_type", metadata: ["identifier_kind": identifierKind.rawValue])
                             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": identifierKind.rawValue])
                         }
@@ -273,7 +270,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
     private func clearErrors() { // Centralized reset of error state.
         usernameErrorText = nil // Clear username field error.
         passwordErrorText = nil // Clear password field error.
-        bannerErrorText = nil // Clear banner error.
+        clearError() // Clear banner error.
     }
 
     private func apply(error: Error) { // Map different error types into field-level or banner errors.
@@ -292,11 +289,11 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if let appError = error as? AppError { // Networking pipeline commonly normalizes API errors into AppError before the presenter sees them.
             switch appError.code {
             case .networkUnavailable:
-                bannerErrorText = "Network error. Check your connection and try again." // Keep network guidance actionable.
+                showError("Network error. Check your connection and try again.") // Keep network guidance actionable.
             case .validationFailed, .authVerificationFailed, .authSessionExpired:
-                bannerErrorText = normalizedLoginFailureMessage(from: appError.message) // Ensure credential failures never surface raw backend payloads.
+                showError(normalizedLoginFailureMessage(from: appError.message)) // Ensure credential failures never surface raw backend payloads.
             default:
-                bannerErrorText = normalizedFallbackMessage(from: appError.message)
+                showError(normalizedFallbackMessage(from: appError.message))
             }
             telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "app_error", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue, "error_code": appError.code.rawValue])
             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue, "error_code": appError.code.rawValue])
@@ -306,15 +303,15 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if let apiError = error as? APIClientError { // Typed errors from VaporAPIClient.
             switch apiError {
             case .invalidInput(let reason):
-                bannerErrorText = normalizedLoginFailureMessage(from: reason) // Ensure login failures never leak raw backend payloads.
+                showError(normalizedLoginFailureMessage(from: reason)) // Ensure login failures never leak raw backend payloads.
             case .transport:
-                bannerErrorText = "Network error. Check your connection and try again." // Friendly network messaging.
+                showError("Network error. Check your connection and try again.") // Friendly network messaging.
             case .server(_, let reason):
-                bannerErrorText = normalizedLoginFailureMessage(from: reason) // Ensure login failures never leak raw backend payloads.
+                showError(normalizedLoginFailureMessage(from: reason)) // Ensure login failures never leak raw backend payloads.
             case .unauthorized(let reason):
-                bannerErrorText = normalizedLoginFailureMessage(from: reason) // Ensure login failures never leak raw backend payloads.
+                showError(normalizedLoginFailureMessage(from: reason)) // Ensure login failures never leak raw backend payloads.
             case .decoding:
-                bannerErrorText = "App/server mismatch. Please update and try again." // Contract mismatch hint.
+                showError("App/server mismatch. Please update and try again.") // Contract mismatch hint.
             }
             telemetry.presenterUserVisibleErrorShown(flow: "login", screen: "login", reason: "api_error", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
             telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
@@ -324,12 +321,12 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         if let loginError = error as? LoginError { // Interactor mapping errors.
             switch loginError {
             case .invalidServerResponse:
-                bannerErrorText = "Something went wrong. Please try again." // Safe generic message.
+                showError("Something went wrong. Please try again.") // Safe generic message.
             }
             return // Stop after handling known interactor errors.
         }
 
-        bannerErrorText = "Unable to login right now. Please try again." // Fallback for unknown errors.
+        showError("Unable to login right now. Please try again.") // Fallback for unknown errors.
     }
 
     private func normalizedLoginFailureMessage(from rawReason: String) -> String { // Guard login UX against raw backend payloads while preserving safe server-authored copy.
@@ -380,7 +377,7 @@ final class LoginPresenter: LoginPresenting { // Concrete presenter for VIPER.
         telemetry.presenterValidationFailed(flow: "login", screen: "login", field: "multiple", reason: "validation_failures", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
         telemetry.presenterStateTransitionChanged(flow: "login", screen: "login", from: "submitting", to: "validation_failed", metadata: ["identifier_kind": presenterIdentifierKind(for: username).rawValue])
         if usernameErrorText == nil && passwordErrorText == nil { // Defensive fallback.
-            bannerErrorText = "Please check your input and try again." // Generic validation message.
+            showError("Please check your input and try again.") // Generic validation message.
         }
     }
 

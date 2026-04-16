@@ -22,7 +22,7 @@ import SwiftUI // Needed because the presenter is an ObservableObject observed b
 import Combine // Needed for ObservableObject support and published state.
 
 @MainActor // All published UI state changes must happen on the main actor because SwiftUI observes this object.
-final class SignupPresenter: ObservableObject { // Concrete presenter for the signup flow.
+final class SignupPresenter: BasePresenter { // Concrete presenter for the signup flow.
 
     // MARK: - Username UI State
 
@@ -68,7 +68,6 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     @Published var verificationCodeInput: String // Shared verification code field state used by the verify-identifier screen.
     @Published var usernameInput: String // Shared username field state used by the username screen.
     @Published  var usernameStatus: SignupUsernameStatus // Read-only to views from the outside so state changes stay centralized in the presenter.
-    @Published var isLoading: Bool // Loading state prevents duplicate submissions while a request is in flight.
     @Published var errorMessage: String? // User-safe error state shown by signup step views when validation or networking fails.
     @Published var resendCooldownRemaining: Int // Remaining seconds before the resend button becomes enabled again.
     @Published var verificationExpiresRemaining: Int? // Remaining seconds before the active verification code expires when the backend provided an expiry.
@@ -122,7 +121,6 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.verificationCodeInput = "" // Start verification input empty so the verify screen has deterministic initial state.
         self.usernameInput = "" // Start username input empty so the username screen has deterministic initial state.
         self.usernameStatus = .idle // Username field should begin in a neutral state before the user types.
-        self.isLoading = false // No request is in flight initially.
         self.errorMessage = nil // No error should be shown initially.
         self.latestUsernameCheckValue = nil // No username availability request should be tracked initially.
         self.usernameAvailabilityTask = nil // No debounced username-check task should exist initially.
@@ -142,6 +140,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         self.displayNameStatus = .idle // Display-name field should begin neutral before the user types.
         self.displayNameBoundaryMessage = nil // Start with no boundary message because the user has not attempted blocked input yet.
         self.isRequestingLocationPermission = false // No iOS permission request should be in flight initially.
+        super.init()
     }
 
     // MARK: - Accessors
@@ -416,7 +415,7 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
         confirmPasswordBoundaryMessage = nil
         displayNameBoundaryMessage = nil
 
-        isLoading = false
+        setLoading(false)
         isResendingCode = false
         isRequestingLocationPermission = false
         isVerificationChallengeExpired = false
