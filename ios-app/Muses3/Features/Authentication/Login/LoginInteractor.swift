@@ -99,6 +99,13 @@ final class LoginInteractor: LoginInteracting { // Final locks behavior and impr
                     token: token
                 )
             }
+
+            // Persist the refresh token so the app can silently rotate the access
+            // token before it expires without requiring the user to log in again.
+            if let refreshToken = responseDTO.refreshToken,
+               refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                sessionManager.tokenStore.saveRefreshToken(refreshToken)
+            }
         }
 
         if responseDTO.verificationRequired {

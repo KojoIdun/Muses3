@@ -19,9 +19,9 @@ import Combine // Needed because this type is an ObservableObject that participa
 
 @MainActor // Root application state must live on the main actor because it owns UI-observed services and routing state.
 public final class AppRootState: ObservableObject { // Final prevents subclass-specific app root behavior that could fragment global state ownership.
-    
+
     // MARK: - Global Services
-    
+
     /// Runtime authentication/session boundary for the whole app.
     ///
     /// Stored as the protocol type so:
@@ -29,7 +29,7 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// - tests can inject substitutes,
     /// - app root stays aligned with clean architecture boundaries.
     public let sessionManager: any SessionManaging
-    
+
     /// Concrete router exposed to SwiftUI.
     ///
     /// This remains concrete instead of protocol-typed because:
@@ -52,10 +52,14 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
 
     /// Retained signup module graph so signup flow objects are not rebuilt on every root view redraw.
     let signupModule: SignupAssembly.Module
-    
-    
+
+    let tokenRefreshService: TokenRefreshService
+    let pushNotificationService: PushNotificationService
+    let networkReachabilityService: NetworkReachabilityService
+
+
     // MARK: - Coordinator
-    
+
     /// Retained coordinator that bridges session changes into root navigation decisions.
     ///
     /// This is intentionally private because:
@@ -63,10 +67,10 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// - only app root should own this bridge object,
     /// - retaining it here ensures its Combine subscriptions stay alive for the full app lifetime.
     private let coordinator: AppCoordinator
-    
-    
+
+
     // MARK: - Init
-    
+
     /// Creates the global root-state container for the application.
     ///
     /// - Parameters:
@@ -84,12 +88,22 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
         self.observability = observability
         let infrastructureTelemetry = InfrastructureTelemetry(analytics: observability.analytics, diagnostics: observability.diagnostics)
         self.infrastructureTelemetry = infrastructureTelemetry
+
+        let tokenRefreshService = TokenRefreshService(
+            tokenStore: authTokenStore,
+            sessionManager: sessionManager
+        )
+        self.tokenRefreshService = tokenRefreshService
+
         let sharedAuthAPIClient = VaporAPIClient(
             tokenStore: authTokenStore,
             telemetry: infrastructureTelemetry,
-            onAuthorizationFailure: { [weak sessionManager] reason in
-                await MainActor.run {
-                    sessionManager?.forceSignOutAfterAuthFailure(reason: reason)
+            onAuthorizationFailure: { [weak tokenRefreshService, weak sessionManager] reason in
+                let refreshed = await tokenRefreshService?.attemptRefresh() ?? false
+                if !refreshed {
+                    await MainActor.run {
+                        sessionManager?.forceSignOutAfterAuthFailure(reason: reason)
+                    }
                 }
             }
         ) // Build one shared auth API client so root routing can reuse transport dependencies safely.
@@ -101,7 +115,10 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
             sessionManager: sessionManager,
             telemetry: infrastructureTelemetry
         )
-        
+
+        self.pushNotificationService = PushNotificationService(apiClient: sharedAuthAPIClient)
+        self.networkReachabilityService = NetworkReachabilityService()
+
         self.coordinator = AppCoordinator(
             sessionManager: sessionManager, // Pass the same shared session boundary so coordinator routing reflects the exact app-wide auth state.
             router: router, // Pass the same shared router so coordinator route changes mutate the exact navigation object SwiftUI is observing.

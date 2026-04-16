@@ -184,7 +184,9 @@ struct SignupGuidelinesService {
             acceptedAt: finalized.acceptedAt,
             nextStep: "completed",
             accessToken: issued.accessToken,
-            accessTokenExpiresAt: issued.accessTokenExpiresAt
+            accessTokenExpiresAt: issued.accessTokenExpiresAt,
+            refreshToken: issued.refreshToken,
+            refreshTokenExpiresAt: issued.refreshTokenExpiresAt
         )
     }
 

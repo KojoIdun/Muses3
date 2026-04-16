@@ -41,6 +41,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         protectedAuth.post("sessions", "revoke-others", use: revokeOtherSessions)
         protectedAuth.post("sessions", "revoke-all", use: revokeAllSessions)
         protectedAuth.post("logout", use: logout) // POST /auth/logout revokes the current authenticated session token.
+        protectedAuth.post("device-token", use: registerDeviceToken)
 
     }
 
@@ -225,6 +226,18 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
     }
 
 
+
+    /// Handles POST /auth/device-token.
+    func registerDeviceToken(req: Request) async throws -> RegisterDevicePushTokenResponseDTO {
+        let actor = req.authenticatedActor
+        let payload = try req.content.decode(RegisterDevicePushTokenRequestDTO.self)
+        return try await DevicePushTokenService.register(
+            userID: actor.id,
+            token: payload.token,
+            platform: payload.platform,
+            req: req
+        )
+    }
 
     /// Handles POST /auth/logout.
     func logout(req: Request) async throws -> LogoutResponseDTO {

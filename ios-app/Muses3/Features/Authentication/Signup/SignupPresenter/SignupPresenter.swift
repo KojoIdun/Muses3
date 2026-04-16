@@ -95,7 +95,8 @@ final class SignupPresenter: ObservableObject { // Concrete presenter for the si
     /// Called when signup finishes successfully and the server returns an auth token.
     /// The assembly wires this to SessionManager so the app transitions directly to the home feed
     /// without requiring a separate login step.
-    var onSignupCompleted: ((UserID, String, Date) -> Void)?
+    var onSignupCompleted: ((UserID, String, Date, String?, Date?) -> Void)?
+    // Parameters: userID, accessToken, accessTokenExpiresAt, refreshToken?, refreshTokenExpiresAt?
 
     // MARK: - Request Coordination
 

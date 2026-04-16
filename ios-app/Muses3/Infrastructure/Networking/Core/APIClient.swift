@@ -170,6 +170,14 @@ protocol APIClient { // Protocol boundary keeps features decoupled from concrete
         _ request: SignupBackRequestDTO
     ) async throws -> SignupBackResponseDTO
 
+    // MARK: - Device Push Token
+
+    /// Registers a device push token for push notification delivery.
+    ///
+    /// Endpoint:
+    /// POST /auth/device-token
+    func registerDevicePushToken(token: String, platform: String) async throws
+
     // MARK: - Logout
 
     /// Revokes the server-side session identified by the given bearer token.
