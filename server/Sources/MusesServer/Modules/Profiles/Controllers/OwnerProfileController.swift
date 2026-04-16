@@ -38,10 +38,13 @@ struct OwnerProfileController: RouteCollection {
             throw Abort(.forbidden, reason: "Cannot access another user's owner profile")
         }
 
-        // Fetch and return the owner-mode profile
+        // Fetch and return the owner-mode profile.
+        // req.application.s3Storage is nil when AWS credentials are not configured;
+        // ProfileOwnerService handles that gracefully by returning nil for profilePhotoURL.
         return try await ProfileOwnerService.fetchOwnerProfile(
             userID: userID,
             db: req.db,
+            storage: req.application.s3Storage,
             logger: req.logger
         )
     }

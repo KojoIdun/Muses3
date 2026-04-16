@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import UIKit
 
 /// Central source of truth for the entire signup flow.
 ///
@@ -80,7 +81,20 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
     /// Draft role selected during role step.
     @Published var role: String? // Stored centrally so later profile-completion steps can reference the selected role.
     @Published var fashionInterests: [String] = [] // Stored centrally so interests step and downstream signup completion can share one source of truth.
-    @Published var profilePhotoUploadKey: String? // Stored centrally so profile-photo step can express continue-vs-skip and keep draft in sync.
+    /// Rendered profile photo image selected and cropped by the user during the profile-photo step.
+    ///
+    /// This holds the actual UIImage that still needs to be uploaded to S3. It is set by
+    /// SignupProfilePhotoView when the user saves their crop, and cleared by the presenter
+    /// after a successful upload (or on cancel/reset).
+    ///
+    /// Lifecycle:
+    ///   Set    → SignupProfilePhotoView.saveEditedPhoto() stores the rendered UIImage here.
+    ///   Read   → SignupPresenter reads it when the user taps Continue.
+    ///   Upload → SignupInteractor uploads it to S3 and then sets profilePhotoUploadKey.
+    ///   Clear  → cancel() clears it along with all other signup state.
+    @Published var selectedProfilePhoto: UIImage? // Holds the pre-upload image; nil after successful upload or cancellation.
+
+    @Published var profilePhotoUploadKey: String? // S3 object key assigned after successful upload; nil until upload succeeds.
     @Published var hasAcceptedTCPP: Bool = false // Stored centrally so guidelines accept button state and draft finalization state stay synchronized.
 
     // MARK: - Step Counter
@@ -130,7 +144,8 @@ final class SignupFlowState: ObservableObject { // ObservableObject is required 
         locationCity = nil // Clear coarse location city because abandoned signup should not keep stale location data in memory.
         role = nil // Clear role because abandoned signup should not keep stale role-selection data in memory.
         fashionInterests = [] // Clear selected interests because abandoned signup should not keep stale preference data in memory.
-        profilePhotoUploadKey = nil // Clear optional profile-photo key because abandoned signup should not keep stale media linkage in memory.
+        selectedProfilePhoto = nil // Clear the pre-upload image because abandoned signup should not retain image data in memory.
+        profilePhotoUploadKey = nil // Clear the S3 key because abandoned signup should not keep stale media linkage in memory.
         hasAcceptedTCPP = false // Reset legal acceptance state because a fresh signup must require explicit acceptance again.
         step = .birthday // Reset to the first visible step so a future signup starts deterministically.
     }

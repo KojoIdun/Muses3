@@ -128,6 +128,34 @@ public func configure(_ app: Application) async throws {
 
     registerServices(app)
 
+    // MARK: Storage (S3)
+    //
+    // Initialize S3StorageService only when credentials are present.
+    // In dev/test environments without AWS credentials the service is nil and media
+    // features degrade gracefully (profile photo URLs return nil instead of crashing).
+    //
+    // Required env vars: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_BUCKET_NAME, S3_REGION
+    // Optional env var:  S3_ENDPOINT (for non-AWS S3-compatible providers like R2 or MinIO)
+    let awsKeyID = AppConfig.Storage.awsAccessKeyID
+    let awsSecret = AppConfig.Storage.awsSecretAccessKey
+    if awsKeyID.isEmpty || awsSecret.isEmpty {
+        app.logger.warning("S3 credentials not configured — media upload/download will be unavailable. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY to enable.")
+    } else {
+        app.s3Storage = S3StorageService(
+            accessKeyID: awsKeyID,
+            secretAccessKey: awsSecret,
+            region: AppConfig.Storage.s3Region,
+            bucket: AppConfig.Storage.s3Bucket,
+            endpoint: AppConfig.Storage.s3Endpoint
+        )
+        app.lifecycle.use(S3StorageLifecycle()) // Ensures AWSClient shuts down cleanly with the app.
+        app.logger.info("S3StorageService initialized.", metadata: [
+            "bucket": .string(AppConfig.Storage.s3Bucket),
+            "region": .string(AppConfig.Storage.s3Region),
+            "custom_endpoint": .string(AppConfig.Storage.s3Endpoint ?? "none (AWS)")
+        ])
+    }
+
     // MARK: Views (Leaf)
 
     /// Leaf is installed but unused for the API backend.
