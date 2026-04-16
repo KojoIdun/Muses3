@@ -33,13 +33,23 @@ struct ProfileOwnerView: View {
 
     @State private var showingExpandedAvatar = false
     @State private var expandedAvatarURL: URL? = nil
+    @State private var shouldOpenEditAfterDismiss = false
 
     var body: some View {
         mainContent
-            .sheet(isPresented: $showingExpandedAvatar) {
+            .sheet(isPresented: $showingExpandedAvatar, onDismiss: {
+                if shouldOpenEditAfterDismiss {
+                    shouldOpenEditAfterDismiss = false
+                    router.showingEditProfile = true
+                }
+            }) {
                 ExpandedProfileAvatarView(
                     url: expandedAvatarURL,
-                    onDismiss: { showingExpandedAvatar = false }
+                    onDismiss: { showingExpandedAvatar = false },
+                    onEditPhotoTapped: {
+                        shouldOpenEditAfterDismiss = true
+                        showingExpandedAvatar = false
+                    }
                 )
                 .presentationBackground(.black)
             }

@@ -4,14 +4,31 @@ struct ExpandedProfileAvatarView: View {
 
     let url: URL?
     let onDismiss: () -> Void
+    let onEditPhotoTapped: () -> Void
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color.black.ignoresSafeArea()
 
-            avatarImage
-                .frame(width: 280, height: 280)
-                .clipShape(Circle())
+            VStack(spacing: 28) {
+                Spacer()
+
+                avatarImage
+                    .frame(width: 280, height: 280)
+                    .clipShape(Circle())
+
+                Button(action: onEditPhotoTapped) {
+                    Text("Edit Profile Photo")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.15), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+            }
 
             VStack {
                 HStack {
@@ -42,11 +59,21 @@ struct ExpandedProfileAvatarView: View {
                         .resizable()
                         .scaledToFill()
                 default:
-                    Circle().fill(Color.white.opacity(0.15))
+                    placeholderCircle
                 }
             }
         } else {
-            Circle().fill(Color.white.opacity(0.15))
+            placeholderCircle
         }
+    }
+
+    private var placeholderCircle: some View {
+        Circle()
+            .fill(Color.white.opacity(0.12))
+            .overlay(
+                Image(systemName: "person.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(Color.white.opacity(0.4))
+            )
     }
 }
