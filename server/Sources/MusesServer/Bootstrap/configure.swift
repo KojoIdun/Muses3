@@ -20,6 +20,7 @@ public func configure(_ app: Application) async throws {
         mode: jwtStartupValidationMode,
         logger: app.logger
     )
+    FieldEncryptionService.validateConfiguration(app: app)
 
     // MARK: Global Middleware
     /// Global middleware order matters:
