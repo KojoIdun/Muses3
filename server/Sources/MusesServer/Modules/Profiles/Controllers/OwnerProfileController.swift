@@ -6,7 +6,7 @@ import Vapor
 struct OwnerProfileController: RouteCollection {
 
     /// Routes to register
-    func boot(routes: RoutesBuilder) throws {
+    func boot(routes: any RoutesBuilder) throws {
         let group = routes.grouped("profiles")
         group.get(":userID", "owner", use: getOwnerProfile)
     }

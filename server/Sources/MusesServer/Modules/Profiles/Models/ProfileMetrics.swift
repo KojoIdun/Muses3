@@ -1,3 +1,4 @@
+import Foundation
 import Fluent
 
 /// Fluent model for the `profile_metrics` table.
