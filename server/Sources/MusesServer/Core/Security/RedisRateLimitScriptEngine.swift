@@ -462,7 +462,7 @@ enum RedisRateLimitScriptEngine {
             }
         }
 
-        var lastError: Error?
+        var lastError: (any Error)?
         for endpoint in uniqueEndpoints(uncachedEndpoints) {
             do {
                 let loadedSHA = try await loadScript(

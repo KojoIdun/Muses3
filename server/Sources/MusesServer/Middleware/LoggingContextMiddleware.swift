@@ -11,7 +11,7 @@ struct LoggingContextMiddleware: AsyncMiddleware {
             actorID: req.correlationContext.actorID,
             actorType: req.correlationContext.actorType,
             route: req.url.path,
-            method: req.method.string,
+            method: req.method.rawValue,
             category: .request,
             source: req.correlationContext.source
         )
