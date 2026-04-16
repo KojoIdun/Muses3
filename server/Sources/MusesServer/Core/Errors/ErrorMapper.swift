@@ -30,7 +30,7 @@ struct ErrorMapper: Sendable {
             )
         }
 
-        if let abort = error as? AbortError {
+        if let abort = error as? any AbortError {
             return AppError(
                 classify(status: abort.status),
                 reason: abort.reason,

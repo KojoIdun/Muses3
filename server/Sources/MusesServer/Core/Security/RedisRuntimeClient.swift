@@ -621,7 +621,7 @@ actor RedisRuntimeClient {
         let startedAt = Date()
         let boundedAttempts = max(1, min(maxAttemptsPerEndpoint, 3))
         var attempts: [CommandAttemptRecord] = []
-        var lastError: Error?
+        var lastError: (any Error)?
 
         for endpoint in endpoints {
             for _ in 0..<boundedAttempts {
@@ -1123,12 +1123,12 @@ actor RedisRuntimeClient {
         let lastUsed = endpointLastUsedAt[endpoint] ?? .distantPast
         let secondsSinceLastUsed = max(0, Int(Date().timeIntervalSince(lastUsed)))
         return """
-        endpoint=\\(endpoint.host):\\(endpoint.port) \
-        socket_active=\\(activeSocket) \
-        cooldown_seconds=\\(cooldownSeconds) \
-        total_successes=\\(health.totalSuccesses) \
-        total_failures=\\(health.totalFailures) \
-        seconds_since_last_used=\\(secondsSinceLastUsed)
+        endpoint=\(endpoint.host):\(endpoint.port) \
+        socket_active=\(activeSocket) \
+        cooldown_seconds=\(cooldownSeconds) \
+        total_successes=\(health.totalSuccesses) \
+        total_failures=\(health.totalFailures) \
+        seconds_since_last_used=\(secondsSinceLastUsed)
         """
     }
 

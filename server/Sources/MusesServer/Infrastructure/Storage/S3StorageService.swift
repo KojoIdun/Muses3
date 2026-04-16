@@ -139,7 +139,6 @@ final class S3StorageService: StorageService {
             url: objectURL,
             httpMethod: .PUT,
             headers: HTTPHeaders([("content-type", contentType)]),
-            body: .empty,
             expires: .seconds(Int64(AppConfig.Storage.presignedUploadTTLSeconds)),
             serviceConfig: s3.config,
             logger: logger
@@ -168,7 +167,6 @@ final class S3StorageService: StorageService {
             url: objectURL,
             httpMethod: .GET,
             headers: HTTPHeaders(),
-            body: .empty,
             expires: .seconds(Int64(AppConfig.Storage.presignedDownloadTTLSeconds)),
             serviceConfig: s3.config,
             logger: logger

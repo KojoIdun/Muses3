@@ -26,9 +26,6 @@ struct AuthGuardMiddleware: AsyncMiddleware {
         guard request.authenticatedActor.isAuthenticated else {
             throw Abort(.unauthorized, reason: "Authentication required")
         }
-        guard request.authenticatedActor.id != nil else {
-            throw Abort(.unauthorized, reason: "Authenticated actor context is invalid")
-        }
         let actorType = request.authenticatedActor.type.trimmingCharacters(in: .whitespacesAndNewlines)
         guard actorType.isEmpty == false else {
             throw Abort(.unauthorized, reason: "Authenticated actor context is invalid")
