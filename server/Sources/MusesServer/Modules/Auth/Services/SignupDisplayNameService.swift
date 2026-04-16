@@ -109,5 +109,16 @@ struct SignupDisplayNameService { // Stateless namespace-style service is approp
         guard displayName.count <= AuthPolicy.Signup.maximumDisplayNameLength else { // Defensive upper-bound guard protects against future sanitation drift.
             throw Abort(.badRequest, reason: "Display name must be \(AuthPolicy.Signup.maximumDisplayNameLength) characters or fewer.") // User-safe maximum-length message keeps client/server expectations aligned.
         }
+
+        guard displayNameContainsOnlyAllowedCharacters(displayName) else { // Special characters must be rejected to keep display names safe and readable.
+            throw Abort(.badRequest, reason: "Display name can only contain letters, numbers, spaces, and basic punctuation.") // User-safe message clarifies which characters are allowed.
+        }
+    }
+
+    /// Checks if the display name contains only allowed characters.
+    private static func displayNameContainsOnlyAllowedCharacters(_ displayName: String) -> Bool {
+        let allowedCharacterSet = CharacterSet.letters.union(CharacterSet.decimalDigits).union(CharacterSet(charactersIn: " .'\"!&,-"))
+        let displayNameCharacterSet = CharacterSet(charactersIn: displayName)
+        return displayNameCharacterSet.isSubset(of: allowedCharacterSet)
     }
 }

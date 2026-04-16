@@ -43,7 +43,7 @@ enum AuthPolicy {
         static let maximumPasswordLength = 32
 
         static let minimumDisplayNameLength = 1
-        static let maximumDisplayNameLength = 30
+        static let maximumDisplayNameLength = 64
 
         static let maximumCountryCodeLength = 3
         static let maximumLocationFieldLength = 80

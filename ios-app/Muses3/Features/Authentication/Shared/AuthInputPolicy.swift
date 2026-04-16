@@ -29,7 +29,7 @@ enum AuthInputPolicy {
     }
 
     enum DisplayName {
-        static let maximumLength = 30
+        static let maximumLength = 64
     }
 
     enum Email {
