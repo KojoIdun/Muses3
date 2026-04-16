@@ -14,8 +14,15 @@ enum MainTabCoordinator {
         userID: UserID,
         sessionManager: any SessionManaging,
         apiClient: any APIClient,
+        profileAPIClient: any ProfileAPIClient,
         telemetry: InfrastructureTelemetry
     ) -> MainTabShellView {
-        MainTabShellView(userID: userID, sessionManager: sessionManager, apiClient: apiClient, telemetry: telemetry)
+        MainTabShellView(
+            userID: userID,
+            sessionManager: sessionManager,
+            apiClient: apiClient,
+            profileAPIClient: profileAPIClient,
+            telemetry: telemetry
+        )
     }
 }

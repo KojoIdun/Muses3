@@ -50,6 +50,14 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
     /// This keeps transport dependencies stable and avoids per-route client reconstruction.
     let authAPIClient: any APIClient
 
+    /// Shared profile API client retained for the entire app lifetime.
+    ///
+    /// Typed separately from authAPIClient so profile interactors only depend
+    /// on the profile-specific protocol surface — clean architecture boundary.
+    /// The underlying concrete instance is the same VaporAPIClient, which
+    /// conforms to both APIClient and ProfileAPIClient.
+    let profileAPIClient: any ProfileAPIClient
+
     /// Retained signup module graph so signup flow objects are not rebuilt on every root view redraw.
     let signupModule: SignupAssembly.Module
 
@@ -109,6 +117,7 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
         ) // Build one shared auth API client so root routing can reuse transport dependencies safely.
         self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
         self.authAPIClient = sharedAuthAPIClient // Retain shared auth API client for app lifetime reuse.
+        self.profileAPIClient = sharedAuthAPIClient // VaporAPIClient conforms to both APIClient and ProfileAPIClient.
         self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
             router: router,
             apiClient: sharedAuthAPIClient,

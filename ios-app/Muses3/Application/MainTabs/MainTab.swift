@@ -31,7 +31,8 @@ enum TabRoute: Equatable {
 /// routes that live outside the shell.
 enum ShellContentRoute: Equatable {
     case tab(TabRoute)
-    case profilePlaceholder
+    /// Own profile, always the authenticated user's ID.
+    case profile(userID: UserID)
     case bookmarks
     case globalShop
     case leaderboards
