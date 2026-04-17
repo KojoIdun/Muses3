@@ -69,7 +69,7 @@ final class ExplorePresenter: BasePresenter, ExplorePresenting {
         router.navigateToProfile(userID: creator.id)
     }
 
-    func dismissError() {
+    override func dismissError() {
         errorMessage = nil
     }
 

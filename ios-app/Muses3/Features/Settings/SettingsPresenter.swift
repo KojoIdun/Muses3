@@ -90,7 +90,7 @@ final class SettingsPresenter: BasePresenter, SettingsPresenting {
         }
     }
 
-    func dismissError() {
+    override func dismissError() {
         errorMessage = nil
     }
 }

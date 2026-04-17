@@ -69,7 +69,7 @@ final class PhoneVerificationPresenter: BasePresenter, PhoneVerificationPresenti
         super.init()
         applyChallengeState(initialChallenge)
     }
-
+    @MainActor
     deinit {
         countdownTask?.cancel()
     }

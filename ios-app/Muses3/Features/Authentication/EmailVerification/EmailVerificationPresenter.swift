@@ -81,7 +81,8 @@ final class EmailVerificationPresenter: BasePresenter, EmailVerificationPresenti
         super.init()
         applyChallengeState(initialChallenge)
     }
-
+    
+    @MainActor
     deinit {
         countdownTask?.cancel()
     }
