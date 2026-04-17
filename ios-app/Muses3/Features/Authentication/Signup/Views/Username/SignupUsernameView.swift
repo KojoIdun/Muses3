@@ -89,7 +89,7 @@ struct SignupUsernameView: View {
     }
 
     private var trailingIndicatorView: some View {
-        Group {
+        SwiftUI.Group {
             switch presenter.usernameStatus {
             case .idle:
                 Color.clear.frame(width: 20, height: 20)

@@ -166,7 +166,7 @@ struct SignupProfilePhotoView: View {
     }
 
     private func editableCircle(image: UIImage?, scale: CGFloat, offset: CGSize, diameter: CGFloat) -> some View {
-        Group {
+        SwiftUI.Group {
             if let image {
                 Image(uiImage: image)
                     .resizable()

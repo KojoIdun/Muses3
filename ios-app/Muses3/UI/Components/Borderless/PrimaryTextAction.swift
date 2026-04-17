@@ -16,7 +16,7 @@ struct PrimaryTextAction: View {
         )
 
         Button(action: action) {
-            Group {
+            SwiftUI.Group {
                 if isLoading {
                     ProgressView()
                 } else {

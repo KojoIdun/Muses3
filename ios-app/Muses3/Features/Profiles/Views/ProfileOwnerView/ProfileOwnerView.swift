@@ -56,9 +56,10 @@ struct ProfileOwnerView: View {
     }
 
     // MARK: - Main content
+    
 
     private var mainContent: some View {
-        Group {
+        SwiftUI.Group {
             switch viewState.phase {
             case .idle, .loading:
                 loadingView

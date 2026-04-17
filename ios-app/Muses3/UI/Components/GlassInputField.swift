@@ -28,7 +28,7 @@ struct GlassInputField: View {
             textIsEmpty: text.isEmpty,
             isFocused: isFocused
         ) {
-            Group {
+            SwiftUI.Group {
                 switch kind {
                 case .plain:
                     TextField("", text: $text)

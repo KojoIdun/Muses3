@@ -18,4 +18,5 @@ struct StoreItem: Identifiable, Hashable, Sendable, Codable {
     let isAvailable: Bool
     let purchaseCount: Int
     let createdAt: Date
+    let isSoldOut: Bool
 }
