@@ -24,6 +24,13 @@
 
 import SwiftUI
 
+// Bundles the avatar URL atomically with the sheet presentation so the URL
+// is guaranteed visible to the sheet content closure (avoids isPresented race).
+private struct ExpandedAvatarItem: Identifiable {
+    let id = UUID()
+    let url: URL?
+}
+
 struct ProfileOwnerView: View {
 
     @EnvironmentObject private var viewState: ProfileOwnerViewState
@@ -31,24 +38,23 @@ struct ProfileOwnerView: View {
     @EnvironmentObject private var router: ProfileOwnerRouter
     @Environment(\.theme) private var theme
 
-    @State private var showingExpandedAvatar = false
-    @State private var expandedAvatarURL: URL? = nil
+    @State private var expandedAvatarItem: ExpandedAvatarItem? = nil
     @State private var shouldOpenEditAfterDismiss = false
 
     var body: some View {
         mainContent
-            .sheet(isPresented: $showingExpandedAvatar, onDismiss: {
+            .sheet(item: $expandedAvatarItem, onDismiss: {
                 if shouldOpenEditAfterDismiss {
                     shouldOpenEditAfterDismiss = false
                     router.showingEditProfile = true
                 }
-            }) {
+            }) { item in
                 ExpandedProfileAvatarView(
-                    url: expandedAvatarURL,
-                    onDismiss: { showingExpandedAvatar = false },
+                    url: item.url,
+                    onDismiss: { expandedAvatarItem = nil },
                     onEditPhotoTapped: {
                         shouldOpenEditAfterDismiss = true
-                        showingExpandedAvatar = false
+                        expandedAvatarItem = nil
                     }
                 )
                 .presentationBackground(.black)
@@ -82,16 +88,6 @@ struct ProfileOwnerView: View {
         }
     }
 
-    // MARK: - Snapshot helper
-
-    /// Returns the profile photo URL from whichever loaded phase is active, or nil.
-    private var currentProfilePhotoURL: URL? {
-        switch viewState.phase {
-        case .loaded(let s), .refreshing(let s): return s.profilePhotoURL
-        default: return nil
-        }
-    }
-
     // MARK: - Profile scroll view
 
     @ViewBuilder
@@ -101,8 +97,7 @@ struct ProfileOwnerView: View {
                 ProfileHeaderView(
                     snapshot: snapshot,
                     onAvatarTapped: {
-                        expandedAvatarURL = currentProfilePhotoURL
-                        showingExpandedAvatar = true
+                        expandedAvatarItem = ExpandedAvatarItem(url: snapshot.profilePhotoURL)
                     },
                     onEditTapped: { presenter.didTapEdit() },
                     onFollowersTapped: { presenter.didTapFollowers() },
