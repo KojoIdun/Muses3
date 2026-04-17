@@ -19,7 +19,7 @@ struct ProfileAvatarView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Group {
+        ZStack {
             if let url {
                 AsyncImage(url: url) { phase in
                     switch phase {
