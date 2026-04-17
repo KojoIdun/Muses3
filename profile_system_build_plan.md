@@ -323,6 +323,141 @@ func unfollowUser(_ request: UnfollowRequestDTO) async throws -> RelationshipAct
 
 ---
 
+### Networking Architecture — Working Pattern vs. Abandoned Stubs
+
+**The working pattern (use this):**
+
+Each feature gets its own slim protocol + `VaporAPIClient` extension in a separate file:
+
+```
+Infrastructure/Networking/
+  APIClient.swift                     ← Root protocol (feature protocols inherit from this or stand alone)
+  ProfileAPIClient.swift              ← ProfileAPIClient protocol (already exists)
+  VaporAPIClient+Profile.swift        ← Conformance + implementation
+  VaporAPIClient+Auth.swift           ← Same pattern for auth
+```
+
+This is correct. Each interactor depends on its slim feature protocol (e.g., `any ProfileAPIClient`), not the fat concrete class. Mocking, testing, and extension all work per-feature.
+
+**Abandoned stubs — DELETE THESE, do not reference as patterns:**
+
+The following files are permanently empty stubs from an abstraction layer that was never built. They are misleading dead weight:
+
+- `Infrastructure/Networking/Core/APIRequest.swift` — empty
+- `Infrastructure/Networking/Core/RequestBuilder.swift` — empty
+- `Infrastructure/Networking/Core/ResponseDecoder.swift` — empty
+- `Infrastructure/Networking/Core/HTTPMethod.swift` — empty
+- `Infrastructure/Networking/Auth/AuthAPIClient.swift` — empty stub
+- `Infrastructure/Networking/Auth/AuthRequestFactory.swift` — empty stub
+- `Infrastructure/Networking/Auth/AuthResponseMapper.swift` — empty stub
+- `Infrastructure/Networking/Auth/Endpoints/` — all 7 files are empty stubs
+
+**These files have been deleted.** Do not recreate them. Do not follow them as patterns. The working pattern is protocol-per-feature + VaporAPIClient extension, as described above.
+
+---
+
+### BasePresenter & BaseInteractor — Required for All New VIPER Files
+
+**`BasePresenter`** lives at `Domain/Base/BasePresenter.swift`. All new presenters must inherit from it:
+
+```swift
+@MainActor
+final class ProfileOwnerPresenter: BasePresenter { ... }  // ✅ correct
+```
+
+Never write `class MyPresenter: ObservableObject` directly — `BasePresenter` already conforms and adds shared lifecycle/state.
+
+**`BaseInteractor`** lives at `Domain/Base/BaseInteractor.swift`. All new interactors must inherit from it:
+
+```swift
+final class ProfileOwnerInteractor: BaseInteractor { ... }  // ✅ correct
+```
+
+**Known gap:** `ProfileOwnerInteractor` currently does NOT inherit from `BaseInteractor` — it's a plain `final class`. This must be closed when the interactor is fleshed out in Phase 4.
+
+Every interactor and presenter listed in Phases 3, 4, 5, 6, 7, and 8 must follow this inheritance pattern. Note it explicitly in each phase's file list.
+
+---
+
+### Profile Cache Staleness & Background Refresh
+
+Identity fields (name, photo, bio) and social counts (followers, following, friends, score) have radically different staleness tolerances. **They must not be treated as one.**
+
+**Identity fields** — change rarely (only when user explicitly edits them):
+- Safe to cache for up to 15 minutes
+- **Hard ceiling: S3 pre-signed URL lifetime.** Cache TTL must be shorter than the signing window or you'll serve expired photo URLs that 403. Keep TTL ≤ 15 min.
+- `CacheKey.TTL.userProfile` is currently 3,600 s (1 hour) — **reduce to 900 s (15 min)** when implementing profile caching.
+
+**Counts** — change constantly from other users' actions (someone follows the user while they're looking at their own profile):
+- You cannot know from the client that a count changed.
+- Do **not** try to invalidate counts from the client side based on own actions.
+- Background refresh is the right mechanism.
+
+**Background refresh pattern (what Instagram/Twitter do):**
+
+```
+1. View appears → serve cached data immediately (instant render, no blank loading)
+2. In parallel → fire background network request
+3. Response returns → if data changed, transition: .refreshing(old) → .loaded(new)
+4. UI updates silently — user sees their profile in ≤1 frame, counts update a second later
+5. Pull-to-refresh still works as explicit user-triggered refresh (same code path)
+```
+
+The cache is purely for eliminating the blank loading state, not for keeping counts accurate.
+
+**One additional invalidation trigger:** after the user performs a social action (follows someone, accepts a friend request), immediately fire a profile background refresh so their own following/friend count updates without waiting for the next natural refresh cycle. This is only for the **user's own** counts — you cannot know when *other* users follow them, and you don't need to. That's the background refresh's job.
+
+---
+
+### ProfileProjectionAssembler — Owner Endpoint Clarification
+
+The owner endpoint (`GET /profiles/{userID}/owner`) is owner-exclusive — the server verifies `jwt.sub == requested userID` and returns 403 on mismatch. So the mode decision logic at the controller level isn't needed.
+
+**But the `ProfileProjectionAssembler` still matters for two reasons:**
+
+1. **Consistency:** The owner endpoint still performs projection — it's just a trivially determined one. The assembler for an owner request verifies `viewerID == targetID` and assembles the owner shape. When you build `GET /profiles/{userID}` (the general endpoint other users hit), you just add mode logic to the same assembler. You don't build two separate assembly systems.
+
+2. **Field separation enforcement:** The owner endpoint returns fields that must not appear in the public projection (friend counts, score progress, bio, etc.). The assembler is what enforces this separation. Without it, "what goes in owner vs public" is scattered across controllers.
+
+**Practical sequencing:** You don't need to build the full assembler before the owner endpoint works — the owner endpoint works right now because the server verifies identity and returns owner fields. Phase 2 becomes critical the moment you build `GET /profiles/{userID}` for other users. **Phase 2 can be deferred until you start the public profile viewer.**
+
+---
+
+### AppConfig Extensions — Profile Config Goes Here
+
+Server-side profile configuration (photo upload size limits, signed URL TTL, etc.) goes in a new extension file, not the main `AppConfig.swift`:
+
+```
+Core/Config/AppConfig+Profile.swift   ← profile-specific config constants
+```
+
+Follow the existing pattern: `AppConfig+Auth.swift`, `AppConfig+RateLimit.swift`, `AppConfig+Storage.swift` are all separate extension files. Profile gets the same treatment.
+
+---
+
+### Repository Pattern — Server Data Access
+
+Server data access for profile must follow the Repository pattern established by `FluentUserRepository`:
+
+```
+Modules/Profile/
+  Persistence/
+    ProfileRepository.swift          ← protocol: fetch, save, delete
+    FluentProfileRepository.swift    ← Fluent implementation
+```
+
+A `ProfileRepository` protocol sits between the service and Fluent. Services depend on the protocol, not the Fluent implementation directly. This mirrors `FluentUserRepository` in the Auth module.
+
+---
+
+### Module Dependency Graph — Authoritative Reference
+
+`docs/architecture/module-dependency-graph.md` is the canonical source for module dependency relationships. Profile's position is already documented there (Auth ↔ Profiles).
+
+Phase 0 should reference this document before adding any module imports. Do not introduce circular dependencies that contradict the graph.
+
+---
+
 ### SessionManager.swift — Viewer Identity on iOS
 
 **What profile needs from this:**
@@ -648,6 +783,8 @@ CREATE TABLE user_bans (
 
 **Goal:** Create permanent profile system skeleton in the real architecture.
 
+**Before writing any code:** Review `docs/architecture/module-dependency-graph.md`. Profile's module dependencies (Auth ↔ Profiles) are documented there. Do not introduce imports or dependencies that contradict the graph.
+
 **Status:** ✅ COMPLETED — New folder structure created with Views, ProfileTabs, and VIPER hierarchy (April 16, 2026)
 
 #### Client Tasks (COMPLETED)
@@ -771,8 +908,12 @@ CREATE TABLE user_bans (
 - `Modules/Profile/DTOs/ProfileHeaderDTO.swift` — Header payload (name, photo, bio, badges)
 - `Modules/Profile/DTOs/ProfileStatsDTO.swift` — Stats payload (owner/admin guarded)
 - `Modules/Profile/DTOs/ProfileActionAvailabilityDTO.swift` — Action flags
+- `Modules/Profile/Persistence/ProfileRepository.swift` — Protocol: fetch, save, delete (sits between service and Fluent)
+- `Modules/Profile/Persistence/FluentProfileRepository.swift` — Fluent implementation of ProfileRepository
 
 **Crucial Detail:** `ProfileProjectionAssembler` is one of the most important server files. It joins user + profile + relationships + moderation state and assembles the correct response shape.
+
+**Timing note:** Phase 2 is fully required before building `GET /profiles/{userID}` (the general endpoint other users hit). It can be deferred if you're only building the owner endpoint — the owner endpoint works without the full assembler because `jwt.sub == userID` is trivially verified by the server. Start Phase 2 when you begin the public profile viewer.
 
 ---
 
@@ -812,27 +953,50 @@ CREATE TABLE user_bans (
 
 **Crucial Detail:** Views are declarative and render from state. Business logic does not drift into these files. Each view mode has its own folder for organization and future expansion.
 
+**Architecture note:** Every presenter created in this phase must inherit from `BasePresenter` (`Domain/Base/BasePresenter.swift`). Do not declare presenters as `class MyPresenter: ObservableObject` — use `class MyPresenter: BasePresenter`. The base class already provides `@Published isLoading`, `bannerErrorText`, and shared lifecycle.
+
 ---
 
 ### Phase 4 — Presenter, Interactor, Service & DI Wiring
 
 **Goal:** Turn the UI shell into a real VIPER feature module.
 
+**Architecture requirements for ALL files in this phase:**
+- Every new **presenter** must inherit from `BasePresenter` (`Domain/Base/BasePresenter.swift`)
+- Every new **interactor** must inherit from `BaseInteractor` (`Domain/Base/BaseInteractor.swift`)
+- `ProfileOwnerInteractor` currently does **not** inherit from `BaseInteractor` — close this gap in this phase
+
 #### Client Files to Create
 
-- `Features/Profiles/Services/ProfileInteractor.swift` — Feature business logic (fetch profile, execute actions)
-- `Features/Profiles/Services/ProfileInteractor+Actions.swift` — Relationship mutations
-- `Features/Profiles/Services/ProfileInteractor+Tabs.swift` — Tab loading
-- `Features/Profiles/Services/ProfilePresenter.swift` — Map server responses → UI state
-- `Features/Profiles/Services/ProfilePresenter+Header.swift` — Header presentation logic
-- `Features/Profiles/Services/ProfilePresenter+Tabs.swift` — Tab presentation logic
-- `Features/Profiles/Services/ProfileViewStateMapper.swift` — DTO → safe UI models (critical for visibility enforcement)
-- `Features/Profiles/Services/ProfileService.swift` — Networking layer (client-side)
-- `Features/Profiles/Services/ProfileSnapshotCache.swift` — Memory cache to prevent flicker
+VIPER files are co-located with their view inside `Views/`, not in a top-level `Services/` folder. The correct location pattern (established by `ProfileOwnerView/`) is:
+
+```
+Features/Profiles/Views/ProfileOwnerView/
+  ProfileOwnerView.swift
+  ProfileOwnerPresenter.swift          ← already exists, inherits BasePresenter ✅
+  ProfileOwnerInteractor.swift         ← already exists, missing BaseInteractor inheritance ❌
+  ProfileOwnerViewState.swift
+  ProfileOwnerRouter.swift
+```
+
+Repeat this pattern for each view mode folder. Do not put mode-specific presenters/interactors in `Services/`.
+
+`Services/` at the top of `Features/Profiles/` is reserved for shared cross-mode services only:
+
+- `Features/Profiles/Services/ProfileViewStateMapper.swift` — DTO → safe UI models (critical for visibility enforcement; shared across view modes)
+- `Features/Profiles/Services/ProfileService.swift` — Networking layer (client-side; shared across view modes)
+- `Features/Profiles/Services/ProfileSnapshotCache.swift` — In-memory actor cache to eliminate blank loading state on view appear; client-side only, backed by a `[UUID: CachedProfile]` dictionary inside an `actor`. **Not** a network cache — see server-side note below.
 - `Application/DependencyInjection/Assembly/Profiles/ProfileAssembly.swift` — Construct profile VIPER
 - `Application/DependencyInjection/Assembly/Profiles/EditProfileAssembly.swift` — Edit surface wiring
 - `Application/DependencyInjection/Assembly/Profiles/ProfileAdminAssembly.swift` — Admin variant
 - Update `DependencyContainer.swift` — Register profile services & assemblies
+
+**ProfileSnapshotCache — client vs. server distinction:**
+- **Client cache** = `ProfileSnapshotCache.swift`, an `actor` with a `[UUID: CachedSnapshot]` dictionary. Serves data immediately on view appear to eliminate the blank loading state. Feeds the background refresh pattern (see Critical File Review Insights section). Cache identity fields up to 15 min; let the background refresh handle count freshness.
+- **Server cache** = goes through `CachePort` (already defined at `Infrastructure/Cache/CachePort.swift`). Use `CacheKey.userProfile(userID)` and `CacheKey.TTL.userProfile`. **Reduce `TTL.userProfile` from its current 3,600 s (1 hour) to 900 s (15 min)** — the 1-hour value predates the S3 signed URL constraint. Identity fields are safe at 15 min; the background refresh handles count staleness.
+
+**AppConfig for profile:** Any new profile-specific config constants (photo upload size limits, signed URL TTL override, etc.) go in a new extension file:
+- `Core/Config/AppConfig+Profile.swift` — do not add profile constants to the main `AppConfig.swift`
 
 #### Server Files to Create
 
@@ -841,6 +1005,9 @@ CREATE TABLE user_bans (
 - `Modules/Profile/Services/ProfileProjectionService.swift` — Build projection result
 - `Modules/Profile/Services/ProfileEditingService.swift` — Apply edits safely
 - `Modules/Profile/Services/ProfileTabService.swift` — Tab-specific content routing
+- `Modules/Profile/Persistence/ProfileRepository.swift` — Protocol (if not created in Phase 2)
+- `Modules/Profile/Persistence/FluentProfileRepository.swift` — Fluent implementation
+- `Core/Config/AppConfig+Profile.swift` — Profile-specific server config constants
 - Update `Bootstrap/registerServices.swift` — Register services
 - Update `Bootstrap/routes.swift` — Mount controllers
 
@@ -927,6 +1094,8 @@ Each tab is independently loadable and independently fail-safe. One tab's loadin
 
 **Goal:** Complete the owner control hub.
 
+**Architecture requirement:** All new presenters in this phase inherit `BasePresenter`. All new interactors inherit `BaseInteractor`.
+
 #### Client Files to Create
 
 - `Features/Profile/Editing/ProfileEditDraft.swift` — Draft model for unsaved edits
@@ -965,6 +1134,8 @@ Edit profile remains a gateway, not a giant hardcoded switch inside one view. Mo
 
 **Goal:** Finish admin projection and moderation actions.
 
+**Architecture requirement:** All new presenters in this phase inherit `BasePresenter`. All new interactors inherit `BaseInteractor`.
+
 #### Client Files to Create
 
 - `Features/Profile/Components/AdminProfileActionMenu.swift` — 3-dot admin menu
@@ -999,12 +1170,24 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 
 **Goal:** Close production-grade infrastructure gaps.
 
+#### Background Refresh — Required Implementation
+
+Wire the background refresh pattern into every profile view that shows counts (followers, following, friends, score). The implementation contract:
+
+1. On `onAppear` → serve `ProfileSnapshotCache` immediately (no blank loading state)
+2. In parallel → fire `ProfileService.fetchProfile()` in a detached task
+3. On response → compare against cache; if changed, update view state smoothly: `.refreshing(old) → .loaded(new)`
+4. After any social action (follow, accept friend) → fire a background refresh for the **current user's own profile** so their following/friend count updates immediately
+
+`ProfileRetryCoordinator` handles retry; `ProfileOfflineStateResolver` handles the stale/offline banner. Background refresh is separate from both — it's not a retry, it's a proactive freshness check.
+
 #### Client Files to Create
 
 - `Features/Profile/Services/ProfileTelemetryService.swift` — Emit profile feature events
 - `Features/Profile/Services/ProfileNotificationTriggerBridge.swift` — Hook profile actions into notifications
 - `Features/Profile/Services/ProfileRetryCoordinator.swift` — Retry coordination for failures
 - `Features/Profile/Services/ProfileOfflineStateResolver.swift` — Offline/stale/retrying state
+- `Features/Profile/Services/ProfileBackgroundRefreshCoordinator.swift` — Manages background refresh scheduling and post-social-action triggers
 - `Features/Profile/Models/ProfileTelemetryMetadata.swift` — Typed event metadata
 - `Features/Profile/Models/ProfileBannerState.swift` — Banner/error/success state
 - Update API client profile extension
@@ -1096,10 +1279,12 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 - [ ] `ProfileEditingController.swift` — PATCH/POST endpoints
 
 ### Phase 2 — Projection Core
+*(Defer until starting the public profile viewer — owner endpoint works without it)*
 - [ ] `ProfileFieldVisibilityPolicy.swift` — **CRITICAL**
 - [ ] `ProfileActionPolicy.swift`
 - [ ] All projection DTOs (owner, public, restricted, admin)
 - [ ] `ProfileProjectionAssembler.swift` — **CRITICAL**
+- [ ] `ProfileRepository.swift` protocol + `FluentProfileRepository.swift`
 - [ ] `ProfileViewState.swift` — Full UI render state
 
 ### Phase 3 — UI Shell
@@ -1110,11 +1295,15 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 - [ ] `EditProfileView.swift`
 
 ### Phase 4 — VIPER Wiring
-- [ ] `ProfileInteractor.swift`
-- [ ] `ProfilePresenter.swift`
-- [ ] `ProfileViewStateMapper.swift`
-- [ ] `ProfileService.swift`
-- [ ] `ProfileSnapshotCache.swift`
+- [ ] Per-mode presenters in `Views/<Mode>/` — each inherits `BasePresenter`
+- [ ] Per-mode interactors in `Views/<Mode>/` — each inherits `BaseInteractor`
+- [ ] Close gap: `ProfileOwnerInteractor` must inherit `BaseInteractor`
+- [ ] `ProfileViewStateMapper.swift` (shared, in `Services/`)
+- [ ] `ProfileService.swift` (shared, in `Services/`)
+- [ ] `ProfileSnapshotCache.swift` — client-side actor cache (15-min identity TTL)
+- [ ] Server: `CacheKey.TTL.userProfile` reduced to 900 s (from 3600 s)
+- [ ] Server: `AppConfig+Profile.swift` extension created
+- [ ] Server: `ProfileRepository.swift` protocol + `FluentProfileRepository.swift`
 - [ ] All DI assemblies
 
 ### Phase 5 — Relationship Graph
@@ -1154,6 +1343,8 @@ Auth/session enforcement, posting/messaging/feed/profile restrictions, audit emi
 - [ ] `ProfileNotificationTriggerBridge.swift`
 - [ ] `ProfileRetryCoordinator.swift`
 - [ ] `ProfileOfflineStateResolver.swift`
+- [ ] `ProfileBackgroundRefreshCoordinator.swift`
+- [ ] Background refresh wired: on view appear + after social actions (follow/accept friend)
 - [ ] `ProfileTelemetryEmitter.swift` (server)
 - [ ] Register all telemetry events
 
@@ -1196,6 +1387,20 @@ This profile slice is not complete until:
 - ✅ Tab loading errors don't block other tabs
 - ✅ Tabs are organized in ProfileTabs/ with clear separation
 
+**Architecture Conformance:**
+- ✅ All presenters inherit `BasePresenter` (none declare `ObservableObject` directly)
+- ✅ All interactors inherit `BaseInteractor` (`ProfileOwnerInteractor` gap closed)
+- ✅ VIPER files are co-located in `Views/<Mode>/` folders, not in top-level `Services/`
+- ✅ Server data access routes through `ProfileRepository` protocol (no direct Fluent calls in services)
+- ✅ Profile config constants live in `AppConfig+Profile.swift`, not `AppConfig.swift`
+
+**Caching & Freshness:**
+- ✅ Client `ProfileSnapshotCache` is an `actor` with 15-min identity TTL
+- ✅ Server `CacheKey.TTL.userProfile` is 900 s (15 min), not the original 3600 s
+- ✅ Background refresh fires on every view appear + after every social action
+- ✅ Post-social-action refresh updates the acting user's own following/friend counts immediately
+- ✅ S3 pre-signed URL lifetime respected — cache TTL never exceeds URL signing window
+
 **Business Logic & Security:**
 - ✅ Relationship actions are graph-backed (no client-side mutation)
 - ✅ Admin moderation works end-to-end
@@ -1234,18 +1439,31 @@ This order ensures:
 
 ## Critical Files to Review Before Implementation Starts
 
+**Architecture:**
+- `docs/architecture/module-dependency-graph.md` — Authoritative module dependency graph. Review before adding any inter-module imports.
+
 **Server:**
 - `/server/Sources/MusesServer/Bootstrap/configure.swift` — Server initialization pattern
 - `/server/Sources/MusesServer/Modules/Auth/Models/User.swift` — Source of truth for user data
 - `/server/Sources/MusesServer/Core/Security/JWTManager.swift` — Auth patterns
 - `/server/Sources/MusesServer/Middleware/` — Middleware registration pattern
+- `/server/Sources/MusesServer/Infrastructure/Cache/CachePort.swift` — Cache protocol + `CacheKey.userProfile()` + `TTL.userProfile` (reduce from 3600 s to 900 s)
+- `/server/Sources/MusesServer/Core/Config/AppConfig.swift` — Config namespace (profile additions go in `AppConfig+Profile.swift`, not here)
 
 **iOS:**
 - `/ios-app/Muses3/Muses3App.swift` — App entry point
 - `/ios-app/Muses3/Application/Navigation/Models/AppRoute.swift` — Routing patterns
 - `/ios-app/Muses3/Application/Session/Services/SessionManager.swift` — Session lifecycle
 - `/ios-app/Muses3/Features/Authentication/` — Complete VIPER example
-- `/ios-app/Muses3/Infrastructure/Networking/Core/APIClient.swift` — HTTP client patterns
+- `/ios-app/Muses3/Infrastructure/Networking/Core/APIClient.swift` — HTTP client patterns (working pattern)
+- `/ios-app/Muses3/Domain/Base/BasePresenter.swift` — All new presenters must inherit from this
+- `/ios-app/Muses3/Domain/Base/BaseInteractor.swift` — All new interactors must inherit from this
+- `/ios-app/Muses3/Features/Profiles/Views/ProfileOwnerView/` — Reference implementation for mode-specific VIPER co-location
+
+**Dead files (deleted, do not recreate):**
+- `ios-app/Muses3/Infrastructure/Networking/Core/{APIRequest,RequestBuilder,ResponseDecoder,HTTPMethod}.swift`
+- `ios-app/Muses3/Infrastructure/Networking/Auth/{AuthAPIClient,AuthRequestFactory,AuthResponseMapper}.swift`
+- `ios-app/Muses3/Infrastructure/Networking/Auth/Endpoints/` — all 7 endpoint stub files
 
 ---
 
@@ -1282,6 +1500,18 @@ This order ensures:
 15. **`User` does not conform to `Content`.** All profile DTOs are separate `Codable` structs. You can never return a raw `User` from a controller — this is enforced at compile time.
 
 16. **`ProfileProjectionAssembler` accepts no `mode` parameter.** Its signature is `assemble(viewerID: UUID?, targetUserID: UUID, db: Database)`. Mode is derived internally.
+
+17. **All presenters inherit `BasePresenter`. All interactors inherit `BaseInteractor`.** Never write `class MyPresenter: ObservableObject` or a plain `final class MyInteractor` — both base classes exist and must be used.
+
+18. **VIPER files are co-located with their view mode.** Presenters, interactors, view state, and routers live in `Views/<ModeName>/`, not in `Services/`. Top-level `Services/` is only for cross-mode shared code (mapper, service, cache).
+
+19. **Background refresh is always on.** Every profile view fires a background network request on appear, parallel to serving cached data. Counts are never stale for more than one background cycle. After any social action, immediately trigger a background refresh of the acting user's own profile.
+
+20. **Cache TTL for identity is 15 minutes maximum,** bounded by S3 pre-signed URL lifetime. Server-side `CacheKey.TTL.userProfile` must be ≤ 900 s. Do not increase it.
+
+21. **Server data access uses `ProfileRepository`.** Services depend on the `ProfileRepository` protocol, not Fluent directly. Follow the `FluentUserRepository` pattern from the Auth module.
+
+22. **Profile config constants go in `AppConfig+Profile.swift`.** Do not add profile constants to the main `AppConfig.swift`. Follow the existing extension pattern.
 
 ---
 
