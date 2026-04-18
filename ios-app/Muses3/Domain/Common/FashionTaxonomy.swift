@@ -14,7 +14,7 @@ enum FashionTaxonomyData {
         FashionCategoryGroup(name: "Avant-garde & Conceptual", tags: ["Avant-garde","Deconstructed","Conceptual Fashion","Sculptural Silhouette","Wearable Art"]),
         FashionCategoryGroup(name: "Gothic & Dark", tags: ["Gothic","Gothcore","Romantic Goth","Vamp Romantic","Whimsigoth","Nu-goth","Pastel Goth","Dark Academia"]),
         FashionCategoryGroup(name: "Grunge & Alternative", tags: ["Grunge","Indie Sleaze","Punk","Emo","Office Siren"]),
-        FashionCategoryGroup(name: "Cultural", tags: ["Ethnic","Tradition Attire","Eastern Fashion"]),
+        FashionCategoryGroup(name: "Cultural", tags: ["Ethnic","Traditional Attire","Eastern Fashion"]),
         FashionCategoryGroup(name: "Gender Expression", tags: ["Genderless","Androgynous"]),
         FashionCategoryGroup(name: "Colorful & Maximalist", tags: ["Colorful","Dopamine Dressing","Maximalist","Colorblocking","Barbiecore","Kidcore","Mob Wife"]),
         FashionCategoryGroup(name: "Minimal & Polished", tags: ["Minimal","Normcore","Clean Girl","Capsule Wardrobe","Tailored Minimalism","Elevated Basics"]),

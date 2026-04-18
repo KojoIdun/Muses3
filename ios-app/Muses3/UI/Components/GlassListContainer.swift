@@ -93,7 +93,7 @@ struct IndicatorStyledScrollView<Content: View>: UIViewRepresentable {
         ])
 
         let customIndicator = UIView(frame: .zero)
-        customIndicator.backgroundColor = .label
+        customIndicator.backgroundColor = .black
         customIndicator.layer.cornerRadius = 1.5
         customIndicator.isUserInteractionEnabled = false
         customIndicator.tag = 9_041
@@ -176,6 +176,5 @@ private struct GlassListContainerBackground: ViewModifier {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(Color.white.opacity(0.18), lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.35), radius: 18, y: 10)
     }
 }
