@@ -161,6 +161,22 @@ struct JWTAccessTokenAuthMiddleware: AsyncMiddleware {
                 return try await next.respond(to: request)
             }
 
+            // Check whether the session has been explicitly revoked in the database.
+            // JWT signature + expiry alone are insufficient — a revoked session should
+            // not continue to authenticate requests for its remaining TTL window.
+            // Fail-open (allow) when the session row is absent so a DB outage does not
+            // lock out all users; fail-closed (reject) only when revokedAt is set.
+            if let sessionID = UUID(uuidString: claims.sid),
+               let session = try? await Session.find(sessionID, on: request.db),
+               session.revokedAt != nil {
+                switch bearerValidationFailureMode {
+                case .passthrough:
+                    return try await next.respond(to: request)
+                case .unauthorized, .unauthorizedTokenOnly:
+                    throw Abort(.unauthorized, reason: "Session has been revoked")
+                }
+            }
+
             request.authenticatedActor = AuthenticatedActor(id: userID, type: "user", isAuthenticated: true)
             var correlation = request.correlationContext
             correlation = CorrelationContext(

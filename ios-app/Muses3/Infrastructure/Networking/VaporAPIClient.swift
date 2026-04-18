@@ -19,15 +19,21 @@ import Foundation // Needed for URL, URLSession, JSONEncoder, JSONDecoder, TimeI
 
 final class VaporAPIClient: APIClient { // Concrete implementation of the app's networking boundary for the current auth slice.
     actor AuthorizationRecoveryGate {
-        private var inFlight = false
+        // Stores the in-flight recovery Task so concurrent losers can await its
+        // result rather than receiving false immediately. The previous implementation
+        // returned false to every loser even when the winner refreshed successfully,
+        // causing cascading .unauthorized errors across all concurrent requests.
+        private var currentTask: Task<Bool, Never>?
 
-        // Returns true if the recovery operation successfully refreshed the token,
-        // false if recovery was skipped (already in-flight) or failed.
         func run(_ operation: @escaping @Sendable () async -> Bool) async -> Bool {
-            guard inFlight == false else { return false }
-            inFlight = true
-            defer { inFlight = false }
-            return await operation()
+            if let existing = currentTask {
+                return await existing.value
+            }
+            let task = Task { await operation() }
+            currentTask = task
+            let result = await task.value
+            currentTask = nil
+            return result
         }
     }
 

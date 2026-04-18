@@ -362,6 +362,11 @@ enum SessionSecurityService {
     }
 
     /// Rotates hashed refresh-family tokens.
+    ///
+    /// The critical section (lookup → reuse check → policy → issue → mark-rotated) runs
+    /// inside a single database transaction with a FOR UPDATE row lock on the active token
+    /// row. This prevents two concurrent requests carrying the same refresh token from both
+    /// succeeding and triggering false reuse-detection (TOCTOU race).
     static func rotateRefreshFamilyToken(
         refreshToken: String,
         now: Date = Date(),
@@ -372,71 +377,82 @@ enum SessionSecurityService {
             throw Abort(.badRequest, reason: "Refresh token is required")
         }
 
-        guard let activeMatch = try await RefreshTokenFamilyStore.findActiveMatch(
-            refreshToken: normalized,
-            req: req
-        ) else {
-            throw Abort(.unauthorized, reason: "Invalid refresh token")
-        }
+        // All mutation of refresh-family rows happens atomically inside this transaction.
+        // The FOR UPDATE lock in findActiveMatch prevents a second concurrent rotation of
+        // the same token from reading a stale "active" state and issuing a duplicate token.
+        let rotated: IssuedRefreshToken = try await req.db.transaction { db in
+            guard let activeMatch = try await RefreshTokenFamilyStore.findActiveMatch(
+                refreshToken: normalized,
+                on: db,
+                lockForUpdate: true
+            ) else {
+                throw Abort(.unauthorized, reason: "Invalid refresh token")
+            }
 
-        if activeMatch.reuseDetectedAt != nil || activeMatch.revokedAt != nil {
-            _ = try await RefreshTokenFamilyStore.markReuseDetected(
+            if activeMatch.reuseDetectedAt != nil || activeMatch.revokedAt != nil {
+                _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                    familyID: activeMatch.familyID,
+                    on: db
+                )
+                throw Abort(.unauthorized, reason: "Refresh token reuse detected")
+            }
+
+            let lineageIssuedAt = try await RefreshTokenFamilyStore.oldestIssuedAt(
                 familyID: activeMatch.familyID,
-                req: req
-            )
-            throw Abort(.unauthorized, reason: "Refresh token reuse detected")
-        }
+                on: db
+            ) ?? activeMatch.issuedAt
 
-        let lineageIssuedAt = try await RefreshTokenFamilyStore.oldestIssuedAt(
-            familyID: activeMatch.familyID,
-            req: req
-        ) ?? activeMatch.issuedAt
+            do {
+                let refreshSnapshot = AuthPolicy.RefreshFamilyLifetimeSnapshot(
+                    lineageIssuedAt: lineageIssuedAt,
+                    latestTokenIssuedAt: activeMatch.issuedAt,
+                    tokenExpiresAt: activeMatch.expiresAt,
+                    now: now
+                )
+                try AuthPolicy.enforceRefreshFamilyLifetime(refreshSnapshot)
+            } catch {
+                _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                    familyID: activeMatch.familyID,
+                    on: db
+                )
+                throw error
+            }
 
-        do {
-            let refreshSnapshot = AuthPolicy.RefreshFamilyLifetimeSnapshot(
-                lineageIssuedAt: lineageIssuedAt,
-                latestTokenIssuedAt: activeMatch.issuedAt,
-                tokenExpiresAt: activeMatch.expiresAt,
-                now: now
-            )
-            try AuthPolicy.enforceRefreshFamilyLifetime(refreshSnapshot)
-        } catch {
-            _ = try await RefreshTokenFamilyStore.markReuseDetected(
-                familyID: activeMatch.familyID,
-                req: req
-            )
-            throw error
-        }
+            do {
+                try await enforceSessionLifetimesForRefreshRotation(
+                    userID: activeMatch.$user.id,
+                    db: db,
+                    logger: req.logger,
+                    now: now
+                )
+            } catch {
+                _ = try await RefreshTokenFamilyStore.markReuseDetected(
+                    familyID: activeMatch.familyID,
+                    on: db
+                )
+                throw error
+            }
 
-        do {
-            try await enforceSessionLifetimesForRefreshRotation(
+            let newToken = try await RefreshTokenFamilyStore.issueToken(
                 userID: activeMatch.$user.id,
-                req: req,
-                now: now
-            )
-        } catch {
-            _ = try await RefreshTokenFamilyStore.markReuseDetected(
                 familyID: activeMatch.familyID,
-                req: req
+                expiresAt: rotatedRefreshExpiry(from: activeMatch.expiresAt, now: now),
+                on: db
             )
-            throw error
+
+            try await RefreshTokenFamilyStore.markRotated(
+                activeMatch,
+                replacementFamilyID: newToken.familyID,
+                on: db
+            )
+
+            return newToken
         }
 
-        let rotated = try await RefreshTokenFamilyStore.issueToken(
-            userID: activeMatch.$user.id,
-            familyID: activeMatch.familyID,
-            expiresAt: rotatedRefreshExpiry(from: activeMatch.expiresAt, now: now),
-            req: req
-        )
-
-        try await RefreshTokenFamilyStore.markRotated(
-            activeMatch,
-            replacementFamilyID: rotated.familyID,
-            req: req
-        )
-
+        // Session activity update is intentionally outside the transaction — it is
+        // a best-effort last-seen timestamp and must not gate the rotation result.
         try await upsertActiveSessionActivity(
-            userID: activeMatch.$user.id,
+            userID: rotated.userID,
             sessionID: try unwrapSessionID(rotated.recordID),
             req: req,
             now: now,
@@ -479,10 +495,11 @@ private extension SessionSecurityService {
 
     static func enforceSessionLifetimesForRefreshRotation(
         userID: UUID,
-        req: Request,
+        db: any Database,
+        logger: Logger,
         now: Date
     ) async throws {
-        let activeSessions = try await Session.query(on: req.db)
+        let activeSessions = try await Session.query(on: db)
             .filter(\.$user.$id == userID)
             .filter(\.$revokedAt == nil)
             .sort(\.$createdAt, .descending)
@@ -511,7 +528,7 @@ private extension SessionSecurityService {
 
             session.revokedAt = now
             session.revokedReason = "session_lifetime_exceeded"
-            try await session.save(on: req.db)
+            try await session.save(on: db)
 
             await SessionAuditService.record(
                 userID: userID,
@@ -522,16 +539,13 @@ private extension SessionSecurityService {
                     "created_at": ISO8601DateFormatter().string(from: createdAt),
                     "last_seen_at": ISO8601DateFormatter().string(from: lastSeenAt)
                 ],
-                on: req.db,
-                logger: req.logger
+                on: db,
+                logger: logger
             )
         }
 
         guard hasPolicyCompliantSession else {
-            _ = try await revokeRefreshFamiliesForUser(
-                userID: userID,
-                req: req
-            )
+            _ = try await RefreshTokenFamilyStore.revokeAllForUser(userID: userID, on: db)
             throw Abort(.unauthorized, reason: "Session lifetime exceeded")
         }
     }

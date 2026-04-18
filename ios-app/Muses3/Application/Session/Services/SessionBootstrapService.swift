@@ -46,15 +46,22 @@ final class SessionBootstrapService {
             sessionManager.clearExpiredSessionIfNeeded()
             if sessionManager.isAuthenticated == false {
                 clearPersistedSnapshot()
-                tokenStore.clear()
+                tokenStore.clearAll()
                 await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["source": "bootstrap", "reason": "expired_runtime_session"], outcome: "cleared")
             }
             return
         }
 
         guard let snapshot = readPersistedSnapshot() else {
-            tokenStore.clear()
-            await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["source": "bootstrap", "reason": "missing_snapshot"], outcome: "cleared")
+            // Snapshot missing (backup restore, schema change, first upgrade) but a refresh token
+            // may still be valid in the keychain. Attempt silent refresh before wiping everything.
+            // Refresh must happen before clearAll() because clearAll() removes the refresh token.
+            let refreshed = await tokenRefreshService.attemptRefresh()
+            if !refreshed {
+                clearPersistedSnapshot()
+                tokenStore.clearAll()
+                await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["source": "bootstrap", "reason": "missing_snapshot_no_refresh"], outcome: "cleared")
+            }
             return
         }
 
@@ -66,11 +73,11 @@ final class SessionBootstrapService {
         )
         guard restoredSession.isExpired == false else {
             // Session snapshot is expired — try silent token refresh before forcing re-login.
-            // Refresh must happen before tokenStore.clear() because clearing removes the refresh token.
+            // Refresh must happen before clearAll() because clearAll() removes the refresh token.
             let refreshed = await tokenRefreshService.attemptRefresh(fallbackUserID: restoredSession.userID)
             if !refreshed {
                 clearPersistedSnapshot()
-                tokenStore.clear()
+                tokenStore.clearAll()
                 await telemetry.trackSession(.forcedSignout, severity: .warning, metadata: ["source": "bootstrap", "reason": "expired_snapshot"], outcome: "cleared")
             }
             return

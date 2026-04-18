@@ -26,12 +26,31 @@ final class AppVersionGateService {
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        guard
-            let (data, response) = try? await session.data(for: request),
-            let http = response as? HTTPURLResponse,
-            http.statusCode == 200,
-            let dto = try? decoder.decode(VersionGateResponseDTO.self, from: data)
-        else { return .ok }
+        // Fail-open by design: a network failure or bad response must not block app launch.
+        // We deliberately separate error classes here so future telemetry can distinguish
+        // "infra outage" (transient, no action needed) from "bad manifest" (needs investigation).
+        let data: Data
+        let http: HTTPURLResponse
+        do {
+            let (responseData, urlResponse) = try await session.data(for: request)
+            guard let httpResponse = urlResponse as? HTTPURLResponse else { return .ok }
+            data = responseData
+            http = httpResponse
+        } catch {
+            // Network-level failure (no connectivity, timeout) — fail open silently.
+            return .ok
+        }
+
+        guard http.statusCode == 200 else {
+            // Non-200 from the version-gate endpoint — fail open.
+            return .ok
+        }
+
+        guard let dto = try? decoder.decode(VersionGateResponseDTO.self, from: data) else {
+            // Malformed manifest — fail open; this would suppress a legitimate force-update
+            // but is preferable to blocking all users on a bad deploy.
+            return .ok
+        }
 
         if dto.forceUpdate, isVersion(currentVersion, olderThan: dto.minimumRequiredVersion) {
             return .forceUpdate(minimumVersion: dto.minimumRequiredVersion)

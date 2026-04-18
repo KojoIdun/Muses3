@@ -360,10 +360,12 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
         return logoutAt > latestVerifiedAt // Logout happened after last verification → require reverification.
     }
 
-    /// Runs an identifier lookup against an optional/legacy column and swallows schema-mismatch failures.
+    /// Runs an identifier lookup against an optional/legacy column.
     ///
-    /// This keeps login resilient for deployments whose `users` table predates newer optional
-    /// identifiers (for example `email` / `phone`) while still allowing username login to succeed.
+    /// Swallows only schema-mismatch errors (column does not exist yet in older
+    /// deployments). All other errors — transient DB failures, connection timeouts,
+    /// pool exhaustion — are re-thrown so the caller surfaces them correctly instead
+    /// of collapsing them into a misleading "account not found" response.
     private static func bestEffortEmailLookup(
         on db: any Database,
         email: String
@@ -373,6 +375,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 .filter(\.$email == email)
                 .first()
         } catch {
+            guard isSchemaCompatibilityError(error) else { throw error }
             return nil
         }
     }
@@ -386,6 +389,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 .filter(\.$username == username)
                 .first()
         } catch {
+            guard isSchemaCompatibilityError(error) else { throw error }
             return nil
         }
     }
@@ -399,7 +403,21 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
                 .filter(\.$phone == phone)
                 .first()
         } catch {
+            guard isSchemaCompatibilityError(error) else { throw error }
             return nil
         }
+    }
+
+    /// Returns true when the error is a schema-mismatch (column/table absent in an older
+    /// deployment). These are the ONLY errors that should be silenced by bestEffort lookups.
+    /// Transient DB errors must propagate — silencing them produces "account not found"
+    /// responses during outages, causing user confusion and masking real incidents.
+    private static func isSchemaCompatibilityError(_ error: Error) -> Bool {
+        let description = String(describing: error).lowercased()
+        return description.contains("column") && (
+            description.contains("does not exist") ||
+            description.contains("undefined") ||
+            description.contains("no such")
+        )
     }
 }
