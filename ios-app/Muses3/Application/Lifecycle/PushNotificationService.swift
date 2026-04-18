@@ -33,9 +33,18 @@ final class PushNotificationService {
 
     func registerDeviceToken(_ tokenData: Data) async {
         let hexToken = tokenData.map { String(format: "%02.2hhx", $0) }.joined()
-        do {
-            try await apiClient.registerDevicePushToken(token: hexToken, platform: "apns")
-        } catch {}
+        // Retry up to 3 times with exponential backoff. A single transient failure
+        // (APNs outage at launch, flaky connection) would otherwise leave the device
+        // silently unregistered for push for the entire install lifetime.
+        for attempt in 1...3 {
+            do {
+                try await apiClient.registerDevicePushToken(token: hexToken, platform: "apns")
+                return
+            } catch {
+                guard attempt < 3 else { return }
+                try? await Task.sleep(for: .seconds(Double(attempt) * 2))
+            }
+        }
     }
 
     private func observeDeviceTokenNotification() {

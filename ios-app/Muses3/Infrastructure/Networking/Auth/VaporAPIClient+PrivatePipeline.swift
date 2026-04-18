@@ -119,7 +119,14 @@ extension VaporAPIClient {
                 throw APIClientError.unauthorized(reason: reason).asAppError(correlation: telemetryContext.correlation)
             case 403:
                 let reason = decodeServerReason(from: data) ?? "Access denied."
-                await handleAuthorizationFailure(reason: reason)
+                if !isRetry {
+                    let recovered = await handleAuthorizationFailure(reason: reason)
+                    if recovered, let freshToken = tokenStore.read(), freshToken.isEmpty == false {
+                        var retryRequest = request
+                        retryRequest.setValue("Bearer \(freshToken)", forHTTPHeaderField: "Authorization")
+                        return try await perform(retryRequest, telemetryContext: telemetryContext, isRetry: true)
+                    }
+                }
                 throw APIClientError.unauthorized(reason: reason).asAppError(correlation: telemetryContext.correlation)
             case 429:
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Too many attempts. Please wait and try again.").asAppError(correlation: telemetryContext.correlation)

@@ -11,6 +11,10 @@ final class AppLifecycleManager {
     private let telemetry: InfrastructureTelemetry
     private var backgroundedAt: Date?
     private let backgroundRefreshThreshold: TimeInterval = 15 * 60
+    // Prevents handleDidBecomeActive from racing handleAppLaunch at cold start.
+    // SwiftUI can deliver scenePhase == .active and the root .task simultaneously,
+    // which would run two concurrent bootstraps and corrupt token state.
+    private var hasCompletedLaunch = false
 
     init(
         sessionManager: any SessionManaging,
@@ -31,6 +35,7 @@ final class AppLifecycleManager {
     }
 
     func handleAppLaunch() async {
+        defer { hasCompletedLaunch = true }
         let gateResult = await versionGateService.check()
         if case .forceUpdate(let minVersion) = gateResult {
             versionGateService.presentForceUpdateAlert(minimumVersion: minVersion)
@@ -44,6 +49,10 @@ final class AppLifecycleManager {
     }
 
     func handleDidBecomeActive() async {
+        // Cold-launch guard: if handleAppLaunch has not finished yet, this call
+        // arrived via scenePhase == .active racing the root .task. Skip to avoid
+        // two concurrent bootstraps that can corrupt token state.
+        guard hasCompletedLaunch else { return }
         defer { backgroundedAt = nil }
         let wasBackgroundedLong: Bool
         if let backgroundedAt {

@@ -85,21 +85,46 @@ extension VaporAPIClient: ProfileAPIClient {
                            "duration_ms": durationMs],
                 outcome: "success"
             )
-        case 401, 403:
+        case 401:
             let reason = profileServerReason(from: data) ?? "Unauthorized."
-            await handleAuthorizationFailure(reason: reason)
-            let appError = APIClientError.unauthorized(reason: reason).asAppError(correlation: correlation)
+            let recovered = await handleAuthorizationFailure(reason: reason)
+            if recovered, let freshToken = tokenStore.read(), freshToken.isEmpty == false {
+                var retryRequest = request
+                retryRequest.setValue("Bearer \(freshToken)", forHTTPHeaderField: "Authorization")
+                if let (retryData, retryResponse) = try? await session.data(for: retryRequest),
+                   let retryHTTP = retryResponse as? HTTPURLResponse,
+                   (200...299).contains(retryHTTP.statusCode),
+                   let retryDTO = try? decoder.decode(ProfileOwnerResponseDTO.self, from: retryData) {
+                    return retryDTO
+                }
+            }
+            let appError401 = APIClientError.unauthorized(reason: reason).asAppError(correlation: correlation)
             await telemetry.track(
                 ObservabilityCatalog.Network.requestCompleted,
                 type: .performance,
                 featureArea: .profilesSocialGraph,
-                severity: appError.severity,
+                severity: appError401.severity,
                 correlation: correlation,
                 metadata: ["endpoint": endpointName, "status": String(http.statusCode),
                            "duration_ms": durationMs],
                 outcome: "unauthorized"
             )
-            throw appError
+            throw appError401
+        case 403:
+            let reason = profileServerReason(from: data) ?? "Access denied."
+            await handleAuthorizationFailure(reason: reason)
+            let appError403 = APIClientError.unauthorized(reason: reason).asAppError(correlation: correlation)
+            await telemetry.track(
+                ObservabilityCatalog.Network.requestCompleted,
+                type: .performance,
+                featureArea: .profilesSocialGraph,
+                severity: appError403.severity,
+                correlation: correlation,
+                metadata: ["endpoint": endpointName, "status": String(http.statusCode),
+                           "duration_ms": durationMs],
+                outcome: "unauthorized"
+            )
+            throw appError403
         case 404:
             let reason = profileServerReason(from: data) ?? "Profile not found."
             throw APIClientError.invalidInput(reason: reason).asAppError(correlation: correlation)

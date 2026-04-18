@@ -152,34 +152,27 @@ public final class AuthTokenStore {
 
     // MARK: - Delete Token
 
-    /// Removes the stored authentication token from the Keychain.
+    /// Removes only the access token from the Keychain.
     ///
-    /// This is used when:
-    /// - The user logs out
-    /// - The session expires
-    /// - The app detects an invalid authentication state
-    ///
-    /// Clearing the token ensures:
-    /// - Future API requests cannot accidentally remain authenticated
-    /// - Session restoration on next launch fails safely
+    /// Use this when the access token is stale but the refresh token must survive
+    /// (e.g. before saving a new access token, or before attempting a silent refresh).
+    /// Call `clearAll()` when both tokens must be wiped (logout, permanent auth failure).
     public func clear() {
-
-        // Keychain query describing the item to delete.
         let query: [String: Any] = [
-
-            // Generic password entry.
             kSecClass as String: kSecClassGenericPassword,
-
-            // Namespace of the stored token.
             kSecAttrService as String: service,
-
-            // Account key for the token.
             kSecAttrAccount as String: account
         ]
-
-        // Attempt deletion of the token entry.
-        // If the entry does not exist this operation safely does nothing.
         SecItemDelete(query as CFDictionary)
+    }
+
+    /// Removes both the access token and the refresh token from the Keychain.
+    ///
+    /// Use for full auth teardown: logout, permanent refresh failure, or forced sign-out.
+    /// Do NOT call this before attempting a silent token refresh — it would destroy the
+    /// refresh token needed for that attempt.
+    public func clearAll() {
+        clear()
         clearRefreshToken()
     }
 

@@ -113,7 +113,7 @@ public final class SessionManager: SessionManaging {
         }
         
         guard session.isExpired == false else { // Never adopt an already-expired session because that would instantly put navigation into an inconsistent state.
-            tokenStore.clear() // Defensive cleanup ensures no stale token remains persisted if an invalid session was attempted.
+            tokenStore.clearAll() // Wipe both tokens — an expired session means the refresh token is also unusable.
             self.session = nil // Clear in-memory session so auth state remains truthful.
             Task {
                 await telemetry.trackSession(
@@ -206,7 +206,7 @@ public final class SessionManager: SessionManaging {
         
         if clearPersistedToken { // Only clear secure storage when the caller explicitly wants full auth teardown.
             let endingSession = session
-            tokenStore.clear() // Remove the persisted token so future authenticated requests cannot continue.
+            tokenStore.clearAll() // Full logout: wipe both access and refresh tokens so no silent re-auth is possible.
             Task {
                 await telemetry.trackSession(
                     .logout,

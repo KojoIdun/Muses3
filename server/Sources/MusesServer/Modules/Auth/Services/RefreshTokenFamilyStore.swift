@@ -3,13 +3,16 @@ import Vapor
 
 /// Persistence helper for hashed refresh-token family records.
 enum RefreshTokenFamilyStore {
+
+    // MARK: - Core Database API (accepts any Database — safe to use inside transactions)
+
     /// Creates and stores a new refresh-token family row and returns plaintext token.
     @discardableResult
     static func issueToken(
         userID: UUID,
         familyID: UUID = UUID(),
         expiresAt: Date,
-        req: Request
+        on db: any Database
     ) async throws -> IssuedRefreshToken {
         let pair = try TokenGenerator.issueHashedRefreshTokenPair()
         let lookupHash = TokenGenerator.lookupHash(forRefreshToken: pair.plaintextToken)
@@ -26,7 +29,7 @@ enum RefreshTokenFamilyStore {
             reuseDetectedAt: nil
         )
 
-        try await row.save(on: req.db)
+        try await row.save(on: db)
 
         return IssuedRefreshToken(
             plaintextToken: pair.plaintextToken,
@@ -39,23 +42,29 @@ enum RefreshTokenFamilyStore {
 
     /// Matches an incoming plaintext refresh token against active family rows.
     ///
-    /// The query first narrows by unexpired + non-revoked rows, then performs
-    /// hash verification in-memory.
+    /// Pass `lockForUpdate: true` when calling from inside a database transaction
+    /// to acquire a row-level write lock, preventing concurrent rotations of the
+    /// same token from both succeeding (TOCTOU race).
     static func findActiveMatch(
         refreshToken: String,
-        req: Request
+        on db: any Database,
+        lockForUpdate: Bool = false
     ) async throws -> RefreshTokenFamily? {
         let normalized = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard normalized.isEmpty == false else { return nil }
         guard let parsed = TokenGenerator.parseRefreshToken(normalized) else { return nil }
         guard let lookupHash = TokenGenerator.lookupHash(forRefreshToken: parsed.raw) else { return nil }
 
-        // Preferred path: indexed lookup hash candidate set.
-        let indexedCandidates = try await RefreshTokenFamily.query(on: req.db)
+        var query = RefreshTokenFamily.query(on: db)
             .filter(\.$tokenLookupHash == lookupHash)
             .filter(\.$expiresAt > Date())
             .filter(\.$revokedAt == nil)
-            .all()
+
+        if lockForUpdate {
+            query = query.lock(.forUpdate)
+        }
+
+        let indexedCandidates = try await query.all()
 
         for candidate in indexedCandidates {
             if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
@@ -71,11 +80,11 @@ enum RefreshTokenFamilyStore {
         _ row: RefreshTokenFamily,
         replacementFamilyID: UUID,
         revokedAt: Date = Date(),
-        req: Request
+        on db: any Database
     ) async throws {
         row.revokedAt = revokedAt
         row.replacedByFamilyID = replacementFamilyID
-        try await row.save(on: req.db)
+        try await row.save(on: db)
     }
 
     /// Marks all rows in a family as compromised/reused.
@@ -85,9 +94,9 @@ enum RefreshTokenFamilyStore {
     static func markReuseDetected(
         familyID: UUID,
         detectedAt: Date = Date(),
-        req: Request
+        on db: any Database
     ) async throws -> Int {
-        let familyRows = try await RefreshTokenFamily.query(on: req.db)
+        let familyRows = try await RefreshTokenFamily.query(on: db)
             .filter(\.$familyID == familyID)
             .all()
 
@@ -98,7 +107,7 @@ enum RefreshTokenFamilyStore {
             if row.revokedAt == nil {
                 row.revokedAt = detectedAt
             }
-            try await row.save(on: req.db)
+            try await row.save(on: db)
         }
 
         return familyRows.count
@@ -107,9 +116,9 @@ enum RefreshTokenFamilyStore {
     /// Returns the first-issued timestamp for a token family lineage.
     static func oldestIssuedAt(
         familyID: UUID,
-        req: Request
+        on db: any Database
     ) async throws -> Date? {
-        let firstRow = try await RefreshTokenFamily.query(on: req.db)
+        let firstRow = try await RefreshTokenFamily.query(on: db)
             .filter(\.$familyID == familyID)
             .sort(\.$issuedAt, .ascending)
             .first()
@@ -123,19 +132,48 @@ enum RefreshTokenFamilyStore {
     static func revokeAllForUser(
         userID: UUID,
         reasonTimestamp: Date = Date(),
-        req: Request
+        on db: any Database
     ) async throws -> Int {
-        let rows = try await RefreshTokenFamily.query(on: req.db)
+        let rows = try await RefreshTokenFamily.query(on: db)
             .filter(\.$user.$id == userID)
             .filter(\.$revokedAt == nil)
             .all()
 
         for row in rows {
             row.revokedAt = reasonTimestamp
-            try await row.save(on: req.db)
+            try await row.save(on: db)
         }
 
         return rows.count
+    }
+
+    // MARK: - Request-scoped convenience wrappers (thin pass-through to req.db, for tests and non-transactional callers)
+
+    @discardableResult
+    static func issueToken(userID: UUID, familyID: UUID = UUID(), expiresAt: Date, req: Request) async throws -> IssuedRefreshToken {
+        try await issueToken(userID: userID, familyID: familyID, expiresAt: expiresAt, on: req.db)
+    }
+
+    static func findActiveMatch(refreshToken: String, req: Request) async throws -> RefreshTokenFamily? {
+        try await findActiveMatch(refreshToken: refreshToken, on: req.db, lockForUpdate: false)
+    }
+
+    static func markRotated(_ row: RefreshTokenFamily, replacementFamilyID: UUID, revokedAt: Date = Date(), req: Request) async throws {
+        try await markRotated(row, replacementFamilyID: replacementFamilyID, revokedAt: revokedAt, on: req.db)
+    }
+
+    @discardableResult
+    static func markReuseDetected(familyID: UUID, detectedAt: Date = Date(), req: Request) async throws -> Int {
+        try await markReuseDetected(familyID: familyID, detectedAt: detectedAt, on: req.db)
+    }
+
+    static func oldestIssuedAt(familyID: UUID, req: Request) async throws -> Date? {
+        try await oldestIssuedAt(familyID: familyID, on: req.db)
+    }
+
+    @discardableResult
+    static func revokeAllForUser(userID: UUID, reasonTimestamp: Date = Date(), req: Request) async throws -> Int {
+        try await revokeAllForUser(userID: userID, reasonTimestamp: reasonTimestamp, on: req.db)
     }
 }
 

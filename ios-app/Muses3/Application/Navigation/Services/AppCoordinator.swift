@@ -72,14 +72,19 @@ public final class AppCoordinator { // Final prevents subclassing that could int
     ///
     /// This is intentionally the only subscription point so the auth-to-routing
     /// relationship remains centralized and easy to reason about.
+    ///
+    /// `.dropFirst()` skips the publisher's immediate current-value emission so that
+    /// `init`'s direct call to `routeFromCurrentSession()` and this subscription's
+    /// first delivery don't both fire on launch, doubling navigation telemetry events.
     private func observeSession() {
-        sessionManager.sessionPublisher // Observe the protocol-level auth publisher so the coordinator stays decoupled from concrete implementation details.
-            .receive(on: DispatchQueue.main) // Force delivery on main in case upstream threading changes later.
-            .sink { [weak self] (_: AuthSession?) in // We do not trust raw emitted values directly; we re-evaluate through the session contract.
-                guard let self else { return } // Prevent retain cycles and avoid work after coordinator deallocation.
-                self.routeFromCurrentSession() // Centralize all root decision-making in one method so init and updates behave identically.
+        sessionManager.sessionPublisher
+            .receive(on: DispatchQueue.main)
+            .dropFirst() // init already called routeFromCurrentSession() for the initial route.
+            .sink { [weak self] (_: AuthSession?) in
+                guard let self else { return }
+                self.routeFromCurrentSession()
             }
-            .store(in: &cancellables) // Retain the subscription so observation remains active for coordinator lifetime.
+            .store(in: &cancellables)
     }
     
     
