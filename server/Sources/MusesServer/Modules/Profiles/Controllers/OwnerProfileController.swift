@@ -20,33 +20,44 @@ struct OwnerProfileController: RouteCollection {
     ///
     /// Response: ProfileOwnerResponseDTO with all owner-visible fields
     private func getOwnerProfile(req: Request) async throws -> ProfileOwnerResponseDTO {
+        let correlation = req.correlationContext
 
-        // Extract the userID from the path parameter
         guard let userIDString = req.parameters.get("userID"),
               let userID = UUID(uuidString: userIDString) else {
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.profiles, eventName: "profiles.load.failed", severity: .warning, correlation: correlation, metadata: ["reason": "invalid_user_id_parameter"])
             throw Abort(.badRequest, reason: "Invalid userID parameter")
         }
 
-        // Extract JWT claims and verify ownership
         let jwtClaims = try req.jwtClaims()
         guard let viewerID = UUID(uuidString: jwtClaims.sub) else {
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.profiles, eventName: "profiles.load.failed", severity: .warning, correlation: correlation, metadata: ["user_id": userID.uuidString, "reason": "invalid_jwt_sub"])
             throw Abort(.unauthorized, reason: "Invalid JWT sub claim")
         }
 
         // IDOR Defense: Owner mode only accessible if viewer owns the profile
         guard viewerID == userID else {
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.profiles, eventName: "profiles.load.failed", severity: .warning, correlation: correlation, metadata: ["user_id": userID.uuidString, "reason": "idor_blocked"])
             throw Abort(.forbidden, reason: "Cannot access another user's owner profile")
         }
 
-        // Fetch and return the owner-mode profile.
-        // Passes the active StorageService (S3 or local dev) so ProfileOwnerService can
-        // resolve the profile photo key to a URL. Nil storage → nil profilePhotoURL.
-        return try await ProfileOwnerService.fetchOwnerProfile(
-            userID: userID,
-            db: req.db,
-            storage: req.application.storageService,
-            logger: req.logger
-        )
+        await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.profiles, eventName: "profiles.load.started", correlation: correlation, metadata: ["user_id": userID.uuidString])
+
+        do {
+            // Fetch and return the owner-mode profile.
+            // Passes the active StorageService (S3 or local dev) so ProfileOwnerService can
+            // resolve the profile photo key to a URL. Nil storage → nil profilePhotoURL.
+            let result = try await ProfileOwnerService.fetchOwnerProfile(
+                userID: userID,
+                db: req.db,
+                storage: req.application.storageService,
+                logger: req.logger
+            )
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.profiles, eventName: "profiles.load.completed", correlation: correlation, metadata: ["user_id": userID.uuidString])
+            return result
+        } catch {
+            await Observability.recordTelemetry(on: req.application, registry: ModuleObservability.profiles, eventName: "profiles.load.failed", severity: .error, correlation: correlation, metadata: ["user_id": userID.uuidString, "error": String(reflecting: error)])
+            throw error
+        }
     }
 }
 
