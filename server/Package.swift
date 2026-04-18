@@ -23,6 +23,8 @@ let package = Package(
         // SotoS3 is the S3-specific product; SotoCore is its shared signing/transport layer.
         // Only SotoS3 is imported — do not add other Soto products without a specific feature need.
         .package(url: "https://github.com/soto-project/soto.git", from: "6.8.0"),
+        // 🔑 Raw SQL query support — used for SELECT FOR UPDATE locking in token rotation.
+        .package(url: "https://github.com/vapor/sql-kit.git", from: "3.34.0"),
 
     ],
     targets: [
@@ -37,6 +39,7 @@ let package = Package(
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "SwiftSMTP", package: "Swift-SMTP"),
                 .product(name: "SotoS3", package: "soto"),
+                .product(name: "SQLKit", package: "sql-kit"),
             ],
             swiftSettings: swiftSettings
         ),

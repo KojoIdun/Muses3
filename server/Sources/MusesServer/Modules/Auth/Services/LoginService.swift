@@ -412,7 +412,7 @@ struct LoginService { // Stateless namespace-style service is appropriate becaus
     /// deployment). These are the ONLY errors that should be silenced by bestEffort lookups.
     /// Transient DB errors must propagate — silencing them produces "account not found"
     /// responses during outages, causing user confusion and masking real incidents.
-    private static func isSchemaCompatibilityError(_ error: Error) -> Bool {
+    private static func isSchemaCompatibilityError(_ error: any Error) -> Bool {
         let description = String(describing: error).lowercased()
         return description.contains("column") && (
             description.contains("does not exist") ||

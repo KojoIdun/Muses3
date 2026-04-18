@@ -1,4 +1,5 @@
 import Fluent
+import SQLKit
 import Vapor
 
 /// Persistence helper for hashed refresh-token family records.
@@ -55,16 +56,26 @@ enum RefreshTokenFamilyStore {
         guard let parsed = TokenGenerator.parseRefreshToken(normalized) else { return nil }
         guard let lookupHash = TokenGenerator.lookupHash(forRefreshToken: parsed.raw) else { return nil }
 
-        var query = RefreshTokenFamily.query(on: db)
-            .filter(\.$tokenLookupHash == lookupHash)
-            .filter(\.$expiresAt > Date())
-            .filter(\.$revokedAt == nil)
+        let indexedCandidates: [RefreshTokenFamily]
 
-        if lockForUpdate {
-            query = query.lock(.forUpdate)
+        if lockForUpdate, let sqlDb = db as? any SQLDatabase {
+            // FluentKit has no QueryBuilder.lock() API; use raw SQL for SELECT FOR UPDATE.
+            // This acquires row-level write locks to prevent TOCTOU races during token rotation.
+            struct LockedRow: Decodable { let id: UUID }
+            let locked = try await sqlDb
+                .raw("SELECT id FROM refresh_token_families WHERE token_lookup_hash = \(bind: lookupHash) AND expires_at > NOW() AND revoked_at IS NULL FOR UPDATE")
+                .all(decoding: LockedRow.self)
+            guard !locked.isEmpty else { return nil }
+            indexedCandidates = try await RefreshTokenFamily.query(on: db)
+                .filter(\.$id ~~ locked.map(\.id))
+                .all()
+        } else {
+            indexedCandidates = try await RefreshTokenFamily.query(on: db)
+                .filter(\.$tokenLookupHash == lookupHash)
+                .filter(\.$expiresAt > Date())
+                .filter(\.$revokedAt == nil)
+                .all()
         }
-
-        let indexedCandidates = try await query.all()
 
         for candidate in indexedCandidates {
             if try TokenGenerator.verifyRefreshToken(parsed.raw, matches: candidate.tokenHash) {
