@@ -98,13 +98,21 @@ public final class AppCoordinator { // Final prevents subclassing that could int
     /// - The coordinator only consumes the already-derived truth.
     private func routeFromCurrentSession() {
         sessionManager.clearExpiredSessionIfNeeded() // Ensure expired runtime auth is purged before making any navigation decision.
-        
-        guard sessionManager.isAuthenticated, let session = sessionManager.currentSession else { // Unauthenticated or expired state must always collapse to the login root.
-            router.setRoot(.landing) // Deterministically reset to the logged-out root to avoid stale authenticated stacks.
+
+        guard sessionManager.isAuthenticated, let session = sessionManager.currentSession else { // Unauthenticated or expired state must always collapse to the landing root.
+            // Only reset when we're currently on an authenticated root — don't clear the
+            // navigation stack when the user is already in the unauthenticated flow
+            // (signup, login, verification) because a background auth event (token refresh
+            // failure, forced sign-out) would otherwise pop them back to landing mid-flow.
+            if case .landing = router.root { return }
+            router.setRoot(.landing)
             Task { await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": "landing"], outcome: "shown") }
             return
         }
-        
+
+        // Skip redundant setRoot calls when the user is already on their home screen
+        // to avoid clearing deep-link navigation stacks unnecessarily.
+        if case .home(let existingUserID) = router.root, existingUserID == session.userID { return }
         router.setRoot(.home(userID: session.userID)) // Authenticated runtime state maps to the home root for the signed-in user.
         Task { await telemetry.track(ObservabilityCatalog.Navigation.screenShown, type: .screenView, featureArea: .platformCore, metadata: ["screen": "home", "user_id": session.userID.stringValue], outcome: "shown") }
     }

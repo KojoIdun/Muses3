@@ -111,6 +111,7 @@ struct ProfileOwnerView: View {
                     .padding(.top, theme.spacing.lg)
 
                 ProfileTabsView(
+                    tabs: ProfileTab.tabs(for: snapshot.accountType),
                     selectedTab: viewState.selectedTab,
                     onTabSelected: { presenter.selectTab($0) }
                 )

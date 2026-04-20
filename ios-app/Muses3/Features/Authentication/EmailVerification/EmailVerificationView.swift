@@ -12,25 +12,17 @@
 //  - Send user intents to the presenter
 //
 
-import SwiftUI // Needed for SwiftUI UI rendering.
+import SwiftUI
 
 struct EmailVerificationView: View {
 
     // MARK: Dependencies
 
-    /// Presenter that owns the presentation state and verification actions.
-    ///
-    /// We observe it because in SwiftUI the view should render from observable
-    /// presentation state rather than be driven through imperative callbacks.
     @ObservedObject private var presenter: EmailVerificationPresenter
     @Environment(\.theme) private var theme
 
     // MARK: Local UI Input State
 
-    /// Current verification code typed by the user.
-    ///
-    /// Stored locally because this is transient UI input state, not shared
-    /// business state.
     @State private var code: String = ""
     @State private var isCodeFieldFocused: Bool = false
 
@@ -44,101 +36,101 @@ struct EmailVerificationView: View {
 
     var body: some View {
         ScreenContainer {
-        VStack(spacing: 24) {
+            CenteredStack(spacing: 24) {
+                VerticalSection(alignment: .center, spacing: 14) {
+                    Text("Verify Your Email")
+                        .font(theme.typography.title)
+                        .foregroundStyle(theme.colors.textPrimary)
+                        .multilineTextAlignment(.center)
 
-            // MARK: Title
+                    Text("Enter the 6-digit verification code sent to your email.")
+                        .font(theme.typography.micro)
+                        .foregroundStyle(theme.colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
 
-            Text("Verify Your Email")
-                .font(theme.typography.title)
-                .foregroundStyle(theme.colors.textPrimary)
-
-            // MARK: Instructions
-
-            Text("Enter the 6-digit verification code sent to your email.")
-                .font(theme.typography.micro)
-                .foregroundStyle(theme.colors.textSecondary)
-                .multilineTextAlignment(.center)
-
-            // MARK: Code Field
-
-            BorderlessInputChrome(
-                placeholder: "123456",
-                textIsEmpty: code.isEmpty,
-                isFocused: isCodeFieldFocused
-            ) {
-                VerificationCodeTextField(
-                    text: $code,
-                    placeholder: "",
-                    onFocusChanged: { isFocused in
-                        isCodeFieldFocused = isFocused
+                    GlassPanel {
+                        BorderlessInputChrome(
+                            placeholder: "Enter code",
+                            textIsEmpty: code.isEmpty,
+                            isFocused: isCodeFieldFocused
+                        ) {
+                            VerificationCodeTextField(
+                                text: $code,
+                                placeholder: "",
+                                onFocusChanged: { isFocused in
+                                    isCodeFieldFocused = isFocused
+                                }
+                            )
+                        }
                     }
-                )
-            }
-            .padding(.horizontal, 40)
 
-            // MARK: Verify Button
+                    if let message = presenter.message {
+                        Text(message)
+                            .foregroundColor(theme.colors.destructive)
+                            .font(theme.typography.micro)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
 
-            Button {
-                presenter.submitCode(code) // Forward the user intent to the presenter because verification logic must not live in the view.
-            } label: {
-                if presenter.isLoading {
-                    ProgressView() // Reflect presenter loading state so async work is visible to the user.
-                } else {
-                    Text("Verify")
-                        .fontWeight(.semibold)
+                    if presenter.didVerifySuccessfully {
+                        Text("Email verified successfully.")
+                            .foregroundColor(theme.colors.success)
+                            .font(theme.typography.micro)
+                    }
+
+                    if let verificationExpiresInSeconds = presenter.verificationExpiresInSeconds {
+                        Text(
+                            presenter.isChallengeExpired
+                            ? "This verification code expired. Request a new one to continue."
+                            : "Code expires in \(verificationExpiresInSeconds)s"
+                        )
+                        .font(theme.typography.micro)
+                        .foregroundColor(presenter.isChallengeExpired ? theme.colors.warning : theme.colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                    }
                 }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(theme.colors.accent) // Use theme accent so the button matches the app's color language instead of defaulting to system blue.
-            .disabled(presenter.isLoading || code.isEmpty) // Disable invalid or duplicate submits while work is running.
 
-            // MARK: Message
+                HStack(spacing: 12) {
+                    GlassButton(
+                        title: resendButtonTitle,
+                        role: .secondary,
+                        isEnabled: presenter.resendCooldownSecondsRemaining == 0 && !presenter.isLoading
+                    ) {
+                        presenter.resendCode()
+                    }
+                    .frame(maxWidth: .infinity)
 
-            if let message = presenter.message {
-                Text(message)
-                    .foregroundColor(theme.colors.destructive)
-                    .font(theme.typography.micro)
-            }
-
-            // MARK: Success
-
-            if presenter.didVerifySuccessfully {
-                Text("Email verified successfully.")
-                    .foregroundColor(theme.colors.success)
-                    .font(theme.typography.micro)
-            }
-
-            // MARK: Challenge Status
-
-            if let verificationExpiresInSeconds = presenter.verificationExpiresInSeconds {
-                Text(
-                    presenter.isChallengeExpired
-                    ? "This verification code expired. Request a new one to continue."
-                    : "Code expires in \(verificationExpiresInSeconds)s"
-                )
-                    .font(theme.typography.micro)
-                    .foregroundColor(presenter.isChallengeExpired ? theme.colors.warning : theme.colors.textSecondary)
-            }
-
-            // MARK: Resend Section
-
-            if presenter.resendCooldownSecondsRemaining > 0 {
-                Text("Resend available in \(presenter.resendCooldownSecondsRemaining)s")
-                    .font(theme.typography.micro)
-                    .foregroundColor(theme.colors.textSecondary)
-            } else {
-                Button("Resend Code") {
-                    presenter.resendCode() // Forward resend intent to the presenter because resend rules belong outside the view.
+                    Button {
+                        presenter.submitCode(code)
+                    } label: {
+                        if presenter.isLoading {
+                            ProgressView()
+                        } else {
+                            Text("Verify")
+                                .font(theme.typography.button)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(theme.colors.textPrimary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(presenter.isLoading || code.isEmpty)
+                    .opacity(presenter.isLoading || code.isEmpty ? 0.4 : 1)
+                    .frame(maxWidth: .infinity)
                 }
-                .font(theme.typography.micro)
-                .foregroundStyle(theme.colors.accent) // Use theme accent so the link matches the app's color language instead of defaulting to system blue.
-                .disabled(presenter.isLoading) // Prevent resend taps during active verification work.
+                .frame(maxWidth: 420)
             }
         }
-        .padding()
         .onAppear {
             presenter.onScreenEntered()
         }
-        } // ScreenContainer
+    }
+
+    private var resendButtonTitle: String {
+        if presenter.resendCooldownSecondsRemaining > 0 {
+            return "Resend Code in \(presenter.resendCooldownSecondsRemaining)s"
+        }
+        return "Resend Code"
     }
 }

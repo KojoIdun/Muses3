@@ -38,4 +38,13 @@ enum ProfileTab: String, CaseIterable, Identifiable, Hashable {
     var trackingName: String {
         "profile_tab_\(rawValue)"
     }
+
+    /// Returns the ordered set of tabs to show for a given account type.
+    /// Users without a role only see the four universal content tabs.
+    static func tabs(for role: CreatorRole?) -> [ProfileTab] {
+        guard role != nil else {
+            return [.posts, .reposts, .moodboard, .likes]
+        }
+        return allCases
+    }
 }

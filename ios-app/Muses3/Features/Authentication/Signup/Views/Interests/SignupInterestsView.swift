@@ -45,7 +45,7 @@ struct SignupInterestsView: View {
 
     private var leftCategoryPane: some View {
         GlassListContainer(
-            width: theme.spacing.sidePanelWidth,
+            width: theme.spacing.sidePanelWidth - 2,
             showsIndicators: true
         ) {
             LazyVStack(spacing: theme.spacing.sidePanelRowSpacing) {
