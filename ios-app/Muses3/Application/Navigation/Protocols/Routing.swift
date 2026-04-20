@@ -26,6 +26,9 @@ import Combine
 /// - Navigation state is reference-based
 public protocol Routing: AnyObject {
     
+    /// Current root route.
+    var root: AppRoute { get }
+
     /// Navigation stack path.
     ///
     /// Must be get/set so:
