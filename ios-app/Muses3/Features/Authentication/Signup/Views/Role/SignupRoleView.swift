@@ -71,12 +71,7 @@ struct LearnMoreAboutRolesView: View {
     @Environment(\.dismiss) private var dismiss
 
     private let cards = SignupRoleOption.allCases
-    @State private var selection: Int = 1
-
-    private var wrappedCards: [SignupRoleOption] {
-        guard let first = cards.first, let last = cards.last else { return [] }
-        return [last] + cards + [first]
-    }
+    @State private var selection: Int = 0
 
     var body: some View {
         ScreenContainer {
@@ -90,7 +85,7 @@ struct LearnMoreAboutRolesView: View {
                     .foregroundStyle(theme.colors.textSecondary)
 
                 TabView(selection: $selection) {
-                    ForEach(Array(wrappedCards.enumerated()), id: \.offset) { index, card in
+                    ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
                         RoleInfoCardView(role: card)
                             .padding(.horizontal, 6)
                             .tag(index)
@@ -99,21 +94,6 @@ struct LearnMoreAboutRolesView: View {
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
                 .tint(theme.colors.accent)
-                .onAppear {
-                    selection = 1
-                }
-                .onChange(of: selection) { _, newValue in
-                    let lastRealIndex = cards.count
-                    if newValue == 0 {
-                        DispatchQueue.main.async {
-                            selection = lastRealIndex
-                        }
-                    } else if newValue == lastRealIndex + 1 {
-                        DispatchQueue.main.async {
-                            selection = 1
-                        }
-                    }
-                }
             }
         }
         .navigationBarBackButtonHidden(true)
@@ -123,12 +103,12 @@ struct LearnMoreAboutRolesView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(theme.colors.textPrimary)
-                        .frame(width: 42, height: 42)
-                        .background(.ultraThinMaterial, in: Circle())
+                        .font(.title3.weight(.semibold))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .labelStyle(.iconOnly)
+                .tint(.primary)
             }
         }
     }
@@ -141,26 +121,25 @@ private struct RoleInfoCardView: View {
     let role: SignupRoleOption
 
     var body: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(role.rawValue)
-                    .font(theme.typography.button)
-                    .bold()
-                    .foregroundStyle(theme.colors.textPrimary)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(role.rawValue)
+                .font(theme.typography.button)
+                .bold()
+                .foregroundStyle(theme.colors.textPrimary)
 
-                Divider()
+            Divider()
 
-                Text(role.description)
-                    .font(theme.typography.body)
-                    .foregroundStyle(theme.colors.textPrimary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 250, maxHeight: 280)
+            Text(role.description)
+                .font(theme.typography.body)
+                .foregroundStyle(theme.colors.textPrimary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .background(
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 250, maxHeight: 280)
+        .padding(20)
+        .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(theme.colors.glassSurface)
+                .stroke(Color.black, lineWidth: 1.5)
         )
     }
 }

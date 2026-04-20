@@ -4,6 +4,7 @@ extension SignupPresenter {
 
     var canContinueFromSignupInterests: Bool {
         guard flow.draftId != nil else { return false }
+        guard flow.fashionInterests.count >= 1 else { return false }
         guard flow.fashionInterests.count <= 10 else { return false }
         return isLoading == false
     }

@@ -56,6 +56,10 @@ final class ProfileOwnerPresenter: BasePresenter {
 
         do {
             let snapshot = try await interactor.fetchOwnerProfile()
+            let availableTabs = ProfileTab.tabs(for: snapshot.accountType)
+            if !availableTabs.contains(viewState.selectedTab) {
+                viewState.selectedTab = availableTabs.first ?? .posts
+            }
             viewState.transition(to: .loaded(snapshot))
         } catch let profileError as ProfileOwnerError {
             viewState.transition(to: .failed(profileError))

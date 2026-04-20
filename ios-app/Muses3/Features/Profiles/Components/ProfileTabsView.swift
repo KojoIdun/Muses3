@@ -12,6 +12,7 @@ import SwiftUI
 
 struct ProfileTabsView: View {
 
+    let tabs: [ProfileTab]
     let selectedTab: ProfileTab
     let onTabSelected: (ProfileTab) -> Void
 
@@ -20,7 +21,7 @@ struct ProfileTabsView: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: theme.spacing.lg) {
-                ForEach(ProfileTab.allCases) { tab in
+                ForEach(tabs) { tab in
                     tabButton(tab)
                 }
             }
