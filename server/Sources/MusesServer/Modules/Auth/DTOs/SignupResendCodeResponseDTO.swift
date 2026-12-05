@@ -8,6 +8,12 @@ import Vapor // Needed for Content conformance so Vapor can encode the DTO to JS
 struct SignupResendCodeResponseDTO: Content {
 
     let draftId: UUID // Echoes the active signup draft so the client can preserve flow continuity.
-    let expiresAt: Date // Server-authoritative OTP expiration timestamp for countdown UI and submit gating.
+    let verificationExpiresAt: Date // Server-authoritative OTP expiration timestamp for countdown UI and submit gating.
     let resendAvailableAt: Date // Server-authoritative resend cooldown completion timestamp for button enablement.
+
+    private enum CodingKeys: String, CodingKey {
+        case draftId
+        case verificationExpiresAt = "expiresAt"
+        case resendAvailableAt
+    }
 }

@@ -526,7 +526,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
             return SignupResendCodeResponseDTO( // Return authoritative timer data so the frontend does not guess cooldown/expiry times.
                 draftId: draftID, // Echo draft identity so the client can keep flow continuity stable.
-                expiresAt: expiresAt, // Frontend uses this to render the live expiration countdown.
+                verificationExpiresAt: expiresAt, // Frontend uses this to render the live expiration countdown.
                 resendAvailableAt: resendAfter // Frontend uses this to render resend cooldown and button enabled state.
             )
         }
