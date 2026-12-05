@@ -38,6 +38,10 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
         req: Request
     ) async throws -> SignupStartResponseDTO {
 
+        guard request.supportsDraftCredential == true || SignupDraftAccess.allowsLegacyRequests else {
+            throw Abort(.badRequest, reason: "Update Muses before starting signup, then try again.")
+        }
+
         let db = req.db // Capture request-scoped database handle once so all persistence for this flow stays in one request context.
         let now = Date() // Capture current time once so all derived timestamps in this flow remain internally consistent.
 

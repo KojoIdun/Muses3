@@ -51,6 +51,7 @@ enum SignupDraftAccess {
         lock: Bool = true
     ) async throws -> SignupDraft {
         guard let draft = try await load(id, on: database, lock: lock) else {
+            request.logger.debug("signup.draft_access.missing_row")
             throw Unavailable.missing
         }
         try authorize(draft, request: request)
@@ -69,6 +70,7 @@ enum SignupDraftAccess {
             return
         }
         guard matches(supplied, draft: draft) else {
+            request.logger.debug(supplied == nil ? "signup.draft_access.missing_credential" : "signup.draft_access.invalid_credential")
             throw Unavailable.missing
         }
     }

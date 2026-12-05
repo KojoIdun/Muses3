@@ -31,6 +31,11 @@ public struct AppRootView: View {
         )) {
             if signupPresenter.canRetryRecovery {
                 Button("Try again") { Task { await signupPresenter.restoreSignupDraft() } }
+            }
+            if signupPresenter.canStartSignupOver {
+                Button("Start over", role: .destructive) { signupPresenter.startSignupOver() }
+            }
+            if signupPresenter.canRetryRecovery || signupPresenter.canStartSignupOver {
                 Button("Dismiss", role: .cancel) {}
             } else {
                 Button("OK", role: .cancel) {}

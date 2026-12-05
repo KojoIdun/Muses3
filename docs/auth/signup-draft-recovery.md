@@ -27,6 +27,14 @@ Pre-draft inputs remain in memory. Once a draft exists, the server owns saved pr
 - The upload registry tracks new presigns and known attached keys from older drafts. It retains eligible keys after draft deletion for retry and checks for a committed user reference before deleting bytes. Older untracked uploads without an attached key require a separate storage inventory.
 - Draft requests require credentials by default. If rollout needs a temporary bridge for older builds, `SIGNUP_ALLOW_LEGACY_DRAFT_REQUESTS=true` allows credential-less requests only for legacy drafts. Updated clients mark new drafts as credential-capable. Resume always requires the credential. Remove the bridge after the rollout.
 
+## Phone verification and Back
+
+- [x] Reject older clients at signup start when draft credentials are required and the rollout bridge is disabled. This prevents an older app from getting a code for a draft it cannot continue.
+- [x] Return to Landing for a confirmed missing draft, including when an older server or proxy omits the outcome header but returns the exact draft lookup error.
+- [x] Offer Start over if Back cannot save the previous step on the server.
+- [x] Verify through the server routes that a correct phone code succeeds with the draft credential, a missing credential reports a missing draft, and authorized Back still works.
+- [ ] Rebuild the matching iOS app and server, start a fresh phone signup, and verify the new SMS code on a simulator or device. Repeat with an unavailable draft and confirm Back offers a way out.
+
 ## Release checks
 
 The edited Swift files passed syntax parsing. The focused server cases passed on SQLite and on a disposable PostgreSQL instance.

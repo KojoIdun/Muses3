@@ -54,6 +54,53 @@ final class SignupDraftRecoveryTests: XCTestCase {
         try await app.asyncShutdown()
     }
 
+    func testPhoneVerificationRequiresDraftCredentialAndBackRemainsAvailable() async throws {
+        let app = try await makeApp()
+        do {
+            let now = Date()
+            let credential = "phone-draft-test-credential"
+            let code = "123456"
+            let draft = SignupDraft(
+                draftToken: SignupDraftAccess.storedCredential(for: credential),
+                status: .awaitingIdentifierVerification, signupMethod: .phone,
+                phone: "+12025550100", currentStep: "verify_identifier",
+                lastInteractedAt: now, expiresAt: now.addingTimeInterval(3600)
+            )
+            try await draft.create(on: app.db)
+            let id = try draft.requireID()
+            try await SignupVerificationChallenge(
+                signupDraftID: id, type: .phone, destinationHash: "test-destination",
+                codeHash: Bcrypt.hash(code), resendAfter: now, expiresAt: now.addingTimeInterval(600)
+            ).create(on: app.db)
+
+            let verification = SignupVerifyCodeDTO(draftId: id, code: code, type: "phone")
+            try await app.test(.POST, "/auth/signup/verify", beforeRequest: {
+                try $0.content.encode(verification)
+            }, afterResponse: { response async in
+                XCTAssertEqual(response.status, .notFound)
+                XCTAssertEqual(response.headers.first(name: SignupDraftAccess.outcomeHeader), "missing")
+            })
+            try await app.test(.POST, "/auth/signup/verify", beforeRequest: {
+                $0.headers.replaceOrAdd(name: SignupDraftAccess.credentialHeader, value: credential)
+                try $0.content.encode(verification)
+            }, afterResponse: { response async throws in
+                XCTAssertEqual(response.status, .ok)
+                XCTAssertTrue(try response.content.decode(SignupVerifyCodeResponseDTO.self).identifierVerified)
+            })
+            try await app.test(.POST, "/auth/signup/back", beforeRequest: {
+                $0.headers.replaceOrAdd(name: SignupDraftAccess.credentialHeader, value: credential)
+                try $0.content.encode(SignupBackRequestDTO(draftId: id))
+            }, afterResponse: { response async throws in
+                XCTAssertEqual(response.status, .ok)
+                XCTAssertEqual(try response.content.decode(SignupBackResponseDTO.self).currentStep, "verify_identifier")
+            })
+        } catch {
+            try await app.asyncShutdown()
+            throw error
+        }
+        try await app.asyncShutdown()
+    }
+
     func testCleanupDeletesOnlyEligibleDraftsAndCascadesChallenges() async throws {
         let app = try await makeApp()
         do {

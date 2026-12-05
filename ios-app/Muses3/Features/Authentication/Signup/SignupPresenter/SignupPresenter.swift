@@ -270,6 +270,7 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
 
     @Published var recoveryMessage: String?
     @Published var canRetryRecovery = false
+    @Published var canStartSignupOver = false
     @Published var isRestoringDraft = false
 
     func openSignup() async {
@@ -364,6 +365,7 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
     }
 
     private func showRecoveryRetry() {
+        canStartSignupOver = router.path.last == .signupBirthday
         canRetryRecovery = true
         recoveryMessage = "We couldn’t check your saved signup. Please try again."
     }
@@ -373,7 +375,16 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
         resetForFreshSignupStart()
         router.setRoot(.landing)
         canRetryRecovery = false
+        canStartSignupOver = false
         recoveryMessage = message
+    }
+
+    func startSignupOver() {
+        resetForFreshSignupStart()
+        recoveryMessage = nil
+        canRetryRecovery = false
+        canStartSignupOver = false
+        router.setRoot(.landing)
     }
 
     func onTapSignupBack() async { // Handles header back action using server-authoritative rollback when a draft already exists.
@@ -435,8 +446,13 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
                 break
             }
         } catch {
-            errorMessage = map(error: error)
-            trackSignupUserVisibleError("move_back_failed", draftID: flow.draftId)
+            guard flow.draftId == draftId, router.path.last == .signupBirthday else { return }
+            let message = map(error: error)
+            errorMessage = message
+            canRetryRecovery = false
+            canStartSignupOver = true
+            recoveryMessage = message
+            trackSignupUserVisibleError("move_back_failed", draftID: draftId)
         }
     }
 

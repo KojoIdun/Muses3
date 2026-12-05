@@ -108,10 +108,15 @@ extension VaporAPIClient {
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIClientError.transport(reason: "Invalid server response.").asAppError(correlation: telemetryContext.correlation)
             }
-            if let signupDraftID, [404, 409, 410].contains(httpResponse.statusCode),
-               let value = httpResponse.value(forHTTPHeaderField: "X-Signup-Draft-Outcome"),
-               let outcome = SignupDraftResumeResponse.Outcome(rawValue: value) {
-                onSignupDraftUnavailable?(signupDraftID, outcome)
+            if let signupDraftID, [404, 409, 410].contains(httpResponse.statusCode) {
+                let outcome = httpResponse.value(forHTTPHeaderField: "X-Signup-Draft-Outcome")
+                    .flatMap(SignupDraftResumeResponse.Outcome.init(rawValue:))
+                if let outcome {
+                    onSignupDraftUnavailable?(signupDraftID, outcome)
+                } else if httpResponse.statusCode == 404,
+                          decodeServerReason(from: data) == "Signup draft not found." {
+                    onSignupDraftUnavailable?(signupDraftID, .missing)
+                }
             }
             let resultStatus: String
             switch httpResponse.statusCode {

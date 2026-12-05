@@ -110,6 +110,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
                 telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
             }
         } catch { // Any thrown validation, network, or decoding error should surface as user-safe text.
+            guard flow.draftId == draftId else { return }
             errorMessage = mapVerificationSubmitError(error) // Use verify-submit-specific mapper so wrong-code errors do not appear as generic unauthorized failures.
             trackSignupUserVisibleError("verify_code_failed", screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod])
             telemetry.presenterStateTransitionChanged(flow: "signup", screen: "verifyIdentifier", from: "submitting", to: "failed", metadata: signupPresenterMetadata(screen: "verifyIdentifier", draftID: draftId, extra: ["operation": "signup_verify", "verification_method": verificationMethod]))
