@@ -33,73 +33,65 @@ struct SignupUsernameService { // Stateless namespace-style service is appropria
         request: SignupUsernameCheckRequestDTO,
         req: Request
     ) async throws -> SignupUsernameCheckResponseDTO {
+        return try await req.db.transaction { db in
+            let now = Date() // Capture current time once so reservation-lifetime calculations remain internally consistent.
 
-        let db = req.db // Capture request-scoped database handle once so all draft and collision queries stay in the same request context.
-        let now = Date() // Capture current time once so reservation-lifetime calculations remain internally consistent.
+            let normalizedUsername = sanitizeUsername(request.username) // Normalize boundary input once so all later checks use the same canonical value.
 
-        let normalizedUsername = sanitizeUsername(request.username) // Normalize boundary input once so all later checks use the same canonical value.
+            guard normalizedUsername.isEmpty == false else { // Reject empty username before any database work.
+                throw Abort(.badRequest, reason: "Username is required.") // Boundary validation failure is a client error.
+            }
 
-        guard normalizedUsername.isEmpty == false else { // Reject empty username before any database work.
-            throw Abort(.badRequest, reason: "Username is required.") // Boundary validation failure is a client error.
+            try validateUsernameRules(normalizedUsername) // Enforce server-authoritative username policy before any reservation work occurs.
+
+            // MARK: - Load draft
+
+            let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: db)
+
+            guard draft.emailVerified || draft.phoneVerified,
+                  let step = SignupStep.from(draft.currentStep),
+                  step.hasReached(.username) else {
+                throw Abort(.conflict, reason: "Verify your signup identifier before choosing a username.")
+            }
+
+            guard try await isAvailable(normalizedUsername, for: request.draftId, at: now, on: db) else {
+                throw Abort(.conflict, reason: "Username is taken.")
+            }
+
+            // MARK: - Reserve username on current draft
+
+            draft.username = normalizedUsername // Persist the normalized reserved username so later steps and final account promotion use server truth.
+            draft.currentStep = "password" // Advance the draft because username reservation is now complete.
+            draft.lastInteractedAt = now // Update interaction time so this reservation remains fresh and does not get released prematurely.
+
+            try await draft.save(on: db) // Save reservation changes before responding so the username lock is authoritative.
+
+            return SignupUsernameCheckResponseDTO(
+                draftId: request.draftId, // Return the authoritative draft identity that now owns the username reservation.
+                username: normalizedUsername, // Return the accepted username value the server actually reserved.
+                normalizedUsername: normalizedUsername, // Return the canonical normalized form used for uniqueness and reservation logic.
+                isAvailable: true, // True indicates the username is now reserved for this draft.
+                nextStep: "password", // Password is the next expected step after successful username reservation.
+                reservationExpiresAt: min(draft.expiresAt, now.addingTimeInterval(AuthPolicy.Signup.usernameReservationLifetime))
+            )
         }
+    }
 
-        try validateUsernameRules(normalizedUsername) // Enforce server-authoritative username policy before any reservation work occurs.
+    static func isAvailable(
+        _ username: String, for draftID: UUID, at now: Date, on database: any Database
+    ) async throws -> Bool {
+        let user = try await User.query(on: database).filter(\.$username == username).first()
+        guard user == nil else { return false }
 
-        // MARK: - Load draft
-
-        guard let draft = try await SignupDraft.find(request.draftId, on: db) else { // Username reservation is draft-bound, so the draft must exist.
-            throw Abort(.notFound, reason: "Signup draft not found.") // Not found reflects a missing or invalid draft reference cleanly.
-        }
-
-        guard draft.status != .expired else { // Expired drafts must not continue reserving usernames.
-            throw Abort(.gone, reason: "Signup draft has expired.") // Gone accurately reflects a once-valid resource that is no longer usable.
-        }
-
-        guard draft.status != .completed else { // Completed drafts should not re-enter the username reservation step.
-            throw Abort(.conflict, reason: "Signup draft is already completed.") // Conflict prevents reusing a finished draft improperly.
-        }
-
-        // MARK: - Check collision with committed users
-
-        let existingUser = try await User.query(on: db) // Query real users first because committed account ownership always takes precedence over drafts.
-            .filter(\.$username == normalizedUsername) // Restrict lookup to the exact normalized username value.
-            .first() // Only existence matters for collision handling.
-
-        guard existingUser == nil else { // Stop immediately if a real account already owns this username.
-            throw Abort(.conflict, reason: "Username is taken.") // Conflict accurately reflects an unavailable unique identifier.
-        }
-
-        // MARK: - Check collision with other active drafts
-
-        let reservationCutoff = now.addingTimeInterval(-AuthPolicy.Signup.usernameReservationLifetime) // Only recent active drafts should block reservation; abandoned stale drafts should release names.
-
-        let conflictingDraft = try await SignupDraft.query(on: db) // Query in-progress signup drafts because unfinished signups may temporarily hold names.
-            .filter(\.$username == normalizedUsername) // Restrict lookup to the same normalized username.
-            .filter(\.$lastInteractedAt >= reservationCutoff) // Only active or recently active drafts should continue blocking the username.
-            .filter(\.$id != request.draftId) // Exclude the current draft so the user can re-check the same username safely.
-            .first() // Only existence matters for collision handling.
-
-        guard conflictingDraft == nil else { // Stop if another active draft is already holding the name.
-            throw Abort(.conflict, reason: "Username is taken.") // Reuse the same user-safe conflict message so drafts and real users behave consistently.
-        }
-
-        // MARK: - Reserve username on current draft
-
-        draft.username = normalizedUsername // Persist the normalized reserved username so later steps and final account promotion use server truth.
-        draft.currentStep = "password" // Advance the draft because username reservation is now complete.
-        draft.lastInteractedAt = now // Update interaction time so this reservation remains fresh and does not get released prematurely.
-        draft.expiresAt = max(draft.expiresAt, now.addingTimeInterval(AuthPolicy.Signup.usernameReservationLifetime)) // Extend the draft lifetime at least through the temporary reservation window.
-
-        try await draft.save(on: db) // Save reservation changes before responding so the username lock is authoritative.
-
-        return SignupUsernameCheckResponseDTO(
-            draftId: request.draftId, // Return the authoritative draft identity that now owns the username reservation.
-            username: normalizedUsername, // Return the accepted username value the server actually reserved.
-            normalizedUsername: normalizedUsername, // Return the canonical normalized form used for uniqueness and reservation logic.
-            isAvailable: true, // True indicates the username is now reserved for this draft.
-            nextStep: "password", // Password is the next expected step after successful username reservation.
-            reservationExpiresAt: draft.expiresAt // Return the current reservation/draft expiration so client recovery logic can stay aligned with server truth.
-        )
+        let reservationCutoff = now.addingTimeInterval(-AuthPolicy.Signup.usernameReservationLifetime)
+        let reservation = try await SignupDraft.query(on: database)
+            .filter(\.$username == username)
+            .filter(\.$expiresAt > now)
+            .filter(\.$status ~~ [.identifierVerified, .inProgress])
+            .filter(\.$lastInteractedAt >= reservationCutoff)
+            .filter(\.$id != draftID)
+            .first()
+        return reservation == nil
     }
 
     // MARK: - Username Helpers

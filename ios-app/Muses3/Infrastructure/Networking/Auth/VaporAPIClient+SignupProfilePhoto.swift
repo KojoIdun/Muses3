@@ -17,6 +17,7 @@ extension VaporAPIClient {
             method: "POST",
             body: requestBody,
             requiresAuthorization: false,
+            signupDraftID: requestBody.draftId,
             responseType: SignupProfilePhotoResponseDTO.self,
             decodingFailureReason: "Unexpected response format from /auth/signup/profile-photo."
         )

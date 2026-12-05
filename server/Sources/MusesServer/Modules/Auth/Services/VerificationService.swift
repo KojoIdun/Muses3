@@ -308,18 +308,11 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         return try await req.db.transaction { database in // Use one transaction so challenge and draft updates succeed or fail together.
 
-            let now = Date() // Capture a single current timestamp so all checks and mutations are internally consistent inside this transaction.
-
-            guard let draft = try await SignupDraft.find(draftID, on: database) else { // Load the draft first because all further verification work depends on it.
-                throw Abort(.notFound, reason: "Signup draft not found.") // Cannot verify a draft that does not exist.
-            }
+            let draft = try await SignupDraftAccess.requireActive(draftID, request: req, on: database)
+            let now = Date()
 
             guard draft.status == .awaitingIdentifierVerification else { // Only drafts waiting on identifier verification may consume a code.
                 throw Abort(.conflict, reason: "Draft is not awaiting identifier verification.") // Prevent replaying this endpoint after the flow has moved on.
-            }
-
-            guard draft.expiresAt > now else { // Expired drafts must not continue through signup.
-                throw Abort(.gone, reason: "Signup draft expired.") // Tell the client the draft is no longer usable.
             }
 
             if challengeType == .email { // Email verification path must correspond to a stored email draft.
@@ -439,9 +432,7 @@ struct VerificationService { // Stateless namespace-style service is appropriate
 
         return try await req.db.transaction { database in // Use one transaction so cleanup, insert, and draft touch updates remain atomic.
 
-            guard let draft = try await SignupDraft.find(draftID, on: database) else { // Load the draft first because resend is always draft-scoped.
-                throw Abort(.notFound, reason: "Signup draft not found.") // Missing draft means the client is trying to continue an invalid or dead flow.
-            }
+            let draft = try await SignupDraftAccess.requireActive(draftID, request: req, on: database)
 
             guard draft.status == .awaitingIdentifierVerification else { // Resend should only be legal while the draft is still waiting for identifier verification.
                 throw Abort(.conflict, reason: "Draft is not awaiting identifier verification.") // Prevent resending once the flow has already moved past this step.

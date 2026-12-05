@@ -23,6 +23,7 @@ import UIKit // Needed for UIImage used in the profile photo upload method.
 ///
 /// This protocol keeps the presenter decoupled from the concrete interactor implementation.
 protocol SignupInteracting { // Protocol boundary allows tests to inject a fake interactor and keeps presenter logic isolated.
+    func resumeSignupDraft(_ draftId: UUID) async throws -> SignupDraftResumeResponse
 
     /// Starts the signup draft on the backend.
     func startSignup(
@@ -127,5 +128,12 @@ final class SignupInteractor: SignupInteracting { // Concrete interactor for sha
     init(apiClient: any APIClient, telemetry: AuthenticationFeatureTelemetry) { // Injecting the protocol keeps the interactor testable and decoupled from concrete transport.
         self.apiClient = apiClient // Store client dependency because all backend signup calls depend on it.
         self.telemetry = telemetry
+    }
+}
+
+
+extension SignupInteractor {
+    func resumeSignupDraft(_ draftId: UUID) async throws -> SignupDraftResumeResponse {
+        try await apiClient.resumeSignupDraft(draftId)
     }
 }

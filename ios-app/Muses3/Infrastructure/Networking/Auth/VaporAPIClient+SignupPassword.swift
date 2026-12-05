@@ -42,6 +42,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             method: "POST", // Password submission mutates draft state and therefore must be POST.
             body: requestBody, // Encode the signup-password DTO as the outbound JSON body.
             requiresAuthorization: false, // Signup password submission happens before authenticated session establishment.
+            signupDraftID: requestBody.draftId,
             responseType: SignupPasswordResponseDTO.self, // Successful password submission returns typed next-step metadata.
             decodingFailureReason: "Unexpected response format from /auth/signup/password." // Loud failure message helps catch DTO drift quickly during development.
         )

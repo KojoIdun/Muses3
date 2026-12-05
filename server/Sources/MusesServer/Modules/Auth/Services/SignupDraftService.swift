@@ -111,7 +111,8 @@ struct SignupDraftService { // Stateless namespace-style service is appropriate 
 
         let draft = SignupDraft() // Use the model's empty initializer so this service remains resilient even if the custom initializer evolves later.
 
-        draft.draftToken = draftToken // Store the public resumable token so the client can continue the same draft across screens.
+        let usesLegacyCredential = SignupDraftAccess.allowsLegacyRequests && request.supportsDraftCredential != true
+        draft.draftToken = usesLegacyCredential ? draftToken : SignupDraftAccess.storedCredential(for: draftToken)
         draft.status = .awaitingIdentifierVerification // A new signup draft starts specifically in identifier-verification pending state.
         draft.signupMethod = normalizedMethod == "email" ? .email : .phone // Persist the chosen identifier path so later steps remain deterministic.
         draft.email = sanitizedEmail // Persist sanitized email only when provided so the draft carries the chosen identifier.
@@ -257,24 +258,7 @@ extension SignupDraftService {
         try await req.db.transaction { database in
 
             let now = Date()
-            guard let draft = try await SignupDraft.find(draftID, on: database) else {
-                throw Abort(.notFound, reason: "Signup draft not found.")
-            }
-
-            guard draft.status != .completed else {
-                throw Abort(.conflict, reason: "Signup draft is already completed.")
-            }
-
-            guard draft.status != .cancelled else {
-                throw Abort(.conflict, reason: "Signup draft is cancelled.")
-            }
-
-            guard draft.status != .expired, draft.expiresAt > now else {
-                draft.status = .expired
-                draft.lastInteractedAt = now
-                try await draft.save(on: database)
-                throw Abort(.gone, reason: "Signup draft has expired.")
-            }
+            let draft = try await SignupDraftAccess.requireActive(draftID, request: req, on: database)
 
             guard let currentStep = SignupStep.from(draft.currentStep) else {
                 throw Abort(.internalServerError, reason: "Signup draft step is invalid.")

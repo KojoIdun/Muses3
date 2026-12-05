@@ -30,38 +30,28 @@ struct SignupPasswordService { // Stateless namespace-style service is appropria
         request: SignupPasswordRequestDTO,
         req: Request
     ) async throws -> SignupPasswordResponseDTO {
+        return try await req.db.transaction { db in
+            let now = Date() // Capture current time once so draft activity timestamps remain internally consistent.
 
-        let db = req.db // Capture request-scoped database handle once so all draft work stays in one request context.
-        let now = Date() // Capture current time once so draft activity timestamps remain internally consistent.
+            let sanitizedPassword = request.password.trimmingCharacters(in: .whitespacesAndNewlines) // Trim accidental outer whitespace so copied passwords behave consistently with current product policy.
 
-        let sanitizedPassword = request.password.trimmingCharacters(in: .whitespacesAndNewlines) // Trim accidental outer whitespace so copied passwords behave consistently with current product policy.
+            try validatePassword(sanitizedPassword) // Enforce server-authoritative password rules before any hashing or persistence happens.
 
-        try validatePassword(sanitizedPassword) // Enforce server-authoritative password rules before any hashing or persistence happens.
+            let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: db)
 
-        guard let draft = try await SignupDraft.find(request.draftId, on: db) else { // Password attachment is draft-bound, so the draft must exist.
-            throw Abort(.notFound, reason: "Signup draft not found.") // Not found reflects a missing or invalid draft reference cleanly.
+            let passwordHash = try Bcrypt.hash(sanitizedPassword) // Hash password before persistence so plaintext secrets never reach the database.
+
+            draft.passwordHash = passwordHash // Persist only the password hash so later account promotion can use server-authoritative credentials safely.
+            draft.currentStep = "display_name" // Advance the draft because password step is now complete.
+            draft.lastInteractedAt = now // Refresh activity timestamp so the draft remains active after successful password submission.
+
+            try await draft.save(on: db) // Save all changes before returning success so next-step progression is authoritative.
+
+            return SignupPasswordResponseDTO(
+                draftId: request.draftId, // Return the same authoritative draft identity the client is already carrying.
+                nextStep: "display_name" // Tell the client the next expected step after successful password submission.
+            )
         }
-
-        guard draft.status != .expired else { // Expired drafts must not continue accepting password input.
-            throw Abort(.gone, reason: "Signup draft has expired.") // Gone accurately reflects a once-valid resource that is no longer usable.
-        }
-
-        guard draft.status != .completed else { // Completed drafts should not re-enter the password step.
-            throw Abort(.conflict, reason: "Signup draft is already completed.") // Conflict prevents mutating a finished draft improperly.
-        }
-
-        let passwordHash = try Bcrypt.hash(sanitizedPassword) // Hash password before persistence so plaintext secrets never reach the database.
-
-        draft.passwordHash = passwordHash // Persist only the password hash so later account promotion can use server-authoritative credentials safely.
-        draft.currentStep = "display_name" // Advance the draft because password step is now complete.
-        draft.lastInteractedAt = now // Refresh activity timestamp so the draft remains active after successful password submission.
-
-        try await draft.save(on: db) // Save all changes before returning success so next-step progression is authoritative.
-
-        return SignupPasswordResponseDTO(
-            draftId: request.draftId, // Return the same authoritative draft identity the client is already carrying.
-            nextStep: "display_name" // Tell the client the next expected step after successful password submission.
-        )
     }
 
     // MARK: - Password Validation

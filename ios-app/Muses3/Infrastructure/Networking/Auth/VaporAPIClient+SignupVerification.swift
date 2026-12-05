@@ -49,6 +49,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             method: "POST", // Verification mutates signup draft state and therefore must be POST.
             body: requestBody, // Encode the signup-verification DTO as the outbound JSON body.
             requiresAuthorization: false, // Signup verification happens before authenticated session establishment.
+            signupDraftID: requestBody.draftId,
             responseType: SignupVerifyCodeResponseDTO.self, // Successful verification returns typed next-step metadata.
             decodingFailureReason: "Unexpected response format from /auth/signup/verify." // Loud failure message helps catch DTO drift quickly during development.
         )
@@ -74,6 +75,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             method: "POST", // Resend creates a fresh challenge and therefore must be POST.
             body: requestBody, // Encode the signup-resend DTO as the outbound JSON body.
             requiresAuthorization: false, // Signup resend happens before authenticated session establishment.
+            signupDraftID: requestBody.draftId,
             responseType: SignupResendCodeResponseDTO.self, // Successful resend returns typed cooldown and state metadata.
             decodingFailureReason: "Unexpected response format from /auth/signup/resend." // Loud failure message helps catch DTO drift quickly during development.
         )
@@ -88,6 +90,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             method: "POST",
             body: request,
             requiresAuthorization: false,
+            signupDraftID: request.draftId,
             responseType: SignupBackResponseDTO.self,
             decodingFailureReason: "Unexpected response format from /auth/signup/back."
         )

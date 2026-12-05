@@ -268,14 +268,91 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
         telemetry.presenterUserVisibleErrorShown(flow: "signup", screen: resolvedScreen, reason: reason, metadata: signupPresenterMetadata(screen: resolvedScreen, step: step, draftID: draftID, extra: extra))
     }
 
-    func enforceDraftExpiryIfNeeded() { // Called when signup flow becomes active so expired drafts force a deterministic restart.
-        guard let expiresAt = flow.draftExpiresAt else { return }
-        guard Date() >= expiresAt else { return }
+    @Published var recoveryMessage: String?
+    @Published var canRetryRecovery = false
+    @Published var isRestoringDraft = false
 
-        stopVerificationTimingCountdown(clearBackendDeadlines: true) // Expired drafts invalidate any active OTP timing, so countdown work must stop before the flow resets.
-        flow.cancel()
-        errorMessage = "Your signup draft expired. Please restart signup."
-        trackSignupUserVisibleError("draft_expired", screen: "flow", extra: ["expired_at": ISO8601DateFormatter().string(from: expiresAt)])
+    func openSignup() async {
+        guard !isRestoringDraft else { return }
+        do {
+            if try SignupDraftCheckpoint.read() == nil {
+                router.push(.signupBirthday)
+            } else {
+                await restoreSignupDraft()
+            }
+        } catch {
+            showRecoveryRetry()
+        }
+    }
+
+    func restoreSignupDraft() async {
+        guard case .landing = router.root,
+              router.path.isEmpty || router.path.last == .signupBirthday,
+              !isRestoringDraft, !isLoading, !isResendingCode else { return }
+        let originalPath = router.path
+        let originalDraftID = flow.draftId
+        let originalStep = flow.step
+
+        isRestoringDraft = true
+        defer { isRestoringDraft = false }
+        do {
+            guard let checkpoint = try SignupDraftCheckpoint.read() else { return }
+            let result = try await interactor.resumeSignupDraft(checkpoint.draftId)
+            guard !Task.isCancelled,
+                  case .landing = router.root, router.path == originalPath,
+                  flow.draftId == originalDraftID, flow.step == originalStep,
+                  try SignupDraftCheckpoint.read() == checkpoint else { return }
+
+            switch result.outcome {
+            case .active:
+                guard let step = result.currentStep, let expiry = result.expiresAt else {
+                    showRecoveryRetry()
+                    return
+                }
+                flow.draftId = checkpoint.draftId
+                flow.draftToken = checkpoint.credential
+                flow.draftExpiresAt = expiry
+                flow.method = result.method
+                flow.verificationMethod = result.method
+                if originalDraftID == nil {
+                    flow.birthday = result.birthday
+                    flow.email = result.method == "email" ? result.destination : nil
+                    flow.phone = result.method == "phone" ? result.destination : nil
+                    usernameInput = result.username ?? ""
+                    displayNameInput = result.displayName ?? ""
+                    flow.displayName = result.displayName
+                }
+                flow.verificationChallengeExpiresAt = result.verificationExpiresAt
+                flow.verificationResendAvailableAt = result.resendAvailableAt
+                moveToStep(named: step)
+                if flow.step == .verifyIdentifier { startVerificationTimingCountdown() }
+                if originalPath.isEmpty { router.push(.signupBirthday) }
+            case .completed:
+                try leaveUnavailableDraft(checkpoint, message: "Your account was created. Sign in to continue.")
+                router.push(.login)
+            case .expired, .cancelled, .missing:
+                let message = result.outcome == .expired
+                    ? "Your signup expired. Please start again."
+                    : "This signup is no longer available. Please start again."
+                try leaveUnavailableDraft(checkpoint, message: message)
+            }
+        } catch {
+            guard !Task.isCancelled, case .landing = router.root, router.path == originalPath else { return }
+            showRecoveryRetry()
+        }
+    }
+
+    private func showRecoveryRetry() {
+        canRetryRecovery = true
+        recoveryMessage = "We couldn’t check your saved signup. Please try again."
+    }
+
+    private func leaveUnavailableDraft(_ checkpoint: SignupDraftCheckpoint, message: String) throws {
+        try SignupDraftCheckpoint.clear(draftId: checkpoint.draftId)
+        resetForFreshSignupStart()
+        router.setRoot(.landing)
+        canRetryRecovery = false
+        recoveryMessage = message
     }
 
     func onTapSignupBack() async { // Handles header back action using server-authoritative rollback when a draft already exists.
@@ -312,6 +389,7 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
                 usernameInput = ""
                 usernameStatus = .idle
             case .identifier:
+                try SignupDraftCheckpoint.clear(draftId: draftId)
                 verificationCodeInput = ""
                 flow.verificationMethod = flow.method
                 flow.draftId = nil
@@ -423,6 +501,7 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
         verificationExpiresRemaining = nil
         errorMessage = nil
 
+        if let draftId = flow.draftId { try? SignupDraftCheckpoint.clear(draftId: draftId) }
         flow.cancel() // Clears draft id/token, submitted step data, legal acceptance, and returns the flow to birthday.
     }
 

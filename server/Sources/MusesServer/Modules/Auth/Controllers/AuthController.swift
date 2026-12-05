@@ -24,6 +24,7 @@ struct AuthController: RouteCollection { // RouteCollection allows grouped route
         publicAuth.post("resend", use: resend) // POST /auth/resend sends a fresh verification code while cooldown rules are enforced in services.
         publicAuth.post("refresh", use: refreshSession) // POST /auth/refresh rotates refresh token and returns a new access token pair.
         publicAuth.post("signup", "start", use: signupStart) // POST /auth/signup/start creates a signup draft and sends the first verification code.
+        publicAuth.post("signup", "resume", use: SignupDraftResume.status)
         publicAuth.post("signup", "verify", use: signupVerify) // POST /auth/signup/verify confirms the draft-bound identifier code and advances signup.
         publicAuth.post("signup", "resend", use: signupResendCode) // POST /auth/signup/resend sends a fresh draft-bound verification code with cooldown enforcement.
         publicAuth.post("signup", "username", "check", use: signupUsernameCheck) // POST /auth/signup/username/check validates and temporarily reserves a username for the active signup draft.

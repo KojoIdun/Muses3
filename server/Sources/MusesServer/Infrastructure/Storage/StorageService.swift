@@ -49,7 +49,7 @@ protocol StorageService: Sendable {
     func resolveURL(for key: String?, logger: Logger) async throws -> String?
 
     /// Deletes a stored object. Errors are non-fatal (logged only).
-    func deleteObject(key: String, logger: Logger) async
+    func deleteObject(key: String) async throws
 
     /// Shuts down any long-lived resources (connection pools, event loops).
     /// Called during app shutdown by S3StorageLifecycle.

@@ -75,19 +75,6 @@ struct MediaService {
                 throw Abort(.badRequest, reason: "draftId is required for profile-photo uploads.")
             }
 
-            // Validate the draft exists and is in a state that can accept a profile photo.
-            guard let draft = try await SignupDraft.find(draftId, on: req.db) else {
-                throw Abort(.notFound, reason: "Signup draft not found.")
-            }
-
-            guard draft.status != .expired else {
-                throw Abort(.gone, reason: "Signup draft has expired.")
-            }
-
-            guard draft.status != .completed else {
-                throw Abort(.conflict, reason: "Signup draft is already completed.")
-            }
-
             // Key includes the draftId so SignupProfilePhotoService can verify ownership later.
             storageKey = MediaKeyBuilder.profilePhotoKey(draftId: draftId, contentType: mediaContentType)
         }
@@ -106,6 +93,14 @@ struct MediaService {
         )
 
         let expiresAt = Date().addingTimeInterval(Double(AppConfig.Storage.presignedUploadTTLSeconds))
+
+        if let draftId = request.draftId {
+            try await req.db.transaction { database in
+                _ = try await SignupDraftAccess.requireActive(draftId, request: req, on: database)
+                try await SignupDraftUpload(draftID: draftId, objectKey: storageKey, deleteAfter: expiresAt)
+                    .create(on: database)
+            }
+        }
 
         req.logger.info("Presigned upload URL generated", metadata: [
             "purpose":      .string(purpose.rawValue),
