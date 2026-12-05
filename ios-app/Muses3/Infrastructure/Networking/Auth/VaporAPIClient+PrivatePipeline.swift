@@ -19,7 +19,7 @@ extension VaporAPIClient {
     ) async throws -> ResponseBody {
         let requestContext = RequestTelemetryContext(featureArea: featureArea, endpointName: endpointName(from: pathComponents), retryCount: retryCount)
         let request = try makeRequest(pathComponents: pathComponents, method: method, body: body, requiresAuthorization: requiresAuthorization, signupDraftID: signupDraftID, telemetryContext: requestContext)
-        let data = try await perform(request, telemetryContext: requestContext)
+        let data = try await perform(request, telemetryContext: requestContext, signupDraftID: signupDraftID)
         do {
             return try decoder.decode(ResponseBody.self, from: data)
         } catch {
@@ -97,7 +97,8 @@ extension VaporAPIClient {
     private func perform(
         _ request: URLRequest,
         telemetryContext: RequestTelemetryContext,
-        isRetry: Bool = false
+        isRetry: Bool = false,
+        signupDraftID: UUID? = nil
     ) async throws -> Data {
         if !isRetry {
             await telemetry.track(ObservabilityCatalog.Network.requestStarted, type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "started", durationMs: 0), outcome: "started")
@@ -106,6 +107,11 @@ extension VaporAPIClient {
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIClientError.transport(reason: "Invalid server response.").asAppError(correlation: telemetryContext.correlation)
+            }
+            if let signupDraftID, [404, 409, 410].contains(httpResponse.statusCode),
+               let value = httpResponse.value(forHTTPHeaderField: "X-Signup-Draft-Outcome"),
+               let outcome = SignupDraftResumeResponse.Outcome(rawValue: value) {
+                onSignupDraftUnavailable?(signupDraftID, outcome)
             }
             let resultStatus: String
             switch httpResponse.statusCode {

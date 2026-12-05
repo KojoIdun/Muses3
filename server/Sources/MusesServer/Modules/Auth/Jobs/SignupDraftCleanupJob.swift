@@ -1,4 +1,5 @@
 import Fluent
+import SQLKit
 import Vapor
 
 enum SignupDraftCleanupJob {
@@ -35,7 +36,7 @@ enum SignupDraftCleanupJob {
                 guard eligible else { return false }
 
                 if let key = draft.profilePhotoUploadKey,
-                   MediaKeyBuilder.isValidProfilePhotoKey(key, draftId: id),
+                   MediaKeyBuilder.isValidProfilePhotoKey(key: key, draftId: id),
                    try await SignupDraftUpload.query(on: transaction).filter(\.$objectKey == key).first() == nil {
                     // Drafts created before upload tracking may still hold an attached upload key.
                     try await SignupDraftUpload(draftID: id, objectKey: key, deleteAfter: now)
@@ -53,18 +54,22 @@ enum SignupDraftCleanupJob {
     }
 
     private static func removeAbandonedUploads(on app: Application, now: Date) async throws {
-        guard let storage = app.storageService else { return }
-        let uploads = try await SignupDraftUpload.query(on: app.db)
-            .join(SignupDraft.self, on: \SignupDraftUpload.$draftID == \SignupDraft.$id, method: .left)
-            .filter(SignupDraft.self, \.$id, .equal, nil)
-            .filter(\.$deleteAfter <= now)
-            .sort(\.$deleteAfter)
-            .limit(batchSize)
-            .all()
+        guard let storage = app.storageService, let sql = app.db as? any SQLDatabase else { return }
+        let rows = try await sql.raw("""
+            SELECT uploads.id
+            FROM signup_draft_uploads AS uploads
+            LEFT JOIN signup_drafts AS drafts ON drafts.id = uploads.draft_id
+            WHERE drafts.id IS NULL AND uploads.delete_after <= \(bind: now)
+            ORDER BY uploads.delete_after
+            LIMIT \(bind: batchSize)
+            """).all()
+        let ids = try rows.map { try $0.decode(column: "id", as: UUID.self) }
+        guard !ids.isEmpty else { return }
+        let uploads = try await SignupDraftUpload.query(on: app.db).filter(\.$id ~~ ids).all()
 
         for upload in uploads {
             do {
-                let hasOwner = try await User.query(on: app.db).filter(\.$profilePhotoKey == upload.objectKey).first() != nil
+                let hasOwner = try await User.query(on: app.db).filter(\.$profilePhotoKey == upload.objectKey).count() > 0
                 if !hasOwner {
                     try await storage.deleteObject(key: upload.objectKey)
                 }

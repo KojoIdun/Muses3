@@ -4,6 +4,29 @@ import Vapor
 
 enum SignupDraftAccess {
     static let credentialHeader = "X-Signup-Draft-Token"
+    static let outcomeHeader = "X-Signup-Draft-Outcome"
+
+    enum Unavailable: String, AbortError {
+        case missing, expired, cancelled, completed
+
+        var status: HTTPResponseStatus {
+            switch self {
+            case .missing: .notFound
+            case .expired, .cancelled: .gone
+            case .completed: .conflict
+            }
+        }
+
+        var reason: String {
+            switch self {
+            case .missing: "Signup draft not found."
+            case .expired: "Signup draft has expired."
+            case .cancelled: "Signup draft was cancelled."
+            case .completed: "Signup draft is already completed."
+            }
+        }
+    }
+
     private static let hashPrefix = "sha256:"
 
     static var allowsLegacyRequests: Bool {
@@ -28,14 +51,14 @@ enum SignupDraftAccess {
         lock: Bool = true
     ) async throws -> SignupDraft {
         guard let draft = try await load(id, on: database, lock: lock) else {
-            throw Abort(.notFound, reason: "Signup draft not found.")
+            throw Unavailable.missing
         }
         try authorize(draft, request: request)
         guard draft.status != .completed else {
-            throw Abort(.conflict, reason: "Signup draft is already completed.")
+            throw Unavailable.completed
         }
         guard isActive(draft, at: Date()) else {
-            throw Abort(.gone, reason: "Signup draft is no longer available.")
+            throw draft.status == .cancelled ? Unavailable.cancelled : Unavailable.expired
         }
         return draft
     }
@@ -46,7 +69,7 @@ enum SignupDraftAccess {
             return
         }
         guard matches(supplied, draft: draft) else {
-            throw Abort(.notFound, reason: "Signup draft not found.")
+            throw Unavailable.missing
         }
     }
 

@@ -70,6 +70,9 @@ struct ErrorMiddleware: AsyncMiddleware {
             try response.content.encode(apiEnvelope)
             response.headers.replaceOrAdd(name: "X-Request-ID", value: envelope.requestID)
             response.headers.replaceOrAdd(name: "X-Trace-ID", value: envelope.traceID)
+            if let outcome = error as? SignupDraftAccess.Unavailable {
+                response.headers.replaceOrAdd(name: SignupDraftAccess.outcomeHeader, value: outcome.rawValue)
+            }
             return response
         }
     }

@@ -38,6 +38,10 @@ struct SignupPasswordService { // Stateless namespace-style service is appropria
             try validatePassword(sanitizedPassword) // Enforce server-authoritative password rules before any hashing or persistence happens.
 
             let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: db)
+            guard let step = SignupStep.from(draft.currentStep), step.hasReached(.password),
+                  draft.emailVerified || draft.phoneVerified else {
+                throw Abort(.conflict, reason: "Draft is not ready to set a password.")
+            }
 
             let passwordHash = try Bcrypt.hash(sanitizedPassword) // Hash password before persistence so plaintext secrets never reach the database.
 

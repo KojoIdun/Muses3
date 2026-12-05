@@ -45,6 +45,7 @@ final class VaporAPIClient: APIClient { // Concrete implementation of the app's 
      let telemetry: InfrastructureTelemetry // Shared infrastructure telemetry lets every request emit normalized observability events.
      let onAuthorizationFailure: @Sendable (String) async -> Bool
      let authorizationRecoveryGate = AuthorizationRecoveryGate()
+     var onSignupDraftUnavailable: (@MainActor (UUID, SignupDraftResumeResponse.Outcome) -> Void)?
 
     // MARK: - Constants
 

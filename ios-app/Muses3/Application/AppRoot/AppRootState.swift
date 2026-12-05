@@ -119,12 +119,16 @@ public final class AppRootState: ObservableObject { // Final prevents subclass-s
         self.authTokenStore = authTokenStore // Retain shared token store for app lifetime reuse.
         self.authAPIClient = sharedAuthAPIClient // Retain shared auth API client for app lifetime reuse.
         self.profileAPIClient = sharedAuthAPIClient // VaporAPIClient conforms to both APIClient and ProfileAPIClient.
-        self.signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
+        let signupModule = SignupAssembly.makeModule( // Build and retain the signup module once so presenter/flow state survive root redraws.
             router: router,
             apiClient: sharedAuthAPIClient,
             sessionManager: sessionManager,
             telemetry: infrastructureTelemetry
         )
+        self.signupModule = signupModule
+        sharedAuthAPIClient.onSignupDraftUnavailable = { [weak presenter = signupModule.presenter] id, outcome in
+            presenter?.handleUnavailableDraft(id, outcome: outcome)
+        }
 
         self.pushNotificationService = PushNotificationService(apiClient: sharedAuthAPIClient)
         self.networkReachabilityService = NetworkReachabilityService()

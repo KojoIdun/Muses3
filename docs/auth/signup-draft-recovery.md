@@ -14,7 +14,7 @@ Signup drafts have their own lifecycle. The 15-minute signed-in foreground thres
 - [x] Enforce the draft deadline independently of the username reservation.
 - [x] Use one server lifecycle and authorization contract for resume, continuation, finalization, and media.
 - [x] Restore the last server-confirmed step on foreground or launch using a dedicated Keychain credential.
-- [x] Return drafts the resume endpoint reports as expired, cancelled, or missing to Landing. Keep progress during a temporary failure.
+- [x] Return drafts the server reports as expired, cancelled, or missing to Landing, including during a signup submission. Keep progress during a temporary failure.
 - [x] Send completed drafts to sign-in after a lost completion response.
 - [x] Schedule bounded database cleanup. Preserve completed account data and retry cleanup of abandoned media.
 
@@ -29,9 +29,16 @@ Pre-draft inputs remain in memory. Once a draft exists, the server owns saved pr
 
 ## Release checks
 
+The edited Swift files passed syntax parsing. The focused server cases passed on SQLite and on a disposable PostgreSQL instance.
+
 - [x] Verify the updated Swift DTO still decodes the existing resend payload.
+- [x] Verify on SQLite and PostgreSQL that a draft with an expired code still resumes at Guidelines, mismatched credentials reveal no draft state, expired submission returns a terminal outcome, and completed status is recognized.
+- [x] Verify on SQLite and PostgreSQL that cleanup removes eligible drafts and their challenge and reservation rows, and removes abandoned uploads while retaining an active upload and a committed photo.
 - [ ] Verify on an iOS simulator or device that a resent code can expire while Guidelines remains open.
 - [ ] Exercise foreground and relaunch with an active draft, expired draft, offline response, and unavailable Keychain.
 - [ ] Confirm a lost completion response leads to sign-in with exactly one account.
-- [ ] Exercise cleanup against active, expired, cancelled, and completed drafts, including concurrent finalization.
+- [ ] Verify cancellation cleanup and concurrent finalization against PostgreSQL in the release environment.
 - [ ] Verify the deployed scheduler runs and preserves account-owned uploads.
+
+
+The focused Linux run used a scratch package because the existing server test target has duplicate test filenames. The scratch build also adapted the existing BlueSSLService OpenSSL call and isolated unrelated Linux compatibility issues in the Redis socket and field-encryption cache. Those adaptations are outside this branch.

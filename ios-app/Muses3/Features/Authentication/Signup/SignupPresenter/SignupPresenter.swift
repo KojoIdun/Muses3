@@ -273,7 +273,7 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
     @Published var isRestoringDraft = false
 
     func openSignup() async {
-        guard !isRestoringDraft else { return }
+        guard case .landing = router.root, router.path.isEmpty, !isRestoringDraft else { return }
         do {
             if try SignupDraftCheckpoint.read() == nil {
                 router.push(.signupBirthday)
@@ -327,18 +327,39 @@ final class SignupPresenter: BasePresenter { // Concrete presenter for the signu
                 moveToStep(named: step)
                 if flow.step == .verifyIdentifier { startVerificationTimingCountdown() }
                 if originalPath.isEmpty { router.push(.signupBirthday) }
-            case .completed:
-                try leaveUnavailableDraft(checkpoint, message: "Your account was created. Sign in to continue.")
-                router.push(.login)
-            case .expired, .cancelled, .missing:
-                let message = result.outcome == .expired
-                    ? "Your signup expired. Please start again."
-                    : "This signup is no longer available. Please start again."
-                try leaveUnavailableDraft(checkpoint, message: message)
+            case .completed, .expired, .cancelled, .missing:
+                try finishDraftRecovery(checkpoint, outcome: result.outcome)
             }
         } catch {
             guard !Task.isCancelled, case .landing = router.root, router.path == originalPath else { return }
             showRecoveryRetry()
+        }
+    }
+
+    func handleUnavailableDraft(_ id: UUID, outcome: SignupDraftResumeResponse.Outcome) {
+        guard case .landing = router.root, router.path.last == .signupBirthday, flow.draftId == id else { return }
+        do {
+            guard let checkpoint = try SignupDraftCheckpoint.read(), checkpoint.draftId == id else { return }
+            try finishDraftRecovery(checkpoint, outcome: outcome)
+        } catch {
+            showRecoveryRetry()
+        }
+    }
+
+    private func finishDraftRecovery(
+        _ checkpoint: SignupDraftCheckpoint, outcome: SignupDraftResumeResponse.Outcome
+    ) throws {
+        switch outcome {
+        case .active:
+            break
+        case .completed:
+            try leaveUnavailableDraft(checkpoint, message: "Your account was created. Sign in to continue.")
+            router.push(.login)
+        case .expired, .cancelled, .missing:
+            let message = outcome == .expired
+                ? "Your signup expired. Please start again."
+                : "This signup is no longer available. Please start again."
+            try leaveUnavailableDraft(checkpoint, message: message)
         }
     }
 

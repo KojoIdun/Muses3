@@ -34,6 +34,15 @@ final class SignupDraftRecoveryTests: XCTestCase {
             draft.expiresAt = now.addingTimeInterval(-1)
             try await draft.save(on: app.db)
             try await assertResume(app, id: id, credential: "resume-token", outcome: "expired")
+            try await app.test(.POST, "/auth/signup/guidelines/accept", beforeRequest: { request in
+                request.headers.replaceOrAdd(name: SignupDraftAccess.credentialHeader, value: "resume-token")
+                try request.content.encode(SignupGuidelinesAcceptRequestDTO(
+                    draftId: id, hasAcceptedTCPP: true, guidelinesVersion: "v1"
+                ))
+            }, afterResponse: { response async in
+                XCTAssertEqual(response.status, .gone)
+                XCTAssertEqual(response.headers.first(name: SignupDraftAccess.outcomeHeader), "expired")
+            })
 
             draft.status = .completed
             try await draft.save(on: app.db)
@@ -77,6 +86,9 @@ final class SignupDraftRecoveryTests: XCTestCase {
                 resendAfter: now,
                 expiresAt: now
             ).create(on: app.db)
+            try await UsernameReservation(
+                signupDraftID: expired.requireID(), username: "reserved", usernameNormalized: "reserved", expiresAt: now
+            ).create(on: app.db)
 
             let deleted = try await SignupDraftCleanupJob.run(on: app, now: now)
             XCTAssertEqual(deleted, 2)
@@ -84,6 +96,8 @@ final class SignupDraftRecoveryTests: XCTestCase {
             XCTAssertEqual(Set(retained.map(\.draftToken)), ["active", "completed"])
             let challenges = try await SignupVerificationChallenge.query(on: app.db).count()
             XCTAssertEqual(challenges, 0)
+            let reservations = try await UsernameReservation.query(on: app.db).count()
+            XCTAssertEqual(reservations, 0)
             let deletedAgain = try await SignupDraftCleanupJob.run(on: app, now: now)
             XCTAssertEqual(deletedAgain, 0)
         } catch {
@@ -93,18 +107,67 @@ final class SignupDraftRecoveryTests: XCTestCase {
         try await app.asyncShutdown()
     }
 
+    func testCleanupRemovesAbandonedUploadAndKeepsCommittedPhoto() async throws {
+        let app = try await makeApp()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = LocalStorageService(uploadsDirectory: directory.path, baseURL: "http://localhost")
+        app.storageService = storage
+        do {
+            let now = Date()
+            let draftID = UUID()
+            let abandoned = MediaKeyBuilder.profilePhotoKey(draftId: draftID, contentType: .jpeg)
+            let committed = MediaKeyBuilder.profilePhotoKey(draftId: draftID, contentType: .jpeg)
+            let activeID = UUID()
+            let pending = MediaKeyBuilder.profilePhotoKey(draftId: activeID, contentType: .jpeg)
+            try await SignupDraft(
+                id: activeID, draftToken: "active", currentStep: "profile_photo",
+                lastInteractedAt: now, expiresAt: now.addingTimeInterval(3600)
+            ).create(on: app.db)
+            try await PhotoOwnerFixture(key: committed).create(on: app.db)
+            for (id, key) in [(draftID, abandoned), (draftID, committed), (activeID, pending)] {
+                try storage.storeData(Data([1]), forKey: key)
+                try await SignupDraftUpload(draftID: id, objectKey: key, deleteAfter: now)
+                    .create(on: app.db)
+            }
+
+            _ = try await SignupDraftCleanupJob.run(on: app, now: now)
+            let queued = try await SignupDraftUpload.query(on: app.db).all()
+            XCTAssertEqual(queued.map(\.objectKey), [pending])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(abandoned).path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent(committed).path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent(pending).path))
+        } catch {
+            try await app.asyncShutdown()
+            throw error
+        }
+        try await app.asyncShutdown()
+    }
+
+    private final class PhotoOwnerFixture: Model, @unchecked Sendable {
+        static let schema = User.schema
+        @ID(key: .id) var id: UUID?
+        @Field(key: "profile_photo_key") var key: String
+
+        init() {}
+        init(key: String) { self.key = key }
+    }
+
     private func makeApp() async throws -> Application {
         let app = try await Application.make(.testing)
         do {
             app.databases.use(.sqlite(.memory), as: .sqlite)
             app.migrations.add(CreateSignupDraft())
+            app.migrations.add(AddFashionInterestsToSignupDraftAndUser())
             app.migrations.add(AddTermsPrivacyAcceptanceToSignupDraftAndUser())
             app.migrations.add(CreateSignupVerificationChallenge())
+            app.migrations.add(CreateUsernameReservation())
             app.migrations.add(CreateSignupDraftUpload())
             // The acceptance migration also updates the users table.
-            try await app.db.schema(User.schema).id().create()
+            try await app.db.schema(User.schema).id().field("profile_photo_key", .string).create()
             try await app.autoMigrate()
-            app.post("resume-signup", use: SignupDraftResume.status)
+            app.middleware.use(ErrorMiddleware())
+            try app.register(collection: AuthController())
             return app
         } catch {
             try await app.asyncShutdown()
@@ -115,7 +178,7 @@ final class SignupDraftRecoveryTests: XCTestCase {
     private func assertResume(
         _ app: Application, id: UUID, credential: String, outcome: String, step: String? = nil
     ) async throws {
-        try await app.testing().test(.POST, "/resume-signup", beforeRequest: { request in
+        try await app.test(.POST, "/auth/signup/resume", beforeRequest: { request in
             request.headers.replaceOrAdd(name: SignupDraftAccess.credentialHeader, value: credential)
             try request.content.encode(SignupDraftResumeRequest(draftId: id))
         }, afterResponse: { response async throws in
