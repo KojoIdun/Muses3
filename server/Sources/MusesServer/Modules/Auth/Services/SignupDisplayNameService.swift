@@ -31,46 +31,36 @@ struct SignupDisplayNameService { // Stateless namespace-style service is approp
         request: SignupDisplayNameRequestDTO, // Typed DTO decoded by the controller so boundary input is explicit and testable.
         req: Request // Request is needed for request-scoped database access.
     ) async throws -> SignupDisplayNameResponseDTO { // Returns the accepted display name and next-step metadata for the client.
+        return try await req.db.transaction { db in
+            let now = Date() // Capture current time once so draft activity timestamps remain internally consistent.
 
-        let db = req.db // Capture the request-scoped database handle once so all persistence work stays in one request context.
-        let now = Date() // Capture current time once so draft activity timestamps remain internally consistent.
+            let sanitizedDisplayName = sanitizeDisplayName(request.displayName) // Normalize untrusted boundary input once so all later checks use the same safe value.
 
-        let sanitizedDisplayName = sanitizeDisplayName(request.displayName) // Normalize untrusted boundary input once so all later checks use the same safe value.
+            try validateDisplayName(sanitizedDisplayName) // Enforce server-authoritative display-name rules before any persistence happens.
 
-        try validateDisplayName(sanitizedDisplayName) // Enforce server-authoritative display-name rules before any persistence happens.
+            let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: db)
 
-        guard let draft = try await SignupDraft.find(request.draftId, on: db) else { // Display-name attachment is draft-bound, so the draft must exist.
-            throw Abort(.notFound, reason: "Signup draft not found.") // Not found reflects a missing or invalid draft reference cleanly.
+            guard draft.passwordHash != nil else { // Display-name should only be accepted after password has already been attached successfully.
+                throw Abort(.conflict, reason: "Password step must be completed first.") // Conflict keeps step order deterministic and server-authoritative.
+            }
+
+            guard let current = SignupStep.from(draft.currentStep),
+            current.hasReached(.display_name) else {
+                throw Abort(.conflict, reason: "Draft is not ready for display name.")
+            }
+
+            draft.displayName = sanitizedDisplayName // Persist the accepted visible display name exactly as the server approved it.
+            draft.currentStep = "location" // Advance the draft because display-name step is now complete and location is next in the flow.
+            draft.lastInteractedAt = now // Refresh activity timestamp so the draft remains active after successful submission.
+
+            try await draft.save(on: db) // Save all changes before returning success so next-step progression is authoritative.
+
+            return SignupDisplayNameResponseDTO( // Return the accepted server truth so the client stays aligned with persistence.
+                draftId: request.draftId, // Echo the authoritative draft identity already being carried by the client.
+                displayName: sanitizedDisplayName, // Return the exact display name accepted by server validation and sanitization.
+                nextStep: "location" // Tell the client the next expected screen after successful display-name submission.
+            )
         }
-
-        guard draft.status != .expired else { // Expired drafts must not continue accepting profile data.
-            throw Abort(.gone, reason: "Signup draft has expired.") // Gone accurately reflects a once-valid resource that is no longer usable.
-        }
-
-        guard draft.status != .completed else { // Completed drafts should not re-enter the display-name step.
-            throw Abort(.conflict, reason: "Signup draft is already completed.") // Conflict prevents mutating a finished draft improperly.
-        }
-
-        guard draft.passwordHash != nil else { // Display-name should only be accepted after password has already been attached successfully.
-            throw Abort(.conflict, reason: "Password step must be completed first.") // Conflict keeps step order deterministic and server-authoritative.
-        }
-
-        guard let current = SignupStep.from(draft.currentStep), 
-        current.hasReached(.display_name) else {
-            throw Abort(.conflict, reason: "Draft is not ready for display name.")
-        }
-
-        draft.displayName = sanitizedDisplayName // Persist the accepted visible display name exactly as the server approved it.
-        draft.currentStep = "location" // Advance the draft because display-name step is now complete and location is next in the flow.
-        draft.lastInteractedAt = now // Refresh activity timestamp so the draft remains active after successful submission.
-
-        try await draft.save(on: db) // Save all changes before returning success so next-step progression is authoritative.
-
-        return SignupDisplayNameResponseDTO( // Return the accepted server truth so the client stays aligned with persistence.
-            draftId: request.draftId, // Echo the authoritative draft identity already being carried by the client.
-            displayName: sanitizedDisplayName, // Return the exact display name accepted by server validation and sanitization.
-            nextStep: "location" // Tell the client the next expected screen after successful display-name submission.
-        )
     }
 
     // MARK: - Display Name Helpers

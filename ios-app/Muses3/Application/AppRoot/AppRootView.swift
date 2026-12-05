@@ -10,10 +10,12 @@ import SwiftUI
 public struct AppRootView: View {
     @StateObject private var rootState: AppRootState
     @ObservedObject private var router: AppRouter
+    @ObservedObject private var signupPresenter: SignupPresenter
 
     public init(rootState: AppRootState) {
         _rootState = StateObject(wrappedValue: rootState)
         _router = ObservedObject(wrappedValue: rootState.router)
+        _signupPresenter = ObservedObject(wrappedValue: rootState.signupModule.presenter)
     }
 
     public var body: some View {
@@ -22,6 +24,19 @@ public struct AppRootView: View {
                 .navigationDestination(for: AppRoute.self) { route in
                     destinationView(for: route)
                 }
+        }
+        .alert("Signup", isPresented: Binding(
+            get: { signupPresenter.recoveryMessage != nil },
+            set: { if !$0 { signupPresenter.recoveryMessage = nil } }
+        )) {
+            if signupPresenter.canRetryRecovery {
+                Button("Try again") { Task { await signupPresenter.restoreSignupDraft() } }
+                Button("Dismiss", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: {
+            Text(signupPresenter.recoveryMessage ?? "")
         }
     }
 
@@ -52,7 +67,7 @@ public struct AppRootView: View {
         case .landing:
             trackedScreen("landing") {
                 LandingView(
-                    onTapGetStarted: { router.push(.signupBirthday) },
+                    onTapGetStarted: { Task { await signupPresenter.openSignup() } },
                     onTapLogin: { router.push(.login) }
                 )
             }

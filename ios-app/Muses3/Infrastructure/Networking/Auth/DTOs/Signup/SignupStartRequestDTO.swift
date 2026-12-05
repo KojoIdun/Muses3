@@ -31,4 +31,6 @@ struct SignupStartRequestDTO: Codable, Sendable { // Codable is required for JSO
 
     /// Phone when the chosen method is phone.
     let phone: String?
+
+    var supportsDraftCredential = true
 }

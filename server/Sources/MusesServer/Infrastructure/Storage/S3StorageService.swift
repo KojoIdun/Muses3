@@ -175,24 +175,9 @@ final class S3StorageService: StorageService {
         return presignedURL.absoluteString
     }
 
-    /// Deletes an object from S3.
-    ///
-    /// Used by future cleanup flows (e.g. user deletion, profile photo replacement).
-    /// Errors are logged but not rethrown — a failed delete should not block the
-    /// operation that triggered it (e.g. account deletion should still succeed).
-    ///
-    /// - Parameters:
-    ///   - key:    Full S3 object key.
-    ///   - logger: Request-scoped logger.
-    func deleteObject(key: String, logger: Logger) async {
-        do {
-            _ = try await s3.deleteObject(.init(bucket: bucket, key: key))
-        } catch {
-            logger.warning("S3 object deletion failed", metadata: [
-                "key": .string(key),
-                "error": .string(error.localizedDescription)
-            ])
-        }
+    /// Removes an object and reports storage failures to the caller.
+    func deleteObject(key: String) async throws {
+        _ = try await s3.deleteObject(.init(bucket: bucket, key: key))
     }
 
     /// Shuts down the underlying AWSClient HTTP connection pool.

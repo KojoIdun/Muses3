@@ -11,14 +11,15 @@ extension VaporAPIClient {
         method: String,
         body: RequestBody,
         requiresAuthorization: Bool,
+        signupDraftID: UUID? = nil,
         responseType: ResponseBody.Type,
         decodingFailureReason: String,
         featureArea: FeatureArea = .authentication,
         retryCount: Int = 0
     ) async throws -> ResponseBody {
         let requestContext = RequestTelemetryContext(featureArea: featureArea, endpointName: endpointName(from: pathComponents), retryCount: retryCount)
-        let request = try makeRequest(pathComponents: pathComponents, method: method, body: body, requiresAuthorization: requiresAuthorization, telemetryContext: requestContext)
-        let data = try await perform(request, telemetryContext: requestContext)
+        let request = try makeRequest(pathComponents: pathComponents, method: method, body: body, requiresAuthorization: requiresAuthorization, signupDraftID: signupDraftID, telemetryContext: requestContext)
+        let data = try await perform(request, telemetryContext: requestContext, signupDraftID: signupDraftID)
         do {
             return try decoder.decode(ResponseBody.self, from: data)
         } catch {
@@ -46,6 +47,7 @@ extension VaporAPIClient {
         method: String,
         body: RequestBody,
         requiresAuthorization: Bool,
+        signupDraftID: UUID? = nil,
         telemetryContext: RequestTelemetryContext
     ) throws -> URLRequest {
         let url = try buildURL(pathComponents: pathComponents)
@@ -55,6 +57,13 @@ extension VaporAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(telemetryContext.correlation.requestId, forHTTPHeaderField: "X-Request-ID")
         request.setValue(telemetryContext.correlation.traceId, forHTTPHeaderField: "X-Trace-ID")
+
+        if let signupDraftID {
+            guard let checkpoint = try SignupDraftCheckpoint.read(), checkpoint.draftId == signupDraftID else {
+                throw APIClientError.invalidInput(reason: "This signup draft cannot be opened.").asAppError(correlation: telemetryContext.correlation)
+            }
+            request.setValue(checkpoint.credential, forHTTPHeaderField: "X-Signup-Draft-Token")
+        }
 
         if requiresAuthorization {
             if let token = tokenStore.read(), token.isEmpty == false {
@@ -88,7 +97,8 @@ extension VaporAPIClient {
     private func perform(
         _ request: URLRequest,
         telemetryContext: RequestTelemetryContext,
-        isRetry: Bool = false
+        isRetry: Bool = false,
+        signupDraftID: UUID? = nil
     ) async throws -> Data {
         if !isRetry {
             await telemetry.track(ObservabilityCatalog.Network.requestStarted, type: .performance, featureArea: telemetryContext.featureArea, correlation: telemetryContext.correlation, metadata: telemetryContext.metadata(resultStatus: "started", durationMs: 0), outcome: "started")
@@ -97,6 +107,11 @@ extension VaporAPIClient {
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIClientError.transport(reason: "Invalid server response.").asAppError(correlation: telemetryContext.correlation)
+            }
+            if let signupDraftID, [404, 409, 410].contains(httpResponse.statusCode),
+               let value = httpResponse.value(forHTTPHeaderField: "X-Signup-Draft-Outcome"),
+               let outcome = SignupDraftResumeResponse.Outcome(rawValue: value) {
+                onSignupDraftUnavailable?(signupDraftID, outcome)
             }
             let resultStatus: String
             switch httpResponse.statusCode {
@@ -108,7 +123,7 @@ extension VaporAPIClient {
                 throw APIClientError.invalidInput(reason: decodeServerReason(from: data) ?? "Request could not be completed.").asAppError(correlation: telemetryContext.correlation)
             case 401:
                 let reason = decodeServerReason(from: data) ?? "Unauthorized."
-                if !isRetry {
+                if !isRetry, request.value(forHTTPHeaderField: "Authorization") != nil {
                     let recovered = await handleAuthorizationFailure(reason: reason)
                     if recovered, let freshToken = tokenStore.read(), freshToken.isEmpty == false {
                         var retryRequest = request
@@ -119,7 +134,7 @@ extension VaporAPIClient {
                 throw APIClientError.unauthorized(reason: reason).asAppError(correlation: telemetryContext.correlation)
             case 403:
                 let reason = decodeServerReason(from: data) ?? "Access denied."
-                if !isRetry {
+                if !isRetry, request.value(forHTTPHeaderField: "Authorization") != nil {
                     let recovered = await handleAuthorizationFailure(reason: reason)
                     if recovered, let freshToken = tokenStore.read(), freshToken.isEmpty == false {
                         var retryRequest = request

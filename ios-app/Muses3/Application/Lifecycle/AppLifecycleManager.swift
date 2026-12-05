@@ -9,6 +9,7 @@ final class AppLifecycleManager {
     private let pushNotificationService: PushNotificationService
     private let versionGateService: AppVersionGateService
     private let telemetry: InfrastructureTelemetry
+    private let restoreSignup: @MainActor () async -> Void
     private var backgroundedAt: Date?
     private let backgroundRefreshThreshold: TimeInterval = 15 * 60
     // Prevents handleDidBecomeActive from racing handleAppLaunch at cold start.
@@ -23,7 +24,8 @@ final class AppLifecycleManager {
         tokenRefreshService: TokenRefreshService,
         pushNotificationService: PushNotificationService,
         versionGateService: AppVersionGateService,
-        telemetry: InfrastructureTelemetry
+        telemetry: InfrastructureTelemetry,
+        restoreSignup: @escaping @MainActor () async -> Void
     ) {
         self.sessionManager = sessionManager
         self.bootstrapService = bootstrapService
@@ -32,6 +34,7 @@ final class AppLifecycleManager {
         self.pushNotificationService = pushNotificationService
         self.versionGateService = versionGateService
         self.telemetry = telemetry
+        self.restoreSignup = restoreSignup
     }
 
     func handleAppLaunch() async {
@@ -45,6 +48,8 @@ final class AppLifecycleManager {
         await bootstrapService.bootstrapSessionState()
         if sessionManager.isAuthenticated {
             await pushNotificationService.requestAuthorizationAndRegister()
+        } else {
+            await restoreSignup()
         }
     }
 
@@ -88,6 +93,9 @@ final class AppLifecycleManager {
             await telemetry.trackSession(.restored, severity: .notice,
                 metadata: ["source": "lifecycle", "phase": "active", "trigger": "foreground"],
                 outcome: sessionManager.isAuthenticated ? "session_valid" : "session_missing")
+        }
+        if !sessionManager.isAuthenticated {
+            await restoreSignup()
         }
     }
 

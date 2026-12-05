@@ -23,6 +23,7 @@ extension VaporAPIClient { // Extend existing concrete client so call sites rema
             method: "POST",
             body: requestBody,
             requiresAuthorization: false,
+            signupDraftID: requestBody.draftId,
             responseType: SignupRoleResponseDTO.self,
             decodingFailureReason: "Unexpected response format from /auth/signup/role."
         )

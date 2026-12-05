@@ -18,6 +18,7 @@ import Foundation
 /// - feature interactors do not know transport details,
 /// - tests can inject a mock client safely.
 protocol APIClient { // Protocol boundary keeps features decoupled from concrete URLSession code.
+    func resumeSignupDraft(_ draftId: UUID) async throws -> SignupDraftResumeResponse
 
     // MARK: - Login
 

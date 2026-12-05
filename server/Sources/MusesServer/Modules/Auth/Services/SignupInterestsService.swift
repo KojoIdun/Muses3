@@ -8,48 +8,38 @@ struct SignupInterestsService {
         request: SignupInterestsRequestDTO,
         req: Request
     ) async throws -> SignupInterestsResponseDTO {
+        return try await req.db.transaction { db in
+            let now = Date()
 
-        let db = req.db
-        let now = Date()
+            let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: db)
 
-        guard let draft = try await SignupDraft.find(request.draftId, on: db) else {
-            throw Abort(.notFound, reason: "Signup draft not found.")
+            guard let current = SignupStep.from(draft.currentStep), current.hasReached(.signup_interests) else {
+                throw Abort(.conflict, reason: "Draft is not ready for interests.")
+            }
+
+            let sanitized = sanitizeInterests(request.interests)
+
+            guard sanitized.count <= AuthPolicy.Signup.maximumFashionInterests else {
+                throw Abort(.badRequest, reason: "You can select up to 10 interests.")
+            }
+
+            let encoded = try JSONEncoder().encode(sanitized)
+            guard let json = String(data: encoded, encoding: .utf8) else {
+                throw Abort(.internalServerError, reason: "Failed to store interests.")
+            }
+
+            draft.fashionInterestsJSON = json
+            draft.currentStep = SignupStep.profile_photo.rawValue
+            draft.lastInteractedAt = now
+
+            try await draft.save(on: db)
+
+            return SignupInterestsResponseDTO(
+                draftId: request.draftId,
+                interests: sanitized,
+                nextStep: SignupStep.profile_photo.rawValue
+            )
         }
-
-        guard draft.status != .expired else {
-            throw Abort(.gone, reason: "Signup draft has expired.")
-        }
-
-        guard draft.status != .completed else {
-            throw Abort(.conflict, reason: "Signup draft is already completed.")
-        }
-
-        guard let current = SignupStep.from(draft.currentStep), current.hasReached(.signup_interests) else {
-            throw Abort(.conflict, reason: "Draft is not ready for interests.")
-        }
-
-        let sanitized = sanitizeInterests(request.interests)
-
-        guard sanitized.count <= AuthPolicy.Signup.maximumFashionInterests else {
-            throw Abort(.badRequest, reason: "You can select up to 10 interests.")
-        }
-
-        let encoded = try JSONEncoder().encode(sanitized)
-        guard let json = String(data: encoded, encoding: .utf8) else {
-            throw Abort(.internalServerError, reason: "Failed to store interests.")
-        }
-
-        draft.fashionInterestsJSON = json
-        draft.currentStep = SignupStep.profile_photo.rawValue
-        draft.lastInteractedAt = now
-
-        try await draft.save(on: db)
-
-        return SignupInterestsResponseDTO(
-            draftId: request.draftId,
-            interests: sanitized,
-            nextStep: SignupStep.profile_photo.rawValue
-        )
     }
 
     private static func sanitizeInterests(_ rawInterests: [String]) -> [String] {

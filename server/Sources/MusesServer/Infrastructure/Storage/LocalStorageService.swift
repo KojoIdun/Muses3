@@ -106,16 +106,12 @@ final class LocalStorageService: StorageService {
         return "\(baseURL)/media/dev-file/\(encodedKey)"
     }
 
-    /// Removes the file from disk. Non-fatal on failure.
-    func deleteObject(key: String, logger: Logger) async {
-        let filePath = filePath(for: key)
+    /// Removes an object and reports storage failures to the caller.
+    func deleteObject(key: String) async throws {
         do {
-            try FileManager.default.removeItem(atPath: filePath)
-        } catch {
-            logger.warning("LocalStorage: could not delete file", metadata: [
-                "key": .string(key),
-                "error": .string(error.localizedDescription)
-            ])
+            try FileManager.default.removeItem(atPath: filePath(for: key))
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // A retry after successful deletion still succeeds.
         }
     }
 

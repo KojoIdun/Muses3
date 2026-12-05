@@ -38,6 +38,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             method: "POST", // Display-name submission mutates signup draft state and therefore must be POST.
             body: requestBody, // Encode the signup-display-name DTO as the outbound JSON body.
             requiresAuthorization: false, // Signup display-name submission happens before authenticated session establishment.
+            signupDraftID: requestBody.draftId,
             responseType: SignupDisplayNameResponseDTO.self, // Successful submission returns typed accepted-value and next-step metadata.
             decodingFailureReason: "Unexpected response format from /auth/signup/display-name." // Loud failure message helps catch DTO drift quickly during development.
         )

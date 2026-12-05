@@ -149,8 +149,7 @@ extension SignupPresenter { // Extend the existing concrete presenter so public 
             )
 
             verificationCodeInput = "" // Clear any partially entered old code because a fresh code has now been issued.
-            flow.draftExpiresAt = response.expiresAt // Preserve the server-authoritative draft expiry returned by resend so expiry guards remain accurate.
-            flow.verificationChallengeExpiresAt = response.expiresAt // Preserve the server-authoritative OTP expiry returned by resend for the active challenge.
+            flow.verificationChallengeExpiresAt = response.verificationExpiresAt // Preserve the server-authoritative OTP expiry returned by resend for the active challenge.
             flow.verificationResendAvailableAt = response.resendAvailableAt // Preserve the server-authoritative resend boundary for the active challenge.
             let cooldownRemainingSeconds = max(0, Int(ceil(response.resendAvailableAt.timeIntervalSinceNow))) // Derive cooldown from the backend timestamp rather than guessing locally.
             startVerificationTimingCountdown() // Use server-authoritative cooldown and expiry so the client stays aligned with backend verification timing.

@@ -37,4 +37,6 @@ struct SignupStartRequestDTO: Content, Sendable {
     ///
     /// Nil when the signup method is email.
     let phone: String?
+
+    var supportsDraftCredential: Bool?
 }

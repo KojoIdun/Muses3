@@ -20,6 +20,7 @@ extension VaporAPIClient {
             method: "POST",
             body: requestBody,
             requiresAuthorization: false,
+            signupDraftID: requestBody.draftId,
             responseType: SignupGuidelinesAcceptResponseDTO.self,
             decodingFailureReason: "Unexpected response format from /auth/signup/guidelines/accept."
         )

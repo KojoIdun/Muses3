@@ -151,6 +151,8 @@ extension SignupPresenter {
         } catch {
             errorMessage = map(error: error)
             trackSignupUserVisibleError("signup_guidelines_accept_failed", screen: "guidelines", draftID: draftId, extra: ["operation": "signup_guidelines_accept"])
+            setLoading(false)
+            await restoreSignupDraft()
         }
     }
 }

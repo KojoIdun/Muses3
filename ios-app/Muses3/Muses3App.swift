@@ -76,7 +76,8 @@ struct Muses3App: App {
             tokenRefreshService: rootState.tokenRefreshService,
             pushNotificationService: rootState.pushNotificationService,
             versionGateService: AppVersionGateService(),
-            telemetry: infrastructureTelemetry
+            telemetry: infrastructureTelemetry,
+            restoreSignup: { await rootState.signupModule.presenter.restoreSignupDraft() }
         )
     }
 

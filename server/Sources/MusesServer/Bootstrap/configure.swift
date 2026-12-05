@@ -99,6 +99,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateSessionAuditRecord())
     app.migrations.add(CreateVerificationCode())
     app.migrations.add(CreateSignupDraft())
+    app.migrations.add(CreateSignupDraftUpload())
     app.migrations.add(AddSignupFieldsToUser())
     app.migrations.add(CreateSignupVerificationChallenge())
     app.migrations.add(CreateUsernameReservation()) // Adds the temporary username reservation table used by the signup username-check step.

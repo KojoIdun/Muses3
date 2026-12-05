@@ -10,53 +10,43 @@ struct SignupLocationService { // Stateless namespace-style service keeps reques
         request: SignupLocationRequestDTO,
         req: Request
     ) async throws -> SignupLocationResponseDTO {
+        return try await req.db.transaction { db in
+            let now = Date() // Capture one consistent interaction timestamp.
 
-        let db = req.db // Capture request-scoped DB handle once for consistency.
-        let now = Date() // Capture one consistent interaction timestamp.
+            let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: db)
 
-        guard let draft = try await SignupDraft.find(request.draftId, on: db) else {
-            throw Abort(.notFound, reason: "Signup draft not found.")
+            guard let current = SignupStep.from(draft.currentStep), current.hasReached(.location) else {
+                throw Abort(.conflict, reason: "Draft is not ready for location.")
+            }
+
+            let granted = request.locationPermissionGranted // Keep one canonical bool value for this request.
+
+            draft.locationPermissionGranted = granted // Persist explicit permission choice.
+
+            if granted { // Persist coarse location only when user explicitly allowed location usage.
+                draft.locationCountryCode = sanitizeCountryCode(request.countryCode)
+                draft.locationRegionCode = sanitizeLocationText(request.regionCode)
+                draft.locationCity = sanitizeLocationText(request.city)
+            } else { // Denied/skip path must clear any previously persisted location details for deterministic state.
+                draft.locationCountryCode = nil
+                draft.locationRegionCode = nil
+                draft.locationCity = nil
+            }
+
+            draft.currentStep = "role" // Role is the next step after location in the canonical signup pipeline.
+            draft.lastInteractedAt = now // Refresh activity timestamp after successful location-step submission.
+
+            try await draft.save(on: db)
+
+            return SignupLocationResponseDTO(
+                draftId: request.draftId,
+                locationPermissionGranted: draft.locationPermissionGranted,
+                countryCode: draft.locationCountryCode,
+                regionCode: draft.locationRegionCode,
+                city: draft.locationCity,
+                nextStep: "role"
+            )
         }
-
-        guard draft.status != .expired else {
-            throw Abort(.gone, reason: "Signup draft has expired.")
-        }
-
-        guard draft.status != .completed else {
-            throw Abort(.conflict, reason: "Signup draft is already completed.")
-        }
-
-        guard let current = SignupStep.from(draft.currentStep), current.hasReached(.location) else {
-            throw Abort(.conflict, reason: "Draft is not ready for location.")
-        }
-
-        let granted = request.locationPermissionGranted // Keep one canonical bool value for this request.
-
-        draft.locationPermissionGranted = granted // Persist explicit permission choice.
-
-        if granted { // Persist coarse location only when user explicitly allowed location usage.
-            draft.locationCountryCode = sanitizeCountryCode(request.countryCode)
-            draft.locationRegionCode = sanitizeLocationText(request.regionCode)
-            draft.locationCity = sanitizeLocationText(request.city)
-        } else { // Denied/skip path must clear any previously persisted location details for deterministic state.
-            draft.locationCountryCode = nil
-            draft.locationRegionCode = nil
-            draft.locationCity = nil
-        }
-
-        draft.currentStep = "role" // Role is the next step after location in the canonical signup pipeline.
-        draft.lastInteractedAt = now // Refresh activity timestamp after successful location-step submission.
-
-        try await draft.save(on: db)
-
-        return SignupLocationResponseDTO(
-            draftId: request.draftId,
-            locationPermissionGranted: draft.locationPermissionGranted,
-            countryCode: draft.locationCountryCode,
-            regionCode: draft.locationRegionCode,
-            city: draft.locationCity,
-            nextStep: "role"
-        )
     }
 
     /// Sanitizes optional country code into uppercase ISO-like shape.

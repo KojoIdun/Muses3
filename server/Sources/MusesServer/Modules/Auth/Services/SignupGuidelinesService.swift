@@ -15,16 +15,10 @@ struct SignupGuidelinesService {
         let finalized = try await req.db.transaction { database -> (draftId: UUID, userId: UUID, hasAcceptedTCPP: Bool, guidelinesVersionAccepted: String, acceptedAt: Date) in
             let now = Date()
 
-            guard let draft = try await SignupDraft.find(request.draftId, on: database) else {
-                throw Abort(.notFound, reason: "Signup draft not found.")
-            }
+            let draft = try await SignupDraftAccess.requireActive(request.draftId, request: req, on: database)
 
-            guard draft.status != .expired else {
-                throw Abort(.gone, reason: "Signup draft has expired.")
-            }
-
-            guard draft.status != .completed else {
-                throw Abort(.conflict, reason: "Signup draft is already completed.")
+            guard draft.emailVerified || draft.phoneVerified else {
+                throw Abort(.conflict, reason: "Verify your signup identifier before accepting guidelines.")
             }
 
             guard request.hasAcceptedTCPP else {

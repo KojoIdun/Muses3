@@ -47,6 +47,7 @@ extension VaporAPIClient {
             method: "POST",
             body: body,
             requiresAuthorization: false,
+            signupDraftID: body.draftId,
             responseType: PresignedUploadResponseDTO.self,
             decodingFailureReason: "Unexpected response format from /media/presigned-upload."
         )

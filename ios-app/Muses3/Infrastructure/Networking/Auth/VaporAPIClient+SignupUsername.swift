@@ -43,6 +43,7 @@ extension VaporAPIClient { // Extend the existing concrete client so public call
             method: "POST", // Username check reserves state for the draft and therefore must be POST.
             body: requestBody, // Encode the username-check DTO as the outbound JSON body.
             requiresAuthorization: false, // Signup username check happens before authenticated session establishment.
+            signupDraftID: requestBody.draftId,
             responseType: SignupUsernameCheckResponseDTO.self, // Successful username check returns typed availability and next-step metadata.
             decodingFailureReason: "Unexpected response format from /auth/signup/username/check." // Loud failure message helps catch DTO drift quickly during development.
         )
